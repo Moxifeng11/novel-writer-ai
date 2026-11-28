@@ -5,8 +5,8 @@
   "baseline": {
     "version": "4.97.5",
     "tests": {
-      "files": 1052,
-      "cases": 10904
+      "files": 1054,
+      "cases": 10910
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-29",
+      "group": "G2",
+      "summary": "第 127 轮（T9 蒸馏回流切片5：闭环状态机 + 过时检测 + 批量队列）：①新增 shared/distill-state.ts 与正文同目录 .蒸馏状态.json（processing/done/failed + bodyHash + 模型/协议版本/失败原因），正文哈希剥离 frontmatter，自动蒸馏与批量扫描同口径；②自动蒸馏幂等改为「done + 哈希一致 + 侧车存在」，processing 15 分钟超时可重领；正文保存不再误删 v2 侧车（v1 仍清理），过时由哈希判定；③新增命令 novel-writer-distill-batch：扫描缺失/过时/失败章节，确认后逐章执行（可取消，失败只写状态），engine/distill-batch-service.ts 编排；④项目体检新增「蒸馏状态」区块；⑤func-probe 增加批量命令注册断言。验证：新增 31 例（状态/扫描/批量编排/saver 状态），preflight EXIT=0（1054 文件 / 10910 通过 + 3 跳过）；check:func 13/13。",
+      "evidence": "fed9ea4c + shared/distill-state.ts + shared/distill-status.ts + engine/distill-batch-service.ts + tests/unit/shared/distill-status.test.ts + tests/unit/engine/distill-batch-service.test.ts + scripts/func-probe.mjs"
+    },
     {
       "date": "2026-11-29",
       "group": "G2",
