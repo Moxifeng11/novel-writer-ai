@@ -77,9 +77,36 @@ describe('蒸馏清单一键应用', () => {
         expect(prev).toContain('第4章 章尾悬念 ← 他在山门外看见一个不该出现的人');
         expect(result.backfillApplied).toBe(1);
         expect(result.backfillSkipped).toBe(1);
+        expect(result.outlineApplied).toBe(0);
+        expect(result.outlineSkipped).toBe(4);
 
         const current = await fs.read(pjChapterDigestFile(PROJECT, '第5章 雨夜'));
         expect(current).toContain('第6章 章首承接 ← 师兄把剑谱放在桌上');
+    });
+
+    it('PH/OP 同时回填相邻章大纲摘要与信息规划（缺失跳过、重复幂等）', async () => {
+        const stepRoot = `${PROJECT}/03-大纲与章节/步骤结果/第1卷`;
+        await fs.mkdir(`${stepRoot}/第4章`);
+        await fs.mkdir(`${stepRoot}/第6章`);
+        await fs.write(`${stepRoot}/第4章/第4章_大纲摘要.md`, '# 第4章 大纲摘要\n\n- **结尾钩子**：旧钩子\n');
+        await fs.write(`${stepRoot}/第4章/第4章_信息规划.md`, '# 第4章 信息规划\n\n## 章末钩子\n- 钩子内容：旧内容\n');
+        await fs.write(`${stepRoot}/第6章/第6章_大纲摘要.md`, '# 第6章 大纲摘要\n\n- **结尾钩子**：待定\n');
+
+        const first = await applyDistillBackflow({} as never, fs, PROJECT, makeRecord());
+        expect(first.outlineApplied).toBe(3);
+        expect(first.outlineSkipped).toBe(1);
+
+        const outline4 = await fs.read(`${stepRoot}/第4章/第4章_大纲摘要.md`);
+        expect(outline4).toContain('- **结尾钩子**：旧钩子');
+        expect(outline4).toContain('- 章尾悬念：他在山门外看见一个不该出现的人');
+        const plan4 = await fs.read(`${stepRoot}/第4章/第4章_信息规划.md`);
+        expect(plan4).toContain('- 章末钩子：他在山门外看见一个不该出现的人');
+        const outline6 = await fs.read(`${stepRoot}/第6章/第6章_大纲摘要.md`);
+        expect(outline6).toContain('- 章首承接：师兄把剑谱放在桌上，说了一句他听不懂的话');
+
+        await applyDistillBackflow({} as never, fs, PROJECT, makeRecord());
+        const outline4Again = await fs.read(`${stepRoot}/第4章/第4章_大纲摘要.md`);
+        expect(outline4Again.match(/章尾悬念：他在山门外/g)).toHaveLength(1);
     });
 
     it('结算重写摘要时保留受管块', async () => {

@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 361 | 147994 | 1961 | 1542 | 79% |
-| `services/` | 66 | 19516 | 298 | 206 | 69% |
-| `shared/` | 280 | 56710 | 2397 | 1853 | 77% |
+| `engine/` | 361 | 148072 | 1961 | 1542 | 79% |
+| `services/` | 67 | 19570 | 300 | 207 | 69% |
+| `shared/` | 280 | 56762 | 2399 | 1855 | 77% |
 | `core/` | 7 | 3405 | 35 | 20 | 57% |
 | `domains/` | 15 | 1584 | 88 | 58 | 66% |
-| `ui/` | 309 | 114436 | 1185 | 946 | 80% |
+| `ui/` | 309 | 114494 | 1185 | 946 | 80% |
 
 ## 文件清单
 
@@ -170,7 +170,7 @@
 | `engine/deconstructors/style-deconstructor.ts` | 2320 | 14 | 14 |
 | `engine/deconstructors/technique-deconstructor.ts` | 1807 | 5 | 5 |
 | `engine/dimension-keywords.ts` | 458 | 9 | 9 |
-| `engine/distill-apply-service.ts` | 143 | 2 | 1 |
+| `engine/distill-apply-service.ts` | 216 | 2 | 1 |
 | `engine/distill-auto.ts` | 78 | 4 | 1 |
 | `engine/embedding/doubao-provider.ts` | 50 | 2 | 2 |
 | `engine/embedding/embedding-fingerprint.ts` | 129 | 7 | 7 |
@@ -355,7 +355,7 @@
 | `engine/step-definitions.ts` | 297 | 13 | 11 |
 | `engine/step-modal-controller.ts` | 673 | 2 | 2 |
 | `engine/step-prompt-assembly.ts` | 335 | 5 | 4 |
-| `engine/step-result-saver.ts` | 859 | 5 | 4 |
+| `engine/step-result-saver.ts` | 864 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
 | `engine/step-runner.ts` | 2578 | 2 | 1 |
@@ -455,6 +455,7 @@
 | `services/skill-service.ts` | 74 | 1 | 1 |
 | `services/synopsis-store.ts` | 364 | 5 | 5 |
 | `services/targeted-revision-service.ts` | 189 | 3 | 1 |
+| `services/timeline-chain-service.ts` | 54 | 2 | 1 |
 | `services/unit-derived-service.ts` | 159 | 2 | 1 |
 | `services/update-checker.ts` | 610 | 9 | 2 |
 | `services/usage-ledger.ts` | 476 | 16 | 7 |
@@ -516,9 +517,9 @@
 | `shared/degradation-notifier.ts` | 286 | 11 | 5 |
 | `shared/desktop-shell.ts` | 79 | 3 | 2 |
 | `shared/diff-utils.ts` | 322 | 8 | 8 |
-| `shared/distill-apply.ts` | 296 | 14 | 9 |
+| `shared/distill-apply.ts` | 340 | 16 | 11 |
 | `shared/distill-contract.ts` | 370 | 14 | 7 |
-| `shared/distill-records.ts` | 153 | 6 | 3 |
+| `shared/distill-records.ts` | 161 | 6 | 3 |
 | `shared/divergence-trend.ts` | 44 | 2 | 2 |
 | `shared/document-scopes.ts` | 51 | 4 | 4 |
 | `shared/dom-window.ts` | 77 | 4 | 3 |
@@ -946,7 +947,7 @@
 | `ui/plot-canvas-parser.ts` | 91 | 4 | 2 |
 | `ui/polish-editor.ts` | 926 | 5 | 5 |
 | `ui/pre-research-modal.ts` | 726 | 2 | 2 |
-| `ui/project-health-modal.ts` | 210 | 1 | 1 |
+| `ui/project-health-modal.ts` | 268 | 1 | 1 |
 | `ui/project-side-panel-view.ts` | 459 | 5 | 5 |
 | `ui/project-utils.ts` | 366 | 11 | 10 |
 | `ui/prompt-import-preview-modal.ts` | 135 | 2 | 1 |

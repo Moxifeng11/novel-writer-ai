@@ -296,6 +296,21 @@ npm run check:prod -- --json    # 机器可读
 
 退出码：`0` 全通过 / `1` 有失败 / `2` 环境不满足。**skip 不算通过**。
 不在 preflight 里（依赖运行中的 Obsidian 且消耗额度）。
+
+### 6.9 蒸馏回流端到端：`node scripts/distill-e2e-probe.mjs`
+
+用独立 `--user-data-dir` 启动开发 vault（`D:/nw-dev-vault`），在真实插件运行时验证：
+机器侧车 → 一键应用命令 → 剧情记忆受管块 → `ctxManager.gatherChapterDigests`（下一章提示词数据源）
+→ 相邻章大纲摘要/信息规划的受管块回填 → 项目体检「时间轴链」UI。
+
+```bash
+node scripts/distill-e2e-probe.mjs          # 10 项断言，零 AI token
+node scripts/distill-e2e-probe.mjs --keep-open
+```
+
+探针会在开发 vault 的 `示例项目` 写测试侧车/摘要/步骤受管块（仅开发库，不碰写作 vault）。
+退出码：`0` 全通过 / `1` 有断言失败 / `2` 环境失败。不在 preflight 里（需要启动第二个 Obsidian 实例）。
+
 ## 7. 流程：一次改动怎么走完测试
 
 ### 7.1 通用提交前检查

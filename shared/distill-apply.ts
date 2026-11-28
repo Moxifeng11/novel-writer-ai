@@ -186,6 +186,50 @@ export function renderBackfillOnlyBlock(lines: string[]): string {
 }
 
 /**
+ * 只含字段补写的块（写入相邻章大纲摘要/信息规划）。
+ *
+ * @param lines - 已排版的行（如 `- 章尾悬念：……`）
+ * @returns Markdown 块
+ * @example
+ * renderFieldBlock(['- 章尾悬念：门外有人'])
+ */
+export function renderFieldBlock(lines: string[]): string {
+    const rows = lines.map((line) => line.trim()).filter(Boolean);
+    if (rows.length === 0) return '';
+    return [
+        DISTILL_BLOCK_START,
+        '## 蒸馏回流补写',
+        '',
+        ...rows,
+        DISTILL_BLOCK_END,
+    ].join('\n');
+}
+
+/**
+ * 把一条字段补写追加进目标文件的受管块（幂等：同一行不重复写）。
+ *
+ * 用于大纲摘要（章尾悬念/章首承接）与信息规划（章末钩子/开头承接）：
+ * 只追加受管块，不改模板原有字段，避免破坏用户手写内容。
+ *
+ * @param content - 目标文件原文
+ * @param label - 字段名
+ * @param text - 字段值
+ * @returns 新内容
+ * @example
+ * appendDistillField('', '章尾悬念', '门外有人').includes('- 章尾悬念：门外有人') // true
+ */
+export function appendDistillField(content: string, label: string, text: string): string {
+    const value = String(text ?? '').trim();
+    if (!value) return content;
+    const line = `- ${label}：${value}`;
+    const block = extractDistillBlock(content);
+    if (!block) return replaceDistillBlock(content, renderFieldBlock([line]));
+    if (block.includes(line)) return content;
+    const updated = block.replace(DISTILL_BLOCK_END, `${line}\n${DISTILL_BLOCK_END}`);
+    return replaceDistillBlock(content, updated);
+}
+
+/**
  * 替换/追加/移除受管块。
  *
  * - 已有块：原位替换（传 null 则移除）

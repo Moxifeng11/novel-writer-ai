@@ -7120,6 +7120,16 @@ export const enUS: MessageTree = {
         selection: 'Selection',
         error: 'Speech error: {message}',
     },
+    projectHealth: {
+        timelineTitle: "🧬 Timeline chain",
+        timelineMeta: "{entries} chapters in ledger · {issues} issues",
+        timelineOk: "No backward jumps or mechanical day-by-day advancement.",
+        timelineError: "Error",
+        timelineWarning: "Warning",
+        timelineChapter: "Chapter {chapter}",
+        openLedger: "Open timeline ledger",
+        ledgerMissing: "Timeline ledger not found: {path}",
+    },
     distillApply: {
         noActive: "Open the chapter body, distill checklist, or distill sidecar first.",
         notChapter: "The active file is not a chapter artifact (body, checklist, or sidecar).",

@@ -119,6 +119,13 @@ vi.mock('@/services/project-health-service', () => ({
         project: '项目A', mode: 'long', checkedBodies: 0, issues: [], summary: {},
     }),
 }));
+vi.mock('@/services/timeline-chain-service', () => ({
+    analyzeTimelineChain: async () => ({
+        ledgerPath: '项目A/04-项目总控/剧情记忆/时间轴链.json',
+        entryCount: 2,
+        issues: [{ kind: 'backwards', code: 'timeline.backwards', chapter: 2, severity: 'error', message: '第2章起始时间早于第1章结束' }],
+    }),
+}));
 vi.mock('@/services/project-standard-service', () => ({
     createStandardFs: () => ({}),
     validateProjectStandard: async () => ({
@@ -152,6 +159,8 @@ describe('ProjectHealthModal · 有项目', () => {
         expect(text).toContain('项目A');
         expect(text).toContain('重新体检');
         expect(text).toContain('项目标准');
+        expect(text).toContain('时间轴链');
+        expect(text).toContain('第2章起始时间早于第1章结束');
     });
 });
 

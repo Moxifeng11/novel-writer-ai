@@ -121,6 +121,7 @@ docs/research/yunbi/
 | T1-T8 优化模板（温度分档/预算计量/协议行/批注/待确认/预设/步骤门禁） | `shared/ai-task-profile.ts` 等 | 见 `docs/templates/yunbi-optimization-template.md` |
 | **蒸馏回流（18 项中的 11 项 + 双向补写 + T 行链式）** | `shared/distill-contract.ts`、`shared/timeline-chain.ts` | `30ea0f66` |
 | **蒸馏回流切片2（跨章聚合 + 一键应用 + 自动触发）** | `shared/timeline-ledger.ts`、`shared/distill-apply.ts`、`engine/distill-apply-service.ts`、`engine/distill-auto.ts` | `607d8248` + `17c63259` |
+| **蒸馏回流切片3（E2E + 时间轴体检 UI + 大纲承接应用）** | `scripts/distill-e2e-probe.mjs`、`services/timeline-chain-service.ts`、`ui/project-health-modal.ts` | 本次提交 |
 
 ## 未落地的部分
 
@@ -141,3 +142,9 @@ docs/research/yunbi/
 1. **时间轴跨章聚合**：正文落盘时把本章 T 行登记到 `04-项目总控/剧情记忆/时间轴链.json`，再把「历史章 + 本章」一起跑链式校验——`backwards`（时间倒退）与 `mechanical-advance`（连续每章 +1 天）此前因只有单章数据而永不触发，现在可实际报出；重写同章幂等覆盖。
 2. **待确认清单一键应用**：落盘时额外生成机器侧车 `<正文>.蒸馏回流.json`；命令「🧬 应用蒸馏回流」读取侧车，把 C/EL/T/CF/M/K/G/L/W 写入 `剧情记忆/第N章_摘要.md` 的 `NW-DISTILL` 受管块，PH/OP 回填相邻章摘要（目标摘要不存在时跳过）；重复应用幂等，结算重写摘要保留受管块。只写派生记忆，不碰权威数据表。
 3. **流水线自动触发**：`distillBackflowMode` 新增 `auto`——正文完整落盘且本章还没有侧车时，另调一次蒸馏（约 1 次调用/章）；模型没产出 C/EL 行则跳过，失败不影响正文。默认仍是 `parse`（零额外 token）。
+
+**切片3 已补齐（2026-11-29）**：
+
+1. **端到端探针**：`scripts/distill-e2e-probe.mjs` 在开发 vault 用独立 Obsidian 实例跑真实插件——侧车 → 一键应用命令 → 摘要受管块 → `ctxManager.gatherChapterDigests`（下一章提示词数据源）→ 相邻章大纲/信息规划补写 → 体检 UI；10/10 通过（零 AI token；auto 模型调用由单测/check:func 覆盖）。
+2. **时间轴体检 UI**：项目体检新增「🧬 时间轴链」区块，展示 `backwards` / `mechanical-advance` / `reversed-span`，可打开 `时间轴链.json` 核对原始记录（`services/timeline-chain-service.ts`）。
+3. **大纲承接应用**：PH/OP 除摘要外，还追加到相邻章 `_大纲摘要.md`（章尾悬念/章首承接）与 `_信息规划.md`（章末钩子/开头承接）的受管块；目标文件不存在则跳过，重复应用幂等。

@@ -426,6 +426,7 @@ export class StepResultSaver {
                             chapterName,
                             chapNum ?? 0,
                             v4Project || projectIdFromPath(chapDir),
+                            v4VolN || undefined,
                         );
                     } else {
                         // 重写后正文不再含蒸馏块：清掉旧侧车，避免一键应用把上一版数据写进摘要
@@ -635,6 +636,7 @@ export class StepResultSaver {
         const parsed = parseDistillLines(raw);
         if (parsed.lines.C.length === 0 && parsed.lines.EL.length === 0) return false;
         const validation = validateDistillLines(parsed);
+        const volume = Number.parseInt(bodyPath.match(/第(\d+)卷/)?.[1] ?? '', 10);
         await this.writeDistillArtifacts(
             parsed,
             validation,
@@ -642,6 +644,7 @@ export class StepResultSaver {
             chapterName,
             chapterNum,
             projectIdFromPath(bodyPath),
+            Number.isFinite(volume) ? volume : undefined,
         );
         return true;
     }
@@ -657,6 +660,7 @@ export class StepResultSaver {
      * @param chapterName - 章名
      * @param chapterNum - 章号
      * @param project - 项目路径
+     * @param volume - 卷号（可选；供一键应用定位相邻章步骤文件）
      */
     private async writeDistillArtifacts(
         parsed: DistillParseResult,
@@ -665,6 +669,7 @@ export class StepResultSaver {
         chapterName: string,
         chapterNum: number,
         project: string,
+        volume?: number,
     ): Promise<void> {
         // 本章 T 行登记进项目账本，再把「历史章 + 本章」一起做链式校验。
         // 只有拿到历史章才能判 backwards / mechanical-advance（切片1 的缺口）。
@@ -687,7 +692,7 @@ export class StepResultSaver {
         const recordPath = distillRecordPathForBody(bodyPath);
         try {
             const recordFs = this.getFS();
-            const record = buildDistillRecord(parsed, chapterName, chapterNum, validation);
+            const record = buildDistillRecord(parsed, chapterName, chapterNum, validation, undefined, volume);
             await withWriteLock(recordPath, async () => {
                 await recordFs.mkdir(recordPath.substring(0, recordPath.lastIndexOf('/')))
                     .catch(() => { /* 目录已存在或由写入兜底 */ });

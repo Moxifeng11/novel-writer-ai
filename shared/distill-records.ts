@@ -35,6 +35,8 @@ export interface DistillRecord {
     chapterName: string;
     /** 章号（0 表示无法解析） */
     chapterNum: number;
+    /** 卷号（可选；旧侧车没有，应用时回退扫描步骤目录） */
+    volume?: number;
     /** 生成时间（ISO） */
     savedAt: string;
     lines: DistillRecordLine[];
@@ -52,6 +54,7 @@ export interface DistillRecord {
  * @param chapterNum - 章号
  * @param validation - 校验结果
  * @param savedAt - 生成时间（默认当前时间；测试可注入）
+ * @param volume - 卷号（可选；正文落盘时已知，供应用定位步骤文件）
  * @returns 侧车记录
  * @example
  * buildDistillRecord(parseDistillLines('C|第1章|x|y|z|k'), '第1章', 1, { errors: [], warnings: [] }).chapterNum // 1
@@ -62,6 +65,7 @@ export function buildDistillRecord(
     chapterNum: number,
     validation: DistillValidationResult,
     savedAt = new Date().toISOString(),
+    volume?: number,
 ): DistillRecord {
     const lines: DistillRecordLine[] = [];
     for (const kind of DISTILL_LINE_KINDS) {
@@ -73,6 +77,7 @@ export function buildDistillRecord(
         version: DISTILL_RECORD_VERSION,
         chapterName: String(chapterName ?? ''),
         chapterNum: Number.isFinite(chapterNum) ? chapterNum : 0,
+        ...(Number.isFinite(volume) ? { volume } : {}),
         savedAt,
         lines,
         validation: {
@@ -118,10 +123,12 @@ export function parseDistillRecord(raw: string | null | undefined): DistillRecor
         : {};
     const toList = (value: unknown): string[] => (Array.isArray(value) ? value.map((item) => String(item ?? '')) : []);
 
+    const volume = Number(source.volume);
     return {
         version: DISTILL_RECORD_VERSION,
         chapterName: typeof source.chapterName === 'string' ? source.chapterName : '',
         chapterNum: Number.isFinite(Number(source.chapterNum)) ? Number(source.chapterNum) : 0,
+        ...(Number.isFinite(volume) && volume > 0 ? { volume } : {}),
         savedAt: typeof source.savedAt === 'string' ? source.savedAt : '',
         lines,
         validation: {
@@ -144,6 +151,7 @@ export function serializeDistillRecord(record: DistillRecord): string {
         version: DISTILL_RECORD_VERSION,
         chapterName: record.chapterName,
         chapterNum: record.chapterNum,
+        ...(record.volume !== undefined ? { volume: record.volume } : {}),
         savedAt: record.savedAt,
         lines: record.lines,
         validation: record.validation,

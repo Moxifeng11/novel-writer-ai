@@ -11,6 +11,7 @@ import { parseDistillLines } from '../../../shared/distill-contract';
 import { buildDistillRecord, parseDistillRecord, serializeDistillRecord } from '../../../shared/distill-records';
 import {
     appendBackfillLine,
+    appendDistillField,
     collectBackfillTargets,
     extractAppliedFields,
     extractDistillBlock,
@@ -35,7 +36,7 @@ const RAW = [
 
 function makeRecord() {
     const parsed = parseDistillLines(RAW);
-    return buildDistillRecord(parsed, '第5章 雨夜', 5, { errors: [], warnings: [] }, '2026-11-29T00:00:00.000Z');
+    return buildDistillRecord(parsed, '第5章 雨夜', 5, { errors: [], warnings: [] }, '2026-11-29T00:00:00.000Z', 1);
 }
 
 describe('蒸馏记录侧车', () => {
@@ -44,6 +45,7 @@ describe('蒸馏记录侧车', () => {
         const restored = parseDistillRecord(serializeDistillRecord(record));
         expect(restored?.chapterNum).toBe(5);
         expect(restored?.chapterName).toBe('第5章 雨夜');
+        expect(restored?.volume).toBe(1);
         expect(restored?.lines.some((line) => line.kind === 'C')).toBe(true);
     });
 
@@ -91,6 +93,16 @@ describe('受管块渲染', () => {
         expect(twice).toBe(once);
         expect(once).toContain('NW-DISTILL:START');
         expect(once).toContain(line);
+    });
+
+    it('字段补写追加幂等，且不改原有正文', () => {
+        const base = '# 第4章 大纲摘要\n\n- **结尾钩子**：旧钩子\n';
+        const once = appendDistillField(base, '章尾悬念', '他在山门外看见一个不该出现的人');
+        const twice = appendDistillField(once, '章尾悬念', '他在山门外看见一个不该出现的人');
+        expect(twice).toBe(once);
+        expect(once).toContain('- **结尾钩子**：旧钩子');
+        expect(once).toContain('- 章尾悬念：他在山门外看见一个不该出现的人');
+        expect(once.match(/NW-DISTILL:START/g)).toHaveLength(1);
     });
 
     it('相邻章补写目标章号为 ±1 并去重', () => {

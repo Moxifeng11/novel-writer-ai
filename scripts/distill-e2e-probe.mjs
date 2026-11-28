@@ -1,0 +1,253 @@
+/**
+ * distill-e2e-probe.mjs — T9 蒸馏回流端到端探针（开发 vault，真实插件运行时）
+ *
+ * 验证链路：
+ *   机器侧车（模拟 auto 产物）→ 命令「应用蒸馏回流」→
+ *   剧情记忆摘要受管块 → ctxManager.gatherChapterDigests（下一章提示词数据源）
+ *   + 相邻章大纲摘要/信息规划的受管块补写
+ *
+ * 为什么单独跑：需要启动独立 Obsidian 实例（playwright CDP + 临时 user-data-dir），
+ * 不进 preflight；不消耗 AI token（侧车由本探针写入，auto 模型调用由单测/check:func 覆盖）。
+ *
+ * 用法：
+ *   node scripts/distill-e2e-probe.mjs
+ *   node scripts/distill-e2e-probe.mjs --keep-open
+ *
+ * 退出码：0 全通过 / 1 有断言失败 / 2 环境失败（Obsidian/Playwright 不可用）
+ */
+import { chromium } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+
+const VAULT = process.env.NW_DEV_VAULT || 'D:/nw-dev-vault';
+const EXE = process.env.NW_OBSIDIAN || 'C:/Users/admin/AppData/Local/Programs/Obsidian/Obsidian.exe';
+const KEEP_OPEN = process.argv.includes('--keep-open');
+const PROJECT = '示例项目';
+const CHAPTER = 3;
+const VOLUME = 1;
+const BODY = `${PROJECT}/03-大纲与章节/正文/第${VOLUME}卷/第${CHAPTER}章_正文.md`;
+const SIDECAR = `${PROJECT}/03-大纲与章节/正文/第${VOLUME}卷/第${CHAPTER}章_正文.蒸馏回流.json`;
+const STEP_ROOT = `${PROJECT}/03-大纲与章节/步骤结果/第${VOLUME}卷`;
+const CHECKS = [];
+
+function check(name, ok, detail = '') {
+    CHECKS.push({ name, ok: Boolean(ok), detail });
+    console.log(`${ok ? '✅' : '❌'} ${name}${detail ? ` — ${detail}` : ''}`);
+}
+
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** 模拟 auto 蒸馏产物（与 StepResultSaver 写出的侧车同构） */
+function makeRecord() {
+    return {
+        version: 1,
+        chapterName: `第${CHAPTER}章`,
+        chapterNum: CHAPTER,
+        volume: VOLUME,
+        savedAt: new Date().toISOString(),
+        lines: [
+            { kind: 'C', fields: [`第${CHAPTER}章 E2E`, '林昭在山门拒绝缴械', '断剑在山门外被人捡走', '清晨山门贴着封山告示', '这把剑不该在你手里'] },
+            { kind: 'EL', fields: ['林昭拒缴断剑后获准进山'] },
+            { kind: 'T', fields: ['公元-2-4-17', '公元-2-4-17', '正常'] },
+            { kind: 'PH', fields: ['断剑在山门外被人捡走'] },
+            { kind: 'OP', fields: ['清晨山门贴着封山告示'] },
+        ],
+        validation: { errors: [], warnings: [] },
+    };
+}
+
+const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'nw-distill-e2e-'));
+const vaultId = crypto.randomBytes(8).toString('hex');
+fs.writeFileSync(path.join(userData, 'obsidian.json'), JSON.stringify({
+    vaults: { [vaultId]: { path: VAULT, ts: Date.now(), open: true } },
+    cli: true,
+    frame: 'custom',
+}));
+fs.writeFileSync(path.join(userData, `${vaultId}.json`), '{}');
+
+const port = 9800 + Math.floor(Math.random() * 90);
+const child = spawn(EXE, [
+    `--user-data-dir=${userData}`,
+    `--remote-debugging-port=${port}`,
+    VAULT,
+], { stdio: 'ignore' });
+
+let browser = null;
+try {
+    let ready = false;
+    for (let i = 0; i < 100 && !ready; i++) {
+        await sleep(500);
+        try {
+            ready = (await fetch(`http://127.0.0.1:${port}/json/version`)).ok;
+        } catch {
+            ready = false;
+        }
+    }
+    if (!ready) {
+        console.error('❌ Obsidian CDP 未就绪');
+        process.exit(2);
+    }
+
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+    const context = browser.contexts()[0];
+    let page = null;
+    for (let i = 0; i < 60 && !page; i++) {
+        page = context.pages().find((item) => item.url().includes('index.html')) || context.pages()[0] || null;
+        if (!page) await sleep(400);
+    }
+    if (!page) {
+        console.error('❌ 未找到 Obsidian 页面');
+        process.exit(2);
+    }
+    await page.waitForFunction(() => Boolean(window.app), { timeout: 60000 });
+    await sleep(1200);
+
+    // 信任仓库作者弹窗（首次启动）
+    const trust = page.locator('.modal button', { hasText: '信任仓库作者' });
+    if (await trust.count() > 0) await trust.first().click();
+
+    await page.waitForFunction(
+        () => Boolean(window.app.plugins.plugins['novel-writer-ai']),
+        { timeout: 60000 },
+    );
+
+    const result = await page.evaluate(async ({ project, chapter, volume, bodyPath, sidecarPath, stepRoot, record }) => {
+        const app = window.app;
+        const plugin = app.plugins.plugins['novel-writer-ai'];
+        if (!plugin) throw new Error('插件未加载');
+        if (!app.plugins.enabledPlugins.has('novel-writer-ai')) {
+            await app.plugins.enablePlugin('novel-writer-ai');
+        }
+
+        const ensureFolder = async (folder) => {
+            if (!app.vault.getAbstractFileByPath(folder)) {
+                await app.vault.createFolder(folder).catch(() => undefined);
+            }
+        };
+        const ensureFile = async (filePath, content) => {
+            const existing = app.vault.getAbstractFileByPath(filePath);
+            if (existing) return false;
+            await app.vault.create(filePath, content);
+            return true;
+        };
+
+        const bodyFile = app.vault.getAbstractFileByPath(bodyPath);
+        if (!bodyFile) throw new Error(`正文不存在: ${bodyPath}`);
+
+        await app.vault.adapter.write(sidecarPath, JSON.stringify(record, null, 2));
+        await app.workspace.getLeaf(false).openFile(bodyFile);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        if (app.workspace.getActiveFile()?.path !== bodyPath) {
+            throw new Error(`正文未成为活动文件: ${app.workspace.getActiveFile()?.path || '无'}`);
+        }
+
+        // 预先准备相邻章步骤文件（存在则不覆盖）
+        await ensureFolder(`${stepRoot}/第${chapter - 1}章`);
+        await ensureFolder(`${stepRoot}/第${chapter + 1}章`);
+        await ensureFile(`${stepRoot}/第${chapter - 1}章/第${chapter - 1}章_大纲摘要.md`, `# 第${chapter - 1}章 大纲摘要\n\n- **结尾钩子**：旧钩子\n`);
+        await ensureFile(`${stepRoot}/第${chapter - 1}章/第${chapter - 1}章_信息规划.md`, `# 第${chapter - 1}章 信息规划\n\n## 章末钩子\n- 钩子内容：旧内容\n`);
+        await ensureFile(`${stepRoot}/第${chapter + 1}章/第${chapter + 1}章_大纲摘要.md`, `# 第${chapter + 1}章 大纲摘要\n\n## 结尾钩子\n- 钩子内容：待定\n`);
+
+        // Obsidian 注册的命令 id 自动带插件前缀（manifest.id + ':'）
+        const commandId = 'novel-writer-ai:novel-writer-apply-distill-backflow';
+        for (let i = 0; i < 50 && !app.commands.commands[commandId]; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        const executed = app.commands.executeCommandById(commandId);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+
+        const digests = app.vault.getMarkdownFiles()
+            .filter((file) => file.path.includes('04-项目总控/剧情记忆/') && file.name.startsWith(`第${chapter}章`));
+        const digestPath = digests[0]?.path || '';
+        const digestText = digestPath ? await app.vault.read(app.vault.getAbstractFileByPath(digestPath)) : '';
+
+        const promptData = await plugin.ctxManager.gatherChapterDigests(project, `第${chapter + 1}章`);
+        const chapterDigest = (promptData?.chapter_digests || []).find((item) => item.chapterNum === chapter) || null;
+
+        const outlinePrev = await app.vault.adapter.read(`${stepRoot}/第${chapter - 1}章/第${chapter - 1}章_大纲摘要.md`);
+        const planPrev = await app.vault.adapter.read(`${stepRoot}/第${chapter - 1}章/第${chapter - 1}章_信息规划.md`);
+        const outlineNext = await app.vault.adapter.read(`${stepRoot}/第${chapter + 1}章/第${chapter + 1}章_大纲摘要.md`);
+
+        // 项目体检的时间轴链区块（真实 UI 渲染）
+        const ledgerPath = `${project}/04-项目总控/剧情记忆/时间轴链.json`;
+        await app.vault.adapter.write(ledgerPath, JSON.stringify({
+            version: 1,
+            entries: [
+                { chapter: 1, chapterName: '第1章', start: '公元-2-4-15', end: '公元-2-4-16', isFlashback: false, updatedAt: '2026-11-29T00:00:00.000Z' },
+                { chapter: 2, chapterName: '第2章', start: '公元-2-4-14', end: '公元-2-4-15', isFlashback: false, updatedAt: '2026-11-29T00:00:01.000Z' },
+            ],
+        }, null, 2));
+        plugin.openProjectHealth(project);
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+
+        return {
+            executed: Boolean(executed),
+            digestPath,
+            hasBlock: digestText.includes('NW-DISTILL:START'),
+            digestSummary: (digestText.match(/^- 章节摘要：(.*)$/m) || [])[1] || '',
+            digestHook: (digestText.match(/^- 章尾悬念：(.*)$/m) || [])[1] || '',
+            promptSummary: chapterDigest?.distillSummary || '',
+            promptHook: chapterDigest?.distillHook || '',
+            outlinePrev,
+            planPrev,
+            outlineNext,
+        };
+    }, {
+        project: PROJECT,
+        chapter: CHAPTER,
+        volume: VOLUME,
+        bodyPath: BODY,
+        sidecarPath: SIDECAR,
+        stepRoot: STEP_ROOT,
+        record: makeRecord(),
+    });
+
+    check('命令已执行', result.executed);
+    check('摘要受管块已写入', result.hasBlock, result.digestPath);
+    check('摘要字段正确', result.digestSummary.includes('林昭') && result.digestHook.includes('断剑'),
+        `${result.digestSummary} / ${result.digestHook}`);
+    check('下一章提示词数据含蒸馏摘要', result.promptSummary.includes('林昭'),
+        result.promptSummary || '（空）');
+    check('下一章提示词数据含章尾悬念', result.promptHook.includes('断剑'),
+        result.promptHook || '（空）');
+    check('上一章大纲摘要回填章尾悬念', result.outlinePrev.includes('- 章尾悬念：断剑在山门外被人捡走'));
+    check('上一章信息规划回填章末钩子', result.planPrev.includes('- 章末钩子：断剑在山门外被人捡走'));
+    check('下一章大纲摘要回填章首承接', result.outlineNext.includes('- 章首承接：清晨山门贴着封山告示'));
+    // 体检弹窗可能落在第二个 Obsidian 窗口：跨 page 收集文本
+    let healthText = '';
+    for (const candidate of context.pages()) {
+        try {
+            const locator = candidate.locator('.nw-project-health');
+            if (await locator.count() > 0) {
+                healthText += await locator.first().innerText();
+            }
+        } catch {
+            // 页面已关闭/不可访问：跳过
+        }
+    }
+    check('体检 UI 显示时间轴链区块', healthText.includes('时间轴链'), `文本 ${healthText.length} 字`);
+    check('体检 UI 显示跨章倒退问题', healthText.includes('第2章起始时间早于第1章结束'));
+    for (const candidate of context.pages()) {
+        await candidate.evaluate(() => document.querySelector('.modal-close-button')?.click()).catch(() => undefined);
+    }
+
+    const failed = CHECKS.filter((item) => !item.ok);
+    console.log(`\n合计：${CHECKS.length} 项 / 通过 ${CHECKS.length - failed.length} / 失败 ${failed.length}`);
+    if (failed.length > 0) {
+        console.error('失败项：', failed.map((item) => item.name).join('、'));
+        process.exitCode = 1;
+    }
+} catch (error) {
+    console.error('❌ E2E 探针异常:', error instanceof Error ? error.message : String(error));
+    process.exitCode = 2;
+} finally {
+    if (!KEEP_OPEN) {
+        try { if (browser) await browser.close(); } catch { /* ignore */ }
+        try { child.kill(); } catch { /* ignore */ }
+    }
+}

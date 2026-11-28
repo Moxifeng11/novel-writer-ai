@@ -17,6 +17,7 @@ import { chapterNumber } from '@/shared/chapter-ref';
 import { pjChapterDigestDir, pjChapterDigestFile } from '@/shared/paths';
 import {
     appendBackfillLine,
+    appendDistillField,
     collectBackfillTargets,
     extractAppliedFields,
     renderBackfillTarget,
@@ -37,6 +38,10 @@ export interface DistillApplyResult {
     backfillApplied: number;
     /** 相邻章摘要不存在而跳过的补写条数 */
     backfillSkipped: number;
+    /** 成功写入相邻章大纲摘要/信息规划的字段条数 */
+    outlineApplied: number;
+    /** 相邻章大纲摘要/信息规划不存在而跳过的字段条数 */
+    outlineSkipped: number;
 }
 
 /**
@@ -91,19 +96,37 @@ export async function applyDistillBackflow(
 
     let backfillApplied = 0;
     let backfillSkipped = 0;
+    let outlineApplied = 0;
+    let outlineSkipped = 0;
     for (const item of collectBackfillTargets(record)) {
+        // ① 相邻章剧情摘要（原有行为）
         const targetPath = await findChapterDigestPath(fs, project, item.targetChapter, `第${item.targetChapter}章`);
         if (!targetPath || !(await fs.exists(targetPath))) {
             backfillSkipped += 1;
-            continue;
+        } else {
+            const line = renderBackfillTarget(item);
+            await withWriteLock(targetPath, async () => {
+                const content = await fs.read(targetPath);
+                const next = appendBackfillLine(content, line);
+                if (next !== content) await fs.write(targetPath, next);
+            });
+            backfillApplied += 1;
         }
-        const line = renderBackfillTarget(item);
-        await withWriteLock(targetPath, async () => {
-            const content = await fs.read(targetPath);
-            const next = appendBackfillLine(content, line);
-            if (next !== content) await fs.write(targetPath, next);
-        });
-        backfillApplied += 1;
+
+        // ② 相邻章大纲摘要 / 信息规划（切片3）：受管块追加，不改模板原有字段
+        for (const spec of outlineFieldSpecs(item.field)) {
+            const artifactPath = await findStepArtifact(fs, project, item.targetChapter, spec.suffix);
+            if (!artifactPath) {
+                outlineSkipped += 1;
+                continue;
+            }
+            await withWriteLock(artifactPath, async () => {
+                const content = await fs.read(artifactPath);
+                const next = appendDistillField(content, spec.label, item.text);
+                if (next !== content) await fs.write(artifactPath, next);
+            });
+            outlineApplied += 1;
+        }
     }
 
     return {
@@ -111,7 +134,57 @@ export async function applyDistillBackflow(
         appliedItems: record.lines.filter((line) => line.kind !== 'PH' && line.kind !== 'OP').length,
         backfillApplied,
         backfillSkipped,
+        outlineApplied,
+        outlineSkipped,
     };
+}
+
+/**
+ * 补写字段 → 目标步骤文件的映射。
+ *
+ * 大纲摘要模板只有「结尾钩子」，信息规划模板有「开头承接/章末钩子」；
+ * 统一用受管块追加，不依赖用户模板是否被改过。
+ *
+ * @param field - 补写字段（章尾悬念/章首承接）
+ * @returns 目标文件后缀与字段名
+ */
+function outlineFieldSpecs(field: '章尾悬念' | '章首承接'): Array<{ suffix: string; label: string }> {
+    if (field === '章尾悬念') {
+        return [
+            { suffix: '_大纲摘要.md', label: '章尾悬念' },
+            { suffix: '_信息规划.md', label: '章末钩子' },
+        ];
+    }
+    return [
+        { suffix: '_大纲摘要.md', label: '章首承接' },
+        { suffix: '_信息规划.md', label: '开头承接' },
+    ];
+}
+
+/**
+ * 找某章已有的步骤文件（大纲摘要/信息规划），按章号前缀匹配。
+ *
+ * @param fs - 文件端口
+ * @param project - 项目路径
+ * @param chapterNum - 目标章号
+ * @param suffix - 文件名后缀（如 `_大纲摘要.md`）
+ * @returns 文件路径或 null
+ */
+async function findStepArtifact(
+    fs: FileSystemPort,
+    project: string,
+    chapterNum: number,
+    suffix: string,
+): Promise<string | null> {
+    const root = `${project}/03-大纲与章节/步骤结果`;
+    try {
+        const files = await fs.listFiles(root);
+        const prefix = `第${chapterNum}章`;
+        const found = files.find((file) => file.name.startsWith(prefix) && file.name.endsWith(suffix));
+        return found?.path ?? null;
+    } catch {
+        return null;
+    }
 }
 
 /**

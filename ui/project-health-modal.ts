@@ -9,6 +9,8 @@ import type NovelWriterPlugin from '@/main';
 import { listProjectIds } from '@/shared/project-catalog';
 import { projectDisplayName } from '@/domains/kernel/project-locator';
 import { analyzeProjectHealth, type ProjectHealthIssue, type ProjectHealthReport } from '@/services/project-health-service';
+import { analyzeTimelineChain, type TimelineChainReport } from '@/services/timeline-chain-service';
+import { ObsidianFileSystem } from '@/shared/file-system-port';
 import {
     createStandardFs,
     validateProjectStandard,
@@ -93,13 +95,15 @@ export class ProjectHealthModal extends Modal {
 
         const loading = this.bodyEl.createDiv({ cls: 'nw-unit-loading', text: '正在扫描项目…' });
         try {
-            const [report, standard] = await Promise.all([
+            const [report, standard, timeline] = await Promise.all([
                 analyzeProjectHealth(this.app, this.project),
                 validateProjectStandard(createStandardFs(this.app), this.project).catch(() => null),
+                analyzeTimelineChain(new ObsidianFileSystem(this.app), this.project).catch(() => null),
             ]);
             loading.remove();
             this.renderReport(report);
             if (standard) this.renderStandard(standard);
+            if (timeline) this.renderTimeline(timeline);
         } catch (error) {
             loading.remove();
             createErrorState(this.bodyEl, {
@@ -186,6 +190,60 @@ export class ProjectHealthModal extends Modal {
         main.createSpan({ cls: 'nw-project-health-label', text: issue.label });
         row.createDiv({ cls: 'nw-project-health-detail', text: issue.detail });
         row.createDiv({ cls: 'nw-project-health-path', text: issue.path });
+    }
+
+    /**
+     * 渲染时间轴链区块（跨章 backwards / 机械推进）。
+     *
+     * 账本只读；问题行不带「打开文件」（账本是 JSON，定位意义不大），
+     * 提供「打开时间轴账本」供人工核对原始记录。
+     *
+     * @param report - 时间轴链报告
+     */
+    private renderTimeline(report: TimelineChainReport): void {
+        if (!this.bodyEl) return;
+        const head = this.bodyEl.createDiv({ cls: 'nw-project-health-head' });
+        head.createEl('h3', { text: t('projectHealth.timelineTitle') });
+        head.createSpan({
+            cls: 'nw-project-health-meta',
+            text: t('projectHealth.timelineMeta', {
+                entries: String(report.entryCount),
+                issues: String(report.issues.length),
+            }),
+        });
+
+        if (report.issues.length === 0) {
+            this.bodyEl.createDiv({ cls: 'nw-project-health-detail', text: t('projectHealth.timelineOk') });
+            return;
+        }
+
+        const list = this.bodyEl.createDiv({ cls: 'nw-project-health-list' });
+        for (const issue of report.issues) {
+            const row = list.createDiv({ cls: `nw-project-health-row nw-is-${issue.severity}` });
+            const main = row.createDiv({ cls: 'nw-project-health-row-main' });
+            main.createSpan({
+                cls: 'nw-project-health-kind',
+                text: issue.severity === 'error'
+                    ? t('projectHealth.timelineError')
+                    : t('projectHealth.timelineWarning'),
+            });
+            main.createSpan({
+                cls: 'nw-project-health-label',
+                text: t('projectHealth.timelineChapter', { chapter: String(issue.chapter) }),
+            });
+            row.createDiv({ cls: 'nw-project-health-detail', text: issue.message });
+        }
+
+        const open = list.createEl('button', { cls: 'nw-btn nw-btn-secondary', text: t('projectHealth.openLedger') });
+        open.addEventListener('click', () => {
+            const file = this.app.vault.getAbstractFileByPath(report.ledgerPath);
+            if (file instanceof TFile) {
+                void this.app.workspace.getLeaf(false).openFile(file);
+                this.close();
+            } else {
+                new Notice(t('projectHealth.ledgerMissing', { path: report.ledgerPath }));
+            }
+        });
     }
 
     private renderIssue(host: HTMLElement, issue: ProjectHealthIssue): void {

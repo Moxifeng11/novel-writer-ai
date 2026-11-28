@@ -7123,6 +7123,16 @@ export const zhCN: MessageTree = {
         selection: '选段',
         error: '朗读出错：{message}',
     },
+    projectHealth: {
+        timelineTitle: '🧬 时间轴链',
+        timelineMeta: '账本 {entries} 章 · 问题 {issues} 项',
+        timelineOk: '时间轴链无倒退或机械推进。',
+        timelineError: '错误',
+        timelineWarning: '告警',
+        timelineChapter: '第{chapter}章',
+        openLedger: '打开时间轴账本',
+        ledgerMissing: '时间轴账本不存在：{path}',
+    },
     distillApply: {
         noActive: '请先打开本章正文、蒸馏清单或蒸馏侧车',
         notChapter: '当前文件不是章节产物（正文 / .蒸馏回流待确认.md / .蒸馏回流.json）',
