@@ -119,6 +119,12 @@ vi.mock('@/services/project-health-service', () => ({
         project: '项目A', mode: 'long', checkedBodies: 0, issues: [], summary: {},
     }),
 }));
+vi.mock('@/shared/distill-status', () => ({
+    scanDistillCandidates: async () => [
+        { path: '项目A/03-大纲与章节/正文/第1卷/第1章_正文.md', chapterName: '第1章', chapterNum: 1, bodyHash: 'a', status: 'missing' },
+    ],
+    summarizeDistillCandidates: () => ({ done: 0, missing: 1, stale: 0, failed: 0, processing: 0 }),
+}));
 vi.mock('@/services/timeline-chain-service', () => ({
     analyzeTimelineChain: async () => ({
         ledgerPath: '项目A/04-项目总控/剧情记忆/时间轴链.json',
@@ -161,6 +167,8 @@ describe('ProjectHealthModal · 有项目', () => {
         expect(text).toContain('项目标准');
         expect(text).toContain('时间轴链');
         expect(text).toContain('第2章起始时间早于第1章结束');
+        expect(text).toContain('蒸馏状态');
+        expect(text).toContain('缺失 1');
     });
 });
 

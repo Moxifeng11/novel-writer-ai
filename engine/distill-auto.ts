@@ -49,8 +49,10 @@ export interface AutoDistillInput {
 
 /** 自动蒸馏依赖（由 StepRunner 注入真实实现） */
 export interface AutoDistillPorts {
-    /** 是否已存在蒸馏侧车 */
+    /** 是否已存在蒸馏侧车（未提供 shouldRun 时使用） */
     hasRecord(bodyPath: string): Promise<boolean>;
+    /** 更精细的跳过判定（如正文哈希未变且已完成）；优先于 hasRecord */
+    shouldRun?(input: AutoDistillInput): Promise<boolean>;
     /** 调用模型，返回原始输出 */
     callAI(systemPrompt: string, userPrompt: string): Promise<string>;
     /** 保存清单/侧车/账本；无 C/EL 行时返回 false */
@@ -74,7 +76,11 @@ export async function runAutoDistillOnce(
     input: AutoDistillInput,
 ): Promise<AutoDistillOutcome> {
     if (!input.bodyPath) return 'skipped-empty';
-    if (await ports.hasRecord(input.bodyPath)) return 'skipped-existing';
+    if (ports.shouldRun) {
+        if (!(await ports.shouldRun(input))) return 'skipped-existing';
+    } else if (await ports.hasRecord(input.bodyPath)) {
+        return 'skipped-existing';
+    }
     const body = String(input.body ?? '').trim();
     if (!body) return 'skipped-empty';
 

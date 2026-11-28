@@ -53,7 +53,9 @@ import {
     pjTimelineLedgerFile,
     distillChecklistPathForBody,
     distillRecordPathForBody,
+    distillStatePathForBody,
 } from '@/shared/paths';
+import { serializeDistillState, type DistillState } from '@/shared/distill-state';
 import { withWriteLock } from '@/shared/write-lock';
 import { entityDir } from '@/shared/entity-reader';
 import { findBodyFileByChapterNum } from './chapter-utils';
@@ -438,11 +440,23 @@ export class StepResultSaver {
                             v4VolN || undefined,
                         );
                     } else {
-                        // 重写后正文不再含蒸馏块：清掉旧侧车，避免一键应用把上一版数据写进摘要
+                        // 重写后正文不再含 v1 蒸馏块：清掉旧侧车，避免一键应用把上一版数据写进摘要。
+                        // 但 v2 侧车是「正文后自动蒸馏」的产物，正文本身不含蒸馏行；
+                        // 这里不能删——由状态文件的正文哈希判定 stale，交给批量/自动重蒸。
                         const stalePath = distillRecordPathForBody(actualTargetPath);
                         try {
                             const staleFs = this.getFS();
-                            if (await staleFs.exists(stalePath)) await staleFs.delete(stalePath);
+                            if (await staleFs.exists(stalePath)) {
+                                const rawSidecar = await staleFs.read(stalePath);
+                                let isV2 = false;
+                                try {
+                                    const parsed = JSON.parse(rawSidecar) as { rawProtocol?: unknown };
+                                    isV2 = typeof parsed.rawProtocol === 'string' && parsed.rawProtocol.length > 0;
+                                } catch { // silent-ok: 坏侧车按 v2 保留，不删除，交给批量/人工清理
+                                    isV2 = true;
+                                }
+                                if (!isV2) await staleFs.delete(stalePath);
+                            }
                         } catch (e) { // silent-ok: 清理失败只留下旧侧车；下次保存成功会再次清理
                             log.warn('[StepResultSaver] 旧蒸馏侧车清理失败:', e);
                         }
@@ -514,7 +528,7 @@ export class StepResultSaver {
                             fm['step_timestamp'] = new Date().toISOString();
                             this.setStepTags(fm, stepKey, chapName);
                         });
-                    } catch (fmErr) {
+                    } catch (fmErr) { // silent-ok: frontmatter 补写失败不影响已落盘正文；已 log.warn
                         log.warn('[StepResultSaver] processFrontMatter 失败:', fmErr);
                     }
                 }
@@ -634,6 +648,7 @@ export class StepResultSaver {
      * @param bodyPath - 本章正文路径
      * @param chapterName - 章名
      * @param chapterNum - 章号
+     * @param options - 正文哈希/模型（用于写状态文件）
      * @returns 是否写出产物
      */
     async saveDistillArtifacts(
@@ -641,6 +656,7 @@ export class StepResultSaver {
         bodyPath: string,
         chapterName: string,
         chapterNum: number,
+        options: { bodyHash?: string; model?: string } = {},
     ): Promise<boolean> {
         const volume = Number.parseInt(bodyPath.match(/第(\d+)卷/)?.[1] ?? '', 10);
         const project = projectIdFromPath(bodyPath);
@@ -654,6 +670,7 @@ export class StepResultSaver {
                 chapterNum,
                 project,
                 Number.isFinite(volume) ? volume : undefined,
+                options,
             );
             return true;
         }
@@ -670,7 +687,49 @@ export class StepResultSaver {
             project,
             Number.isFinite(volume) ? volume : undefined,
         );
+        if (options.bodyHash) {
+            await this.writeDistillStateSafe(bodyPath, {
+                version: 1,
+                chapterName,
+                chapterNum,
+                bodyHash: options.bodyHash,
+                status: 'done',
+                ...(options.model ? { model: options.model } : {}),
+                protocolVersion: 1,
+                finishedAt: new Date().toISOString(),
+            });
+        }
         return true;
+    }
+
+    /**
+     * 写入章节蒸馏状态（processing/done/failed）。
+     *
+     * 状态文件是辅助数据；写失败只记日志，不影响正文与结果侧车。
+     *
+     * @param bodyPath - 正文路径
+     * @param state - 状态
+     * @returns 写入完成
+     * @example
+     * await saver.writeDistillState(bodyPath, { ...state, status: 'processing' });
+     */
+    async writeDistillState(bodyPath: string, state: DistillState): Promise<void> {
+        const fs = this.getFS();
+        const path = distillStatePathForBody(bodyPath);
+        await withWriteLock(path, async () => {
+            const dir = path.substring(0, path.lastIndexOf('/'));
+            if (dir) await fs.mkdir(dir).catch(() => { /* 目录已存在 */ });
+            await fs.write(path, serializeDistillState(state));
+        });
+    }
+
+    /** 状态写失败不阻断主流程 */
+    private async writeDistillStateSafe(bodyPath: string, state: DistillState): Promise<void> {
+        try {
+            await this.writeDistillState(bodyPath, state);
+        } catch (e) { // silent-ok: 状态文件是辅助数据，写失败只影响 UI 展示，不影响正文/结果
+            log.warn('[StepResultSaver] 蒸馏状态写入失败（不影响正文）:', e);
+        }
     }
 
     /**
@@ -692,6 +751,7 @@ export class StepResultSaver {
         chapterNum: number,
         project: string,
         volume?: number,
+        options: { bodyHash?: string; model?: string } = {},
     ): Promise<void> {
         const chainNotes = await this.updateTimelineLedgerAndValidateSpans(
             project,
@@ -729,6 +789,19 @@ export class StepResultSaver {
 
         if (protocol.告警.length > 0) {
             log.warn(`[StepResultSaver] ${chapterName} 蒸馏协议告警：${protocol.告警.join('；')}`);
+        }
+
+        if (options.bodyHash) {
+            await this.writeDistillStateSafe(bodyPath, {
+                version: 1,
+                chapterName,
+                chapterNum,
+                bodyHash: options.bodyHash,
+                status: 'done',
+                ...(options.model ? { model: options.model } : {}),
+                protocolVersion: 2,
+                finishedAt: new Date().toISOString(),
+            });
         }
     }
 

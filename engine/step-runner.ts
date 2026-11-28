@@ -24,9 +24,10 @@ import { auditEmotions } from './emotion-auditor';
 import './knowledge-injector';
 import { buildInjectionLedger, formatInjectionLedger, type InjectionLedgerEntry } from '@/shared/injection-ledger';
 import './writing-profile';
-import { pjBodyFile, pjBodyDir, pluginRootDirPath, distillRecordPathForBody } from '@/shared/paths';
+import { pjBodyFile, pjBodyDir, pluginRootDirPath, distillRecordPathForBody, distillStatePathForBody } from '@/shared/paths';
 import { runAutoDistillOnce } from './distill-auto';
 import { parseDistillRecord } from '@/shared/distill-records';
+import { distillBodyHash, isDistillFresh, isDistillProcessingExpired, parseDistillState, type DistillState } from '@/shared/distill-state';
 import { applyDistillBackflow } from './distill-apply-service';
 import { t } from '@/i18n';
 import { StepRunnerCallbacks, NOOP_CALLBACKS } from './step-runner-callbacks';
@@ -712,17 +713,49 @@ export class StepRunner {
         const text = String(body ?? '').trim();
         if (!bodyPath || !text) return;
 
+        const fs = this.getFS();
+        let bodyHash = distillBodyHash(text);
+        try {
+            // 以磁盘正文为准（BodyWriter 会规整段落/标题，模型原文哈希会与批量扫描不一致）
+            bodyHash = distillBodyHash(await fs.read(bodyPath));
+        } catch {
+            // 读不到磁盘正文时退回本次输出哈希
+        }
+        const statePath = distillStatePathForBody(bodyPath);
+        let state: DistillState | null = null;
+        try {
+            if (await fs.exists(statePath)) state = parseDistillState(await fs.read(statePath));
+        } catch {
+            state = null;
+        }
+        const shouldRun = async (): Promise<boolean> => {
+            if (isDistillFresh(state, bodyHash)) {
+                try {
+                    return !(await fs.exists(distillRecordPathForBody(bodyPath)));
+                } catch {
+                    return false;
+                }
+            }
+            if (state?.status === 'processing' && !isDistillProcessingExpired(state)) return false;
+            return true;
+        };
+
         this.callbacks.showProgress(t('distillApply.autoRunning'));
         try {
+            if (!(await shouldRun())) return;
+            await this.writeDistillStateSafe(bodyPath, {
+                version: 1,
+                chapterName: ctx.chapterName,
+                chapterNum: ctx.chapterNum,
+                bodyHash,
+                status: 'processing',
+                model: stepModel,
+                protocolVersion: 2,
+                startedAt: new Date().toISOString(),
+            });
             const outcome = await runAutoDistillOnce({
-                // 读不到侧车状态时按「已存在」处理：宁可少调一次，不重复烧 token
-                hasRecord: async (path) => {
-                    try {
-                        return await this.getFS().exists(distillRecordPathForBody(path));
-                    } catch {
-                        return true;
-                    }
-                },
+                hasRecord: async () => false,
+                shouldRun: async () => true,
                 callAI: async (systemPrompt, userPrompt) => {
                     const result = await this.callAIWithRetry(
                         systemPrompt,
@@ -736,7 +769,7 @@ export class StepRunner {
                     return result.content || '';
                 },
                 saveArtifacts: (raw, path, name, num) =>
-                    this.resultSaver.saveDistillArtifacts(raw, path, name, num),
+                    this.resultSaver.saveDistillArtifacts(raw, path, name, num, { bodyHash, model: stepModel }),
             }, {
                 bodyPath,
                 body: text,
@@ -751,13 +784,45 @@ export class StepRunner {
                     await this.applyWritebackFromSidecar(ctx, bodyPath);
                 }
             } else if (outcome === 'no-lines') {
+                await this.writeDistillStateSafe(bodyPath, {
+                    version: 1,
+                    chapterName: ctx.chapterName,
+                    chapterNum: ctx.chapterNum,
+                    bodyHash,
+                    status: 'failed',
+                    model: stepModel,
+                    protocolVersion: 2,
+                    finishedAt: new Date().toISOString(),
+                    error: '模型未产出 SC+EL（协议最低有效要求未满足）',
+                });
                 this.callbacks.showNotice?.(t('distillApply.autoEmpty'), 4000);
             }
         } catch (e) {
+            const message = e instanceof Error ? e.message : String(e);
+            await this.writeDistillStateSafe(bodyPath, {
+                version: 1,
+                chapterName: ctx.chapterName,
+                chapterNum: ctx.chapterNum,
+                bodyHash,
+                status: 'failed',
+                model: stepModel,
+                protocolVersion: 2,
+                finishedAt: new Date().toISOString(),
+                error: message,
+            });
             log.warn('[StepRunner] 正文后自动蒸馏失败（不影响正文）:', e);
             this.callbacks.showNotice?.(t('distillApply.autoFailed'), 5000);
         } finally {
             this.callbacks.hideProgress?.();
+        }
+    }
+
+    /** 状态写失败不阻断自动蒸馏（状态只影响 UI/批量扫描） */
+    private async writeDistillStateSafe(bodyPath: string, state: DistillState): Promise<void> {
+        try {
+            await this.resultSaver.writeDistillState(bodyPath, state);
+        } catch (e) { // silent-ok: 状态文件是辅助数据，写失败不影响正文/侧车/回写
+            log.warn('[StepRunner] 蒸馏状态写入失败（不影响正文）:', e);
         }
     }
 

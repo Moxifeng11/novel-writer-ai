@@ -18,10 +18,14 @@ import type { CommandUiPayload, CommandUiPort, VersionFileContext } from '@/shar
 import { createLogger } from '@/shared/logger';
 import { getExecutionLedger } from '@/services/execution-ledger';
 import { revealLeafCompat } from '@/shared/workspace-reveal';
-import { projectIdFromPath, resolveDistillRecordPath } from '@/shared/paths';
+import { projectIdFromPath, resolveDistillRecordPath, pjWorldview } from '@/shared/paths';
 import { parseDistillRecord } from '@/shared/distill-records';
 import { applyDistillBackflow } from '@/engine/distill-apply-service';
-import { ObsidianFileSystem } from '@/shared/file-system-port';
+import { runDistillBatch } from '@/engine/distill-batch-service';
+import { scanDistillCandidates, summarizeDistillCandidates } from '@/shared/distill-status';
+import { StepResultSaver } from '@/engine/step-result-saver';
+import { entityDir } from '@/shared/entity-reader';
+import { ObsidianFileSystem, ObsidianFrontmatter } from '@/shared/file-system-port';
 import type { ChapterVersionService } from '@/services/chapter-version-service';
 import { ChapterVersionModal } from './chapter-version-modal';
 import { RenameProjectModal } from './rename-project-modal';
@@ -497,6 +501,9 @@ export class CommandUiExecutor implements CommandUiPort {
             case CommandIds.APPLY_DISTILL_BACKFLOW:
                 await this.applyDistillBackflowFromActiveFile();
                 return true;
+            case CommandIds.RUN_DISTILL_BATCH:
+                await this.runDistillBatch(resolveProject());
+                return true;
             case CommandIds.VALIDATE_STORY_GRAPH: {
                 const project = resolveProject();
                 if (!project) {
@@ -709,6 +716,108 @@ export class CommandUiExecutor implements CommandUiPort {
         }
         if (result.backflowErrors && result.backflowErrors.length > 0) {
             showWarningNotice(t('distillApply.backflowPartial', { error: result.backflowErrors.join('；') }));
+        }
+    }
+
+    /**
+     * 批量蒸馏：扫描缺失/过时/失败章节，确认后逐章执行，可取消。
+     *
+     * @param project - 当前项目
+     */
+    private async runDistillBatch(project: string | undefined): Promise<void> {
+        const { app, plugin } = this.deps;
+        if (!project) {
+            showWarningNotice(t('distillBatch.noProject'));
+            return;
+        }
+        const fs = new ObsidianFileSystem(app);
+        const all = await scanDistillCandidates(fs, project);
+        const summary = summarizeDistillCandidates(all);
+        const pending = all.filter((item) => item.status === 'missing' || item.status === 'stale' || item.status === 'failed');
+        if (pending.length === 0) {
+            showSuccessNotice(t('distillBatch.allDone'));
+            return;
+        }
+        const confirmed = await OperationConfirmModal.confirm(app, {
+            title: t('distillBatch.confirmTitle'),
+            description: t('distillBatch.confirmDesc', {
+                total: String(pending.length),
+                missing: String(summary.missing),
+                stale: String(summary.stale),
+                failed: String(summary.failed),
+            }),
+            warning: t('distillBatch.confirmWarning'),
+            confirmText: t('distillBatch.confirmText'),
+            cancelText: t('distillBatch.cancelText'),
+        });
+        if (!confirmed) return;
+
+        let projectBrief = '';
+        try {
+            if (await fs.exists(pjWorldview(project))) projectBrief = (await fs.read(pjWorldview(project))).slice(0, 300);
+        } catch { // silent-ok: 项目背景是可选上下文，读不到就不注入
+            projectBrief = '';
+        }
+        let characterRoster = '';
+        try {
+            const files = await fs.listFiles(entityDir(project, 'characters'));
+            characterRoster = files.filter((file) => file.name.endsWith('.md')).slice(0, 20)
+                .map((file) => file.name.replace(/\.md$/, '')).join('、');
+        } catch { // silent-ok: 角色名册是可选上下文，读不到就不注入
+            characterRoster = '';
+        }
+
+        const saver = new StepResultSaver({
+            app,
+            fs,
+            frontmatter: new ObsidianFrontmatter(app),
+            deps: { getPlugin: () => plugin },
+        });
+        const notice = new Notice(t('distillBatch.running'), 0);
+        let cancelled = false;
+        try {
+            const cancelButton = notice.messageEl.createEl('button', { text: t('distillBatch.cancel') });
+            cancelButton.addEventListener('click', () => {
+                cancelled = true;
+                cancelButton.disabled = true;
+            });
+        } catch { // silent-ok: 通知栏不支持按钮时只能等当前章节结束；不影响批量执行
+        }
+
+        try {
+            const result = await runDistillBatch({
+                fs,
+                callAI: async (systemPrompt, userPrompt, signal) => {
+                    const response = await plugin.aiEngine.callAI(systemPrompt, userPrompt, undefined, 0.3, 8192, { signal });
+                    return response?.content || '';
+                },
+                saveArtifacts: (raw, path, name, num, hash) =>
+                    saver.saveDistillArtifacts(raw, path, name, num, { bodyHash: hash }),
+                writeState: (path, state) => saver.writeDistillState(path, state),
+                onProgress: (done, total, candidate) => notice.setMessage(t('distillBatch.progress', {
+                    done: String(done),
+                    total: String(total),
+                    chapter: candidate.chapterName,
+                })),
+                isCancelled: () => cancelled,
+                projectBrief,
+                characterRoster,
+            }, pending);
+            notice.hide();
+            if (result.cancelled) {
+                showWarningNotice(t('distillBatch.cancelled', {
+                    saved: String(result.saved),
+                    failed: String(result.failed),
+                }));
+            } else {
+                showSuccessNotice(t('distillBatch.done', {
+                    saved: String(result.saved),
+                    failed: String(result.failed),
+                }), { timeout: 8000 });
+            }
+        } catch (error) {
+            notice.hide();
+            showErrorNotice(error instanceof Error ? error.message : String(error));
         }
     }
 

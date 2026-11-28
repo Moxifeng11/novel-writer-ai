@@ -151,13 +151,16 @@ describe('蒸馏回流落盘', () => {
             'DT|公元-2-4-20|公元-2-4-20|清晨|清晨|对话|高|山门对峙|清晨山门',
             '[蒸馏完毕]',
         ].join('\n');
-        const ok = await saver.saveDistillArtifacts(raw, bodyPath, '第9章', 9);
+        const ok = await saver.saveDistillArtifacts(raw, bodyPath, '第9章', 9, { bodyHash: 'hash-9' });
         expect(ok).toBe(true);
 
         const recordPath = '测试项目/03-大纲与章节/正文/第1卷/第9章_正文.蒸馏回流.json';
         const record = JSON.parse(await fs.read(recordPath)) as { version: number; rawProtocol: string };
         expect(record.version).toBe(2);
         expect(record.rawProtocol).toContain('SC|1|山门');
+        const statePath = '测试项目/03-大纲与章节/正文/第1卷/第9章_正文.蒸馏状态.json';
+        const state = JSON.parse(await fs.read(statePath)) as { status: string; bodyHash: string; protocolVersion: number };
+        expect(state).toMatchObject({ status: 'done', bodyHash: 'hash-9', protocolVersion: 2 });
         const checklist = await fs.read('测试项目/03-大纲与章节/正文/第1卷/第9章_正文.蒸馏回流待确认.md');
         expect(checklist).toContain('云笔协议 v2');
         expect(checklist).toContain('主角事件线（EL）');

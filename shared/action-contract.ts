@@ -96,6 +96,7 @@ export const ACTION_KIND_OVERRIDES: Readonly<Record<string, ActionKind>> = Objec
     'outline-expand': 'write-setting',
     'worldview': 'write-setting',
     'apply-distill-backflow': 'write-setting',
+    'distill-batch': 'write-setting',
 });
 
 /**

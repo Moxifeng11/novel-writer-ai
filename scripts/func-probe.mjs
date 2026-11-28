@@ -207,6 +207,8 @@ const distill = obsidianEval(
       hasAutoPrompt: bundle.includes('结构化提取助手') && bundle.includes('EL|已经历事件线') && bundle.includes('[蒸馏完毕]'),
       hasApplyCommand: !!(p.registry && typeof p.registry.has === 'function'
           && p.registry.has('novel-writer-apply-distill-backflow')),
+      hasBatchCommand: !!(p.registry && typeof p.registry.has === 'function'
+          && p.registry.has('novel-writer-distill-batch')),
       bundleBytes: bundle.length,
     });})()`,
 );
@@ -224,6 +226,8 @@ if (!distill.ok) {
         d ? (d.hasAutoPrompt ? '产物含协议 v2 提示词与哨兵' : '产物未命中协议 v2 提示词（构建产物过期？）') : '无法解析');
     record('蒸馏回流 · 一键应用命令已注册', !!d && d.hasApplyCommand === true,
         d ? (d.hasApplyCommand ? 'registry 含 novel-writer-apply-distill-backflow' : 'registry 未注册该命令') : '无法解析');
+    record('蒸馏回流 · 批量蒸馏命令已注册', !!d && d.hasBatchCommand === true,
+        d ? (d.hasBatchCommand ? 'registry 含 novel-writer-distill-batch' : 'registry 未注册该命令') : '无法解析');
 }
 
 finish();

@@ -10,6 +10,7 @@ import { listProjectIds } from '@/shared/project-catalog';
 import { projectDisplayName } from '@/domains/kernel/project-locator';
 import { analyzeProjectHealth, type ProjectHealthIssue, type ProjectHealthReport } from '@/services/project-health-service';
 import { analyzeTimelineChain, type TimelineChainReport } from '@/services/timeline-chain-service';
+import { scanDistillCandidates, summarizeDistillCandidates, type DistillCandidate } from '@/shared/distill-status';
 import { ObsidianFileSystem } from '@/shared/file-system-port';
 import {
     createStandardFs,
@@ -95,15 +96,18 @@ export class ProjectHealthModal extends Modal {
 
         const loading = this.bodyEl.createDiv({ cls: 'nw-unit-loading', text: '正在扫描项目…' });
         try {
-            const [report, standard, timeline] = await Promise.all([
+            const fs = new ObsidianFileSystem(this.app);
+            const [report, standard, timeline, distill] = await Promise.all([
                 analyzeProjectHealth(this.app, this.project),
                 validateProjectStandard(createStandardFs(this.app), this.project).catch(() => null),
-                analyzeTimelineChain(new ObsidianFileSystem(this.app), this.project).catch(() => null),
+                analyzeTimelineChain(fs, this.project).catch(() => null),
+                scanDistillCandidates(fs, this.project).catch(() => [] as DistillCandidate[]),
             ]);
             loading.remove();
             this.renderReport(report);
             if (standard) this.renderStandard(standard);
             if (timeline) this.renderTimeline(timeline);
+            this.renderDistillStatus(distill);
         } catch (error) {
             loading.remove();
             createErrorState(this.bodyEl, {
@@ -243,6 +247,38 @@ export class ProjectHealthModal extends Modal {
             } else {
                 new Notice(t('projectHealth.ledgerMissing', { path: report.ledgerPath }));
             }
+        });
+    }
+
+    /**
+     * 渲染蒸馏状态区块（缺失/过时/失败/进行中/已完成）。
+     *
+     * @param candidates - 扫描结果
+     */
+    private renderDistillStatus(candidates: DistillCandidate[]): void {
+        if (!this.bodyEl) return;
+        const summary = summarizeDistillCandidates(candidates);
+        const head = this.bodyEl.createDiv({ cls: 'nw-project-health-head' });
+        head.createEl('h3', { text: t('projectHealth.distillTitle') });
+        head.createSpan({
+            cls: 'nw-project-health-meta',
+            text: t('projectHealth.distillMeta', {
+                done: String(summary.done),
+                missing: String(summary.missing),
+                stale: String(summary.stale),
+                failed: String(summary.failed),
+            }),
+        });
+        if (summary.missing + summary.stale + summary.failed + summary.processing === 0) {
+            this.bodyEl.createDiv({ cls: 'nw-project-health-detail', text: t('projectHealth.distillOk') });
+            return;
+        }
+        this.bodyEl.createDiv({
+            cls: 'nw-project-health-detail',
+            text: t('projectHealth.distillPending', {
+                processing: String(summary.processing),
+                total: String(candidates.length),
+            }),
         });
     }
 

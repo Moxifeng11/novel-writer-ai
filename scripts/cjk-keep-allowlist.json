@@ -150,6 +150,11 @@
       "path": "engine/distill-backflow-service.ts",
       "reason": "回写人物卡/承诺账本/时间线看板时使用的中文字段名与章节标签，是既有文件格式契约",
       "reclassifiedAs": "structured"
+    },
+    {
+      "path": "engine/distill-batch-service.ts",
+      "reason": "批量蒸馏写进状态文件的失败原因（用户可见的 蒸馏状态.json 内容），属于落盘数据",
+      "reclassifiedAs": "structured"
     }
   ],
   "triage": [

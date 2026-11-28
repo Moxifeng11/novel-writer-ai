@@ -124,6 +124,7 @@ docs/research/yunbi/
 | **蒸馏回流切片2（跨章聚合 + 一键应用 + 自动触发）** | `shared/timeline-ledger.ts`、`shared/distill-apply.ts`、`engine/distill-apply-service.ts`、`engine/distill-auto.ts` | `607d8248` + `17c63259` |
 | **蒸馏回流切片3（E2E + 时间轴体检 UI + 大纲承接应用）** | `scripts/distill-e2e-probe.mjs`、`services/timeline-chain-service.ts`、`ui/project-health-modal.ts` | `e5db287a` |
 | **蒸馏回流切片4（云笔运行时协议 v2 + 权威回写）** | `shared/distill-protocol.ts`、`engine/distill-backflow-{plan,service}.ts` | `78de9fb4` |
+| **蒸馏回流切片5（状态机 + 过时检测 + 批量队列 + 体检状态）** | `shared/distill-state.ts`、`shared/distill-status.ts`、`engine/distill-batch-service.ts` | 本次提交 |
 
 ## 未落地的部分
 
@@ -158,3 +159,10 @@ docs/research/yunbi/
 3. **模式**：`distillBackflowMode` 新增 `writeback`——正文后自动蒸馏并回写权威数据；默认仍是 `parse`（待确认）。一键应用命令对 v2 侧车会同时写摘要与权威数据。
 
 E2E 探针扩展为 15 项：v1 清单/相邻章补写 + v2 摘要/人物/承诺/时间线 + 体检 UI，全部通过（零 AI token）。
+
+**切片5 已补齐（2026-11-29，闭环状态机）**：
+
+1. **章节级蒸馏状态**：正文同目录 `.蒸馏状态.json` 记录 `status`（pending/processing/done/failed）、`bodyHash`、模型、协议版本、失败原因；正文哈希剥离 frontmatter，自动蒸馏与批量扫描同口径。
+2. **过时检测**：正文变化后状态与结果侧车不再直接删除（v2 侧车由自动蒸馏产生），由哈希比对判 `stale`；v1 内嵌蒸馏侧车仍按旧逻辑清理。
+3. **批量队列**：命令「🧬 批量蒸馏」扫描缺失/过时/失败章节，确认后逐章执行（约 2k tokens/章），可取消；失败只写状态不改正文。
+4. **体检可见**：项目体检新增「🧬 蒸馏状态」区块（完成/缺失/过时/失败/进行中）。

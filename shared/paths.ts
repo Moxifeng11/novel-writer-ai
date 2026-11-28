@@ -321,6 +321,8 @@ export function pjBodyFile(project: string, volN: number, chapN: number) { retur
 const DISTILL_CHECKLIST_SUFFIX = '.蒸馏回流待确认.md';
 /** 蒸馏机器侧车后缀（与正文同目录；供「一键应用」消费） */
 const DISTILL_RECORD_SUFFIX = '.蒸馏回流.json';
+/** 蒸馏状态后缀（与正文同目录；记录哈希/状态/失败原因） */
+const DISTILL_STATE_SUFFIX = '.蒸馏状态.json';
 
 /**
  * 正文对应的蒸馏人读清单路径：`第N章_正文.md` → `第N章_正文.蒸馏回流待确认.md`。
@@ -341,6 +343,33 @@ export function distillChecklistPathForBody(bodyPath: string) { return bodyPath.
  * distillRecordPathForBody('书/正文/第1章_正文.md') // '书/正文/第1章_正文.蒸馏回流.json'
  */
 export function distillRecordPathForBody(bodyPath: string) { return bodyPath.replace(/\.md$/, DISTILL_RECORD_SUFFIX); }
+
+/**
+ * 正文对应的蒸馏状态路径：`第N章_正文.md` → `第N章_正文.蒸馏状态.json`。
+ *
+ * @param bodyPath - 正文路径
+ * @returns 状态文件路径
+ * @example
+ * distillStatePathForBody('书/正文/第1章_正文.md') // '书/正文/第1章_正文.蒸馏状态.json'
+ */
+export function distillStatePathForBody(bodyPath: string) { return bodyPath.replace(/\.md$/, DISTILL_STATE_SUFFIX); }
+
+/**
+ * 从正文/清单/侧车/状态路径反推蒸馏状态路径。
+ *
+ * @param path - 当前文件路径
+ * @returns 状态路径或 null
+ * @example
+ * resolveDistillStatePath('书/正文/第1章_正文.蒸馏回流待确认.md') // '书/正文/第1章_正文.蒸馏状态.json'
+ */
+export function resolveDistillStatePath(path: string): string | null {
+    const text = String(path ?? '');
+    if (text.endsWith(DISTILL_STATE_SUFFIX)) return text;
+    if (text.endsWith(DISTILL_RECORD_SUFFIX)) return `${text.slice(0, -DISTILL_RECORD_SUFFIX.length)}${DISTILL_STATE_SUFFIX}`;
+    if (text.endsWith(DISTILL_CHECKLIST_SUFFIX)) return `${text.slice(0, -DISTILL_CHECKLIST_SUFFIX.length)}${DISTILL_STATE_SUFFIX}`;
+    if (text.endsWith('.md')) return distillStatePathForBody(text);
+    return null;
+}
 
 /**
  * 从任意蒸馏产物/正文路径反推机器侧车路径。
