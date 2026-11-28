@@ -201,10 +201,10 @@ const distill = obsidianEval(
     try { bundle = await app.vault.adapter.read('.obsidian/plugins/${PLUGIN_ID}/main.js'); } catch(e) { bundle=''; }
     return JSON.stringify({
       mode,
-      modeOk: ['off','parse','inject','auto'].includes(mode),
+      modeOk: ['off','parse','inject','auto','writeback'].includes(mode),
       hasPlaceholder: bundle.includes('distillLines'),
       hasContract: bundle.includes('蒸馏回流待确认'),
-      hasAutoPrompt: bundle.includes('蒸馏回流提取器'),
+      hasAutoPrompt: bundle.includes('结构化提取助手') && bundle.includes('EL|已经历事件线') && bundle.includes('[蒸馏完毕]'),
       hasApplyCommand: !!(p.registry && typeof p.registry.has === 'function'
           && p.registry.has('novel-writer-apply-distill-backflow')),
       bundleBytes: bundle.length,
@@ -221,7 +221,7 @@ if (!distill.ok) {
     record('蒸馏回流 · 产物含契约与占位', okBundle,
         d ? (okBundle ? `main.js ${Math.round(d.bundleBytes / 1024)} KB 含 distillLines 与清单名` : 'main.js 未命中（构建产物过期？）') : '无法解析');
     record('蒸馏回流 · auto 后置蒸馏已接入', !!d && d.modeOk === true && d.hasAutoPrompt === true,
-        d ? (d.hasAutoPrompt ? '产物含蒸馏提取器提示词' : '产物未命中提取器提示词（构建产物过期？）') : '无法解析');
+        d ? (d.hasAutoPrompt ? '产物含协议 v2 提示词与哨兵' : '产物未命中协议 v2 提示词（构建产物过期？）') : '无法解析');
     record('蒸馏回流 · 一键应用命令已注册', !!d && d.hasApplyCommand === true,
         d ? (d.hasApplyCommand ? 'registry 含 novel-writer-apply-distill-backflow' : 'registry 未注册该命令') : '无法解析');
 }
