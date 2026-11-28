@@ -5,8 +5,8 @@
   "baseline": {
     "version": "4.97.5",
     "tests": {
-      "files": 1049,
-      "cases": 10886
+      "files": 1052,
+      "cases": 10904
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-29",
+      "group": "G2",
+      "summary": "第 126 轮（T9 蒸馏回流切片4：云笔运行时协议 v2 + 权威数据回写，任务板 ZC-20261129-01）：先做运行时还原（不是只看文档）——从 aixiaoshuojia.cn 前端 bundle + 真实项目 6153 只读 API 还原云笔实际蒸馏链路：正文后自动蒸馏、章节 蒸馏状态/正文快照哈希、SC/EL/PE/PI/CR/CF/T/OL/EI/OLU/DT/DL 协议、[蒸馏完毕] 哨兵、SC+EL 最低有效、PUT /distill/status、POST /distill/save、event-lines upsert、角色物品、待兑现事项、/distill/timeline 等写回端点；固化 docs/research/yunbi/runtime-flow.md。落地：①shared/distill-protocol.ts 全协议解析/校验/截断检测/同构提示词（项目背景/历法/角色名册/前章场景/正文/活跃 OL 清单）；②侧车 v2（rawProtocol 重建）；③engine/distill-backflow-plan.ts 把协议映射为人物连续性/承诺/时间线/关系队列；④engine/distill-backflow-service.ts 回写人物卡（已知信息/伤势/持有物品/当前位置/当前情绪，带章名去重）、承诺账本、时间线看板；CR 只进关系变更待确认队列，不直接改权威数值；⑤一键应用对 v2 同时写摘要与权威数据；⑥新增 distillBackflowMode=writeback（正文后自动蒸馏并回写，默认仍 parse）。验证：新增 26 例（协议10/计划4/回写服务2/v2侧车与应用扩展），相关 39 例全绿；开发 vault E2E 15/15（v1 清单 + v2 摘要/人物/承诺/时间线 + 体检 UI）；preflight EXIT=0（1052 文件 / 10904 通过 + 3 跳过）。",
+      "evidence": "78de9fb4 + docs/research/yunbi/runtime-flow.md + shared/distill-protocol.ts + engine/distill-backflow-{plan,service}.ts + tests/unit/{shared/distill-protocol,engine/distill-backflow-plan,engine/distill-backflow-service}.test.ts + scripts/distill-e2e-probe.mjs"
+    },
     {
       "date": "2026-11-29",
       "group": "G2",

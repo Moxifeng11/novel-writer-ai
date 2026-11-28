@@ -123,7 +123,7 @@ docs/research/yunbi/
 | **蒸馏回流（18 项中的 11 项 + 双向补写 + T 行链式）** | `shared/distill-contract.ts`、`shared/timeline-chain.ts` | `30ea0f66` |
 | **蒸馏回流切片2（跨章聚合 + 一键应用 + 自动触发）** | `shared/timeline-ledger.ts`、`shared/distill-apply.ts`、`engine/distill-apply-service.ts`、`engine/distill-auto.ts` | `607d8248` + `17c63259` |
 | **蒸馏回流切片3（E2E + 时间轴体检 UI + 大纲承接应用）** | `scripts/distill-e2e-probe.mjs`、`services/timeline-chain-service.ts`、`ui/project-health-modal.ts` | `e5db287a` |
-| **蒸馏回流切片4（云笔运行时协议 v2 + 权威回写）** | `shared/distill-protocol.ts`、`engine/distill-backflow-{plan,service}.ts` | 本次提交 |
+| **蒸馏回流切片4（云笔运行时协议 v2 + 权威回写）** | `shared/distill-protocol.ts`、`engine/distill-backflow-{plan,service}.ts` | `78de9fb4` |
 
 ## 未落地的部分
 
