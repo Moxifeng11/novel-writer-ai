@@ -5,8 +5,8 @@
   "baseline": {
     "version": "4.97.5",
     "tests": {
-      "files": 1054,
-      "cases": 10911
+      "files": 1056,
+      "cases": 10916
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-29",
+      "group": "G2",
+      "summary": "第 129 轮（T9 切片7：云笔 GEO 地图消费链 + SC 到访 + 章节状态镜像）：运行时还原：云笔地图为扁平节点（父地图ID/类型/等级），地图内容访问记录分 来源=outline（已规划）与 来源=distill（已来过，SC 主角在场）；故事地图 UI 为层级/网络画布+地点树+属性面板，正文生成消费地图/到访上下文。落地：①shared/scene-visits.ts + 04-项目总控/剧情记忆/场景到访.json，SC 主角在场=1 落为 visited（dedupe/章号），一键回写；②ui/world-map-modal.ts 按地点卡 所在世界/区域 组层级树，显示类型/重要度/到访徽标/详情，可打开地点卡或进入既有「生成地点」，命令 novel-writer-world-map；③正文 allLocs 并入「地图到访」摘要（仅当前章之前）；④章节 frontmatter 镜像 蒸馏状态/蒸馏时间/正文快照哈希/蒸馏失败原因。验证：preflight EXIT=0（1056 文件 / 10916 通过 + 3 跳过）；开发 vault E2E 19/19（新增场景到访回写 + 世界地图层级/到访 UI）。",
+      "evidence": "9f5930b0 + shared/scene-visits.ts + ui/world-map-modal.ts + shared/frontmatter-schema.ts + tests/unit/shared/scene-visits.test.ts + tests/unit/ui/world-map-modal.test.ts + scripts/distill-e2e-probe.mjs + docs/research/yunbi/runtime-flow.md §7"
+    },
     {
       "date": "2026-11-29",
       "group": "G2",

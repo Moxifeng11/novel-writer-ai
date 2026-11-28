@@ -126,7 +126,7 @@ docs/research/yunbi/
 | **蒸馏回流切片4（云笔运行时协议 v2 + 权威回写）** | `shared/distill-protocol.ts`、`engine/distill-backflow-{plan,service}.ts` | `78de9fb4` |
 | **蒸馏回流切片5（状态机 + 过时检测 + 批量队列 + 体检状态）** | `shared/distill-state.ts`、`shared/distill-status.ts`、`engine/distill-batch-service.ts` | `fed9ea4c` |
 | **蒸馏回流切片6（CR 直接回写 / DL 接 TTS / 批量 writeback）** | `engine/distill-backflow-service.ts`、`ui/tts/tts-player.ts`、`ui/command-ui-executor.ts` | `b0cbf266` |
-| **切片7（GEO 地图消费链 + SC 到访 + 章节状态镜像）** | `shared/scene-visits.ts`、`ui/world-map-modal.ts`、`shared/frontmatter-schema.ts` | 本次提交 |
+| **切片7（GEO 地图消费链 + SC 到访 + 章节状态镜像）** | `shared/scene-visits.ts`、`ui/world-map-modal.ts`、`shared/frontmatter-schema.ts` | `9f5930b0` |
 
 ## 未落地的部分
 
