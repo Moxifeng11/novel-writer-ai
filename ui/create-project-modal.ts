@@ -14,6 +14,7 @@ import './full-writer/fanfic-settings-utils';
 import { suggestProjectName, validateProjectName } from '@/shared/project-name';
 import { CREATION_MODE_SPECS, type CreationMode, type CreationModeMeta } from '@/shared/creation-mode';
 import '@/shared/story-structure';
+import { prepareSideDrawer } from '@/ui/components/side-drawer';
 import { StorySettingsEditor } from './story-settings-form';
 import { createLongNovelProject } from './services/project-create-service';
 import { onNodeDoc } from '@/shared/dom-window';
@@ -61,6 +62,7 @@ export class CreateProjectModal extends Modal {
      */
     onOpen(): void {
         this.modalEl.addClass('nw-scope', 'nw-modal', 'nw-create-project-modal');
+        prepareSideDrawer(this);
         const { contentEl } = this;
 
         contentEl.empty();

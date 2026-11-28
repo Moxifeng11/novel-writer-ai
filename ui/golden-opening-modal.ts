@@ -1,6 +1,7 @@
 import { copyText } from '@/shared/clipboard';
 import { t } from '@/i18n';
 import { ModalDirtyGuard } from '@/ui/components/modal-dirty-guard';
+import { prepareSideDrawer } from '@/ui/components/side-drawer';
 import { progressHandle } from '@/utils/helpers';
 import { App, Modal, Notice, TFile, TFolder } from 'obsidian';
 import NovelWriterPlugin from '@/main';
@@ -156,6 +157,7 @@ export class GoldenOpeningModal extends Modal {
      */
     onOpen(): void {
         this.modalEl.addClass('nw-scope');
+        prepareSideDrawer(this, true);
         const { contentEl } = this;
         const wrapper = contentEl.parentElement as HTMLElement;
         if (wrapper) {

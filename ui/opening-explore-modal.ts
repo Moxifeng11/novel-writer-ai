@@ -17,6 +17,7 @@ import {
 import { loadOpeningExplore, saveOpeningExploreStep } from '@/engine/opening-explore-service';
 import { getSettingLibPath } from '@/shared/paths';
 import { createLogger } from '@/shared/logger';
+import { prepareSideDrawer } from '@/ui/components/side-drawer';
 import { t } from '@/i18n';
 
 const log = createLogger('OpeningExploreModal');
@@ -47,6 +48,7 @@ export class OpeningExploreModal extends Modal {
     /** 打开时加载。 */
     onOpen(): void {
         this.modalEl.addClass('nw-scope', 'nw-modal');
+        prepareSideDrawer(this);
         this.titleEl.setText(t('openingExplore.title'));
         this.contentEl.empty();
         this.contentEl.addClass('nw-opening-explore');

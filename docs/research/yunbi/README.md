@@ -128,6 +128,7 @@ docs/research/yunbi/
 | **蒸馏回流切片6（CR 直接回写 / DL 接 TTS / 批量 writeback）** | `engine/distill-backflow-service.ts`、`ui/tts/tts-player.ts`、`ui/command-ui-executor.ts` | `b0cbf266` |
 | **切片7（GEO 地图消费链 + SC 到访 + 章节状态镜像）** | `shared/scene-visits.ts`、`ui/world-map-modal.ts`、`shared/frontmatter-schema.ts` | `9f5930b0` |
 | **切片8（11 步开书探讨 + 待确认正文 + 自动爽约 + 地图网络/图片/计划到访）** | `shared/opening-explore.ts`、`ui/opening-explore-modal.ts`、`engine/pending-body-service.ts`、`engine/scene-visit-sync.ts`、`engine/promise-ledger.ts`、`engine/image-generation-service.ts` | `80b36cbd` |
+| **切片9（写作仓 UI 复核 + 右侧抽屉 + 主工作台入口）** | `ui/components/side-drawer.ts`、`ui/home-view.ts`、`domains/long/tool-catalog.ts`、`styles-src/48-side-drawer-and-workbench.css` | 本轮 |
 
 ## 未落地的部分
 
@@ -197,3 +198,13 @@ E2E 探针扩展为 19 项（新增场景到访回写 + 世界地图层级/到�
 6. **注意力 sandwich 底部**：正文内置模板 user prompt 末尾统一追加「动笔前最后核对」三条（顶部 L0-L3 保持），自定义模板不覆盖。
 
 E2E 探针扩展为 26 项（新增计划到访生成、网络布局、AI 生图入口、开书探讨写入设定库、待确认正文弃用）。
+
+**切片9 已补齐（2026-11-29，写作仓真实界面复核）**：
+
+1. **入口补齐**：开书探讨/世界地图/待确认正文进入长篇快捷工具目录；项目空态与主页 CTA 不再只到命令面板，「新建长篇」直接进入创建项目流程。
+2. **右侧抽屉**：`ui/components/side-drawer.ts::prepareSideDrawer` 统一 520px（地图 720px）全高侧抽屉，同一窗口只保留一个；新建项目、脑洞构思、黄金开篇、开书探讨、地图、待确认正文复用 Obsidian Modal 生命周期与未保存守卫。
+3. **开书探讨布局**：改为横向步骤流 + 单步引导区 + 快速想法卡 + 大输入区，避免居中双栏挤压。
+4. **地图交互**：网络图支持滚轮缩放、节点拖动与连线同步；树/网络切换与右侧详情保留。
+5. **视觉收敛**：主页只留任务中心/体检/设置，其余收进「更多工具」；主题描边降为弱色，新增工具图标走 Obsidian `setIcon`，不再新增 emoji 图标。
+
+验证：写作仓只读截图复核（无项目空态）；开发 vault E2E 27/27（新增节点拖动、抽屉单实例回归）。

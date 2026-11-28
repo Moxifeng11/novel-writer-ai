@@ -95,6 +95,21 @@
     font-size: 12px;
 }
 
+.nw-world-map-graph-hint {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+.nw-world-map-graph-node {
+    cursor: grab;
+}
+
+.nw-world-map-graph-node:active {
+    cursor: grabbing;
+}
+
 .nw-world-map-svg {
     flex: 1 1 auto;
     width: 100%;

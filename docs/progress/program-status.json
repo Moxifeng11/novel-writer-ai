@@ -572,6 +572,12 @@
   "changelog": [
     {
       "date": "2026-11-29",
+      "group": "G5",
+      "summary": "第 131 轮（写作仓真实 UI 复核 + 云笔式右侧抽屉 + 主工作台入口）：只读复核写作仓（无项目，不塞测试数据），确认缺陷：开书探讨/地图/待确认未进主工作流、居中弹窗双栏挤压、主页重复 CTA、多个 Modal 叠层。①ui/components/side-drawer.ts::prepareSideDrawer 统一 520px（地图 720px）全高右侧抽屉，直接 close 旧 Modal 保证单实例，保留未保存守卫；新建项目/开书探讨/地图/待确认统一接入。②主页只留任务中心/体检/设置，其余收进更多工具；新建长篇直接进创建流程；工具目录接入开书探讨/地图/待确认，新增图标走 Obsidian setIcon。③开书探讨改横向步骤流+大输入区；地图网络图支持滚轮缩放、节点拖动与连线同步。④主题描边弱化为 --nw-border-subtle。验证：写作仓只读截图复核；开发 vault E2E 27/27（新增节点拖动）；preflight EXIT=0（1060 文件 / 10940 通过 + 3 跳过）。",
+      "evidence": "ui/components/side-drawer.ts + ui/home-view.ts + ui/world-map-modal.ts + ui/opening-explore-modal.ts + ui/pending-bodies-modal.ts + ui/create-project-modal.ts + domains/long/tool-catalog.ts + styles-src/48-side-drawer-and-workbench.css + styles-src/47-opening-explore.css + scripts/distill-e2e-probe.mjs"
+    },
+    {
+      "date": "2026-11-29",
       "group": "G2",
       "summary": "第 130 轮（写作闭环补齐：地图计划到访/网络/图片 + 11 步开书探讨 + 待确认正文 + 自动爽约 + 注意力 sandwich 底部）：①engine/scene-visit-sync.ts 扫描 Scene展开 的 location/characters 生成 outline 计划到访，Scene展开落盘增量刷新、地图打开全量重建；地图新增 SVG 径向网络布局、别名解析、在场人物、正文关联要素、本地地图图片（地点卡 地图图片 + 附件目录）与 OpenAI 兼容 /images/generations AI 生图（图片模型需显式配置），allLocs 并入「地图计划」；②shared/opening-explore.ts + ui/opening-explore-modal.ts：11 步引导（引导说明/输入占位/3 条快速想法），情节脉络依赖前 9 步，答案写 01-世界架构/设定库.md 受管块随 settingLib 进上下文；③engine/pending-body-service.ts + ui/pending-bodies-modal.ts + 命令 novel-writer-pending-bodies：扫描 .pending，预览后采用/弃用，采用走 BodyWriter.adoptPending；④承诺账本新增截止章/优先级列（旧 9 列兼容），蒸馏回写后按当前章自动置 expired 爽约；⑤正文内置 user prompt 末尾统一追加「动笔前最后核对」三条，形成注意力 sandwich。验证：preflight EXIT=0（1060 文件 / 10940 通过 + 3 跳过）。",
       "evidence": "80b36cbd + shared/scene-visits.ts + engine/scene-visit-sync.ts + ui/world-map-modal.ts + ui/world-map-layout.ts + engine/location-image-service.ts + shared/opening-explore.ts + ui/opening-explore-modal.ts + engine/opening-explore-service.ts + engine/pending-body-service.ts + ui/pending-bodies-modal.ts + engine/promise-ledger.ts + engine/distill-backflow-service.ts + shared/body-closing-checklist.ts + engine/prompts/template-utils.ts + tests/unit/shared/opening-explore.test.ts + tests/unit/ui/world-map-layout.test.ts + tests/unit/shared/scene-visits.test.ts + tests/unit/engine/promise-ledger.test.ts + engine/image-generation-service.ts + shared/map-image-prompt.ts + tests/unit/shared/map-image-prompt.test.ts"

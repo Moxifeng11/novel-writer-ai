@@ -30,6 +30,7 @@ import type { ChapterVersionService } from '@/services/chapter-version-service';
 import { ChapterVersionModal } from './chapter-version-modal';
 import { RenameProjectModal } from './rename-project-modal';
 import { CreateProjectModal } from './create-project-modal';
+import { listProjectIds } from '@/shared/project-catalog';
 import { PreResearchModal } from './pre-research-modal';
 import { ModeDocumentModal } from './mode-document-modal';
 import { OperationConfirmModal } from './components/progress';
@@ -495,7 +496,8 @@ export class CommandUiExecutor implements CommandUiPort {
             case CommandIds.OPENING_EXPLORE: {
                 const project = resolveProject();
                 if (!project) {
-                    showWarningNotice(t('openingExplore.noProject'));
+                    if (listProjectIds(app).length === 0) new CreateProjectModal(app, plugin).open();
+                    else showWarningNotice(t('openingExplore.noProject'));
                     return true;
                 }
                 new OpeningExploreModal(app, project).open();

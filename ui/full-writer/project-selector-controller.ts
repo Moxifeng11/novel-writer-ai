@@ -402,6 +402,14 @@ export class ProjectSelectorController {
                 else new CreateProjectModal(this.app, this.plugin).open();
             };
             if (this.selectedMode === 'long') {
+                const exploreBtn = heroCard.createEl('button', {
+                    text: t('fullwriter.selector.exploreBtn'),
+                    cls: 'novel-writer-fw-hero-btn novel-writer-fw-hero-btn-secondary',
+                    attr: { title: t('fullwriter.selector.exploreTip') },
+                });
+                exploreBtn.onclick = () => {
+                    this.deps.executeCommand(CommandIds.OPENING_EXPLORE);
+                };
                 const agentBtn = heroCard.createEl('button', {
                     text: t('fullwriter.selector.agentCreateBtn'),
                     cls: 'novel-writer-fw-hero-btn novel-writer-fw-hero-btn-secondary',

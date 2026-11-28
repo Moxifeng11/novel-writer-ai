@@ -1,38 +1,48 @@
 /* 47-opening-explore.css — 开书探讨（11 步引导） */
 
 .nw-opening-explore {
-    min-height: 460px;
+    min-height: 0;
+    height: 100%;
 }
 
 .nw-opening-explore-content {
     display: flex;
-    gap: 12px;
-    min-height: 440px;
+    flex-direction: column;
+    gap: 10px;
+    height: 100%;
+    min-height: 0;
 }
 
 .nw-opening-explore-steps {
-    flex: 0 0 220px;
-    overflow: auto;
-    padding: 6px;
-    border: 1px solid var(--background-modifier-border);
-    border-radius: 8px;
-    background: var(--background-secondary);
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 0 0 8px;
+    border-bottom: 1px solid var(--background-modifier-border);
+    scrollbar-width: thin;
 }
 
 .nw-opening-explore-progress {
-    padding: 4px 8px 8px;
+    flex: 0 0 auto;
+    padding: 5px 8px 5px 0;
     color: var(--text-muted);
-    font-size: 12px;
+    font-size: 11px;
+    white-space: nowrap;
 }
 
 .nw-opening-explore-step {
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 8px;
+    gap: 4px;
+    padding: 5px 7px;
+    border: 1px solid transparent;
     border-radius: 6px;
     cursor: pointer;
-    color: var(--text-normal);
+    color: var(--text-muted);
+    white-space: nowrap;
 }
 
 .nw-opening-explore-step:hover {
@@ -65,12 +75,8 @@
 }
 
 .nw-opening-explore-step-title {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 13px;
+    flex: 0 0 auto;
+    font-size: 11px;
 }
 
 .nw-opening-explore-step-state {
@@ -81,11 +87,9 @@
 .nw-opening-explore-main {
     flex: 1 1 auto;
     min-width: 0;
+    min-height: 0;
     overflow: auto;
-    padding: 12px 14px;
-    border: 1px solid var(--background-modifier-border);
-    border-radius: 8px;
-    background: var(--background-secondary);
+    padding: 4px 0 0;
 }
 
 .nw-opening-explore-main h3 {
@@ -107,19 +111,21 @@
 }
 
 .nw-opening-explore-ideas {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     gap: 6px;
-    margin: 8px 0;
+    margin: 10px 0;
 }
 
 .nw-opening-explore-idea {
-    padding: 3px 9px;
-    border-radius: 12px;
-    border: 1px solid var(--interactive-accent);
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--background-modifier-border);
     background: var(--background-primary);
     color: var(--text-normal);
     font-size: 12px;
+    line-height: 1.5;
+    text-align: left;
     cursor: pointer;
 }
 
@@ -129,7 +135,7 @@
 
 .nw-opening-explore-input {
     width: 100%;
-    min-height: 160px;
+    min-height: 220px;
     resize: vertical;
     padding: 8px;
     font-size: 13px;

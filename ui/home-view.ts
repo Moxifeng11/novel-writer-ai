@@ -123,22 +123,29 @@ export class HomeView extends ItemView {
         this.actionButton(actions, t('home.projectHealth'), 'nw-btn-secondary', () => {
             this.plugin.openProjectHealth();
         });
-        this.actionButton(actions, t('home.assetRegistry'), 'nw-btn-secondary', () => {
+        this.actionButton(actions, t('home.settings'), 'nw-btn-secondary', () => {
+            this.plugin.openPluginSettings();
+        });
+        const more = actions.createEl('details', { cls: 'nw-home-more' });
+        more.createEl('summary', { text: t('home.moreTools') });
+        const moreActions = more.createDiv({ cls: 'nw-home-more-actions' });
+        moreActions.addEventListener('click', () => { more.open = false; });
+        this.actionButton(moreActions, t('home.assetRegistry'), 'nw-btn-secondary', () => {
             this.plugin.openAssetRegistry();
         });
-        this.actionButton(actions, t('home.planningCanvas'), 'nw-btn-secondary', () => {
+        this.actionButton(moreActions, t('home.planningCanvas'), 'nw-btn-secondary', () => {
             void this.plugin.openPlanningCanvas();
         });
-        this.actionButton(actions, t('home.memoryGraph'), 'nw-btn-secondary', () => {
+        this.actionButton(moreActions, t('home.memoryGraph'), 'nw-btn-secondary', () => {
             void this.plugin.openMemoryGraph();
         });
-        this.actionButton(actions, t('home.usageLedger'), 'nw-btn-secondary', () => {
+        this.actionButton(moreActions, t('home.usageLedger'), 'nw-btn-secondary', () => {
             this.plugin.openUsageLedger();
         });
-        this.actionButton(actions, t('home.backupCenter'), 'nw-btn-secondary', () => {
+        this.actionButton(moreActions, t('home.backupCenter'), 'nw-btn-secondary', () => {
             this.plugin.openBackupCenter();
         });
-        this.actionButton(actions, t('home.onboarding'), 'nw-btn-secondary', () => {
+        this.actionButton(moreActions, t('home.onboarding'), 'nw-btn-secondary', () => {
             this.plugin.openOnboarding();
         });
     }
@@ -165,12 +172,16 @@ export class HomeView extends ItemView {
                 text: count > 0 ? t('home.enterMode', { mode: modeName }) : t('home.createMode', { mode: modeName }),
             });
             button.addEventListener('click', () => {
-                if (mode === 'long') {
+                if (mode === 'long' && count > 0) {
                     void this.plugin.openFullWriterHome();
                     return;
                 }
                 void this.plugin.commandUiPort?.executeCommand(
-                    mode === 'short' ? CommandIds.CREATE_SHORT : CommandIds.CREATE_SCRIPT,
+                    mode === 'long'
+                        ? CommandIds.CREATE_PROJECT
+                        : mode === 'short'
+                            ? CommandIds.CREATE_SHORT
+                            : CommandIds.CREATE_SCRIPT,
                 );
             });
         }
@@ -191,11 +202,11 @@ export class HomeView extends ItemView {
             card.createEl('h4', { text: t('home.noProjectTitle') });
             card.createEl('p', { text: t('home.noProjectDesc') });
             const actions = card.createDiv({ cls: 'nw-home-next-actions' });
-            this.actionButton(actions, t('home.importExample'), 'nw-btn-primary', () => {
-                void this.plugin.commandUiPort?.executeCommand(CommandIds.IMPORT_EXAMPLE);
+            this.actionButton(actions, t('home.newLong'), 'nw-btn-primary', () => {
+                void this.plugin.commandUiPort?.executeCommand(CommandIds.CREATE_PROJECT);
             });
-            this.actionButton(actions, t('home.newLong'), 'nw-btn-secondary', () => {
-                void this.plugin.openFullWriterHome();
+            this.actionButton(actions, t('home.importExample'), 'nw-btn-secondary', () => {
+                void this.plugin.commandUiPort?.executeCommand(CommandIds.IMPORT_EXAMPLE);
             });
             return;
         }

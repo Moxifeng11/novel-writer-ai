@@ -55,6 +55,7 @@
  *   - styles-src/45-world-map.css
  *   - styles-src/46-pending-bodies.css
  *   - styles-src/47-opening-explore.css
+ *   - styles-src/48-side-drawer-and-workbench.css
  *
  * 修改样式请编辑 styles-src/ 下对应源文件，然后运行 npm run build:styles
  * （npm run build 与 preflight 均已包含该步骤 / 一致性校验）。
@@ -32276,6 +32277,21 @@ button.nw-fw-checkup-btn--detail {
     font-size: 12px;
 }
 
+.nw-world-map-graph-hint {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+.nw-world-map-graph-node {
+    cursor: grab;
+}
+
+.nw-world-map-graph-node:active {
+    cursor: grabbing;
+}
+
 .nw-world-map-svg {
     flex: 1 1 auto;
     width: 100%;
@@ -32572,38 +32588,48 @@ button.nw-fw-checkup-btn--detail {
 /* 47-opening-explore.css — 开书探讨（11 步引导） */
 
 .nw-opening-explore {
-    min-height: 460px;
+    min-height: 0;
+    height: 100%;
 }
 
 .nw-opening-explore-content {
     display: flex;
-    gap: 12px;
-    min-height: 440px;
+    flex-direction: column;
+    gap: 10px;
+    height: 100%;
+    min-height: 0;
 }
 
 .nw-opening-explore-steps {
-    flex: 0 0 220px;
-    overflow: auto;
-    padding: 6px;
-    border: 1px solid var(--background-modifier-border);
-    border-radius: 8px;
-    background: var(--background-secondary);
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 0 0 8px;
+    border-bottom: 1px solid var(--background-modifier-border);
+    scrollbar-width: thin;
 }
 
 .nw-opening-explore-progress {
-    padding: 4px 8px 8px;
+    flex: 0 0 auto;
+    padding: 5px 8px 5px 0;
     color: var(--text-muted);
-    font-size: 12px;
+    font-size: 11px;
+    white-space: nowrap;
 }
 
 .nw-opening-explore-step {
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 8px;
+    gap: 4px;
+    padding: 5px 7px;
+    border: 1px solid transparent;
     border-radius: 6px;
     cursor: pointer;
-    color: var(--text-normal);
+    color: var(--text-muted);
+    white-space: nowrap;
 }
 
 .nw-opening-explore-step:hover {
@@ -32636,12 +32662,8 @@ button.nw-fw-checkup-btn--detail {
 }
 
 .nw-opening-explore-step-title {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 13px;
+    flex: 0 0 auto;
+    font-size: 11px;
 }
 
 .nw-opening-explore-step-state {
@@ -32652,11 +32674,9 @@ button.nw-fw-checkup-btn--detail {
 .nw-opening-explore-main {
     flex: 1 1 auto;
     min-width: 0;
+    min-height: 0;
     overflow: auto;
-    padding: 12px 14px;
-    border: 1px solid var(--background-modifier-border);
-    border-radius: 8px;
-    background: var(--background-secondary);
+    padding: 4px 0 0;
 }
 
 .nw-opening-explore-main h3 {
@@ -32678,19 +32698,21 @@ button.nw-fw-checkup-btn--detail {
 }
 
 .nw-opening-explore-ideas {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     gap: 6px;
-    margin: 8px 0;
+    margin: 10px 0;
 }
 
 .nw-opening-explore-idea {
-    padding: 3px 9px;
-    border-radius: 12px;
-    border: 1px solid var(--interactive-accent);
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--background-modifier-border);
     background: var(--background-primary);
     color: var(--text-normal);
     font-size: 12px;
+    line-height: 1.5;
+    text-align: left;
     cursor: pointer;
 }
 
@@ -32700,7 +32722,7 @@ button.nw-fw-checkup-btn--detail {
 
 .nw-opening-explore-input {
     width: 100%;
-    min-height: 160px;
+    min-height: 220px;
     resize: vertical;
     padding: 8px;
     font-size: 13px;
@@ -32716,4 +32738,210 @@ button.nw-fw-checkup-btn--detail {
     flex-wrap: wrap;
     gap: 8px;
     margin-top: 10px;
+}
+/* 48-side-drawer-and-workbench.css — 云笔式右侧抽屉 + 工作台视觉收敛 */
+
+:root {
+    --nw-drawer-wide: min(720px, 94vw);
+    --nw-border-subtle: color-mix(in srgb, var(--background-modifier-border) 42%, transparent);
+}
+
+/* ── 右侧抽屉：沿用 Obsidian Modal 生命周期，不另造关闭/焦点逻辑 ── */
+.modal-container:has(> .modal.nw-side-drawer) {
+    align-items: stretch;
+    justify-content: flex-end;
+    padding: 0;
+    background: transparent;
+}
+
+.modal.nw-side-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    transform: none;
+    width: var(--nw-drawer-primary, min(520px, 92vw));
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-left: 1px solid var(--nw-border-subtle);
+    border-radius: 0;
+    box-shadow: -20px 0 48px rgba(0, 0, 0, 0.28);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.modal.nw-side-drawer.nw-drawer--wide {
+    width: var(--nw-drawer-wide);
+}
+
+.nw-side-drawer .modal-title {
+    flex: 0 0 auto;
+    padding: 16px 48px 12px 18px;
+    margin: 0;
+    border-bottom: 1px solid var(--nw-border-subtle);
+    font-size: 16px;
+}
+
+.nw-side-drawer .modal-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 14px 16px 18px;
+}
+
+.nw-side-drawer .modal-close-button {
+    top: 12px;
+    right: 12px;
+}
+
+@media (max-width: 760px) {
+    .modal.nw-side-drawer,
+    .modal.nw-side-drawer.nw-drawer--wide {
+        width: 100vw;
+        max-width: 100vw;
+    }
+}
+
+/* ── 创作主页：一个主 CTA，次要工具收进「更多工具」 ── */
+.nw-home {
+    max-width: 1180px;
+}
+
+.nw-home-hero {
+    align-items: flex-start;
+    border-color: var(--nw-border-subtle);
+    border-radius: 12px;
+}
+
+.nw-home-hero-text {
+    min-width: 240px;
+}
+
+.nw-home-hero-actions {
+    justify-content: flex-end;
+    max-width: 560px;
+}
+
+.nw-home-hero-actions .nw-btn-secondary,
+.nw-home-more-actions .nw-btn-secondary {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-muted);
+    box-shadow: none;
+}
+
+.nw-home-hero-actions .nw-btn-secondary:hover,
+.nw-home-more-actions .nw-btn-secondary:hover {
+    background: var(--background-modifier-hover);
+    color: var(--text-normal);
+}
+
+.nw-home-more {
+    position: relative;
+}
+
+.nw-home-more > summary {
+    padding: 6px 10px;
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-size: 12px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.nw-home-more > summary::-webkit-details-marker {
+    display: none;
+}
+
+.nw-home-more > summary:hover {
+    background: var(--background-modifier-hover);
+    color: var(--text-normal);
+}
+
+.nw-home-more-actions {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(120px, 1fr));
+    gap: 4px;
+    min-width: 260px;
+    padding: 8px;
+    border: 1px solid var(--nw-border-subtle);
+    border-radius: 10px;
+    background: var(--background-primary);
+    box-shadow: var(--shadow-l);
+}
+
+.nw-home-mode-card {
+    border-color: var(--nw-border-subtle);
+    border-radius: 12px;
+    transition: border-color 0.16s ease, transform 0.16s ease, background-color 0.16s ease;
+}
+
+.nw-home-mode-card:hover {
+    border-color: var(--interactive-accent);
+    transform: translateY(-1px);
+}
+
+.nw-home-next {
+    border-color: var(--nw-border-subtle);
+}
+
+.nw-home-next-actions {
+    align-items: center;
+}
+
+.nw-home .nw-empty-state {
+    min-height: 120px;
+    padding: 22px;
+}
+
+.nw-home .nw-empty-state-icon svg {
+    width: 40px;
+    height: 40px;
+}
+
+/* ── 快捷工具：弱化整片描边，只保留分组与选中态 ── */
+.nw-quick-tools .nw-qt-group-title {
+    border-bottom-color: var(--nw-border-subtle);
+}
+
+.nw-quick-tools .nw-qt-tool {
+    border-color: var(--nw-border-subtle);
+    background: var(--background-primary);
+}
+
+.nw-quick-tools .nw-qt-tool:hover {
+    border-color: var(--interactive-accent);
+}
+
+.nw-quick-tools .nw-qt-group-count {
+    background: var(--nw-border-subtle);
+}
+
+/* ── 抽屉内通用层级 ── */
+.nw-side-drawer .nw-world-map-tree,
+.nw-side-drawer .nw-world-map-graph,
+.nw-side-drawer .nw-world-map-detail,
+.nw-side-drawer .nw-pending-bodies-list,
+.nw-side-drawer .nw-pending-bodies-detail,
+.nw-side-drawer .nw-opening-explore-main {
+    border-color: var(--nw-border-subtle);
+}
+
+.nw-side-drawer .nw-world-map-actions,
+.nw-side-drawer .nw-pending-bodies-actions,
+.nw-side-drawer .nw-opening-explore-actions {
+    position: sticky;
+    bottom: 0;
+    padding-top: 10px;
+    padding-bottom: 2px;
+    background: var(--background-secondary);
 }

@@ -32,6 +32,8 @@ const BODY = `${PROJECT}/03-大纲与章节/正文/第${VOLUME}卷/第${CHAPTER}
 const SIDECAR = `${PROJECT}/03-大纲与章节/正文/第${VOLUME}卷/第${CHAPTER}章_正文.蒸馏回流.json`;
 const STEP_ROOT = `${PROJECT}/03-大纲与章节/步骤结果/第${VOLUME}卷`;
 const CHECKS = [];
+const UI_SHOT_DIR = 'tmp/ui-review-shots';
+fs.mkdirSync(UI_SHOT_DIR, { recursive: true });
 
 function check(name, ok, detail = '') {
     CHECKS.push({ name, ok: Boolean(ok), detail });
@@ -363,6 +365,25 @@ try {
     }
     check('世界地图可切换网络布局', networkClicked && graphInfo.svg > 0 && graphInfo.nodes > 0,
         `svg=${graphInfo.svg} nodes=${graphInfo.nodes} view=${graphInfo.viewChars ?? 0}B`);
+
+    // 节点拖动：圆心坐标与 viewBox 内位置应实际改变
+    const circle = page.locator('.nw-world-map-graph-node circle').first();
+    let dragMoved = false;
+    if (await circle.count() > 0) {
+        const before = await circle.evaluate((el) => ({ x: Number(el.getAttribute('cx')), y: Number(el.getAttribute('cy')) }));
+        const box = await circle.boundingBox();
+        if (box) {
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await page.mouse.down();
+            await page.mouse.move(box.x + box.width / 2 + 64, box.y + box.height / 2 + 42, { steps: 8 });
+            await page.mouse.up();
+            await sleep(250);
+            const after = await circle.evaluate((el) => ({ x: Number(el.getAttribute('cx')), y: Number(el.getAttribute('cy')) }));
+            dragMoved = Math.abs(after.x - before.x) > 1 || Math.abs(after.y - before.y) > 1;
+        }
+    }
+    check('世界地图节点可拖动', dragMoved);
+    await page.screenshot({ path: `${UI_SHOT_DIR}/e2e-world-map.png` }).catch(() => undefined);
     for (const candidate of context.pages()) {
         await candidate.evaluate(() => document.querySelector('.modal-close-button')?.click()).catch(() => undefined);
     }
@@ -404,6 +425,7 @@ try {
     }, `${PROJECT}/01-世界架构/设定库.md`);
     check('开书探讨答案写入设定库受管块', exploreFilled && settingLibText.includes('NW-EXPLORE:hook:START') && settingLibText.includes('E2E 开篇钩子'),
         settingLibText.includes('NW-EXPLORE') ? '含 NW-EXPLORE 标记' : '设定库未写入');
+    await page.screenshot({ path: `${UI_SHOT_DIR}/e2e-opening-explore.png` }).catch(() => undefined);
     for (const candidate of context.pages()) {
         await candidate.evaluate(() => document.querySelector('.modal-close-button')?.click()).catch(() => undefined);
     }
@@ -431,6 +453,7 @@ try {
         }
     }
     check('待确认正文 UI 列出 .pending', pendingText.includes('第9章'), pendingText.slice(0, 80));
+    await page.screenshot({ path: `${UI_SHOT_DIR}/e2e-pending-bodies.png` }).catch(() => undefined);
     let discarded = false;
     for (const candidate of context.pages()) {
         try {

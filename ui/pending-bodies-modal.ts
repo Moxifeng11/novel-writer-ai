@@ -13,6 +13,7 @@ import {
     type PendingBodyItem,
 } from '@/engine/pending-body-service';
 import { showErrorNotice, showSuccessNotice } from '@/ui/components/notice-helpers';
+import { prepareSideDrawer } from '@/ui/components/side-drawer';
 import { t } from '@/i18n';
 
 /**
@@ -37,6 +38,7 @@ export class PendingBodiesModal extends Modal {
     /** 打开时加载。 */
     onOpen(): void {
         this.modalEl.addClass('nw-scope', 'nw-modal');
+        prepareSideDrawer(this);
         this.titleEl.setText(t('pendingBodies.title'));
         this.contentEl.empty();
         this.contentEl.addClass('nw-pending-bodies');

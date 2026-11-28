@@ -9,7 +9,7 @@
 | `engine/` | 349 | 1970 | 1969 | 100% | 1251 | 1251 | 100% | 0 |
 | `services/` | 67 | 299 | 299 | 100% | 312 | 312 | 100% | 0 |
 | `shared/` | 285 | 2481 | 2479 | 100% | 163 | 163 | 100% | 0 |
-| `ui/` | 311 | 1184 | 1184 | 100% | 687 | 686 | 100% | 0 |
+| `ui/` | 312 | 1185 | 1185 | 100% | 687 | 686 | 100% | 0 |
 
 ## 缺口最大的文件（按未注释导出数）
 
@@ -85,5 +85,6 @@
 | `ui/components/progress/progress-bar.ts` | 1 | 1 | 100% | — |
 | `ui/components/progress/step-list.ts` | 1 | 1 | 100% | — |
 | `ui/components/progress/task-card.ts` | 1 | 1 | 100% | — |
+| `ui/components/side-drawer.ts` | 1 | 1 | 100% | — |
 | `ui/components/smart-chart.ts` | 1 | 1 | 100% | — |
 | `ui/services/co-write-facade.ts` | 1 | 1 | 100% | — |

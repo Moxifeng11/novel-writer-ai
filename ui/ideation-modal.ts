@@ -10,6 +10,7 @@ import { showErrorNotice, showSuccessNotice } from '@/ui/components/notice-helpe
 import { t } from '@/i18n';
 import { progressHandle } from '@/utils/helpers';
 import { ModalDirtyGuard } from './components/modal-dirty-guard';
+import { prepareSideDrawer } from './components/side-drawer';
 
 
 const log = createLogger('IdeationModal');
@@ -112,6 +113,7 @@ export class IdeationModal extends Modal {
      */
     onOpen(): void {
         this.modalEl.addClass('nw-scope');
+        prepareSideDrawer(this, true);
         const { contentEl } = this;
         const wrapper = contentEl.parentElement as HTMLElement;
         if (wrapper) {

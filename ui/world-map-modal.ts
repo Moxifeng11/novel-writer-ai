@@ -27,6 +27,7 @@ import { syncOutlineSceneVisits } from '@/engine/scene-visit-sync';
 import { clearLocationImage, saveLocationImage } from '@/engine/location-image-service';
 import { generateImage } from '@/engine/image-generation-service';
 import { GenerateLocationModal } from './generate-location-modal';
+import { prepareSideDrawer } from '@/ui/components/side-drawer';
 import { layoutMapGraph, MAP_GRAPH_HEIGHT, MAP_GRAPH_WIDTH, type MapGraphNodeInput } from './world-map-layout';
 import { t } from '@/i18n';
 
@@ -69,6 +70,8 @@ export class WorldMapModal extends Modal {
     private selectedName = '';
     private layoutMode: LayoutMode = 'tree';
     private zoom = 1;
+    /** 网络图节点拖动偏移（布局坐标系；切换布局/缩放时保留） */
+    private networkOffsets = new Map<string, { x: number; y: number }>();
 
     /**
      * @param app - Obsidian 应用
@@ -84,6 +87,7 @@ export class WorldMapModal extends Modal {
     /** 打开时加载。 */
     onOpen(): void {
         this.modalEl.addClass('nw-scope', 'nw-modal');
+        prepareSideDrawer(this, true);
         this.titleEl.setText(t('worldMap.title'));
         this.contentEl.empty();
         this.contentEl.addClass('nw-world-map');
@@ -309,7 +313,7 @@ export class WorldMapModal extends Modal {
         }
     }
 
-    /** 网络布局（SVG 径向层级图） */
+    /** 网络布局（SVG 径向层级图；滚轮缩放 + 节点拖动） */
     private renderNetwork(host: HTMLElement): void {
         const inputs: MapGraphNodeInput[] = [...this.nodes.values()].map((node) => ({
             id: node.name,
@@ -319,6 +323,7 @@ export class WorldMapModal extends Modal {
         const layout = layoutMapGraph(inputs, MAP_GRAPH_WIDTH, MAP_GRAPH_HEIGHT);
         const wrapper = host.createDiv({ cls: 'nw-world-map-graph' });
         const bar = wrapper.createDiv({ cls: 'nw-world-map-graph-bar' });
+        bar.createSpan({ cls: 'nw-world-map-graph-hint', text: t('worldMap.interactionHint') });
         const zoomOut = bar.createEl('button', { cls: 'nw-btn nw-btn-secondary', text: '−' });
         zoomOut.setAttribute('aria-label', t('worldMap.zoomOut'));
         zoomOut.addEventListener('click', () => { this.zoom = Math.max(0.5, this.zoom / 1.25); this.renderView(); });
@@ -335,13 +340,24 @@ export class WorldMapModal extends Modal {
         svg.setAttribute('viewBox', `${(MAP_GRAPH_WIDTH - vw) / 2} ${(MAP_GRAPH_HEIGHT - vh) / 2} ${vw} ${vh}`);
         svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
         wrapper.appendChild(svg);
+        svg.addEventListener('wheel', (event) => {
+            event.preventDefault();
+            this.zoom = Math.min(3, Math.max(0.5, this.zoom * (event.deltaY > 0 ? 0.9 : 1.1)));
+            this.renderView();
+        }, { passive: false });
 
-        const points = new Map(layout.points.map((point) => [point.id, point]));
+        const positions = new Map<string, { x: number; y: number }>();
+        for (const point of layout.points) {
+            const offset = this.networkOffsets.get(point.id) ?? { x: 0, y: 0 };
+            positions.set(point.id, { x: point.x + offset.x, y: point.y + offset.y });
+        }
         for (const edge of layout.edges) {
-            const from = points.get(edge.from);
-            const to = points.get(edge.to);
+            const from = positions.get(edge.from);
+            const to = positions.get(edge.to);
             if (!from || !to) continue;
             const line = createSvg('line');
+            line.dataset.from = edge.from;
+            line.dataset.to = edge.to;
             line.setAttribute('x1', String(from.x));
             line.setAttribute('y1', String(from.y));
             line.setAttribute('x2', String(to.x));
@@ -351,27 +367,69 @@ export class WorldMapModal extends Modal {
         }
         for (const point of layout.points) {
             const node = this.nodes.get(point.id.toLowerCase());
-            if (!node) continue;
+            const position = positions.get(point.id);
+            if (!node || !position) continue;
             const group = createSvg('g');
             group.addClass('nw-world-map-graph-node');
             group.dataset.name = node.name;
             const circle = createSvg('circle');
-            circle.setAttribute('cx', String(point.x));
-            circle.setAttribute('cy', String(point.y));
+            circle.setAttribute('cx', String(position.x));
+            circle.setAttribute('cy', String(position.y));
             circle.setAttribute('r', String(point.depth === 0 ? 12 : 7));
             if (node.visitedChapters.length > 0) group.addClass('is-visited');
             else if (node.plannedChapters.length > 0) group.addClass('is-planned');
             group.appendChild(circle);
             const label = createSvg('text');
-            label.setAttribute('x', String(point.x));
-            label.setAttribute('y', String(point.y + (point.depth === 0 ? 26 : 18)));
+            label.setAttribute('x', String(position.x));
+            label.setAttribute('y', String(position.y + (point.depth === 0 ? 26 : 18)));
             label.setAttribute('text-anchor', 'middle');
             label.addClass('nw-world-map-graph-label');
             label.textContent = node.name;
             group.appendChild(label);
             group.addEventListener('click', () => this.select(node));
+            this.attachNodeDrag(svg, group, node.name, positions);
             svg.appendChild(group);
         }
+    }
+
+    /** 节点拖动：移动节点本身与相关连线，偏移保留到本次弹窗生命周期 */
+    private attachNodeDrag(
+        svg: SVGSVGElement,
+        group: SVGGElement,
+        name: string,
+        positions: Map<string, { x: number; y: number }>,
+    ): void {
+        group.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0) return;
+            const base = positions.get(name);
+            if (!base) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const start = clientToSvg(svg, event);
+            const offset = this.networkOffsets.get(name) ?? { x: 0, y: 0 };
+            const node = this.nodes.get(name.toLowerCase());
+            if (node) this.select(node);
+            group.setPointerCapture(event.pointerId);
+            const move = (ev: PointerEvent): void => {
+                const current = clientToSvg(svg, ev);
+                const dx = current.x - start.x;
+                const dy = current.y - start.y;
+                const next = { x: base.x + dx, y: base.y + dy };
+                positions.set(name, next);
+                this.networkOffsets.set(name, { x: offset.x + dx, y: offset.y + dy });
+                updateNetworkNodePosition(svg, name, positions);
+            };
+            let finished = false;
+            const finish = (): void => {
+                if (finished) return;
+                finished = true;
+                group.removeEventListener('pointermove', move);
+                if (group.hasPointerCapture(event.pointerId)) group.releasePointerCapture(event.pointerId);
+            };
+            group.addEventListener('pointermove', move);
+            group.addEventListener('pointerup', finish, { once: true });
+            group.addEventListener('pointercancel', finish, { once: true });
+        });
     }
 
     /** 选中节点的详情 */
@@ -581,6 +639,46 @@ export class WorldMapModal extends Modal {
     /** 打开既有生成地点弹窗（不另造写入口） */
     private openGenerator(): void {
         new GenerateLocationModal(this.app, this.plugin).open();
+    }
+}
+
+/** 指针坐标 → SVG 布局坐标 */
+function clientToSvg(svg: SVGSVGElement, event: PointerEvent): { x: number; y: number } {
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return { x: 0, y: 0 };
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    return { x: point.x, y: point.y };
+}
+
+/** 拖动后同步节点与连线坐标 */
+function updateNetworkNodePosition(
+    svg: SVGSVGElement,
+    name: string,
+    positions: Map<string, { x: number; y: number }>,
+): void {
+    const point = positions.get(name);
+    if (!point) return;
+    for (const el of svg.querySelectorAll('.nw-world-map-graph-node')) {
+        if (el.getAttribute('data-name') !== name) continue;
+        const circle = el.querySelector('circle');
+        const label = el.querySelector('text');
+        circle?.setAttribute('cx', String(point.x));
+        circle?.setAttribute('cy', String(point.y));
+        if (label) {
+            const radius = Number(circle?.getAttribute('r') ?? 7);
+            label.setAttribute('x', String(point.x));
+            label.setAttribute('y', String(point.y + (radius >= 12 ? 26 : 18)));
+        }
+    }
+    for (const element of svg.querySelectorAll('line')) {
+        if (element.dataset.from === name) {
+            element.setAttribute('x1', String(point.x));
+            element.setAttribute('y1', String(point.y));
+        }
+        if (element.dataset.to === name) {
+            element.setAttribute('x2', String(point.x));
+            element.setAttribute('y2', String(point.y));
+        }
     }
 }
 

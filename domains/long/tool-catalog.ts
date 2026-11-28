@@ -22,6 +22,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
         buttons: [
             { label: '新建项目', labelKey: 'toolCatalog.long.tool.createProject', desc: '新建长篇小说或同人项目', descKey: 'toolCatalog.long.tool.createProjectDesc', icon: '📁', commandId: CommandIds.CREATE_PROJECT },
             { label: '脑洞构思工坊', labelKey: 'toolCatalog.long.tool.ideation', desc: '题材发散、创意评估、核心概念提炼', descKey: 'toolCatalog.long.tool.ideationDesc', icon: '💡', commandId: CommandIds.IDEATION },
+            { label: '开书探讨', labelKey: 'toolCatalog.long.tool.openingExplore', desc: '11 步问出开篇、世界观、主角与核心冲突，写入设定库', descKey: 'toolCatalog.long.tool.openingExploreDesc', icon: 'compass', commandId: CommandIds.OPENING_EXPLORE },
             { label: '黄金开篇工坊', labelKey: 'toolCatalog.long.tool.goldenOpening', desc: '黄金三章设计、钩子生成、节奏分析', descKey: 'toolCatalog.long.tool.goldenOpeningDesc', icon: '🌟', commandId: CommandIds.GOLDEN_OPENING },
             { label: 'AI 全书规划', labelKey: 'toolCatalog.long.tool.planBook', desc: 'AI 辅助规划整本书的分卷大纲', descKey: 'toolCatalog.long.tool.planBookDesc', icon: '📋', commandId: CommandIds.PLAN_BOOK },
             { label: '续写规划', labelKey: 'toolCatalog.long.tool.continueChapters', desc: '规划下一章/下一卷的内容方向', descKey: 'toolCatalog.long.tool.continueChaptersDesc', icon: '🔄', commandId: CommandIds.CONTINUE_CHAPTERS },
@@ -43,6 +44,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
             { label: '实体管理', labelKey: 'toolCatalog.long.tool.entityManager', desc: '统一查看与管理人物/地点/势力/物品', descKey: 'toolCatalog.long.tool.entityManagerDesc', icon: '👥', commandId: CommandIds.ENTITY_MANAGER },
             { label: '统一生成实体', labelKey: 'toolCatalog.long.tool.entityGenerate', desc: '一次生成人物/地点/势力/物品并做完整性校验', descKey: 'toolCatalog.long.tool.entityGenerateDesc', icon: '✨', commandId: CommandIds.ENTITY_GENERATE },
             { label: '生成世界观', labelKey: 'toolCatalog.long.tool.worldview', desc: '用 AI 生成世界观设定', descKey: 'toolCatalog.long.tool.worldviewDesc', icon: '🌍', commandId: CommandIds.WORLDVIEW },
+            { label: '世界地图', labelKey: 'toolCatalog.long.tool.worldMap', desc: '查看地点层级/网络、计划与实际到访、相关要素与地图图片', descKey: 'toolCatalog.long.tool.worldMapDesc', icon: 'map', commandId: CommandIds.WORLD_MAP },
             { label: '生成人物', labelKey: 'toolCatalog.long.tool.character', desc: '创建新角色及其档案', descKey: 'toolCatalog.long.tool.characterDesc', icon: '👤', commandId: CommandIds.CHARACTER },
             { label: '生成势力', labelKey: 'toolCatalog.long.tool.faction', desc: '定义势力/组织关系', descKey: 'toolCatalog.long.tool.factionDesc', icon: '🏰', commandId: CommandIds.FACTION },
             { label: '生成地点', labelKey: 'toolCatalog.long.tool.location', desc: '创建故事场景地点', descKey: 'toolCatalog.long.tool.locationDesc', icon: '📍', commandId: CommandIds.LOCATION },
@@ -60,6 +62,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
             { label: '质量仪表盘', labelKey: 'toolCatalog.long.tool.qualityDashboard', desc: '查看全书质量指标与问题分布', descKey: 'toolCatalog.long.tool.qualityDashboardDesc', icon: '📊', commandId: CommandIds.QUALITY_DASHBOARD },
             { label: '章节结算', labelKey: 'toolCatalog.long.tool.chapterSettlement', desc: '完成本章结算（分析报告+状态更新）', descKey: 'toolCatalog.long.tool.chapterSettlementDesc', icon: '✅', commandId: CommandIds.CHAPTER_SETTLEMENT },
             { label: '步骤结果查看', labelKey: 'toolCatalog.long.tool.stepResultViewer', desc: '按章节查看所有步骤结果文件', descKey: 'toolCatalog.long.tool.stepResultViewerDesc', icon: '📋', commandId: CommandIds.STEP_RESULT_VIEWER },
+            { label: '待确认正文', labelKey: 'toolCatalog.long.tool.pendingBodies', desc: '预览 AI 生成的待确认正文，采用或弃用', descKey: 'toolCatalog.long.tool.pendingBodiesDesc', icon: 'hourglass', commandId: CommandIds.PENDING_BODIES },
             { label: '关联索引看板', labelKey: 'toolCatalog.long.tool.storyLinkage', desc: '时间线/伏笔 ↔ 设定库/全书规划 的关联视图与回写', descKey: 'toolCatalog.long.tool.storyLinkageDesc', icon: '🔗', commandId: CommandIds.STORY_LINKAGE_BOARD },
             { label: '文笔风格蒸馏', labelKey: 'toolCatalog.long.tool.styleDistiller', desc: '学习并应用新的文笔风格', descKey: 'toolCatalog.long.tool.styleDistillerDesc', icon: '🎨', commandId: CommandIds.STYLE_DISTILLER },
             { label: '上下文注入', labelKey: 'toolCatalog.long.tool.contextInjector', desc: '手动注入上下文信息到当前章节', descKey: 'toolCatalog.long.tool.contextInjectorDesc', icon: '💉', commandId: CommandIds.CONTEXT_INJECTOR },

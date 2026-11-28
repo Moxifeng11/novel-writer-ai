@@ -10,8 +10,8 @@
 | `services/` | 67 | 19570 | 300 | 207 | 69% |
 | `shared/` | 287 | 58657 | 2477 | 1894 | 76% |
 | `core/` | 7 | 3420 | 35 | 20 | 57% |
-| `domains/` | 15 | 1584 | 88 | 58 | 66% |
-| `ui/` | 313 | 115964 | 1194 | 950 | 80% |
+| `domains/` | 15 | 1587 | 88 | 58 | 66% |
+| `ui/` | 314 | 116128 | 1195 | 951 | 80% |
 
 ## 文件清单
 
@@ -30,7 +30,7 @@
 | `domains/kernel/tool-catalog-aggregator.ts` | 139 | 9 | 8 |
 | `domains/kernel/tool-catalog-types.ts` | 24 | 2 | 0 |
 | `domains/long/harness-profile.ts` | 44 | 1 | 1 |
-| `domains/long/tool-catalog.ts` | 119 | 4 | 3 |
+| `domains/long/tool-catalog.ts` | 122 | 4 | 3 |
 | `domains/memory/history.ts` | 128 | 9 | 6 |
 | `domains/memory/model.ts` | 247 | 19 | 11 |
 | `domains/memory/patch.ts` | 34 | 3 | 2 |
@@ -819,7 +819,7 @@
 | `ui/co-writing/text-diff.ts` | 135 | 5 | 2 |
 | `ui/co-writing/word-goal.ts` | 116 | 5 | 3 |
 | `ui/co-writing/writing-advice.ts` | 185 | 3 | 3 |
-| `ui/command-ui-executor.ts` | 978 | 2 | 2 |
+| `ui/command-ui-executor.ts` | 980 | 2 | 2 |
 | `ui/components/ai-detection-report.ts` | 110 | 2 | 1 |
 | `ui/components/analysis-report-panel.ts` | 297 | 1 | 1 |
 | `ui/components/button-compat.ts` | 38 | 1 | 1 |
@@ -840,6 +840,7 @@
 | `ui/components/progress/progress-bar.ts` | 131 | 2 | 2 |
 | `ui/components/progress/step-list.ts` | 223 | 1 | 1 |
 | `ui/components/progress/task-card.ts` | 273 | 2 | 2 |
+| `ui/components/side-drawer.ts` | 35 | 1 | 1 |
 | `ui/components/smart-chart.ts` | 520 | 1 | 1 |
 | `ui/consistency-audit-format.ts` | 115 | 9 | 9 |
 | `ui/consistency-audit-modal.ts` | 278 | 2 | 1 |
@@ -855,7 +856,7 @@
 | `ui/cowrite/memory-manager-modal.ts` | 163 | 1 | 1 |
 | `ui/cowrite/suggestion-edit-modal.ts` | 161 | 1 | 1 |
 | `ui/cowrite/suggestion-history-store.ts` | 111 | 1 | 1 |
-| `ui/create-project-modal.ts` | 495 | 2 | 2 |
+| `ui/create-project-modal.ts` | 497 | 2 | 2 |
 | `ui/cross-volume-state-modal.ts` | 226 | 1 | 1 |
 | `ui/diagnose-writer-modal.ts` | 363 | 1 | 1 |
 | `ui/draggable-panel.ts` | 379 | 2 | 2 |
@@ -893,7 +894,7 @@
 | `ui/full-writer/full-writer-utils.ts` | 115 | 6 | 6 |
 | `ui/full-writer/intervention-controller.ts` | 414 | 3 | 3 |
 | `ui/full-writer/next-step.ts` | 152 | 2 | 1 |
-| `ui/full-writer/project-selector-controller.ts` | 1146 | 3 | 3 |
+| `ui/full-writer/project-selector-controller.ts` | 1154 | 3 | 3 |
 | `ui/full-writer/quick-tools-panel.ts` | 152 | 3 | 3 |
 | `ui/full-writer/recent-projects.ts` | 133 | 6 | 4 |
 | `ui/full-writer/scene-outline-controller.ts` | 1211 | 2 | 1 |
@@ -922,10 +923,10 @@
 | `ui/generate-item-modal.ts` | 383 | 1 | 1 |
 | `ui/generate-location-modal.ts` | 383 | 1 | 1 |
 | `ui/generate-worldview-modal.ts` | 302 | 1 | 1 |
-| `ui/golden-opening-modal.ts` | 1467 | 1 | 1 |
-| `ui/home-view.ts` | 250 | 2 | 1 |
+| `ui/golden-opening-modal.ts` | 1469 | 1 | 1 |
+| `ui/home-view.ts` | 261 | 2 | 1 |
 | `ui/humanize-report-modal.ts` | 217 | 2 | 2 |
-| `ui/ideation-modal.ts` | 878 | 1 | 1 |
+| `ui/ideation-modal.ts` | 880 | 1 | 1 |
 | `ui/job-center-modal.ts` | 124 | 1 | 1 |
 | `ui/knowledge-detail-format.ts` | 46 | 4 | 4 |
 | `ui/knowledge-detail-modal.ts` | 1708 | 1 | 1 |
@@ -950,11 +951,11 @@
 | `ui/novel-analysis-modal.ts` | 267 | 1 | 1 |
 | `ui/novel-tags-modal.ts` | 259 | 1 | 1 |
 | `ui/onboarding-modal.ts` | 318 | 1 | 1 |
-| `ui/opening-explore-modal.ts` | 209 | 1 | 1 |
+| `ui/opening-explore-modal.ts` | 211 | 1 | 1 |
 | `ui/outline-expand-modal.ts` | 998 | 2 | 1 |
 | `ui/panel-resizer.ts` | 260 | 4 | 3 |
 | `ui/password-modal.ts` | 152 | 1 | 1 |
-| `ui/pending-bodies-modal.ts` | 140 | 1 | 1 |
+| `ui/pending-bodies-modal.ts` | 142 | 1 | 1 |
 | `ui/pet-image-settings.ts` | 469 | 3 | 3 |
 | `ui/plan-book-modal.ts` | 572 | 1 | 1 |
 | `ui/planning/canvas-link.ts` | 108 | 3 | 2 |
@@ -1068,7 +1069,7 @@
 | `ui/wizard-checker.ts` | 572 | 2 | 1 |
 | `ui/workspace-manager.ts` | 139 | 2 | 2 |
 | `ui/world-map-layout.ts` | 191 | 6 | 1 |
-| `ui/world-map-modal.ts` | 612 | 1 | 1 |
+| `ui/world-map-modal.ts` | 710 | 1 | 1 |
 | `ui/writing-pet.ts` | 712 | 10 | 8 |
 | `ui/writing-stats-modal.ts` | 245 | 1 | 1 |
 | `ui/writing-stats-settings.ts` | 74 | 1 | 1 |
