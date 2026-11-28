@@ -26,6 +26,8 @@ import { buildInjectionLedger, formatInjectionLedger, type InjectionLedgerEntry 
 import './writing-profile';
 import { pjBodyFile, pjBodyDir, pluginRootDirPath, distillRecordPathForBody } from '@/shared/paths';
 import { runAutoDistillOnce } from './distill-auto';
+import { parseDistillRecord } from '@/shared/distill-records';
+import { applyDistillBackflow } from './distill-apply-service';
 import { t } from '@/i18n';
 import { StepRunnerCallbacks, NOOP_CALLBACKS } from './step-runner-callbacks';
 import { StepResultSaver, type StepSaveMeta } from './step-result-saver';
@@ -727,7 +729,7 @@ export class StepRunner {
                         userPrompt,
                         stepModel,
                         0.3,
-                        4096,
+                        8192,
                         t('distillApply.autoRunning'),
                         signal,
                     );
@@ -740,9 +742,14 @@ export class StepRunner {
                 body: text,
                 chapterName: ctx.chapterName,
                 chapterNum: ctx.chapterNum,
+                projectBrief: [ctx.vars.worldView, ctx.vars.allChars].filter(Boolean).join('\n').slice(0, 300),
+                characterRoster: String(ctx.vars.allChars || '').slice(0, 200),
             });
             if (outcome === 'saved') {
                 this.callbacks.showNotice?.(t('distillApply.autoDone'), 5000);
+                if (this.plugin.settings?.distillBackflowMode === 'writeback') {
+                    await this.applyWritebackFromSidecar(ctx, bodyPath);
+                }
             } else if (outcome === 'no-lines') {
                 this.callbacks.showNotice?.(t('distillApply.autoEmpty'), 4000);
             }
@@ -751,6 +758,36 @@ export class StepRunner {
             this.callbacks.showNotice?.(t('distillApply.autoFailed'), 5000);
         } finally {
             this.callbacks.hideProgress?.();
+        }
+    }
+
+    /**
+     * writeback 模式：读取刚写出的侧车并回写权威数据。
+     *
+     * @param ctx - 步骤上下文
+     * @param bodyPath - 正文路径
+     */
+    private async applyWritebackFromSidecar(ctx: StepRunCtx, bodyPath: string): Promise<void> {
+        const recordPath = distillRecordPathForBody(bodyPath);
+        try {
+            const fs = this.getFS();
+            if (!(await fs.exists(recordPath))) return;
+            const record = parseDistillRecord(await fs.read(recordPath));
+            if (!record) return;
+            const result = await applyDistillBackflow(this.app, fs, ctx.project, record);
+            if ((result.characterApplied ?? 0) + (result.promiseApplied ?? 0) + (result.timelineApplied ?? 0) > 0) {
+                this.callbacks.showNotice?.(t('distillApply.backflowDone', {
+                    character: String(result.characterApplied ?? 0),
+                    promise: String(result.promiseApplied ?? 0),
+                    timeline: String(result.timelineApplied ?? 0),
+                    relationship: String(result.relationshipQueued ?? 0),
+                }), 8000);
+            }
+        } catch (e) {
+            log.warn('[StepRunner] 蒸馏回写权威数据失败（正文与摘要不受影响）:', e);
+            this.callbacks.showNotice?.(t('distillApply.backflowPartial', {
+                error: e instanceof Error ? e.message : String(e),
+            }), 8000);
         }
     }
 
@@ -1820,7 +1857,7 @@ ${userPrompt}`),
                 // 切片2：auto 模式在正文完整落盘后另调一次蒸馏（模型没在正文末尾
                 // 自带蒸馏行时才有意义；已有侧车则直接跳过，零重复消耗）。
                 if (stepKey === STEP_KEYS.BODY_GENERATION && verdict.level === 'complete'
-                    && this.plugin.settings?.distillBackflowMode === 'auto') {
+                    && ['auto', 'writeback'].includes(this.plugin.settings?.distillBackflowMode ?? '')) {
                     await this.runAutoDistill(ctx, finalContent, stepModel, abortCtrl?.signal ?? undefined);
                 }
                 // v4.25：正文保存后跑三层质量验收（第一/二层零 AI）。此前 QualityGate

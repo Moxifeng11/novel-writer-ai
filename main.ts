@@ -401,7 +401,7 @@ export interface NovelWriterSettings {
      *
      * 无论哪种模式都**不直写数据表**：产物是待确认清单，由人核对后执行。
      */
-    distillBackflowMode?: 'off' | 'parse' | 'inject' | 'auto';
+    distillBackflowMode?: 'off' | 'parse' | 'inject' | 'auto' | 'writeback';
     /**
      * 正文末尾追加结构化变更行（CR/CI/BT/NE，省一次蒸馏调用）。
      *

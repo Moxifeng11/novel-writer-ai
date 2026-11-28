@@ -14,7 +14,7 @@
  * }, { bodyPath: '书/第1章_正文.md', body: '正文', chapterName: '第1章', chapterNum: 1 });
  * outcome // 'saved'
  */
-import { DISTILL_EXTRACT_SYSTEM_PROMPT, DISTILL_LINES_INSTRUCTION } from '@/shared/distill-contract';
+import { buildDistillProtocolPrompt } from '@/shared/distill-protocol';
 
 /** 自动蒸馏结果 */
 export type AutoDistillOutcome =
@@ -35,6 +35,16 @@ export interface AutoDistillInput {
     body: string;
     chapterName: string;
     chapterNum: number;
+    /** 项目背景简报（世界观/主角等，≤300 字） */
+    projectBrief?: string;
+    /** 项目历法上下文 */
+    calendarContext?: string;
+    /** 主要角色姓名表 */
+    characterRoster?: string;
+    /** 前一章场景脚本（截取前 600 字） */
+    previousSceneScript?: string;
+    /** 已存在的待兑现事项清单（供 OLU 引用真实 ID） */
+    activeObligations?: string;
 }
 
 /** 自动蒸馏依赖（由 StepRunner 注入真实实现） */
@@ -68,10 +78,15 @@ export async function runAutoDistillOnce(
     const body = String(input.body ?? '').trim();
     if (!body) return 'skipped-empty';
 
-    const raw = await ports.callAI(
-        DISTILL_EXTRACT_SYSTEM_PROMPT,
-        `${DISTILL_LINES_INSTRUCTION}\n\n【正文开始】\n${body.slice(-20000)}\n【正文结束】`,
-    );
+    const prompt = buildDistillProtocolPrompt({
+        正文: body.slice(-20000),
+        项目背景: input.projectBrief,
+        历法上下文: input.calendarContext,
+        角色名册: input.characterRoster,
+        前章场景脚本: input.previousSceneScript,
+        活跃OL清单文本: input.activeObligations,
+    });
+    const raw = await ports.callAI(prompt.system, prompt.user);
     const saved = await ports.saveArtifacts(raw, input.bodyPath, input.chapterName, input.chapterNum);
     return saved ? 'saved' : 'no-lines';
 }

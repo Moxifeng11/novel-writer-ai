@@ -53,10 +53,11 @@ describe('正文后自动蒸馏', () => {
         expect(outcome).toBe('saved');
         expect(callAI).toHaveBeenCalledTimes(1);
         const [systemPrompt, userPrompt] = callAI.mock.calls[0] as unknown as [string, string];
-        expect(systemPrompt).toContain('蒸馏回流提取器');
-        expect(userPrompt).toContain('【正文开始】');
+        expect(systemPrompt).toContain('结构化提取助手');
+        expect(userPrompt).toContain('【本章正文】');
         expect(userPrompt).toContain('他把剑收回鞘里');
-        expect(userPrompt).toContain('C|章节标题');
+        expect(userPrompt).toContain('EL|已经历事件线');
+        expect(userPrompt).toContain('[蒸馏完毕]');
         expect(saveArtifacts).toHaveBeenCalledWith(
             expect.stringContaining('C|第1章'),
             INPUT.bodyPath,

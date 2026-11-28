@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { MockFileSystem } from '../../../shared/file-system-port';
-import { buildDistillRecord } from '../../../shared/distill-records';
+import { buildDistillRecord, buildProtocolRecord, parseDistillRecord, serializeDistillRecord } from '../../../shared/distill-records';
 import { parseDistillLines } from '../../../shared/distill-contract';
 import { pjChapterDigestFile } from '../../../shared/paths';
 import { applyDistillBackflow } from '../../../engine/distill-apply-service';
@@ -107,6 +107,32 @@ describe('蒸馏清单一键应用', () => {
         await applyDistillBackflow({} as never, fs, PROJECT, makeRecord());
         const outline4Again = await fs.read(`${stepRoot}/第4章/第4章_大纲摘要.md`);
         expect(outline4Again.match(/章尾悬念：他在山门外/g)).toHaveLength(1);
+    });
+
+    it('云笔协议 v2 侧车：写本章摘要，不做 PH/OP 相邻章补写', async () => {
+        const raw = [
+            'SC|1|山门|1|林昭|清晨',
+            '- 林昭拒绝缴械',
+            'EL|林昭在山门拒绝缴械，章末仍在山门。|无|紧张|无|位置:山门|老道士：守门人',
+            'PI|林昭|断剑|获得|1|随身携带',
+            'OL|悬念|老道士为何说她来早了|林昭|5|8|高',
+            'DT|公元-2-4-20|公元-2-4-20|清晨|清晨|对话|高|山门对峙|清晨山门',
+            '[蒸馏完毕]',
+        ].join('\n');
+        const record = buildProtocolRecord(raw, '第5章 雨夜', 5, '2026-11-29T00:00:00.000Z', 1);
+        const round = parseDistillRecord(serializeDistillRecord(record));
+        expect(round?.protocol?.是否有效).toBe(true);
+        expect(round?.rawProtocol).toContain('SC|1|山门');
+
+        const result = await applyDistillBackflow({} as never, fs, PROJECT, record);
+        expect(result.appliedItems).toBeGreaterThan(0);
+        expect(result.backfillApplied).toBe(0);
+        expect(result.outlineApplied).toBe(0);
+
+        const content = await fs.read(pjChapterDigestFile(PROJECT, '第5章 雨夜'));
+        expect(content).toContain('NW-DISTILL:START');
+        expect(content).toContain('云笔协议 v2');
+        expect(content).toContain('林昭在山门拒绝缴械');
     });
 
     it('结算重写摘要时保留受管块', async () => {

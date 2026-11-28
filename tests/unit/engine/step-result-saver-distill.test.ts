@@ -141,6 +141,30 @@ describe('蒸馏回流落盘', () => {
         expect(await fs.exists(LEDGER_PATH)).toBe(true);
     });
 
+    it('saveDistillArtifacts：云笔协议 v2 走清单/侧车/账本', async () => {
+        const saver = makeSaver(fs, {});
+        const bodyPath = '测试项目/03-大纲与章节/正文/第1卷/第9章_正文.md';
+        const raw = [
+            'SC|1|山门|1|林昭|清晨',
+            '- 林昭拒绝缴械',
+            'EL|林昭在山门拒绝缴械，章末仍在山门。|无|紧张|无|位置:山门|老道士：守门人',
+            'DT|公元-2-4-20|公元-2-4-20|清晨|清晨|对话|高|山门对峙|清晨山门',
+            '[蒸馏完毕]',
+        ].join('\n');
+        const ok = await saver.saveDistillArtifacts(raw, bodyPath, '第9章', 9);
+        expect(ok).toBe(true);
+
+        const recordPath = '测试项目/03-大纲与章节/正文/第1卷/第9章_正文.蒸馏回流.json';
+        const record = JSON.parse(await fs.read(recordPath)) as { version: number; rawProtocol: string };
+        expect(record.version).toBe(2);
+        expect(record.rawProtocol).toContain('SC|1|山门');
+        const checklist = await fs.read('测试项目/03-大纲与章节/正文/第1卷/第9章_正文.蒸馏回流待确认.md');
+        expect(checklist).toContain('云笔协议 v2');
+        expect(checklist).toContain('主角事件线（EL）');
+        const ledger = JSON.parse(await fs.read(LEDGER_PATH)) as { entries: Array<{ chapter: number; start: string }> };
+        expect(ledger.entries.find((item) => item.chapter === 9)?.start).toBe('公元-2-4-20');
+    });
+
     it('saveDistillArtifacts：没有 C/EL 行时返回 false 且不写产物', async () => {
         const saver = makeSaver(fs, {});
         const bodyPath = '测试项目/03-大纲与章节/正文/第1卷/第7章_正文.md';

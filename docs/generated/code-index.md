@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 361 | 148072 | 1961 | 1542 | 79% |
+| `engine/` | 363 | 148824 | 1972 | 1544 | 78% |
 | `services/` | 67 | 19570 | 300 | 207 | 69% |
-| `shared/` | 280 | 56762 | 2399 | 1855 | 77% |
+| `shared/` | 281 | 57585 | 2430 | 1866 | 77% |
 | `core/` | 7 | 3405 | 35 | 20 | 57% |
 | `domains/` | 15 | 1584 | 88 | 58 | 66% |
-| `ui/` | 309 | 114494 | 1185 | 946 | 80% |
+| `ui/` | 309 | 114509 | 1185 | 946 | 80% |
 
 ## 文件清单
 
@@ -170,8 +170,10 @@
 | `engine/deconstructors/style-deconstructor.ts` | 2320 | 14 | 14 |
 | `engine/deconstructors/technique-deconstructor.ts` | 1807 | 5 | 5 |
 | `engine/dimension-keywords.ts` | 458 | 9 | 9 |
-| `engine/distill-apply-service.ts` | 216 | 2 | 1 |
-| `engine/distill-auto.ts` | 78 | 4 | 1 |
+| `engine/distill-apply-service.ts` | 271 | 2 | 1 |
+| `engine/distill-auto.ts` | 93 | 4 | 1 |
+| `engine/distill-backflow-plan.ts` | 234 | 8 | 1 |
+| `engine/distill-backflow-service.ts` | 302 | 3 | 1 |
 | `engine/embedding/doubao-provider.ts` | 50 | 2 | 2 |
 | `engine/embedding/embedding-fingerprint.ts` | 129 | 7 | 7 |
 | `engine/embedding/embedding-provider.ts` | 13 | 1 | 1 |
@@ -355,10 +357,10 @@
 | `engine/step-definitions.ts` | 297 | 13 | 11 |
 | `engine/step-modal-controller.ts` | 673 | 2 | 2 |
 | `engine/step-prompt-assembly.ts` | 335 | 5 | 4 |
-| `engine/step-result-saver.ts` | 864 | 5 | 4 |
+| `engine/step-result-saver.ts` | 973 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
-| `engine/step-runner.ts` | 2578 | 2 | 1 |
+| `engine/step-runner.ts` | 2615 | 2 | 1 |
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 269 | 5 | 4 |
@@ -519,7 +521,8 @@
 | `shared/diff-utils.ts` | 322 | 8 | 8 |
 | `shared/distill-apply.ts` | 340 | 16 | 11 |
 | `shared/distill-contract.ts` | 370 | 14 | 7 |
-| `shared/distill-records.ts` | 161 | 6 | 3 |
+| `shared/distill-protocol.ts` | 708 | 28 | 8 |
+| `shared/distill-records.ts` | 206 | 7 | 4 |
 | `shared/divergence-trend.ts` | 44 | 2 | 2 |
 | `shared/document-scopes.ts` | 51 | 4 | 4 |
 | `shared/dom-window.ts` | 77 | 4 | 3 |
@@ -713,7 +716,7 @@
 | `shared/time-estimator.ts` | 465 | 6 | 2 |
 | `shared/timeline-chain.ts` | 267 | 9 | 6 |
 | `shared/timeline-events-format.ts` | 59 | 2 | 2 |
-| `shared/timeline-ledger.ts` | 210 | 9 | 7 |
+| `shared/timeline-ledger.ts` | 280 | 11 | 9 |
 | `shared/token-estimator.ts` | 187 | 8 | 8 |
 | `shared/true-random.ts` | 134 | 3 | 3 |
 | `shared/tts-text.ts` | 262 | 10 | 6 |
@@ -804,7 +807,7 @@
 | `ui/co-writing/text-diff.ts` | 135 | 5 | 2 |
 | `ui/co-writing/word-goal.ts` | 116 | 5 | 3 |
 | `ui/co-writing/writing-advice.ts` | 185 | 3 | 3 |
-| `ui/command-ui-executor.ts` | 813 | 2 | 2 |
+| `ui/command-ui-executor.ts` | 826 | 2 | 2 |
 | `ui/components/ai-detection-report.ts` | 110 | 2 | 1 |
 | `ui/components/analysis-report-panel.ts` | 297 | 1 | 1 |
 | `ui/components/button-compat.ts` | 38 | 1 | 1 |
@@ -992,7 +995,7 @@
 | `ui/settings/section-factory.ts` | 125 | 4 | 1 |
 | `ui/settings/settings-search.ts` | 289 | 10 | 6 |
 | `ui/settings/setup-section.ts` | 136 | 1 | 1 |
-| `ui/settings/writing-sections.ts` | 902 | 6 | 6 |
+| `ui/settings/writing-sections.ts` | 904 | 6 | 6 |
 | `ui/settlement-recovery-modal.ts` | 149 | 1 | 1 |
 | `ui/sidebar-component.ts` | 37 | 1 | 1 |
 | `ui/states/chapter-state-manager.ts` | 403 | 1 | 1 |

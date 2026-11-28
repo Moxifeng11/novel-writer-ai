@@ -43,6 +43,28 @@ function sleep(ms) {
 }
 
 /** 模拟 auto 蒸馏产物（与 StepResultSaver 写出的侧车同构） */
+function makeV2Record() {
+    const rawProtocol = [
+        `SC|1|山门|1|林昭|清晨`,
+        '- 林昭拒绝缴械，守门老道士放行',
+        'EL|林昭在山门拒绝缴械，章末仍在山门。|无|从犹豫转为坚定|无|伤势/疲劳:右手擦伤;随身物品:断剑;位置:山门|老道士：守门人',
+        'PI|林昭|断剑|获得|1|随身携带',
+        'OL|悬念|老道士为何说她来早了|林昭|15|18|高',
+        'DT|公元-2-4-17|公元-2-4-17|清晨|清晨|对话|高|山门对峙|清晨山门',
+        '[蒸馏完毕]',
+    ].join('\n');
+    return {
+        version: 2,
+        chapterName: `第${CHAPTER}章`,
+        chapterNum: CHAPTER,
+        volume: VOLUME,
+        savedAt: new Date().toISOString(),
+        lines: [],
+        rawProtocol,
+        validation: { errors: [], warnings: [] },
+    };
+}
+
 function makeRecord() {
     return {
         version: 1,
@@ -116,7 +138,7 @@ try {
         { timeout: 60000 },
     );
 
-    const result = await page.evaluate(async ({ project, chapter, volume, bodyPath, sidecarPath, stepRoot, record }) => {
+    const result = await page.evaluate(async ({ project, chapter, volume, bodyPath, sidecarPath, stepRoot, record, v2Record }) => {
         const app = window.app;
         const plugin = app.plugins.plugins['novel-writer-ai'];
         if (!plugin) throw new Error('插件未加载');
@@ -173,6 +195,20 @@ try {
         const planPrev = await app.vault.adapter.read(`${stepRoot}/第${chapter - 1}章/第${chapter - 1}章_信息规划.md`);
         const outlineNext = await app.vault.adapter.read(`${stepRoot}/第${chapter + 1}章/第${chapter + 1}章_大纲摘要.md`);
 
+        // ── 协议 v2：侧车 → 一键应用 → 摘要 + 人物/承诺/时间线回写 ──
+        await app.vault.adapter.write(sidecarPath, JSON.stringify(v2Record, null, 2));
+        await app.workspace.getLeaf(false).openFile(bodyFile);
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        const executedV2 = app.commands.executeCommandById(commandId);
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        const digestV2 = await app.vault.read(app.vault.getAbstractFileByPath(digestPath));
+        const characterPath = `${project}/01-世界架构/人物/林昭.md`;
+        const characterText = await app.vault.adapter.read(characterPath);
+        const promisePath = `${project}/02-时间线与伏笔/承诺账本.md`;
+        const timelinePath = `${project}/02-时间线与伏笔/时间线看板.md`;
+        const promiseText = await app.vault.adapter.exists(promisePath) ? await app.vault.adapter.read(promisePath) : '';
+        const timelineText = await app.vault.adapter.exists(timelinePath) ? await app.vault.adapter.read(timelinePath) : '';
+
         // 项目体检的时间轴链区块（真实 UI 渲染）
         const ledgerPath = `${project}/04-项目总控/剧情记忆/时间轴链.json`;
         await app.vault.adapter.write(ledgerPath, JSON.stringify({
@@ -196,6 +232,11 @@ try {
             outlinePrev,
             planPrev,
             outlineNext,
+            executedV2: Boolean(executedV2),
+            digestV2,
+            characterText,
+            promiseText,
+            timelineText,
         };
     }, {
         project: PROJECT,
@@ -205,6 +246,7 @@ try {
         sidecarPath: SIDECAR,
         stepRoot: STEP_ROOT,
         record: makeRecord(),
+        v2Record: makeV2Record(),
     });
 
     check('命令已执行', result.executed);
@@ -218,6 +260,11 @@ try {
     check('上一章大纲摘要回填章尾悬念', result.outlinePrev.includes('- 章尾悬念：断剑在山门外被人捡走'));
     check('上一章信息规划回填章末钩子', result.planPrev.includes('- 章末钩子：断剑在山门外被人捡走'));
     check('下一章大纲摘要回填章首承接', result.outlineNext.includes('- 章首承接：清晨山门贴着封山告示'));
+    check('协议 v2 命令已执行', result.executedV2);
+    check('协议 v2 摘要受管块', result.digestV2.includes('云笔协议 v2') && result.digestV2.includes('林昭在山门拒绝缴械'));
+    check('协议 v2 人物连续性回写', result.characterText.includes('右手擦伤（第3章）') && result.characterText.includes('断剑（第3章 获得）'));
+    check('协议 v2 承诺账本回写', result.promiseText.includes('老道士为何说她来早了'));
+    check('协议 v2 时间线回写', result.timelineText.includes('山门对峙'));
     // 体检弹窗可能落在第二个 Obsidian 窗口：跨 page 收集文本
     let healthText = '';
     for (const candidate of context.pages()) {

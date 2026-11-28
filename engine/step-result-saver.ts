@@ -23,20 +23,29 @@ import {
     type DistillParseResult,
     type DistillValidationResult,
 } from '@/shared/distill-contract';
-import { buildDistillRecord, serializeDistillRecord } from '@/shared/distill-records';
+import { buildDistillRecord, buildProtocolRecord, serializeDistillRecord } from '@/shared/distill-records';
 import {
     parseStructuredDate,
     validateTimelineChain,
     renderTimelineChainSummary,
+    type ChapterTimeSpan,
     type TimelineChainIssue,
 } from '@/shared/timeline-chain';
 import {
     extractTimelineSpan,
+    extractTimelineSpanFromProtocol,
     parseTimelineLedger,
+    protocolToSpans,
     serializeTimelineLedger,
     upsertTimelineEntry,
     validateTimelineLedger,
+    type TimelineLedgerEntry,
 } from '@/shared/timeline-ledger';
+import {
+    parseDistillProtocol,
+    renderDistillProtocolChecklist,
+    type DistillProtocolResult,
+} from '@/shared/distill-protocol';
 import {
     pjBodyFile,
     pjBodyDir,
@@ -94,8 +103,8 @@ export interface StepResultSaverDeps {
             naturalParagraphMode?: boolean;
             /** 结构化变更行开关（默认关）；关闭时不解析协议行，避免误摘正文。 */
             structuredChangeLines?: boolean;
-            /** 蒸馏回流模式；off 不介入，parse 只解析，inject 另由模板注入指令，auto 由流水线后置另调一次蒸馏。 */
-            distillBackflowMode?: 'off' | 'parse' | 'inject' | 'auto';
+            /** 蒸馏回流模式；off 不介入，parse 只解析，inject 另由模板注入指令，auto 后置另调一次蒸馏，writeback 再自动回写权威数据。 */
+            distillBackflowMode?: 'off' | 'parse' | 'inject' | 'auto' | 'writeback';
         };
     };
     showNotice?: (msg: string, duration?: number) => void;
@@ -633,20 +642,94 @@ export class StepResultSaver {
         chapterName: string,
         chapterNum: number,
     ): Promise<boolean> {
+        const volume = Number.parseInt(bodyPath.match(/第(\d+)卷/)?.[1] ?? '', 10);
+        const project = projectIdFromPath(bodyPath);
+        const protocol = parseDistillProtocol(raw);
+        if (protocol.是否有效) {
+            await this.writeProtocolArtifacts(
+                protocol,
+                raw,
+                bodyPath,
+                chapterName,
+                chapterNum,
+                project,
+                Number.isFinite(volume) ? volume : undefined,
+            );
+            return true;
+        }
+
         const parsed = parseDistillLines(raw);
         if (parsed.lines.C.length === 0 && parsed.lines.EL.length === 0) return false;
         const validation = validateDistillLines(parsed);
-        const volume = Number.parseInt(bodyPath.match(/第(\d+)卷/)?.[1] ?? '', 10);
         await this.writeDistillArtifacts(
             parsed,
             validation,
             bodyPath,
             chapterName,
             chapterNum,
-            projectIdFromPath(bodyPath),
+            project,
             Number.isFinite(volume) ? volume : undefined,
         );
         return true;
+    }
+
+    /**
+     * 云笔协议 v2 产物落盘：清单 + 侧车 + 时间轴账本。
+     *
+     * @param protocol - 协议解析结果
+     * @param rawProtocol - 协议原始输出
+     * @param bodyPath - 正文路径
+     * @param chapterName - 章名
+     * @param chapterNum - 章号
+     * @param project - 项目路径
+     * @param volume - 卷号
+     */
+    private async writeProtocolArtifacts(
+        protocol: DistillProtocolResult,
+        rawProtocol: string,
+        bodyPath: string,
+        chapterName: string,
+        chapterNum: number,
+        project: string,
+        volume?: number,
+    ): Promise<void> {
+        const chainNotes = await this.updateTimelineLedgerAndValidateSpans(
+            project,
+            chapterNum,
+            chapterName,
+            protocolToSpans(protocol, chapterNum),
+            extractTimelineSpanFromProtocol(protocol, chapterNum, chapterName),
+        );
+        const checklist = renderDistillProtocolChecklist(protocol, chapterName, chainNotes);
+        const checklistPath = distillChecklistPathForBody(bodyPath);
+        try {
+            if (this.app) {
+                await writeVaultText(this.app, checklistPath, checklist);
+                log.info(
+                    `[StepResultSaver] 蒸馏协议 v2 清单已写入: ${checklistPath}`
+                    + `（场景 ${protocol.场景脚本列表.length} / EL ${protocol.EL列表.length} / 告警 ${protocol.告警.length}）`,
+                );
+            }
+        } catch (e) { // silent-ok: 清单是辅助产物，写失败不影响正文落盘
+            log.warn('[StepResultSaver] 蒸馏协议 v2 清单写入失败（不影响正文）:', e);
+        }
+
+        const recordPath = distillRecordPathForBody(bodyPath);
+        try {
+            const recordFs = this.getFS();
+            const record = buildProtocolRecord(rawProtocol, chapterName, chapterNum, undefined, volume);
+            await withWriteLock(recordPath, async () => {
+                await recordFs.mkdir(recordPath.substring(0, recordPath.lastIndexOf('/')))
+                    .catch(() => { /* 目录已存在或由写入兜底 */ });
+                await recordFs.write(recordPath, serializeDistillRecord(record));
+            });
+        } catch (e) { // silent-ok: 侧车是辅助产物；写失败只让「一键应用」不可用
+            log.warn('[StepResultSaver] 蒸馏协议 v2 侧车写入失败（不影响正文）:', e);
+        }
+
+        if (protocol.告警.length > 0) {
+            log.warn(`[StepResultSaver] ${chapterName} 蒸馏协议告警：${protocol.告警.join('；')}`);
+        }
     }
 
     /**
@@ -726,18 +809,44 @@ export class StepResultSaver {
         parsed: DistillParseResult,
     ): Promise<string[]> {
         // 单章内部：每条 T 行都查（账本只登记第一条；多条时其余只做本行倒置检查）
+        const spans: ChapterTimeSpan[] = parsed.lines.T.map((tLine) => ({
+            chapter: chapterNum,
+            start: parseStructuredDate(tLine.fields[0] ?? ''),
+            end: parseStructuredDate(tLine.fields[1] ?? ''),
+            isFlashback: /闪回/.test(tLine.fields[2] ?? ''),
+        }));
+        return this.updateTimelineLedgerAndValidateSpans(
+            project,
+            chapterNum,
+            chapterName,
+            spans,
+            extractTimelineSpan(parsed, chapterNum, chapterName),
+        );
+    }
+
+    /**
+     * 把本章时间跨度登记进账本，并与历史章一起做链式校验（协议 v1/v2 共用）。
+     *
+     * @param project - 项目路径
+     * @param chapterNum - 章号
+     * @param chapterName - 章名
+     * @param spans - 本章参与校验的跨度
+     * @param entry - 本章账本记录
+     * @returns 校验结论
+     */
+    private async updateTimelineLedgerAndValidateSpans(
+        project: string,
+        chapterNum: number,
+        chapterName: string,
+        spans: ChapterTimeSpan[],
+        entry: TimelineLedgerEntry | null,
+    ): Promise<string[]> {
         const localIssues: TimelineChainIssue[] = [];
-        for (const tLine of parsed.lines.T) {
-            localIssues.push(...validateTimelineChain([{
-                chapter: chapterNum,
-                start: parseStructuredDate(tLine.fields[0] ?? ''),
-                end: parseStructuredDate(tLine.fields[1] ?? ''),
-                isFlashback: /闪回/.test(tLine.fields[2] ?? ''),
-            }]));
+        for (const span of spans) {
+            localIssues.push(...validateTimelineChain([span]));
         }
 
         let ledgerIssues: TimelineChainIssue[] = [];
-        const entry = extractTimelineSpan(parsed, chapterNum, chapterName);
         if (project && entry) {
             const ledgerPath = pjTimelineLedgerFile(project);
             const fs = this.getFS();

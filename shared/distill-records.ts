@@ -18,6 +18,7 @@ import {
     type DistillParseResult,
     type DistillValidationResult,
 } from './distill-contract';
+import { parseDistillProtocol, type DistillProtocolResult } from './distill-protocol';
 
 /** 侧车结构版本 */
 export const DISTILL_RECORD_VERSION = 1;
@@ -40,6 +41,10 @@ export interface DistillRecord {
     /** 生成时间（ISO） */
     savedAt: string;
     lines: DistillRecordLine[];
+    /** 云笔协议 v2 原始输出（存在时优先于 lines；解析时重建结构化结果） */
+    rawProtocol?: string;
+    /** 内存中的协议解析结果（不写入 JSON；由 rawProtocol 重建） */
+    protocol?: DistillProtocolResult;
     validation: {
         errors: string[];
         warnings: string[];
@@ -88,6 +93,42 @@ export function buildDistillRecord(
 }
 
 /**
+ * 从云笔协议 v2 原始输出构建侧车（v2）。
+ *
+ * @param rawProtocol - 模型原始协议输出
+ * @param chapterName - 章名
+ * @param chapterNum - 章号
+ * @param savedAt - 生成时间
+ * @param volume - 卷号
+ * @returns 侧车记录（lines 为空，rawProtocol 非空）
+ * @example
+ * buildProtocolRecord('SC|1|山门|1|林昭|清晨\nEL|…', '第1章', 1).version // 2
+ */
+export function buildProtocolRecord(
+    rawProtocol: string,
+    chapterName: string,
+    chapterNum: number,
+    savedAt = new Date().toISOString(),
+    volume?: number,
+): DistillRecord {
+    const protocol = parseDistillProtocol(rawProtocol);
+    return {
+        version: 2,
+        chapterName: String(chapterName ?? ''),
+        chapterNum: Number.isFinite(chapterNum) ? chapterNum : 0,
+        ...(Number.isFinite(volume) ? { volume } : {}),
+        savedAt,
+        lines: [],
+        rawProtocol,
+        protocol,
+        validation: {
+            errors: protocol.是否有效 ? [] : ['协议最低有效要求未满足（需要至少 1 条 SC + 1 条 EL）'],
+            warnings: protocol.告警,
+        },
+    };
+}
+
+/**
  * 解析侧车。损坏 / 无有效行 / 结构非法时返回 null（调用方按「没有可应用项」处理）。
  *
  * @param raw - 侧车文件原文
@@ -116,7 +157,9 @@ export function parseDistillRecord(raw: string | null | undefined): DistillRecor
         if (!Array.isArray(line.fields)) continue;
         lines.push({ kind, fields: line.fields.map((field) => String(field ?? '')) });
     }
-    if (lines.length === 0) return null;
+    const rawProtocol = typeof source.rawProtocol === 'string' ? source.rawProtocol : '';
+    const protocol = rawProtocol ? parseDistillProtocol(rawProtocol) : undefined;
+    if (lines.length === 0 && !protocol) return null;
 
     const validationRaw = source.validation && typeof source.validation === 'object'
         ? source.validation as Record<string, unknown>
@@ -125,12 +168,13 @@ export function parseDistillRecord(raw: string | null | undefined): DistillRecor
 
     const volume = Number(source.volume);
     return {
-        version: DISTILL_RECORD_VERSION,
+        version: protocol ? 2 : DISTILL_RECORD_VERSION,
         chapterName: typeof source.chapterName === 'string' ? source.chapterName : '',
         chapterNum: Number.isFinite(Number(source.chapterNum)) ? Number(source.chapterNum) : 0,
         ...(Number.isFinite(volume) && volume > 0 ? { volume } : {}),
         savedAt: typeof source.savedAt === 'string' ? source.savedAt : '',
         lines,
+        ...(protocol ? { rawProtocol, protocol } : {}),
         validation: {
             errors: toList(validationRaw.errors),
             warnings: toList(validationRaw.warnings),
@@ -148,12 +192,13 @@ export function parseDistillRecord(raw: string | null | undefined): DistillRecor
  */
 export function serializeDistillRecord(record: DistillRecord): string {
     const payload: DistillRecord = {
-        version: DISTILL_RECORD_VERSION,
+        version: record.rawProtocol ? 2 : DISTILL_RECORD_VERSION,
         chapterName: record.chapterName,
         chapterNum: record.chapterNum,
         ...(record.volume !== undefined ? { volume: record.volume } : {}),
         savedAt: record.savedAt,
         lines: record.lines,
+        ...(record.rawProtocol ? { rawProtocol: record.rawProtocol } : {}),
         validation: record.validation,
     };
     return `${JSON.stringify(payload, null, 2)}\n`;

@@ -25,8 +25,10 @@ import {
     replaceDistillBlock,
 } from '@/shared/distill-apply';
 import type { DistillRecord } from '@/shared/distill-records';
+import { renderProtocolDigestBlock } from '@/shared/distill-protocol';
 import { withWriteLock } from '@/shared/write-lock';
 import { buildChapterDigest, formatChapterDigest } from './memory/chapter-digest';
+import { applyDistillProtocolBackflow } from './distill-backflow-service';
 
 /** 应用结果（供命令提示与测试断言） */
 export interface DistillApplyResult {
@@ -42,6 +44,16 @@ export interface DistillApplyResult {
     outlineApplied: number;
     /** 相邻章大纲摘要/信息规划不存在而跳过的字段条数 */
     outlineSkipped: number;
+    /** 协议 v2：写入人物字段条数 */
+    characterApplied?: number;
+    /** 协议 v2：写入承诺账本条数 */
+    promiseApplied?: number;
+    /** 协议 v2：写入时间线条数 */
+    timelineApplied?: number;
+    /** 协议 v2：关系变更入队条数 */
+    relationshipQueued?: number;
+    /** 协议 v2：回写错误（不阻断摘要写入） */
+    backflowErrors?: string[];
 }
 
 /**
@@ -66,8 +78,9 @@ export async function applyDistillBackflow(
 ): Promise<DistillApplyResult> {
     void app;
     const chapterKey = record.chapterName || `第${record.chapterNum}章`;
-    const fields = extractAppliedFields(record);
-    const block = renderDistillBlock(fields);
+    const protocolBlock = record.protocol ? renderProtocolDigestBlock(record.protocol) : '';
+    const fields = record.protocol ? null : extractAppliedFields(record);
+    const block = protocolBlock || (fields ? renderDistillBlock(fields) : '');
     if (!block) {
         throw new Error('distill record has no applicable content');
     }
@@ -83,22 +96,44 @@ export async function applyDistillBackflow(
         if (!content.trim()) {
             // 摘要还没生成（本章未结算）：先造一份只含蒸馏信息的最小摘要，
             // 后续结算会重写基础字段，但受管块会被保留。
+            const seedEvent = fields?.eventLine || record.protocol?.EL列表[0]?.已经历事件线 || '';
+            const dt = record.protocol?.DT列表[0];
+            const seedTime = fields?.timeSpan || (dt ? `${dt.起始日期} → ${dt.结束日期}` : '');
             content = formatChapterDigest(buildChapterDigest({
                 chapterKey,
                 title: chapterKey,
-                bodyText: fields.hook || '',
-                events: fields.eventLine ? [fields.eventLine] : [],
-                timeSpan: fields.timeSpan,
+                bodyText: fields?.hook || '',
+                events: seedEvent ? [seedEvent] : [],
+                timeSpan: seedTime,
             }));
         }
         await fs.write(digestPath, replaceDistillBlock(content, block));
     });
 
+    // 协议 v2：摘要之外，继续回写人物/承诺/时间线/关系队列（权威数据）
+    let backflow: Awaited<ReturnType<typeof applyDistillProtocolBackflow>> | null = null;
+    const backflowErrors: string[] = [];
+    if (record.protocol) {
+        try {
+            backflow = await applyDistillProtocolBackflow(
+                app,
+                fs,
+                project,
+                chapterKey,
+                record.chapterNum,
+                record.protocol,
+            );
+        } catch (error) {
+            backflowErrors.push(error instanceof Error ? error.message : String(error));
+        }
+    }
+
     let backfillApplied = 0;
     let backfillSkipped = 0;
     let outlineApplied = 0;
     let outlineSkipped = 0;
-    for (const item of collectBackfillTargets(record)) {
+    // 云笔协议 v2 没有 PH/OP 双向补写行（那是本仓 v1 扩展）；v2 只写本章摘要
+    for (const item of record.protocol ? [] : collectBackfillTargets(record)) {
         // ① 相邻章剧情摘要（原有行为）
         const targetPath = await findChapterDigestPath(fs, project, item.targetChapter, `第${item.targetChapter}章`);
         if (!targetPath || !(await fs.exists(targetPath))) {
@@ -129,13 +164,33 @@ export async function applyDistillBackflow(
         }
     }
 
+    const protocolItems = record.protocol
+        ? record.protocol.场景脚本列表.length
+            + record.protocol.EL列表.length
+            + record.protocol.PE列表.length
+            + record.protocol.PI列表.length
+            + record.protocol.CR列表.length
+            + record.protocol.CF列表.length
+            + record.protocol.T列表.length
+            + record.protocol.OL列表.length
+            + record.protocol.OLU列表.length
+            + record.protocol.DT列表.length
+            + record.protocol.DL列表.length
+        : 0;
     return {
         digestPath,
-        appliedItems: record.lines.filter((line) => line.kind !== 'PH' && line.kind !== 'OP').length,
+        appliedItems: record.protocol
+            ? protocolItems
+            : record.lines.filter((line) => line.kind !== 'PH' && line.kind !== 'OP').length,
         backfillApplied,
         backfillSkipped,
         outlineApplied,
         outlineSkipped,
+        characterApplied: backflow?.characterApplied,
+        promiseApplied: backflow?.promiseApplied,
+        timelineApplied: backflow?.timelineApplied,
+        relationshipQueued: backflow?.relationshipQueued,
+        ...(backflowErrors.length > 0 ? { backflowErrors } : {}),
     };
 }
 

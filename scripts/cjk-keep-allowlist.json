@@ -135,6 +135,21 @@
       "path": "engine/distill-apply-service.ts",
       "reason": "一键应用写入磁盘的字段名（章尾悬念/章首承接/章末钩子/开头承接）是已有模板与受管块的读回契约，翻译会写出用户看不懂且解析不到的字段",
       "reclassifiedAs": "structured"
+    },
+    {
+      "path": "shared/distill-protocol.ts",
+      "reason": "云笔运行时蒸馏协议提示词（进模型）与待确认清单模板（落盘文档）；行格式/字段名是解析契约，不能翻译",
+      "reclassifiedAs": "ai-prompt"
+    },
+    {
+      "path": "engine/distill-backflow-plan.ts",
+      "reason": "把协议行映射到本仓人物/承诺/时间线时使用的中文字段名与章名格式，是落盘契约",
+      "reclassifiedAs": "structured"
+    },
+    {
+      "path": "engine/distill-backflow-service.ts",
+      "reason": "回写人物卡/承诺账本/时间线看板时使用的中文字段名与章节标签，是既有文件格式契约",
+      "reclassifiedAs": "structured"
     }
   ],
   "triage": [

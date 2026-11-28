@@ -17,6 +17,7 @@
  * validateTimelineLedger(ledger) // 跨章 backwards / mechanical-advance
  */
 import type { DistillParseResult } from './distill-contract';
+import type { DistillProtocolResult } from './distill-protocol';
 import {
     parseStructuredDate,
     validateTimelineChain,
@@ -206,4 +207,73 @@ export function extractTimelineSpan(
         isFlashback: /闪回/.test(first.fields[2] ?? ''),
         updatedAt,
     };
+}
+
+/**
+ * 从云笔协议 v2 结果提取本章时间轴记录。
+ *
+ * 优先 DT（结构化日期），没有 DT 时退回 T（自然语言锚点，通常无法参与链式校验）。
+ *
+ * @param protocol - 协议解析结果
+ * @param chapterNum - 本章章号
+ * @param chapterName - 章名
+ * @param updatedAt - 写入时间
+ * @returns 账本记录或 null
+ * @example
+ * extractTimelineSpanFromProtocol(result, 5)?.start // '公元-2-4-17'
+ */
+export function extractTimelineSpanFromProtocol(
+    protocol: DistillProtocolResult,
+    chapterNum: number,
+    chapterName = '',
+    updatedAt = new Date().toISOString(),
+): TimelineLedgerEntry | null {
+    if (!Number.isFinite(chapterNum) || chapterNum <= 0) return null;
+    const dt = protocol?.DT列表?.[0];
+    if (dt && (dt.起始日期 || dt.结束日期)) {
+        return {
+            chapter: Math.floor(chapterNum),
+            chapterName,
+            start: dt.起始日期,
+            end: dt.结束日期 || dt.起始日期,
+            isFlashback: /闪回/.test(`${dt.事件类型}${dt.事件标题}${dt.日期依据}`),
+            updatedAt,
+        };
+    }
+    const anchor = protocol?.T列表?.[0]?.时间锚点描述?.trim() ?? '';
+    if (!anchor) return null;
+    return {
+        chapter: Math.floor(chapterNum),
+        chapterName,
+        start: anchor,
+        end: anchor,
+        isFlashback: /闪回/.test(anchor),
+        updatedAt,
+    };
+}
+
+/**
+ * 把协议 v2 的 DT 行转成链式校验用的章节跨度。
+ *
+ * @param protocol - 协议解析结果
+ * @param chapterNum - 本章章号
+ * @returns 章节跨度列表（无 DT 时为空）
+ * @example
+ * protocolToSpans(result, 5).length // 0 或 1
+ */
+export function protocolToSpans(protocol: DistillProtocolResult, chapterNum: number): ChapterTimeSpan[] {
+    const spans: ChapterTimeSpan[] = [];
+    for (const dt of protocol?.DT列表 ?? []) {
+        spans.push({
+            chapter: chapterNum,
+            start: parseStructuredDate(dt.起始日期),
+            end: parseStructuredDate(dt.结束日期 || dt.起始日期),
+            isFlashback: /闪回/.test(`${dt.事件类型}${dt.事件标题}${dt.日期依据}`),
+        });
+    }
+    if (spans.length === 0 && protocol?.T列表?.length) {
+        const anchor = protocol.T列表[0].时间锚点描述;
+        spans.push({ chapter: chapterNum, start: parseStructuredDate(anchor), end: parseStructuredDate(anchor), isFlashback: false });
+    }
+    return spans;
 }

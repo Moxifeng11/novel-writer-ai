@@ -14,7 +14,8 @@ docs/research/yunbi/
 │   ├── README.md              32 模块全表 + 提取可信度 A/B/C 分级
 │   └── *.md                   各模块提示词原文
 ├── contracts.md               ← 第二层：数据契约（TS 接口 + 9 条可抄原则）
-└── frontend-design-spec.md    ← 第三层：前端设计规范（33 抽屉 + 四态 + 11 步三件套）
+├── frontend-design-spec.md    ← 第三层：前端设计规范（33 抽屉 + 四态 + 11 步三件套）
+└── runtime-flow.md            ← 运行时事实：触发/协议/解析/保存 API/状态机（2026-11-29 实测）
 ```
 
 ## 三层各自的定位
@@ -122,6 +123,7 @@ docs/research/yunbi/
 | **蒸馏回流（18 项中的 11 项 + 双向补写 + T 行链式）** | `shared/distill-contract.ts`、`shared/timeline-chain.ts` | `30ea0f66` |
 | **蒸馏回流切片2（跨章聚合 + 一键应用 + 自动触发）** | `shared/timeline-ledger.ts`、`shared/distill-apply.ts`、`engine/distill-apply-service.ts`、`engine/distill-auto.ts` | `607d8248` + `17c63259` |
 | **蒸馏回流切片3（E2E + 时间轴体检 UI + 大纲承接应用）** | `scripts/distill-e2e-probe.mjs`、`services/timeline-chain-service.ts`、`ui/project-health-modal.ts` | `e5db287a` |
+| **蒸馏回流切片4（云笔运行时协议 v2 + 权威回写）** | `shared/distill-protocol.ts`、`engine/distill-backflow-{plan,service}.ts` | 本次提交 |
 
 ## 未落地的部分
 
@@ -148,3 +150,11 @@ docs/research/yunbi/
 1. **端到端探针**：`scripts/distill-e2e-probe.mjs` 在开发 vault 用独立 Obsidian 实例跑真实插件——侧车 → 一键应用命令 → 摘要受管块 → `ctxManager.gatherChapterDigests`（下一章提示词数据源）→ 相邻章大纲/信息规划补写 → 体检 UI；10/10 通过（零 AI token；auto 模型调用由单测/check:func 覆盖）。
 2. **时间轴体检 UI**：项目体检新增「🧬 时间轴链」区块，展示 `backwards` / `mechanical-advance` / `reversed-span`，可打开 `时间轴链.json` 核对原始记录（`services/timeline-chain-service.ts`）。
 3. **大纲承接应用**：PH/OP 除摘要外，还追加到相邻章 `_大纲摘要.md`（章尾悬念/章首承接）与 `_信息规划.md`（章末钩子/开头承接）的受管块；目标文件不存在则跳过，重复应用幂等。
+
+**切片4 已补齐（2026-11-29，按实际云笔运行链路）**：
+
+1. **协议 v2**：`shared/distill-protocol.ts` 实现云笔运行时全协议（SC/EL/PE/PI/CR/CF/T/OL/EI/OLU/DT/DL）+ `[蒸馏完毕]` 哨兵 + 截断检测 + 最低有效校验（SC+EL）。提示词采用运行时同构上下文（项目背景/历法/角色名册/前章场景/正文/活跃 OL 清单）。
+2. **权威回写**：`engine/distill-backflow-plan.ts` + `engine/distill-backflow-service.ts` 把协议结果映射到本仓数据——人物卡 `已知信息/伤势/持有物品/当前位置/当前情绪`（带章名追加/去重）、承诺账本（OL 新增/OLU 按 ID 改状态）、时间线看板（DT/T 追加）；CR 只进「关系变更待确认」队列，不直接改权威关系数值。
+3. **模式**：`distillBackflowMode` 新增 `writeback`——正文后自动蒸馏并回写权威数据；默认仍是 `parse`（待确认）。一键应用命令对 v2 侧车会同时写摘要与权威数据。
+
+E2E 探针扩展为 15 项：v1 清单/相邻章补写 + v2 摘要/人物/承诺/时间线 + 体检 UI，全部通过（零 AI token）。

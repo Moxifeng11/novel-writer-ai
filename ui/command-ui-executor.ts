@@ -697,6 +697,19 @@ export class CommandUiExecutor implements CommandUiPort {
         if (result.backfillSkipped > 0) {
             showWarningNotice(t('distillApply.backfillSkipped', { count: String(result.backfillSkipped) }));
         }
+        const backflowTotal = (result.characterApplied ?? 0) + (result.promiseApplied ?? 0)
+            + (result.timelineApplied ?? 0) + (result.relationshipQueued ?? 0);
+        if (backflowTotal > 0) {
+            showSuccessNotice(t('distillApply.backflowDone', {
+                character: String(result.characterApplied ?? 0),
+                promise: String(result.promiseApplied ?? 0),
+                timeline: String(result.timelineApplied ?? 0),
+                relationship: String(result.relationshipQueued ?? 0),
+            }), { timeout: 8000 });
+        }
+        if (result.backflowErrors && result.backflowErrors.length > 0) {
+            showWarningNotice(t('distillApply.backflowPartial', { error: result.backflowErrors.join('；') }));
+        }
     }
 
     private async openKnowledgeBase(): Promise<void> {

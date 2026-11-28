@@ -58,7 +58,7 @@
 | 键 | 取值 | 语义 | 消费方 |
 |---|---|---|---|
 | `structuredChangeLines` | boolean | 正文末尾追加协议行（CR/CI/BT/NE）指令 | `template-vars-builder` + `step-result-saver` |
-| `distillBackflowMode` | `off` / `parse` / `inject` / `auto` | 蒸馏回流模式：`parse` 只解析蒸馏行生成待确认清单（零 token）；`inject` 另注入指令；`auto` 在正文完整落盘后另调一次蒸馏（无侧车时才调用，约 1 次/章） | `template-vars-builder` + `step-result-saver` + `step-runner`（`shared/distill-contract.ts`、`engine/distill-auto.ts`） |
+| `distillBackflowMode` | `off` / `parse` / `inject` / `auto` / `writeback` | 蒸馏回流模式：`parse` 只解析蒸馏行生成待确认清单（零 token）；`inject` 另注入指令；`auto` 在正文完整落盘后另调一次蒸馏（无侧车时才调用，约 1 次/章）；`writeback` 在 `auto` 基础上把协议 v2 结果回写人物/承诺/时间线（关系进待确认队列） | `template-vars-builder` + `step-result-saver` + `step-runner`（`shared/distill-contract.ts`、`shared/distill-protocol.ts`、`engine/distill-auto.ts`、`engine/distill-backflow-service.ts`） |
 
 ### 2.6 frontmatter 字段
 

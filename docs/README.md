@@ -64,6 +64,7 @@
 | [PERFORMANCE.md](PERFORMANCE.md) | 性能口径与已知热点 | 数字以基线文件为准 |
 | [regression/LINKED-SCENARIOS.md](regression/LINKED-SCENARIOS.md) | 四条联动链的自动化 + 手工验收 | 手册 05/06 引用 |
 | [research/deepseek-harness/](research/deepseek-harness/) | dsh 事实档案与集成设计 | 手册 07 的排障依据 |
+| [research/yunbi/](research/yunbi/) | 云笔提示词/契约/前端规范 + 运行时蒸馏回流事实 | `runtime-flow.md` 是实际运行链路（2026-11-29 实测） |
 | [design/](design/) | 设计包与决策 | 只作为方案来源；是否落地看代码 |
 | [design/2026-11-16-visual-refactor-standard.md](design/2026-11-16-visual-refactor-standard.md) | 视觉重构标准与切片进度 | 现行规范 |
 | [modules/MODULE-OPTIMIZATION-PLAYBOOK.md](modules/MODULE-OPTIMIZATION-PLAYBOOK.md) | 模块化优化制度：七步法 / 验收清单 | 每轮单模块优化按此执行 |
