@@ -65,6 +65,7 @@ const EXPECTED_REGISTERED_IDS: string[] = [
     CommandIds.IDEATION,
     CommandIds.GOLDEN_OPENING,
     CommandIds.STEP_RESULT_VIEWER,
+    CommandIds.WORLD_MAP,
     // Rev 186：关联索引看板（时间线/伏笔 ↔ 设定库/全书规划）
     CommandIds.STORY_LINKAGE_BOARD,
     CommandIds.APPLY_DISTILL_BACKFLOW,

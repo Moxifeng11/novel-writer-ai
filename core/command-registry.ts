@@ -174,6 +174,7 @@ const COMMAND_DEFINITIONS: CommandDefinition[] = [
     { id: CommandIds.USAGE_LEDGER, name: '💰 AI 用量账本', group: CommandGroup.Tools, description: '查看模型调用的 token/耗时/状态统计' },
     { id: CommandIds.BACKUP_CENTER, name: '🗂 版本与备份中心', group: CommandGroup.Tools, description: '按项目查看版本快照、步骤/结算产物与配置备份' },
     { id: CommandIds.FULL_WRITER, name: '📖 项目与章节（流程工作台）', group: CommandGroup.Views, description: '打开流程规划工作台的项目与章节页' },
+    { id: CommandIds.WORLD_MAP, name: '🗺 世界地图（地点层级）', group: CommandGroup.Views, description: '按地点卡层级展示世界结构、主角到访章节，并可生成新地点' },
     { id: CommandIds.CREATION_FLOW, name: '🧭 创作流程（当前项目）', group: CommandGroup.Views, description: '打开当前项目的创作流程：阶段进度与下一步动作' },
     { id: CommandIds.MIGRATE_ENTITY_LINKS, name: '🔗 实体链接迁移（存量关系图谱化）', group: CommandGroup.Tools, description: '把存量实体的归属类字段（所属势力/当前位置/所属归属）转为 wiki-link（先预览再执行）' },
     { id: CommandIds.PROJECT_SIDE_PANEL, name: '🧭 项目速览面板（右侧栏）', group: CommandGroup.Views, description: '在右侧栏打开项目速览：当前笔记属性、标签与快捷动作' },
@@ -371,6 +372,7 @@ export class CommandRegistry {
             CommandIds.IDEATION,
             CommandIds.GOLDEN_OPENING,
             CommandIds.STEP_RESULT_VIEWER,
+            CommandIds.WORLD_MAP,
             CommandIds.STORY_LINKAGE_BOARD,
             CommandIds.APPLY_DISTILL_BACKFLOW,
             CommandIds.RUN_DISTILL_BATCH,
@@ -563,6 +565,7 @@ export class CommandRegistry {
         addCommand({ id: CommandIds.IDEATION, name: t('commands.Ideation'), callback: exec(CommandIds.IDEATION) });
         addCommand({ id: CommandIds.GOLDEN_OPENING, name: t('commands.GoldenOpening'), callback: exec(CommandIds.GOLDEN_OPENING) });
         addCommand({ id: CommandIds.STEP_RESULT_VIEWER, name: t('commands.StepResultViewer'), checkCallback: execGuarded(CommandIds.STEP_RESULT_VIEWER, LONG_ONLY) });
+        addCommand({ id: CommandIds.WORLD_MAP, name: t('commands.WorldMap'), callback: exec(CommandIds.WORLD_MAP) });
         addCommand({ id: CommandIds.STORY_LINKAGE_BOARD, name: t('commands.StoryLinkageBoard'), checkCallback: execGuarded(CommandIds.STORY_LINKAGE_BOARD, LONG_ONLY) });
         addCommand({ id: CommandIds.APPLY_DISTILL_BACKFLOW, name: t('commands.ApplyDistillBackflow'), checkCallback: execGuarded(CommandIds.APPLY_DISTILL_BACKFLOW, LONG_ONLY) });
         addCommand({ id: CommandIds.RUN_DISTILL_BATCH, name: t('commands.RunDistillBatch'), checkCallback: execGuarded(CommandIds.RUN_DISTILL_BATCH, LONG_ONLY) });

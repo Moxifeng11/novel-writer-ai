@@ -6,18 +6,18 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 364 | 149115 | 1975 | 1545 | 78% |
+| `engine/` | 364 | 149169 | 1975 | 1545 | 78% |
 | `services/` | 67 | 19570 | 300 | 207 | 69% |
-| `shared/` | 283 | 57876 | 2446 | 1875 | 77% |
-| `core/` | 7 | 3408 | 35 | 20 | 57% |
+| `shared/` | 284 | 58103 | 2457 | 1882 | 77% |
+| `core/` | 7 | 3411 | 35 | 20 | 57% |
 | `domains/` | 15 | 1584 | 88 | 58 | 66% |
-| `ui/` | 309 | 114721 | 1185 | 946 | 80% |
+| `ui/` | 310 | 114991 | 1186 | 947 | 80% |
 
 ## 文件清单
 
 | 文件 | 行数 | 导出 | 有 JSDoc |
 |---|---:|---:|---:|
-| `core/command-registry.ts` | 827 | 9 | 5 |
+| `core/command-registry.ts` | 830 | 9 | 5 |
 | `core/crypto-service.ts` | 447 | 5 | 3 |
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
@@ -170,10 +170,10 @@
 | `engine/deconstructors/style-deconstructor.ts` | 2320 | 14 | 14 |
 | `engine/deconstructors/technique-deconstructor.ts` | 1807 | 5 | 5 |
 | `engine/dimension-keywords.ts` | 458 | 9 | 9 |
-| `engine/distill-apply-service.ts` | 271 | 2 | 1 |
+| `engine/distill-apply-service.ts` | 274 | 2 | 1 |
 | `engine/distill-auto.ts` | 99 | 4 | 1 |
 | `engine/distill-backflow-plan.ts` | 238 | 8 | 1 |
-| `engine/distill-backflow-service.ts` | 319 | 3 | 1 |
+| `engine/distill-backflow-service.ts` | 353 | 3 | 1 |
 | `engine/distill-batch-service.ts` | 126 | 3 | 1 |
 | `engine/embedding/doubao-provider.ts` | 50 | 2 | 2 |
 | `engine/embedding/embedding-fingerprint.ts` | 129 | 7 | 7 |
@@ -358,10 +358,10 @@
 | `engine/step-definitions.ts` | 297 | 13 | 11 |
 | `engine/step-modal-controller.ts` | 673 | 2 | 2 |
 | `engine/step-prompt-assembly.ts` | 335 | 5 | 4 |
-| `engine/step-result-saver.ts` | 1046 | 5 | 4 |
+| `engine/step-result-saver.ts` | 1061 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
-| `engine/step-runner.ts` | 2680 | 2 | 1 |
+| `engine/step-runner.ts` | 2682 | 2 | 1 |
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 269 | 5 | 4 |
@@ -470,7 +470,7 @@
 | `services/writeback-audit-service.ts` | 97 | 2 | 1 |
 | `services/writeback-review-service.ts` | 79 | 2 | 1 |
 | `services/writing-stats-service.ts` | 443 | 6 | 6 |
-| `shared/action-contract.ts` | 303 | 14 | 13 |
+| `shared/action-contract.ts` | 304 | 14 | 13 |
 | `shared/adaptive-debounce-manager.ts` | 315 | 2 | 2 |
 | `shared/ai-credentials.ts` | 96 | 4 | 4 |
 | `shared/ai-task-profile.ts` | 133 | 5 | 3 |
@@ -500,7 +500,7 @@
 | `shared/character-rules.ts` | 180 | 10 | 6 |
 | `shared/clipboard.ts` | 43 | 1 | 1 |
 | `shared/co-writer-types.ts` | 113 | 0 | 0 |
-| `shared/command-ids.ts` | 147 | 2 | 2 |
+| `shared/command-ids.ts` | 149 | 2 | 2 |
 | `shared/command-mode-rules.ts` | 140 | 8 | 5 |
 | `shared/command-ui-port.ts` | 48 | 4 | 2 |
 | `shared/constraint-block-model.ts` | 109 | 7 | 3 |
@@ -564,7 +564,7 @@
 | `shared/foreshadow-loop.ts` | 157 | 3 | 3 |
 | `shared/foreshadow-status.ts` | 61 | 3 | 2 |
 | `shared/format-constants.ts` | 524 | 67 | 15 |
-| `shared/frontmatter-schema.ts` | 468 | 14 | 10 |
+| `shared/frontmatter-schema.ts` | 482 | 15 | 10 |
 | `shared/frontmatter.ts` | 168 | 6 | 5 |
 | `shared/ghost-trigger.ts` | 26 | 1 | 1 |
 | `shared/github-repo.ts` | 81 | 11 | 11 |
@@ -612,7 +612,7 @@
 | `shared/obsidian-internal-bridge.ts` | 86 | 3 | 3 |
 | `shared/obsidian-query.ts` | 100 | 3 | 2 |
 | `shared/optimization-advisor.ts` | 617 | 16 | 6 |
-| `shared/paths.ts` | 2037 | 232 | 226 |
+| `shared/paths.ts` | 2047 | 233 | 227 |
 | `shared/pet-activity.ts` | 131 | 8 | 5 |
 | `shared/pet-geometry.ts` | 118 | 9 | 3 |
 | `shared/pet-image-model.ts` | 192 | 11 | 7 |
@@ -676,6 +676,7 @@
 | `shared/scene-body-merge.ts` | 24 | 2 | 2 |
 | `shared/scene-card.ts` | 242 | 9 | 8 |
 | `shared/scene-context-prompt.ts` | 100 | 3 | 2 |
+| `shared/scene-visits.ts` | 200 | 9 | 6 |
 | `shared/secret-display.ts` | 156 | 8 | 6 |
 | `shared/secret-redaction.ts` | 156 | 6 | 5 |
 | `shared/secret-value.ts` | 31 | 2 | 2 |
@@ -810,7 +811,7 @@
 | `ui/co-writing/text-diff.ts` | 135 | 5 | 2 |
 | `ui/co-writing/word-goal.ts` | 116 | 5 | 3 |
 | `ui/co-writing/writing-advice.ts` | 185 | 3 | 3 |
-| `ui/command-ui-executor.ts` | 947 | 2 | 2 |
+| `ui/command-ui-executor.ts` | 958 | 2 | 2 |
 | `ui/components/ai-detection-report.ts` | 110 | 2 | 1 |
 | `ui/components/analysis-report-panel.ts` | 297 | 1 | 1 |
 | `ui/components/button-compat.ts` | 38 | 1 | 1 |
@@ -895,7 +896,7 @@
 | `ui/full-writer/step-render-controller.ts` | 679 | 2 | 2 |
 | `ui/full-writer/streamlined-nav-presenter.ts` | 294 | 12 | 12 |
 | `ui/full-writer/tab-controller.ts` | 381 | 2 | 2 |
-| `ui/full-writer/template-vars-builder.ts` | 1305 | 7 | 7 |
+| `ui/full-writer/template-vars-builder.ts` | 1316 | 7 | 7 |
 | `ui/full-writer/title-bar-controller.ts` | 196 | 2 | 2 |
 | `ui/full-writer/tool-catalog.ts` | 12 | 1 | 1 |
 | `ui/full-writer/unit-tab.ts` | 57 | 2 | 2 |
@@ -1056,6 +1057,7 @@
 | `ui/welcome-modal.ts` | 232 | 1 | 1 |
 | `ui/wizard-checker.ts` | 572 | 2 | 1 |
 | `ui/workspace-manager.ts` | 139 | 2 | 2 |
+| `ui/world-map-modal.ts` | 248 | 1 | 1 |
 | `ui/writing-pet.ts` | 712 | 10 | 8 |
 | `ui/writing-stats-modal.ts` | 245 | 1 | 1 |
 | `ui/writing-stats-settings.ts` | 74 | 1 | 1 |

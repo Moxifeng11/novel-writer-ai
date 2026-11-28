@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { MockFileSystem } from '../../../shared/file-system-port';
 import { parseDistillProtocol } from '../../../shared/distill-protocol';
-import { pjPromiseLedger, pjTimelineBoard } from '../../../shared/paths';
+import { pjPromiseLedger, pjTimelineBoard, pjSceneVisitLedgerFile } from '../../../shared/paths';
 import { applyDistillProtocolBackflow } from '../../../engine/distill-backflow-service';
 
 const PROJECT = '长篇小说/书A';
@@ -61,8 +61,9 @@ describe('applyDistillProtocolBackflow', () => {
         expect(first.characterApplied).toBeGreaterThan(0);
         expect(first.promiseApplied).toBe(1);
         expect(first.timelineApplied).toBe(1);
+        expect(first.sceneVisitsApplied).toBeGreaterThan(0);
         expect(first.relationshipApplied).toBeGreaterThan(0);
-        expect(first.filesWritten).toBeGreaterThanOrEqual(4);
+        expect(first.filesWritten).toBeGreaterThanOrEqual(5);
 
         const character = await fs.read(`${CHAR_DIR}/林昭.md`);
         expect(character).toContain('伤势:');
@@ -82,6 +83,10 @@ describe('applyDistillProtocolBackflow', () => {
         const relationship = await fs.read(`${PROJECT}/01-世界架构/关系状态.md`);
         expect(relationship).toContain('林昭 ↔ 老道士');
         expect(relationship).toContain('trust');
+
+        const visits = await fs.read(pjSceneVisitLedgerFile(PROJECT));
+        expect(visits).toContain('山门');
+        expect(visits).toContain('第3章');
 
         // 重复应用：同章同值不重复追加
         const before = await fs.read(`${CHAR_DIR}/林昭.md`);

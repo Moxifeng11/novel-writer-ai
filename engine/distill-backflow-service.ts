@@ -18,7 +18,13 @@ import type { App } from 'obsidian';
 import type { FileSystemPort } from '@/shared/file-system-port';
 import { entityDir } from '@/shared/entity-reader';
 import { parseFrontmatter, setFrontmatterValue } from '@/shared/frontmatter';
-import { pjPromiseLedger, pjTimelineBoard } from '@/shared/paths';
+import { pjPromiseLedger, pjTimelineBoard, pjSceneVisitLedgerFile } from '@/shared/paths';
+import {
+    collectSceneVisits,
+    mergeSceneVisits,
+    parseSceneVisitLedger,
+    serializeSceneVisitLedger,
+} from '@/shared/scene-visits';
 import { findProtagonistName } from '@/shared/protagonist';
 import type { DistillProtocolResult } from '@/shared/distill-protocol';
 import { withWriteLock } from '@/shared/write-lock';
@@ -51,6 +57,8 @@ export interface ProtocolBackflowResult {
     promiseSkipped: number;
     /** 时间线事件写入条数 */
     timelineApplied: number;
+    /** 场景到访记录写入条数 */
+    sceneVisitsApplied: number;
     /** 关系数值回写条数 */
     relationshipApplied: number;
     /** 实际写入的文件数 */
@@ -92,6 +100,7 @@ export async function applyDistillProtocolBackflow(
         promiseApplied: 0,
         promiseSkipped: 0,
         timelineApplied: 0,
+        sceneVisitsApplied: 0,
         relationshipApplied: 0,
         filesWritten: 0,
     };
@@ -103,6 +112,7 @@ export async function applyDistillProtocolBackflow(
     await applyCharacterUpdates(fs, project, chapterName, plan, writes, result);
     await applyPromiseUpdates(fs, project, chapterName, plan, writes, result);
     await applyTimelineUpdates(fs, project, chapterName, plan, writes, result);
+    await applySceneVisits(fs, project, chapterNum, chapterName, protocol, writes, result);
     await applyRelationshipUpdates(fs, project, chapterName, plan, writes, result);
 
     if (writes.size > 0) {
@@ -247,6 +257,30 @@ async function applyPromiseUpdates(
         result.promiseApplied += 1;
     }
     writes.set(path, formatPromiseLedger(items));
+}
+
+/** 场景到访写入（SC 且主角在场 → 04-项目总控/剧情记忆/场景到访.json） */
+async function applySceneVisits(
+    fs: FileSystemPort,
+    project: string,
+    chapterNum: number,
+    chapterName: string,
+    protocol: DistillProtocolResult,
+    writes: Map<string, string>,
+    result: ProtocolBackflowResult,
+): Promise<void> {
+    const additions = collectSceneVisits(protocol, chapterNum, chapterName);
+    if (additions.length === 0) return;
+    const path = pjSceneVisitLedgerFile(project);
+    let ledger = parseSceneVisitLedger(null);
+    try {
+        if (await fs.exists(path)) ledger = parseSceneVisitLedger(await fs.read(path));
+    } catch { // silent-ok: 旧账本读失败按空处理，写入会重建
+        ledger = parseSceneVisitLedger(null);
+    }
+    const merged = mergeSceneVisits(ledger, additions);
+    writes.set(path, serializeSceneVisitLedger(merged));
+    result.sceneVisitsApplied += additions.length;
 }
 
 /** 关系状态写入（权威文件：01-世界架构/关系状态.md） */

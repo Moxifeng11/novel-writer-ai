@@ -74,6 +74,10 @@ const BODY_PROPERTIES: PropertySpec[] = [
     { key: '涉及地点', label: '涉及地点', type: 'list' },
     { key: '涉及势力', label: '涉及势力', type: 'list' },
     { key: '涉及物品功法', label: '涉及物品功法', type: 'list' },
+    { key: '蒸馏状态', label: '蒸馏状态', type: 'text', describe: 'processing / done / failed（由蒸馏状态机回写）' },
+    { key: '蒸馏时间', label: '蒸馏时间', type: 'text', describe: '最近一次蒸馏完成/开始时间' },
+    { key: '正文快照哈希', label: '正文快照哈希', type: 'text', describe: '用于判定蒸馏结果是否过时' },
+    { key: '蒸馏失败原因', label: '蒸馏失败原因', type: 'text' },
 ];
 
 const CHARACTER_PROPERTIES: PropertySpec[] = [
@@ -117,6 +121,16 @@ const ITEM_PROPERTIES: PropertySpec[] = [
     { key: '描述', label: '描述', type: 'text' },
     { key: 'entity_status', label: '实体状态', type: 'select', options: [...ENTITY_STATUS_OPTIONS], defaultValue: 'active' },
 ];
+
+/** 地点卡字段键（UI/服务共用；避免散落中文字面量） */
+export const LOCATION_FIELD_KEYS = {
+    名称: '名称',
+    姓名: '姓名',
+    类型: '类型',
+    所在区域: '所在世界/区域',
+    重要程度: '重要程度',
+    描述: '描述',
+} as const;
 
 const LOCATION_PROPERTIES: PropertySpec[] = [
     { key: '名称', label: '名称', type: 'text', required: true },

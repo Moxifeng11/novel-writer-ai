@@ -721,6 +721,21 @@ export class StepResultSaver {
             if (dir) await fs.mkdir(dir).catch(() => { /* 目录已存在 */ });
             await fs.write(path, serializeDistillState(state));
         });
+        // 章节 frontmatter 镜像：让属性面板直接看到蒸馏状态（云笔章节同名字段）
+        try {
+            const file = this.getVaultMeta().getAbstractFileByPath(bodyPath);
+            if (file instanceof TFile) {
+                await this.getFrontmatter().processFrontmatter(file, (fm) => {
+                    fm['蒸馏状态'] = state.status;
+                    fm['蒸馏时间'] = state.finishedAt || state.startedAt || '';
+                    fm['正文快照哈希'] = state.bodyHash;
+                    if (state.error) fm['蒸馏失败原因'] = state.error;
+                    else delete fm['蒸馏失败原因'];
+                });
+            }
+        } catch (e) { // silent-ok: frontmatter 镜像是展示增强，失败不影响状态文件/正文
+            log.warn('[StepResultSaver] 蒸馏状态 frontmatter 镜像失败（不影响正文）:', e);
+        }
     }
 
     /** 状态写失败不阻断主流程 */

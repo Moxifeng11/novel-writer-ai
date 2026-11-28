@@ -175,6 +175,19 @@ try {
         await ensureFile(`${stepRoot}/第${chapter - 1}章/第${chapter - 1}章_大纲摘要.md`, `# 第${chapter - 1}章 大纲摘要\n\n- **结尾钩子**：旧钩子\n`);
         await ensureFile(`${stepRoot}/第${chapter - 1}章/第${chapter - 1}章_信息规划.md`, `# 第${chapter - 1}章 信息规划\n\n## 章末钩子\n- 钩子内容：旧内容\n`);
         await ensureFile(`${stepRoot}/第${chapter + 1}章/第${chapter + 1}章_大纲摘要.md`, `# 第${chapter + 1}章 大纲摘要\n\n## 结尾钩子\n- 钩子内容：待定\n`);
+        // 地图视图需要地点卡：准备一张「山门」根地点
+        await ensureFolder(`${project}/01-世界架构/地点`);
+        await ensureFile(`${project}/01-世界架构/地点/山门.md`, [
+            '---',
+            '名称: 山门',
+            '类型: 城市',
+            '所在世界/区域: ""',
+            '重要程度: 高',
+            '描述: 山门与外界的分界',
+            '---',
+            '',
+            '# 山门',
+        ].join('\n'));
 
         // Obsidian 注册的命令 id 自动带插件前缀（manifest.id + ':'）
         const commandId = 'novel-writer-ai:novel-writer-apply-distill-backflow';
@@ -211,6 +224,8 @@ try {
         const timelineText = await app.vault.adapter.exists(timelinePath) ? await app.vault.adapter.read(timelinePath) : '';
         const relationshipPath = `${project}/01-世界架构/关系状态.md`;
         const relationshipText = await app.vault.adapter.exists(relationshipPath) ? await app.vault.adapter.read(relationshipPath) : '';
+        const visitPath = `${project}/04-项目总控/剧情记忆/场景到访.json`;
+        const visitText = await app.vault.adapter.exists(visitPath) ? await app.vault.adapter.read(visitPath) : '';
 
         // 项目体检的时间轴链区块（真实 UI 渲染）
         const ledgerPath = `${project}/04-项目总控/剧情记忆/时间轴链.json`;
@@ -241,6 +256,7 @@ try {
             promiseText,
             timelineText,
             relationshipText,
+            visitText,
         };
     }, {
         project: PROJECT,
@@ -270,6 +286,7 @@ try {
     check('协议 v2 承诺账本回写', result.promiseText.includes('老道士为何说她来早了'));
     check('协议 v2 时间线回写', result.timelineText.includes('山门对峙'));
     check('协议 v2 关系状态直接回写', result.relationshipText.includes('林昭 ↔ 老道士'));
+    check('协议 v2 场景到访回写', result.visitText.includes('山门') && result.visitText.includes('第3章'));
     // 体检弹窗可能落在第二个 Obsidian 窗口：跨 page 收集文本
     let healthText = '';
     for (const candidate of context.pages()) {
@@ -284,6 +301,28 @@ try {
     }
     check('体检 UI 显示时间轴链区块', healthText.includes('时间轴链'), `文本 ${healthText.length} 字`);
     check('体检 UI 显示跨章倒退问题', healthText.includes('第2章起始时间早于第1章结束'));
+    for (const candidate of context.pages()) {
+        await candidate.evaluate(() => document.querySelector('.modal-close-button')?.click()).catch(() => undefined);
+    }
+
+    // 世界地图：地点层级 + SC 到访徽标
+    await page.evaluate(() => {
+        window.activeWindow = window;
+        window.activeDocument = document;
+        window.app.commands.executeCommandById('novel-writer-ai:novel-writer-world-map');
+    });
+    await sleep(1500);
+    let mapText = '';
+    for (const candidate of context.pages()) {
+        try {
+            const locator = candidate.locator('.nw-world-map');
+            if (await locator.count() > 0) mapText += await locator.first().innerText();
+        } catch {
+            // 页面已关闭：跳过
+        }
+    }
+    check('世界地图 UI 显示地点层级', mapText.includes('地点层级') || mapText.includes('山门'), `文本 ${mapText.length} 字`);
+    check('世界地图 UI 显示到访', mapText.includes('到访'));
     for (const candidate of context.pages()) {
         await candidate.evaluate(() => document.querySelector('.modal-close-button')?.click()).catch(() => undefined);
     }

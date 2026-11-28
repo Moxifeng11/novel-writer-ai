@@ -45,7 +45,8 @@ import { createLogger } from '@/shared/logger';
 import { getDegradationNotifier } from '@/shared/degradation-notifier';
 import { parseSceneBlocks } from '@/engine/scene-generation-loop';
 import { formatDialogueSkeleton, formatSceneCardDigest } from '@/shared/scene-card';
-import { pjPromiseLedger, pjCharacterArcTable, readProjectMeta } from '@/shared/paths';
+import { pjPromiseLedger, pjCharacterArcTable, pjSceneVisitLedgerFile, readProjectMeta } from '@/shared/paths';
+import { formatSceneVisitsForPrompt, parseSceneVisitLedger } from '@/shared/scene-visits';
 import { parsePromiseLedger, formatOpenPromisesForPrompt } from '@/engine/promise-ledger';
 import { parseCharacterArcTable, formatArcsForPrompt } from '@/engine/character-arc';
 import { getCreationModeLabel, getCreationModePromptBlock, getCreationUnitLabel, parseCreationModeMeta } from '@/shared/creation-mode';
@@ -372,6 +373,16 @@ export async function buildEntityVars(deps: TemplateVarsDeps, vars: Record<strin
   vars["allFactions"] = filtered.filter((e) => e.type === "faction").map((e) => e.text).join("\n");
   vars["allLocs"] = filtered.filter((e) => e.type === "location").map((e) => e.text).join("\n");
   vars["allItems"] = filtered.filter((e) => e.type === "item").map((e) => e.text).join("\n");
+  // 地图到访（云笔 GEO 消费链）：把主角已实际到访的地点并入地点上下文
+  try {
+    const visitFs = new ObsidianFileSystem(deps.app);
+    const visitPath = pjSceneVisitLedgerFile(deps.project);
+    if (await visitFs.exists(visitPath)) {
+      const visitBlock = formatSceneVisitsForPrompt(parseSceneVisitLedger(await visitFs.read(visitPath)), deps.chapterNum);
+      if (visitBlock) vars["allLocs"] = [vars["allLocs"], visitBlock].filter(Boolean).join("\n\n");
+    }
+  } catch { // silent-ok: 到访账本是增强上下文，读不到不影响正文生成
+  }
   let contextCharCount = 0;
   contextCharCount += vars["allChars"]?.length || 0;
   contextCharCount += vars["allFactions"]?.length || 0;

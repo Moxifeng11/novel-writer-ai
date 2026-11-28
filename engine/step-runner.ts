@@ -840,11 +840,13 @@ export class StepRunner {
             const record = parseDistillRecord(await fs.read(recordPath));
             if (!record) return;
             const result = await applyDistillBackflow(this.app, fs, ctx.project, record);
-            if ((result.characterApplied ?? 0) + (result.promiseApplied ?? 0) + (result.timelineApplied ?? 0) > 0) {
+            if ((result.characterApplied ?? 0) + (result.promiseApplied ?? 0) + (result.timelineApplied ?? 0)
+                + (result.sceneVisitsApplied ?? 0) + (result.relationshipApplied ?? 0) > 0) {
                 this.callbacks.showNotice?.(t('distillApply.backflowDone', {
                     character: String(result.characterApplied ?? 0),
                     promise: String(result.promiseApplied ?? 0),
                     timeline: String(result.timelineApplied ?? 0),
+                    map: String(result.sceneVisitsApplied ?? 0),
                     relationship: String(result.relationshipApplied ?? 0),
                 }), 8000);
             }

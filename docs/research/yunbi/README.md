@@ -126,6 +126,7 @@ docs/research/yunbi/
 | **蒸馏回流切片4（云笔运行时协议 v2 + 权威回写）** | `shared/distill-protocol.ts`、`engine/distill-backflow-{plan,service}.ts` | `78de9fb4` |
 | **蒸馏回流切片5（状态机 + 过时检测 + 批量队列 + 体检状态）** | `shared/distill-state.ts`、`shared/distill-status.ts`、`engine/distill-batch-service.ts` | `fed9ea4c` |
 | **蒸馏回流切片6（CR 直接回写 / DL 接 TTS / 批量 writeback）** | `engine/distill-backflow-service.ts`、`ui/tts/tts-player.ts`、`ui/command-ui-executor.ts` | `b0cbf266` |
+| **切片7（GEO 地图消费链 + SC 到访 + 章节状态镜像）** | `shared/scene-visits.ts`、`ui/world-map-modal.ts`、`shared/frontmatter-schema.ts` | 本次提交 |
 
 ## 未落地的部分
 
@@ -175,3 +176,12 @@ E2E 探针扩展为 15 项：v1 清单/相邻章补写 + v2 摘要/人物/承诺
 3. **批量 writeback**：`distillBackflowMode=writeback` 时，批量蒸馏完成后自动对成功章节执行摘要+权威数据回写（单章失败不阻断其余章节）。
 
 E2E 探针扩展为 16 项（新增关系状态直接回写断言）。
+
+**切片7 已补齐（2026-11-29，云笔 GEO 地图消费链）**：
+
+1. **地图数据/展示**：`ui/world-map-modal.ts` 按地点卡 `所在世界/区域` 组层级树（世界→区域→城市→地点），显示类型/重要度/到访徽标/详情，选中可打开地点卡或进入既有「生成地点」。
+2. **SC → 到访**：`shared/scene-visits.ts` 从协议 SC 场景中取 `主角是否在场=1` 的地点，写 `04-项目总控/剧情记忆/场景到访.json`（dedupe/章号/来源），对齐云笔 `来源=distill/状态=已来过`。
+3. **消费**：正文生成时把「地图到访」摘要并入 `allLocs`（只取当前章之前的实际到访），约束空间连续性。
+4. **章节状态镜像**：`.蒸馏状态.json` 同步写入章节 frontmatter `蒸馏状态/蒸馏时间/正文快照哈希/蒸馏失败原因`，属性面板可见。
+
+E2E 探针扩展为 19 项（新增场景到访回写 + 世界地图层级/到访 UI）。

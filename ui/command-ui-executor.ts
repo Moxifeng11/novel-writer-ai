@@ -60,6 +60,7 @@ import { ChapterSettlementModal } from './chapter-settlement-modal';
 import { IdeationModal } from './ideation-modal';
 import { GoldenOpeningModal } from './golden-opening-modal';
 import { StepResultViewerModal } from './step-result-viewer-modal';
+import { WorldMapModal } from './world-map-modal';
 import { VolumeIntroModal } from './volume-intro-modal';
 import { ContinueChaptersModal } from './continue-chapters-modal';
 import { DiagnoseWriterModal } from './diagnose-writer-modal';
@@ -495,6 +496,15 @@ export class CommandUiExecutor implements CommandUiPort {
             case CommandIds.STEP_RESULT_VIEWER:
                 new StepResultViewerModal(app, plugin).open();
                 return true;
+            case CommandIds.WORLD_MAP: {
+                const project = resolveProject();
+                if (!project) {
+                    showWarningNotice(t('worldMap.noProject'));
+                    return true;
+                }
+                new WorldMapModal(app, plugin, project).open();
+                return true;
+            }
             case CommandIds.STORY_LINKAGE_BOARD:
                 new StoryLinkageModal(app, plugin).open();
                 return true;
@@ -705,12 +715,13 @@ export class CommandUiExecutor implements CommandUiPort {
             showWarningNotice(t('distillApply.backfillSkipped', { count: String(result.backfillSkipped) }));
         }
         const backflowTotal = (result.characterApplied ?? 0) + (result.promiseApplied ?? 0)
-            + (result.timelineApplied ?? 0) + (result.relationshipApplied ?? 0);
+            + (result.timelineApplied ?? 0) + (result.sceneVisitsApplied ?? 0) + (result.relationshipApplied ?? 0);
         if (backflowTotal > 0) {
             showSuccessNotice(t('distillApply.backflowDone', {
                 character: String(result.characterApplied ?? 0),
                 promise: String(result.promiseApplied ?? 0),
                 timeline: String(result.timelineApplied ?? 0),
+                map: String(result.sceneVisitsApplied ?? 0),
                 relationship: String(result.relationshipApplied ?? 0),
             }), { timeout: 8000 });
         }
