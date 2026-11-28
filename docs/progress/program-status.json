@@ -6,7 +6,7 @@
     "version": "4.97.5",
     "tests": {
       "files": 1054,
-      "cases": 10910
+      "cases": 10911
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-29",
+      "group": "G2",
+      "summary": "第 128 轮（T9 切片6：激进闭环——CR 直接回写 / DL 接 TTS / 批量 writeback）：用户要求不要过度保守。①CR 不再只进待确认队列——定性描述映射 trust/attraction/fear/resentment/dependence 小增量，经 relationship-engine 直接写 01-世界架构/关系状态.md（未命中给 trust+1 兜底，带章名历史/幂等）；②TTS 朗读读取蒸馏侧车 DL列表，按锚点识别每句说话人；有多音色时轮换音色，桌面无音色清单时用音高 ±0.12 区分，播放条显示说话人；③distillBackflowMode=writeback 时批量蒸馏完成后自动回写成功章节摘要+权威数据（单章失败不阻断其余）。验证：全量 preflight EXIT=0（1054 文件 / 10911 通过 + 3 跳过）；开发 vault E2E 16/16（新增关系状态直接回写断言）。",
+      "evidence": "b0cbf266 + engine/distill-backflow-service.ts + engine/distill-backflow-plan.ts + ui/tts/tts-player.ts + ui/command-ui-executor.ts + tests/unit/engine/distill-backflow-service.test.ts + tests/unit/ui/tts-player.test.ts + scripts/distill-e2e-probe.mjs"
+    },
     {
       "date": "2026-11-29",
       "group": "G2",
