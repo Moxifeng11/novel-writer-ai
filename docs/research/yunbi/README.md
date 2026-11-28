@@ -121,7 +121,7 @@ docs/research/yunbi/
 | T1-T8 优化模板（温度分档/预算计量/协议行/批注/待确认/预设/步骤门禁） | `shared/ai-task-profile.ts` 等 | 见 `docs/templates/yunbi-optimization-template.md` |
 | **蒸馏回流（18 项中的 11 项 + 双向补写 + T 行链式）** | `shared/distill-contract.ts`、`shared/timeline-chain.ts` | `30ea0f66` |
 | **蒸馏回流切片2（跨章聚合 + 一键应用 + 自动触发）** | `shared/timeline-ledger.ts`、`shared/distill-apply.ts`、`engine/distill-apply-service.ts`、`engine/distill-auto.ts` | `607d8248` + `17c63259` |
-| **蒸馏回流切片3（E2E + 时间轴体检 UI + 大纲承接应用）** | `scripts/distill-e2e-probe.mjs`、`services/timeline-chain-service.ts`、`ui/project-health-modal.ts` | 本次提交 |
+| **蒸馏回流切片3（E2E + 时间轴体检 UI + 大纲承接应用）** | `scripts/distill-e2e-probe.mjs`、`services/timeline-chain-service.ts`、`ui/project-health-modal.ts` | `e5db287a` |
 
 ## 未落地的部分
 
