@@ -574,7 +574,7 @@
       "date": "2026-11-29",
       "group": "G5",
       "summary": "第 131 轮（写作仓真实 UI 复核 + 云笔式右侧抽屉 + 主工作台入口）：只读复核写作仓（无项目，不塞测试数据），确认缺陷：开书探讨/地图/待确认未进主工作流、居中弹窗双栏挤压、主页重复 CTA、多个 Modal 叠层。①ui/components/side-drawer.ts::prepareSideDrawer 统一 520px（地图 720px）全高右侧抽屉，直接 close 旧 Modal 保证单实例，保留未保存守卫；新建项目/开书探讨/地图/待确认统一接入。②主页只留任务中心/体检/设置，其余收进更多工具；新建长篇直接进创建流程；工具目录接入开书探讨/地图/待确认，新增图标走 Obsidian setIcon。③开书探讨改横向步骤流+大输入区；地图网络图支持滚轮缩放、节点拖动与连线同步。④主题描边弱化为 --nw-border-subtle。验证：写作仓只读截图复核；开发 vault E2E 27/27（新增节点拖动）；preflight EXIT=0（1060 文件 / 10940 通过 + 3 跳过）。",
-      "evidence": "ui/components/side-drawer.ts + ui/home-view.ts + ui/world-map-modal.ts + ui/opening-explore-modal.ts + ui/pending-bodies-modal.ts + ui/create-project-modal.ts + domains/long/tool-catalog.ts + styles-src/48-side-drawer-and-workbench.css + styles-src/47-opening-explore.css + scripts/distill-e2e-probe.mjs"
+      "evidence": "e08b480d + ui/components/side-drawer.ts + ui/home-view.ts + ui/world-map-modal.ts + ui/opening-explore-modal.ts + ui/pending-bodies-modal.ts + ui/create-project-modal.ts + domains/long/tool-catalog.ts + styles-src/48-side-drawer-and-workbench.css + styles-src/47-opening-explore.css + scripts/distill-e2e-probe.mjs"
     },
     {
       "date": "2026-11-29",
