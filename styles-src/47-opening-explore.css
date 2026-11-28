@@ -1,0 +1,148 @@
+/* 47-opening-explore.css — 开书探讨（11 步引导） */
+
+.nw-opening-explore {
+    min-height: 460px;
+}
+
+.nw-opening-explore-content {
+    display: flex;
+    gap: 12px;
+    min-height: 440px;
+}
+
+.nw-opening-explore-steps {
+    flex: 0 0 220px;
+    overflow: auto;
+    padding: 6px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.nw-opening-explore-progress {
+    padding: 4px 8px 8px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.nw-opening-explore-step {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--text-normal);
+}
+
+.nw-opening-explore-step:hover {
+    background: var(--background-modifier-hover);
+}
+
+.nw-opening-explore-step.is-active {
+    outline: 1px solid var(--interactive-accent);
+    background: var(--background-modifier-active-hover);
+}
+
+.nw-opening-explore-step.is-done .nw-opening-explore-step-state {
+    color: var(--interactive-accent);
+}
+
+.nw-opening-explore-step.is-locked {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.nw-opening-explore-step-no {
+    flex: 0 0 18px;
+    height: 18px;
+    line-height: 18px;
+    text-align: center;
+    border-radius: 50%;
+    font-size: 11px;
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+}
+
+.nw-opening-explore-step-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+}
+
+.nw-opening-explore-step-state {
+    flex: 0 0 auto;
+    font-size: 11px;
+}
+
+.nw-opening-explore-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: auto;
+    padding: 12px 14px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.nw-opening-explore-main h3 {
+    margin: 0 0 8px;
+}
+
+.nw-opening-explore-guide {
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.nw-opening-explore-locked {
+    padding: 10px;
+    border: 1px dashed var(--background-modifier-border);
+    border-radius: 6px;
+    color: var(--warning);
+    font-size: 13px;
+}
+
+.nw-opening-explore-ideas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0;
+}
+
+.nw-opening-explore-idea {
+    padding: 3px 9px;
+    border-radius: 12px;
+    border: 1px solid var(--interactive-accent);
+    background: var(--background-primary);
+    color: var(--text-normal);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.nw-opening-explore-idea:hover {
+    background: var(--background-modifier-hover);
+}
+
+.nw-opening-explore-input {
+    width: 100%;
+    min-height: 160px;
+    resize: vertical;
+    padding: 8px;
+    font-size: 13px;
+    line-height: 1.7;
+    border-radius: 6px;
+    border: 1px solid var(--background-modifier-border);
+    background: var(--background-primary);
+    color: var(--text-normal);
+}
+
+.nw-opening-explore-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}

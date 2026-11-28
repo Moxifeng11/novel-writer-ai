@@ -75,6 +75,7 @@ export const CommandIds = {
     REFRESH_INFO_DEBT: 'novel-writer-refresh-info-debt',
     SWITCH_PROVIDER: 'switch-provider',
     IDEATION: 'novel-writer-ideation',
+    OPENING_EXPLORE: 'novel-writer-opening-explore',
     GOLDEN_OPENING: 'novel-writer-golden-opening',
     STEP_RESULT_VIEWER: 'novel-writer-step-result-viewer',
     BATCH_DECONSTRUCT: 'novel-writer-batch-deconstruct',
@@ -117,6 +118,8 @@ export const CommandIds = {
     CO_WRITING: 'novel-writer-co-writing',
     /** 世界地图：地点层级 + 到访 + 生成入口 */
     WORLD_MAP: 'novel-writer-world-map',
+    /** 待确认正文：查看/采用/弃用 .pending 生成结果 */
+    PENDING_BODIES: 'novel-writer-pending-bodies',
 
     // ─── 版本管理类 ───
     /** 规划画布（事件节点 + 连线） */

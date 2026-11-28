@@ -1,4 +1,4 @@
-/* 45-world-map.css — 世界地图（地点层级 + 到访 + 详情） */
+/* 45-world-map.css — 世界地图（层级/网络 + 到访 + 相关要素 + 图片） */
 
 .nw-world-map {
     display: flex;
@@ -30,6 +30,36 @@
     min-height: 360px;
 }
 
+.nw-world-map-view {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+}
+
+.nw-world-map-layouts {
+    display: flex;
+    gap: 4px;
+    padding: 2px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.nw-world-map-layout-btn {
+    padding: 3px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.nw-world-map-layout-btn.is-active {
+    background: var(--interactive-accent);
+    color: var(--text-on-accent);
+}
+
 .nw-world-map-tree {
     flex: 1 1 auto;
     min-width: 0;
@@ -38,6 +68,76 @@
     border: 1px solid var(--background-modifier-border);
     border-radius: 8px;
     background: var(--background-secondary);
+}
+
+.nw-world-map-graph {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.nw-world-map-graph-bar {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.nw-world-map-graph-bar .nw-btn {
+    padding: 2px 8px;
+    min-height: 24px;
+    font-size: 12px;
+}
+
+.nw-world-map-svg {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 340px;
+}
+
+.nw-world-map-edge {
+    stroke: var(--background-modifier-border);
+    stroke-width: 1;
+}
+
+.nw-world-map-graph-node circle {
+    fill: var(--background-primary);
+    stroke: var(--text-muted);
+    stroke-width: 1.5;
+    cursor: pointer;
+}
+
+.nw-world-map-graph-node.is-visited circle {
+    fill: var(--interactive-accent);
+    stroke: var(--interactive-accent);
+}
+
+.nw-world-map-graph-node.is-planned circle {
+    fill: var(--background-primary);
+    stroke: var(--interactive-accent);
+    stroke-dasharray: 3 2;
+}
+
+.nw-world-map-graph-node.is-selected circle {
+    stroke: var(--text-accent);
+    stroke-width: 3;
+}
+
+.nw-world-map-graph-label {
+    fill: var(--text-muted);
+    font-size: 10px;
+    pointer-events: none;
+}
+
+.nw-world-map-graph-node.is-visited .nw-world-map-graph-label,
+.nw-world-map-graph-node.is-selected .nw-world-map-graph-label {
+    fill: var(--text-normal);
 }
 
 .nw-world-map-detail {
@@ -123,6 +223,16 @@
     border-color: var(--interactive-accent);
 }
 
+.nw-world-map-node-planned {
+    flex: 0 0 auto;
+    padding: 0 6px;
+    border-radius: 10px;
+    font-size: 11px;
+    color: var(--text-muted);
+    background: var(--background-primary);
+    border: 1px dashed var(--interactive-accent);
+}
+
 .nw-world-map-children {
     margin-left: 14px;
     padding-left: 8px;
@@ -132,4 +242,58 @@
 .nw-world-map-empty {
     color: var(--text-muted);
     font-size: 13px;
+}
+
+.nw-world-map-image {
+    margin-bottom: 8px;
+}
+
+.nw-world-map-image img {
+    width: 100%;
+    max-height: 150px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--background-modifier-border);
+}
+
+.nw-world-map-image-empty {
+    display: block;
+    padding: 10px;
+    border: 1px dashed var(--background-modifier-border);
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-align: center;
+}
+
+.nw-world-map-related {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.nw-world-map-related-item {
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    color: var(--text-normal);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.nw-world-map-related-item:hover {
+    border-color: var(--interactive-accent);
+}
+
+.nw-world-map-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.nw-world-map-actions .nw-btn {
+    font-size: 12px;
+    padding: 3px 8px;
 }

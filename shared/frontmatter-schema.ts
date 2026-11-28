@@ -130,6 +130,10 @@ export const LOCATION_FIELD_KEYS = {
     所在区域: '所在世界/区域',
     重要程度: '重要程度',
     描述: '描述',
+    别称: '别称',
+    地理特征: '地理特征',
+    主要居民势力: '主要居民/势力',
+    地图图片: '地图图片',
 } as const;
 
 const LOCATION_PROPERTIES: PropertySpec[] = [
@@ -141,6 +145,7 @@ const LOCATION_PROPERTIES: PropertySpec[] = [
     { key: '主要居民/势力', label: '主要居民/势力', type: 'text' },
     { key: '地理特征', label: '地理特征', type: 'text' },
     { key: '描述', label: '描述', type: 'text' },
+    { key: '地图图片', label: '地图图片', type: 'text', describe: '世界/地点地图图片；地图弹窗可设置' },
     { key: 'entity_status', label: '实体状态', type: 'select', options: [...ENTITY_STATUS_OPTIONS], defaultValue: 'active' },
 ];
 

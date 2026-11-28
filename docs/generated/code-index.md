@@ -6,23 +6,23 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 364 | 149169 | 1975 | 1545 | 78% |
+| `engine/` | 369 | 149944 | 1996 | 1561 | 78% |
 | `services/` | 67 | 19570 | 300 | 207 | 69% |
-| `shared/` | 284 | 58103 | 2457 | 1882 | 77% |
-| `core/` | 7 | 3411 | 35 | 20 | 57% |
+| `shared/` | 287 | 58657 | 2477 | 1894 | 76% |
+| `core/` | 7 | 3420 | 35 | 20 | 57% |
 | `domains/` | 15 | 1584 | 88 | 58 | 66% |
-| `ui/` | 310 | 114991 | 1186 | 947 | 80% |
+| `ui/` | 313 | 115964 | 1194 | 950 | 80% |
 
 ## 文件清单
 
 | 文件 | 行数 | 导出 | 有 JSDoc |
 |---|---:|---:|---:|
-| `core/command-registry.ts` | 830 | 9 | 5 |
+| `core/command-registry.ts` | 836 | 9 | 5 |
 | `core/crypto-service.ts` | 447 | 5 | 3 |
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
 | `core/provider-manager.ts` | 800 | 4 | 2 |
-| `core/settings-service.ts` | 654 | 5 | 4 |
+| `core/settings-service.ts` | 657 | 5 | 4 |
 | `core/theme-manager.ts` | 327 | 4 | 3 |
 | `domains/harness-profile-registry.ts` | 30 | 2 | 2 |
 | `domains/kernel/domain-project-factory.ts` | 170 | 2 | 0 |
@@ -173,7 +173,7 @@
 | `engine/distill-apply-service.ts` | 274 | 2 | 1 |
 | `engine/distill-auto.ts` | 99 | 4 | 1 |
 | `engine/distill-backflow-plan.ts` | 238 | 8 | 1 |
-| `engine/distill-backflow-service.ts` | 353 | 3 | 1 |
+| `engine/distill-backflow-service.ts` | 366 | 3 | 1 |
 | `engine/distill-batch-service.ts` | 126 | 3 | 1 |
 | `engine/embedding/doubao-provider.ts` | 50 | 2 | 2 |
 | `engine/embedding/embedding-fingerprint.ts` | 129 | 7 | 7 |
@@ -226,6 +226,7 @@
 | `engine/harness/trend-research-service.ts` | 328 | 9 | 9 |
 | `engine/harness/true-random.ts` | 8 | 0 | 0 |
 | `engine/heavy-task-worker-manager.ts` | 315 | 2 | 2 |
+| `engine/image-generation-service.ts` | 143 | 4 | 2 |
 | `engine/incremental-result-aggregator.ts` | 1707 | 3 | 3 |
 | `engine/knowledge-base-config.ts` | 524 | 5 | 5 |
 | `engine/knowledge-injector.ts` | 2261 | 13 | 7 |
@@ -243,6 +244,7 @@
 | `engine/llm-enhancer.ts` | 691 | 8 | 4 |
 | `engine/llm-prompts.ts` | 368 | 7 | 3 |
 | `engine/local-vector-store.ts` | 338 | 3 | 2 |
+| `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |
 | `engine/long-term-memory.ts` | 152 | 6 | 3 |
 | `engine/memory-trigger.ts` | 408 | 13 | 9 |
@@ -256,8 +258,10 @@
 | `engine/mode-unit-writer.ts` | 600 | 17 | 17 |
 | `engine/note-properties-service.ts` | 260 | 12 | 12 |
 | `engine/novel-analyzer.ts` | 427 | 2 | 2 |
+| `engine/opening-explore-service.ts` | 126 | 4 | 4 |
 | `engine/outline-contract.ts` | 737 | 21 | 20 |
 | `engine/outline-to-text-expander.ts` | 672 | 8 | 8 |
+| `engine/pending-body-service.ts` | 189 | 6 | 5 |
 | `engine/planning-combined.ts` | 242 | 9 | 7 |
 | `engine/planning-step-advance.ts` | 58 | 5 | 2 |
 | `engine/plot-completion-engine.ts` | 804 | 6 | 6 |
@@ -265,7 +269,7 @@
 | `engine/plot-redundancy-checker.ts` | 128 | 4 | 4 |
 | `engine/preference-memory.ts` | 291 | 0 | 0 |
 | `engine/project-migration-service.ts` | 227 | 5 | 5 |
-| `engine/promise-ledger.ts` | 222 | 11 | 11 |
+| `engine/promise-ledger.ts` | 270 | 12 | 12 |
 | `engine/prompt-builder.ts` | 1491 | 2 | 1 |
 | `engine/prompt-cache.ts` | 81 | 3 | 2 |
 | `engine/prompt-hash.ts` | 51 | 1 | 1 |
@@ -286,7 +290,7 @@
 | `engine/prompts/soul-driven-prompts.ts` | 10 | 0 | 0 |
 | `engine/prompts/story-linkage-vars.ts` | 41 | 1 | 1 |
 | `engine/prompts/style-exemplars.ts` | 134 | 8 | 7 |
-| `engine/prompts/template-utils.ts` | 187 | 4 | 4 |
+| `engine/prompts/template-utils.ts` | 193 | 4 | 4 |
 | `engine/prompts/writing-rules-format.ts` | 48 | 3 | 3 |
 | `engine/prompts/writing-rules.ts` | 9 | 0 | 0 |
 | `engine/quality-gate.ts` | 242 | 6 | 5 |
@@ -342,6 +346,7 @@
 | `engine/scene-body-generator.ts` | 227 | 5 | 3 |
 | `engine/scene-expander.ts` | 460 | 11 | 7 |
 | `engine/scene-generation-loop.ts` | 256 | 7 | 4 |
+| `engine/scene-visit-sync.ts` | 158 | 3 | 2 |
 | `engine/scheduler-segment-integration.ts` | 320 | 3 | 3 |
 | `engine/segment-aware-breakdown.ts` | 158 | 3 | 3 |
 | `engine/semantic-analyzer.ts` | 1342 | 5 | 5 |
@@ -358,7 +363,7 @@
 | `engine/step-definitions.ts` | 297 | 13 | 11 |
 | `engine/step-modal-controller.ts` | 673 | 2 | 2 |
 | `engine/step-prompt-assembly.ts` | 335 | 5 | 4 |
-| `engine/step-result-saver.ts` | 1061 | 5 | 4 |
+| `engine/step-result-saver.ts` | 1071 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
 | `engine/step-runner.ts` | 2682 | 2 | 1 |
@@ -470,7 +475,7 @@
 | `services/writeback-audit-service.ts` | 97 | 2 | 1 |
 | `services/writeback-review-service.ts` | 79 | 2 | 1 |
 | `services/writing-stats-service.ts` | 443 | 6 | 6 |
-| `shared/action-contract.ts` | 304 | 14 | 13 |
+| `shared/action-contract.ts` | 306 | 14 | 13 |
 | `shared/adaptive-debounce-manager.ts` | 315 | 2 | 2 |
 | `shared/ai-credentials.ts` | 96 | 4 | 4 |
 | `shared/ai-task-profile.ts` | 133 | 5 | 3 |
@@ -484,6 +489,7 @@
 | `shared/attachment-model.ts` | 81 | 7 | 5 |
 | `shared/auto-context-block.ts` | 87 | 5 | 5 |
 | `shared/behavior-log.ts` | 132 | 7 | 7 |
+| `shared/body-closing-checklist.ts` | 16 | 1 | 0 |
 | `shared/body-format.ts` | 347 | 13 | 9 |
 | `shared/body-path.ts` | 63 | 3 | 3 |
 | `shared/budget-telemetry.ts` | 81 | 6 | 6 |
@@ -500,7 +506,7 @@
 | `shared/character-rules.ts` | 180 | 10 | 6 |
 | `shared/clipboard.ts` | 43 | 1 | 1 |
 | `shared/co-writer-types.ts` | 113 | 0 | 0 |
-| `shared/command-ids.ts` | 149 | 2 | 2 |
+| `shared/command-ids.ts` | 152 | 2 | 2 |
 | `shared/command-mode-rules.ts` | 140 | 8 | 5 |
 | `shared/command-ui-port.ts` | 48 | 4 | 2 |
 | `shared/constraint-block-model.ts` | 109 | 7 | 3 |
@@ -546,7 +552,7 @@
 | `shared/entity-reader.ts` | 101 | 8 | 6 |
 | `shared/entity-recheck-gate.ts` | 82 | 1 | 1 |
 | `shared/entity-registry.ts` | 16 | 2 | 2 |
-| `shared/entity-templates.ts` | 164 | 4 | 4 |
+| `shared/entity-templates.ts` | 172 | 5 | 5 |
 | `shared/execution-events.ts` | 144 | 8 | 8 |
 | `shared/export-file.ts` | 169 | 5 | 4 |
 | `shared/export-precheck.ts` | 64 | 2 | 2 |
@@ -564,7 +570,7 @@
 | `shared/foreshadow-loop.ts` | 157 | 3 | 3 |
 | `shared/foreshadow-status.ts` | 61 | 3 | 2 |
 | `shared/format-constants.ts` | 524 | 67 | 15 |
-| `shared/frontmatter-schema.ts` | 482 | 15 | 10 |
+| `shared/frontmatter-schema.ts` | 487 | 15 | 10 |
 | `shared/frontmatter.ts` | 168 | 6 | 5 |
 | `shared/ghost-trigger.ts` | 26 | 1 | 1 |
 | `shared/github-repo.ts` | 81 | 11 | 11 |
@@ -596,6 +602,7 @@
 | `shared/lru-cache.ts` | 221 | 2 | 2 |
 | `shared/maintenance-model.ts` | 80 | 2 | 2 |
 | `shared/manuscript-precheck.ts` | 430 | 12 | 9 |
+| `shared/map-image-prompt.ts` | 53 | 2 | 1 |
 | `shared/mcp-config.ts` | 125 | 9 | 5 |
 | `shared/mcp-example-server.ts` | 123 | 2 | 1 |
 | `shared/mcp-file-browse.ts` | 184 | 7 | 5 |
@@ -611,6 +618,7 @@
 | `shared/novel-format.ts` | 457 | 15 | 15 |
 | `shared/obsidian-internal-bridge.ts` | 86 | 3 | 3 |
 | `shared/obsidian-query.ts` | 100 | 3 | 2 |
+| `shared/opening-explore.ts` | 246 | 9 | 4 |
 | `shared/optimization-advisor.ts` | 617 | 16 | 6 |
 | `shared/paths.ts` | 2047 | 233 | 227 |
 | `shared/pet-activity.ts` | 131 | 8 | 5 |
@@ -676,7 +684,7 @@
 | `shared/scene-body-merge.ts` | 24 | 2 | 2 |
 | `shared/scene-card.ts` | 242 | 9 | 8 |
 | `shared/scene-context-prompt.ts` | 100 | 3 | 2 |
-| `shared/scene-visits.ts` | 200 | 9 | 6 |
+| `shared/scene-visits.ts` | 421 | 16 | 12 |
 | `shared/secret-display.ts` | 156 | 8 | 6 |
 | `shared/secret-redaction.ts` | 156 | 6 | 5 |
 | `shared/secret-value.ts` | 31 | 2 | 2 |
@@ -811,7 +819,7 @@
 | `ui/co-writing/text-diff.ts` | 135 | 5 | 2 |
 | `ui/co-writing/word-goal.ts` | 116 | 5 | 3 |
 | `ui/co-writing/writing-advice.ts` | 185 | 3 | 3 |
-| `ui/command-ui-executor.ts` | 958 | 2 | 2 |
+| `ui/command-ui-executor.ts` | 978 | 2 | 2 |
 | `ui/components/ai-detection-report.ts` | 110 | 2 | 1 |
 | `ui/components/analysis-report-panel.ts` | 297 | 1 | 1 |
 | `ui/components/button-compat.ts` | 38 | 1 | 1 |
@@ -896,7 +904,7 @@
 | `ui/full-writer/step-render-controller.ts` | 679 | 2 | 2 |
 | `ui/full-writer/streamlined-nav-presenter.ts` | 294 | 12 | 12 |
 | `ui/full-writer/tab-controller.ts` | 381 | 2 | 2 |
-| `ui/full-writer/template-vars-builder.ts` | 1316 | 7 | 7 |
+| `ui/full-writer/template-vars-builder.ts` | 1319 | 7 | 7 |
 | `ui/full-writer/title-bar-controller.ts` | 196 | 2 | 2 |
 | `ui/full-writer/tool-catalog.ts` | 12 | 1 | 1 |
 | `ui/full-writer/unit-tab.ts` | 57 | 2 | 2 |
@@ -942,9 +950,11 @@
 | `ui/novel-analysis-modal.ts` | 267 | 1 | 1 |
 | `ui/novel-tags-modal.ts` | 259 | 1 | 1 |
 | `ui/onboarding-modal.ts` | 318 | 1 | 1 |
+| `ui/opening-explore-modal.ts` | 209 | 1 | 1 |
 | `ui/outline-expand-modal.ts` | 998 | 2 | 1 |
 | `ui/panel-resizer.ts` | 260 | 4 | 3 |
 | `ui/password-modal.ts` | 152 | 1 | 1 |
+| `ui/pending-bodies-modal.ts` | 140 | 1 | 1 |
 | `ui/pet-image-settings.ts` | 469 | 3 | 3 |
 | `ui/plan-book-modal.ts` | 572 | 1 | 1 |
 | `ui/planning/canvas-link.ts` | 108 | 3 | 2 |
@@ -984,7 +994,7 @@
 | `ui/settings-tab.ts` | 382 | 1 | 1 |
 | `ui/settings-utils.ts` | 64 | 2 | 2 |
 | `ui/settings/agent-section.ts` | 40 | 1 | 1 |
-| `ui/settings/api-section.ts` | 1745 | 1 | 1 |
+| `ui/settings/api-section.ts` | 1791 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
 | `ui/settings/deconstruction-section.ts` | 415 | 1 | 1 |
@@ -1057,7 +1067,8 @@
 | `ui/welcome-modal.ts` | 232 | 1 | 1 |
 | `ui/wizard-checker.ts` | 572 | 2 | 1 |
 | `ui/workspace-manager.ts` | 139 | 2 | 2 |
-| `ui/world-map-modal.ts` | 248 | 1 | 1 |
+| `ui/world-map-layout.ts` | 191 | 6 | 1 |
+| `ui/world-map-modal.ts` | 612 | 1 | 1 |
 | `ui/writing-pet.ts` | 712 | 10 | 8 |
 | `ui/writing-stats-modal.ts` | 245 | 1 | 1 |
 | `ui/writing-stats-settings.ts` | 74 | 1 | 1 |

@@ -32,6 +32,7 @@ import { appendEventToContent } from './ledger/ledger-write';
 import {
     applyPromiseInstruction,
     DEFAULT_PROMISE_LEDGER,
+    expireOverduePromises,
     formatPromiseLedger,
     parsePromiseLedger,
     type PromiseItem,
@@ -55,6 +56,8 @@ export interface ProtocolBackflowResult {
     promiseApplied: number;
     /** 承诺更新目标 ID 不存在而跳过的条数 */
     promiseSkipped: number;
+    /** 超过截止章自动判爽约的条数 */
+    promiseExpired: number;
     /** 时间线事件写入条数 */
     timelineApplied: number;
     /** 场景到访记录写入条数 */
@@ -99,6 +102,7 @@ export async function applyDistillProtocolBackflow(
         characterSkipped: 0,
         promiseApplied: 0,
         promiseSkipped: 0,
+        promiseExpired: 0,
         timelineApplied: 0,
         sceneVisitsApplied: 0,
         relationshipApplied: 0,
@@ -110,7 +114,7 @@ export async function applyDistillProtocolBackflow(
     const writes = new Map<string, string>();
 
     await applyCharacterUpdates(fs, project, chapterName, plan, writes, result);
-    await applyPromiseUpdates(fs, project, chapterName, plan, writes, result);
+    await applyPromiseUpdates(fs, project, chapterName, chapterNum, plan, writes, result);
     await applyTimelineUpdates(fs, project, chapterName, plan, writes, result);
     await applySceneVisits(fs, project, chapterNum, chapterName, protocol, writes, result);
     await applyRelationshipUpdates(fs, project, chapterName, plan, writes, result);
@@ -221,16 +225,18 @@ async function applyPromiseUpdates(
     fs: FileSystemPort,
     project: string,
     chapterName: string,
+    chapterNum: number,
     plan: DistillBackflowPlan,
     writes: Map<string, string>,
     result: ProtocolBackflowResult,
 ): Promise<void> {
-    if (plan.promisesToOpen.length === 0 && plan.promiseUpdates.length === 0) return;
     const path = pjPromiseLedger(project);
     let content = DEFAULT_PROMISE_LEDGER;
+    let existed = false;
     try {
-        if (await fs.exists(path)) content = await fs.read(path);
-    } catch {
+        existed = await fs.exists(path);
+        if (existed) content = await fs.read(path);
+    } catch { // silent-ok: 账本读失败按空账本重建；下面的写入会落盘
         content = DEFAULT_PROMISE_LEDGER;
     }
     let items: PromiseItem[] = parsePromiseLedger(content);
@@ -241,6 +247,8 @@ async function applyPromiseUpdates(
             type: open.type,
             chapter: chapterName,
             expected: open.expectedChapter,
+            deadline: open.deadlineChapter ? `第${open.deadlineChapter}章` : undefined,
+            priority: open.priority || undefined,
             note: open.priority ? `优先级${open.priority}` : '',
         });
         result.promiseApplied += 1;
@@ -256,6 +264,11 @@ async function applyPromiseUpdates(
         if (update.note) target.note = update.note;
         result.promiseApplied += 1;
     }
+    // 自动爽约：每章蒸馏回写后扫描截止章（与云笔 auto-expire 同义）
+    const { items: expiredItems, expired } = expireOverduePromises(items, chapterNum);
+    items = expiredItems;
+    result.promiseExpired += expired.length;
+    if (!existed && plan.promisesToOpen.length === 0 && plan.promiseUpdates.length === 0) return;
     writes.set(path, formatPromiseLedger(items));
 }
 

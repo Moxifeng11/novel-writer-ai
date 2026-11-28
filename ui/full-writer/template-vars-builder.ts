@@ -46,7 +46,7 @@ import { getDegradationNotifier } from '@/shared/degradation-notifier';
 import { parseSceneBlocks } from '@/engine/scene-generation-loop';
 import { formatDialogueSkeleton, formatSceneCardDigest } from '@/shared/scene-card';
 import { pjPromiseLedger, pjCharacterArcTable, pjSceneVisitLedgerFile, readProjectMeta } from '@/shared/paths';
-import { formatSceneVisitsForPrompt, parseSceneVisitLedger } from '@/shared/scene-visits';
+import { formatPlannedVisitsForPrompt, formatSceneVisitsForPrompt, parseSceneVisitLedger } from '@/shared/scene-visits';
 import { parsePromiseLedger, formatOpenPromisesForPrompt } from '@/engine/promise-ledger';
 import { parseCharacterArcTable, formatArcsForPrompt } from '@/engine/character-arc';
 import { getCreationModeLabel, getCreationModePromptBlock, getCreationUnitLabel, parseCreationModeMeta } from '@/shared/creation-mode';
@@ -378,8 +378,11 @@ export async function buildEntityVars(deps: TemplateVarsDeps, vars: Record<strin
     const visitFs = new ObsidianFileSystem(deps.app);
     const visitPath = pjSceneVisitLedgerFile(deps.project);
     if (await visitFs.exists(visitPath)) {
-      const visitBlock = formatSceneVisitsForPrompt(parseSceneVisitLedger(await visitFs.read(visitPath)), deps.chapterNum);
-      if (visitBlock) vars["allLocs"] = [vars["allLocs"], visitBlock].filter(Boolean).join("\n\n");
+      const ledger = parseSceneVisitLedger(await visitFs.read(visitPath));
+      const visitBlock = formatSceneVisitsForPrompt(ledger, deps.chapterNum);
+      const planBlock = formatPlannedVisitsForPrompt(ledger, deps.chapterNum);
+      const mapBlock = [visitBlock, planBlock].filter(Boolean).join("\n\n");
+      if (mapBlock) vars["allLocs"] = [vars["allLocs"], mapBlock].filter(Boolean).join("\n\n");
     }
   } catch { // silent-ok: 到访账本是增强上下文，读不到不影响正文生成
   }

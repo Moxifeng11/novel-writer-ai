@@ -66,6 +66,7 @@ import { validateStepResult } from './step-validator';
 import { createLogger } from '@/shared/logger';
 import { projectIdFromPath } from '@/shared/paths';
 import { STEP_KEYS } from '@/shared/step-keys';
+import { syncOutlineSceneVisitsForContent } from './scene-visit-sync';
 
 
 const log = createLogger('StepResultSaver');
@@ -545,6 +546,15 @@ export class StepResultSaver {
                     } catch (e) {
                         log.warn('[StepResultSaver] 写入 rag_sources 失败:', e);
                     }
+                }
+            }
+
+            // 地图消费链：Scene展开落盘后刷新本章「计划到访」（outline 派生数据）
+            if (stepKey === STEP_KEYS.SCENE_EXPAND && v4Match && v4Project) {
+                try {
+                    await syncOutlineSceneVisitsForContent(this.getFS(), v4Project, targetPath, content);
+                } catch (syncErr) { // silent-ok: 地图计划是派生数据，失败不阻断步骤落盘
+                    log.warn('[StepResultSaver] 计划到访同步失败:', syncErr instanceof Error ? syncErr.message : String(syncErr));
                 }
             }
         } catch (e) {

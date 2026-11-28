@@ -334,6 +334,12 @@ export interface NovelWriterSettings {
     defaultModel: string;
     flashModel: string;
     proModel: string;
+    /** 地图图片生成渠道 ID（空 = 用当前渠道；需该渠道支持 /images/generations） */
+    imageGenerationProviderId?: string;
+    /** 地图图片生成模型（空 = 未启用 AI 生图，只支持本地图片） */
+    imageGenerationModel?: string;
+    /** 地图图片尺寸（默认 1024x1024） */
+    imageGenerationSize?: string;
     /** v6.3: 协同写作专用模型（可设为本地 Ollama 模型如 qwen2.5:7b，减少远程 API 调用） */
     coWriteModel: string;
     /** v6.5: 协同写作本地模型 temperature（0-2，默认 0.7） */

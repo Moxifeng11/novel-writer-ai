@@ -4,7 +4,7 @@
  * 与伏笔库的区别：伏笔是作者埋设的叙事线索；承诺账本是“角色答应过什么、
  * 读者被抛出了什么问题”，用于防止支线被遗忘。
  */
-export type PromiseStatus = 'open' | 'advanced' | 'resolved' | 'dropped';
+export type PromiseStatus = 'open' | 'advanced' | 'resolved' | 'dropped' | 'expired';
 /**
  * 承诺类型。
  */
@@ -20,6 +20,10 @@ export interface PromiseItem {
     openedChapter: string;
     openedBy: string;
     expectedChapter: string;
+    /** 截止章（超过后自动判爽约；旧账本允许缺失） */
+    deadlineChapter?: string;
+    /** 优先级（S/A/B/C；旧账本允许缺失） */
+    priority?: string;
     status: PromiseStatus;
     lastAdvancedChapter: string;
     note: string;
@@ -28,11 +32,11 @@ export interface PromiseItem {
 /**
  * 承诺表表头。
  */
-export const PROMISE_TABLE_HEADER = '| # | 承诺/谜团 | 类型 | 提出章 | 提出角色 | 预期兑现 | 状态 | 最近推进章 | 备注 |';
+export const PROMISE_TABLE_HEADER = '| # | 承诺/谜团 | 类型 | 提出章 | 提出角色 | 预期兑现 | 截止章 | 优先级 | 状态 | 最近推进章 | 备注 |';
 /**
  * 承诺表分隔行。
  */
-export const PROMISE_TABLE_SEPARATOR = '|---|---|---|---|---|---|---|---|---|';
+export const PROMISE_TABLE_SEPARATOR = '|---|---|---|---|---|---|---|---|---|---|---|';
 
 /**
  * 默认承诺账本。
@@ -49,6 +53,7 @@ ${PROMISE_TABLE_SEPARATOR}
 function normalizeStatus(raw: string): PromiseStatus {
     const value = (raw || '').toLowerCase();
     if (value.includes('resolved') || value.includes('已兑现') || value.includes('完成')) return 'resolved';
+    if (value.includes('expired') || value.includes('已爽约') || value.includes('逾期') || value.includes('爽约')) return 'expired';
     if (value.includes('dropped') || value.includes('放弃') || value.includes('废弃')) return 'dropped';
     if (value.includes('advanced') || value.includes('推进')) return 'advanced';
     return 'open';
@@ -80,6 +85,8 @@ export function parsePromiseLedger(content: string): PromiseItem[] {
         if (!Number.isFinite(id)) continue;
         const name = cells[2];
         if (!name || name.includes('承诺/谜团') || name.includes('---')) continue;
+        // 新表 11 列（带截止章/优先级）vs 旧表 9 列；旧账本必须继续可读
+        const extended = cells.length >= 12;
         items.push({
             id,
             name,
@@ -87,9 +94,11 @@ export function parsePromiseLedger(content: string): PromiseItem[] {
             openedChapter: cells[4],
             openedBy: cells[5],
             expectedChapter: cells[6],
-            status: normalizeStatus(cells[7]),
-            lastAdvancedChapter: cells[8],
-            note: cells[9],
+            ...(extended && cells[7] ? { deadlineChapter: cells[7] } : {}),
+            ...(extended && cells[8] ? { priority: cells[8] } : {}),
+            status: normalizeStatus(extended ? cells[9] : cells[7]),
+            lastAdvancedChapter: extended ? cells[10] : cells[8],
+            note: extended ? cells[11] : cells[9],
         });
     }
     return items;
@@ -103,7 +112,7 @@ export function parsePromiseLedger(content: string): PromiseItem[] {
 export function formatPromiseLedger(items: PromiseItem[]): string {
     const rows = [...items]
         .sort((a, b) => a.id - b.id)
-        .map((item, index) => `| ${index + 1} | ${item.name} | ${item.type} | ${item.openedChapter} | ${item.openedBy} | ${item.expectedChapter} | ${item.status} | ${item.lastAdvancedChapter} | ${item.note} |`);
+        .map((item, index) => `| ${index + 1} | ${item.name} | ${item.type} | ${item.openedChapter} | ${item.openedBy} | ${item.expectedChapter} | ${item.deadlineChapter || ''} | ${item.priority || ''} | ${item.status} | ${item.lastAdvancedChapter} | ${item.note} |`);
     return `# 承诺账本\n\n> 记录角色承诺、读者问题、悬念与约定。分析报告会按 PROMISE_* 指令更新，规划时会注入未兑现项。\n\n${PROMISE_TABLE_HEADER}\n${PROMISE_TABLE_SEPARATOR}\n${rows.join('\n')}\n`;
 }
 
@@ -122,6 +131,10 @@ export function applyPromiseInstruction(
         chapter?: string;
         by?: string;
         expected?: string;
+        /** 截止章（超过后自动判爽约） */
+        deadline?: string;
+        /** 优先级（S/A/B/C） */
+        priority?: string;
         note?: string;
     },
 ): PromiseItem[] {
@@ -139,6 +152,8 @@ export function applyPromiseInstruction(
             openedChapter: instruction.chapter || '',
             openedBy: instruction.by || '',
             expectedChapter: instruction.expected || '',
+            ...(instruction.deadline ? { deadlineChapter: instruction.deadline } : {}),
+            ...(instruction.priority ? { priority: instruction.priority } : {}),
             status: 'open',
             lastAdvancedChapter: instruction.chapter || '',
             note: instruction.note || '',
@@ -168,6 +183,35 @@ function chapterNumber(chapter: string): number | null {
 }
 
 /**
+ * 自动爽约：未兑现且已过截止章的承诺置为 `expired`。
+ *
+ * 与云笔 `auto-expire` 同义：截止章是硬期限，过了就不再算「待兑现」；
+ * 用户仍可在账本里手工改回 open。
+ *
+ * @param items - 条目列表
+ * @param currentChapter - 当前章节
+ * @returns 新列表与本次判爽约的条目
+ * @example
+ * const { expired } = expireOverduePromises(items, 12);
+ */
+export function expireOverduePromises(
+    items: readonly PromiseItem[],
+    currentChapter: number,
+): { items: PromiseItem[]; expired: PromiseItem[] } {
+    const next = items.map((item) => ({ ...item }));
+    const expired: PromiseItem[] = [];
+    for (const item of next) {
+        if (item.status !== 'open' && item.status !== 'advanced') continue;
+        const deadline = chapterNumber(item.deadlineChapter || '');
+        if (deadline === null || currentChapter <= deadline) continue;
+        item.status = 'expired';
+        item.note = `${item.note ? `${item.note}；` : ''}第${currentChapter}章自动判爽约（截止第${deadline}章未兑现）`;
+        expired.push(item);
+    }
+    return { items: next, expired };
+}
+
+/**
  * 未兑现且已到/超过预期章的承诺；以及长期无推进的承诺。
  *
  * @param items - 条目列表
@@ -178,10 +222,14 @@ function chapterNumber(chapter: string): number | null {
 export function getPromiseWarnings(items: PromiseItem[], currentChapter: number, idleWindow = 5): string[] {
     const warnings: string[] = [];
     for (const item of items) {
-        if (item.status === 'resolved' || item.status === 'dropped') continue;
+        if (item.status === 'resolved' || item.status === 'dropped' || item.status === 'expired') continue;
         const expected = chapterNumber(item.expectedChapter);
         if (expected !== null && currentChapter >= expected) {
             warnings.push(`承诺「${item.name}」预期在 ${item.expectedChapter} 兑现，当前已到第${currentChapter}章`);
+        }
+        const deadline = chapterNumber(item.deadlineChapter || '');
+        if (deadline !== null && currentChapter > deadline) {
+            warnings.push(`承诺「${item.name}」已过截止章（第${deadline}章）`);
         }
         const last = chapterNumber(item.lastAdvancedChapter || item.openedChapter);
         if (last !== null && currentChapter - last >= idleWindow) {
@@ -202,15 +250,15 @@ export function formatOpenPromisesForPrompt(items: PromiseItem[], currentChapter
     const open = items
         .filter(i => i.status === 'open' || i.status === 'advanced')
         .sort((a, b) => {
-            const ae = chapterNumber(a.expectedChapter) ?? 9999;
-            const be = chapterNumber(b.expectedChapter) ?? 9999;
+            const ae = chapterNumber(a.deadlineChapter || a.expectedChapter) ?? 9999;
+            const be = chapterNumber(b.deadlineChapter || b.expectedChapter) ?? 9999;
             return ae - be;
         })
         .slice(0, limit);
     if (open.length === 0) return '';
     const lines = ['【未兑现承诺】（本章必须推进或兑现至少一条；如不推进，说明原因）'];
     for (const item of open) {
-        lines.push(`- ${item.name}（${item.type}，提出：${item.openedChapter || '?'}，预期：${item.expectedChapter || '未定'}，状态：${item.status === 'advanced' ? '有推进' : '未兑现'}${item.note ? `；${item.note}` : ''}）`);
+        lines.push(`- ${item.name}（${item.type}，提出：${item.openedChapter || '?'}，预期：${item.expectedChapter || '未定'}${item.deadlineChapter ? `，截止：${item.deadlineChapter}` : ''}${item.priority ? `，优先级：${item.priority}` : ''}，状态：${item.status === 'advanced' ? '有推进' : '未兑现'}${item.note ? `；${item.note}` : ''}）`);
     }
     const warnings = getPromiseWarnings(open, currentChapter);
     if (warnings.length > 0) {

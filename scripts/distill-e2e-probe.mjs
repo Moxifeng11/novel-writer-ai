@@ -305,11 +305,19 @@ try {
         await candidate.evaluate(() => document.querySelector('.modal-close-button')?.click()).catch(() => undefined);
     }
 
-    // 世界地图：地点层级 + SC 到访徽标
-    await page.evaluate(() => {
+    // 世界地图：地点层级 + SC 到访徽标 + 大纲计划到访 + 网络布局
+    await page.evaluate(async ({ scenePath, content }) => {
         window.activeWindow = window;
         window.activeDocument = document;
+        const dir = scenePath.slice(0, scenePath.lastIndexOf('/'));
+        try { await window.app.vault.adapter.mkdir(dir); } catch { /* 目录已存在 */ }
+        const existing = window.app.vault.getAbstractFileByPath(scenePath);
+        if (existing) await window.app.vault.modify(existing, content);
+        else await window.app.vault.create(scenePath, content);
         window.app.commands.executeCommandById('novel-writer-ai:novel-writer-world-map');
+    }, {
+        scenePath: `${STEP_ROOT}/第1章/第1章_Scene展开.md`,
+        content: '## 场景1：山门\nlocation: [[山门]]\ncharacters: 林昭、老道士\nobjective: 入门\n',
     });
     await sleep(1500);
     let mapText = '';
@@ -323,6 +331,122 @@ try {
     }
     check('世界地图 UI 显示地点层级', mapText.includes('地点层级') || mapText.includes('山门'), `文本 ${mapText.length} 字`);
     check('世界地图 UI 显示到访', mapText.includes('到访'));
+    check('世界地图 UI 显示 AI 生图入口', mapText.includes('AI 生成地图图片'));
+
+    // 大纲计划到访：Scene展开 → 场景到访.json（outline/planned）
+    const plannedVisitText = await page.evaluate(async (p) => {
+        try { return await window.app.vault.adapter.read(p); } catch { return ''; }
+    }, `${PROJECT}/04-项目总控/剧情记忆/场景到访.json`);
+    check('地图计划到访已从 Scene展开 生成',
+        plannedVisitText.includes('"source": "outline"') && plannedVisitText.includes('"status": "planned"') && plannedVisitText.includes('山门'),
+        plannedVisitText.slice(0, 120));
+
+    // 网络布局：层级/网络切换 + SVG 节点
+    let graphInfo = { svg: 0, nodes: 0, viewChars: 0 };
+    let networkClicked = false;
+    for (const candidate of context.pages()) {
+        try {
+            const btn = candidate.locator('.nw-world-map-layout-btn').filter({ hasText: '网络' });
+            if (await btn.count() === 0) continue;
+            await btn.first().click();
+            await sleep(400);
+            graphInfo = await candidate.evaluate(() => ({
+                svg: document.querySelectorAll('.nw-world-map-view svg').length,
+                nodes: document.querySelectorAll('.nw-world-map-view circle').length,
+                viewChars: document.querySelector('.nw-world-map-view')?.innerHTML.length ?? 0,
+            }));
+            networkClicked = true;
+            break;
+        } catch {
+            // 页面已关闭：尝试下一个
+        }
+    }
+    check('世界地图可切换网络布局', networkClicked && graphInfo.svg > 0 && graphInfo.nodes > 0,
+        `svg=${graphInfo.svg} nodes=${graphInfo.nodes} view=${graphInfo.viewChars ?? 0}B`);
+    for (const candidate of context.pages()) {
+        await candidate.evaluate(() => document.querySelector('.modal-close-button')?.click()).catch(() => undefined);
+    }
+
+    // 开书探讨：11 步弹窗 + 答案写入设定库受管块
+    await page.evaluate(() => {
+        window.activeWindow = window;
+        window.activeDocument = document;
+        window.app.commands.executeCommandById('novel-writer-ai:novel-writer-opening-explore');
+    });
+    await sleep(1000);
+    let exploreText = '';
+    for (const candidate of context.pages()) {
+        try {
+            const locator = candidate.locator('.nw-opening-explore');
+            if (await locator.count() > 0) exploreText += await locator.first().innerText();
+        } catch {
+            // 页面已关闭：跳过
+        }
+    }
+    check('开书探讨 UI 显示 11 步', exploreText.includes('开篇钩子') && exploreText.includes('世界观'),
+        `文本 ${exploreText.length} 字`);
+    let exploreFilled = false;
+    for (const candidate of context.pages()) {
+        try {
+            const input = candidate.locator('.nw-opening-explore-input');
+            if (await input.count() === 0) continue;
+            await input.first().fill('E2E 开篇钩子');
+            await candidate.locator('.nw-opening-explore-actions button').filter({ hasText: '保存' }).first().click();
+            exploreFilled = true;
+            break;
+        } catch {
+            // 页面已关闭：尝试下一个
+        }
+    }
+    await sleep(800);
+    const settingLibText = await page.evaluate(async (p) => {
+        try { return await window.app.vault.adapter.read(p); } catch { return ''; }
+    }, `${PROJECT}/01-世界架构/设定库.md`);
+    check('开书探讨答案写入设定库受管块', exploreFilled && settingLibText.includes('NW-EXPLORE:hook:START') && settingLibText.includes('E2E 开篇钩子'),
+        settingLibText.includes('NW-EXPLORE') ? '含 NW-EXPLORE 标记' : '设定库未写入');
+    for (const candidate of context.pages()) {
+        await candidate.evaluate(() => document.querySelector('.modal-close-button')?.click()).catch(() => undefined);
+    }
+
+    // 待确认正文：.pending 扫描 + 弃用
+    const pendingPath = `${PROJECT}/03-大纲与章节/正文/第${VOLUME}卷/.pending/第9章_正文.md`;
+    await page.evaluate(async (p) => {
+        const dir = p.slice(0, p.lastIndexOf('/'));
+        try { await window.app.vault.adapter.mkdir(dir); } catch { /* 目录已存在 */ }
+        await window.app.vault.adapter.write(p, '# 第9章\n\n待确认测试正文');
+    }, pendingPath);
+    await page.evaluate(() => {
+        window.activeWindow = window;
+        window.activeDocument = document;
+        window.app.commands.executeCommandById('novel-writer-ai:novel-writer-pending-bodies');
+    });
+    await sleep(1000);
+    let pendingText = '';
+    for (const candidate of context.pages()) {
+        try {
+            const locator = candidate.locator('.nw-pending-bodies');
+            if (await locator.count() > 0) pendingText += await locator.first().innerText();
+        } catch {
+            // 页面已关闭：跳过
+        }
+    }
+    check('待确认正文 UI 列出 .pending', pendingText.includes('第9章'), pendingText.slice(0, 80));
+    let discarded = false;
+    for (const candidate of context.pages()) {
+        try {
+            const btn = candidate.locator('.nw-pending-bodies-actions button').filter({ hasText: '弃用' });
+            if (await btn.count() === 0) continue;
+            await btn.first().click();
+            discarded = true;
+            break;
+        } catch {
+            // 页面已关闭：尝试下一个
+        }
+    }
+    await sleep(600);
+    const pendingGone = await page.evaluate(async (p) => !(await window.app.vault.adapter.exists(p)), pendingPath);
+    check('待确认正文可弃用并删除 .pending', discarded && pendingGone,
+        discarded ? (pendingGone ? '文件已删除' : '文件仍在') : '未找到弃用按钮');
     for (const candidate of context.pages()) {
         await candidate.evaluate(() => document.querySelector('.modal-close-button')?.click()).catch(() => undefined);
     }

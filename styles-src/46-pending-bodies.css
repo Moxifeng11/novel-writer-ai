@@ -1,0 +1,91 @@
+/* 46-pending-bodies.css — 待确认正文（生成四态） */
+
+.nw-pending-bodies {
+    min-height: 360px;
+}
+
+.nw-pending-bodies-content {
+    display: flex;
+    gap: 12px;
+    min-height: 340px;
+}
+
+.nw-pending-bodies-list {
+    flex: 0 0 240px;
+    overflow: auto;
+    padding: 6px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.nw-pending-bodies-item {
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.nw-pending-bodies-item:hover {
+    background: var(--background-modifier-hover);
+}
+
+.nw-pending-bodies-item.is-selected {
+    outline: 1px solid var(--interactive-accent);
+    background: var(--background-modifier-active-hover);
+}
+
+.nw-pending-bodies-name {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.nw-pending-bodies-meta {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.nw-pending-bodies-detail {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: auto;
+    padding: 10px 12px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.nw-pending-bodies-detail h4 {
+    margin: 0 0 6px;
+}
+
+.nw-pending-bodies-path {
+    display: block;
+    margin: 8px 0;
+    padding: 4px 6px;
+    font-size: 11px;
+    word-break: break-all;
+    background: var(--background-primary);
+    border-radius: 6px;
+}
+
+.nw-pending-bodies-preview {
+    max-height: 260px;
+    overflow: auto;
+    padding: 8px;
+    white-space: pre-wrap;
+    font-size: 12px;
+    line-height: 1.6;
+    background: var(--background-primary);
+    border-radius: 6px;
+}
+
+.nw-pending-bodies-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.nw-pending-bodies-empty {
+    color: var(--text-muted);
+    font-size: 13px;
+}

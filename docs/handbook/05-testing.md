@@ -304,7 +304,7 @@ npm run check:prod -- --json    # 机器可读
 → 相邻章大纲摘要/信息规划的受管块回填 → 项目体检「时间轴链」UI。
 
 ```bash
-node scripts/distill-e2e-probe.mjs          # 19 项断言，零 AI token
+node scripts/distill-e2e-probe.mjs          # 26 项断言，零 AI token
 node scripts/distill-e2e-probe.mjs --keep-open
 ```
 

@@ -63,9 +63,11 @@ const EXPECTED_REGISTERED_IDS: string[] = [
     CommandIds.CONTEXT_INJECTOR,
     CommandIds.CHAPTER_SETTLEMENT,
     CommandIds.IDEATION,
+    CommandIds.OPENING_EXPLORE,
     CommandIds.GOLDEN_OPENING,
     CommandIds.STEP_RESULT_VIEWER,
     CommandIds.WORLD_MAP,
+    CommandIds.PENDING_BODIES,
     // Rev 186：关联索引看板（时间线/伏笔 ↔ 设定库/全书规划）
     CommandIds.STORY_LINKAGE_BOARD,
     CommandIds.APPLY_DISTILL_BACKFLOW,

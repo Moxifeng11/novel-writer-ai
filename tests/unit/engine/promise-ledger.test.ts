@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     applyPromiseInstruction,
+    expireOverduePromises,
     formatOpenPromisesForPrompt,
     formatPromiseLedger,
     getPromiseWarnings,
@@ -50,6 +51,50 @@ describe('promise-ledger — 承诺账本', () => {
         expect(prompt).toContain('未兑现承诺');
         expect(prompt).toContain('救父');
         expect(prompt).toContain('逾期');
+    });
+
+    it('截止章/优先级写入新表，旧表仍可解析', () => {
+        let items = applyPromiseInstruction([], {
+            action: 'open', name: '救父', type: '角色承诺', chapter: '第1章',
+            expected: '第5章', deadline: '第8章', priority: 'S',
+        });
+        const md = formatPromiseLedger(items);
+        expect(md).toContain('| 截止章 | 优先级 |');
+        const round = parsePromiseLedger(md);
+        expect(round[0]).toMatchObject({ deadlineChapter: '第8章', priority: 'S' });
+
+        const legacy = parsePromiseLedger(`| # | 承诺/谜团 | 类型 | 提出章 | 提出角色 | 预期兑现 | 状态 | 最近推进章 | 备注 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 旧承诺 | 悬念 | 第1章 | 旁白 | 第4章 | open | 第1章 | 旧账本 |
+`);
+        expect(legacy[0]).toMatchObject({ name: '旧承诺', status: 'open', note: '旧账本' });
+        expect(legacy[0].deadlineChapter).toBeUndefined();
+    });
+
+    it('超过截止章自动判爽约，未到截止章不动', () => {
+        let items = applyPromiseInstruction([], {
+            action: 'open', name: '救父', type: '角色承诺', chapter: '第1章', deadline: '第3章',
+        });
+        const atDeadline = expireOverduePromises(items, 3);
+        expect(atDeadline.expired).toHaveLength(0);
+        expect(atDeadline.items[0].status).toBe('open');
+
+        const overdue = expireOverduePromises(items, 4);
+        expect(overdue.expired).toHaveLength(1);
+        expect(overdue.items[0].status).toBe('expired');
+        expect(overdue.items[0].note).toContain('自动判爽约');
+
+        // 已兑现的不判爽约
+        items = applyPromiseInstruction(items, { action: 'resolve', name: '救父', chapter: '第2章' });
+        expect(expireOverduePromises(items, 9).expired).toHaveLength(0);
+    });
+
+    it('逾期承诺不再进入待兑现 prompt', () => {
+        const items = applyPromiseInstruction([], {
+            action: 'open', name: '救父', type: '角色承诺', chapter: '第1章', deadline: '第2章',
+        });
+        const { items: expired } = expireOverduePromises(items, 3);
+        expect(formatOpenPromisesForPrompt(expired, 3)).toBe('');
     });
 });
 

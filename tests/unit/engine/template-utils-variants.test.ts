@@ -43,4 +43,14 @@ describe('template-utils — 正文模板变体路由', () => {
         const outline = getStepTemplateAuto('outline', { _countableHints: '1' });
         expect(outline?.systemPrompt).not.toContain('可数的硬指标');
     });
+
+    it('正文 user prompt 末尾追加一次动笔核对（注意力 sandwich 底部）', () => {
+        for (const variant of ['v1', 'v2', 'v3', 'v4']) {
+            const template = getStepTemplateAuto('bodyGeneration', { _bodyVariant: variant });
+            const hits = template?.userPrompt.split('动笔前最后核对').length ?? 1;
+            expect(hits).toBe(2);
+        }
+        const outline = getStepTemplateAuto('outline', {});
+        expect(outline?.userPrompt).not.toContain('动笔前最后核对');
+    });
 });

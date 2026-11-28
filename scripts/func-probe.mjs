@@ -209,6 +209,11 @@ const distill = obsidianEval(
           && p.registry.has('novel-writer-apply-distill-backflow')),
       hasBatchCommand: !!(p.registry && typeof p.registry.has === 'function'
           && p.registry.has('novel-writer-distill-batch')),
+      hasPendingCommand: !!(p.registry && typeof p.registry.has === 'function'
+          && p.registry.has('novel-writer-pending-bodies')),
+      hasOpeningExplore: !!(p.registry && typeof p.registry.has === 'function'
+          && p.registry.has('novel-writer-opening-explore')),
+      hasExploreBlock: bundle.includes('NW-EXPLORE:START'),
       bundleBytes: bundle.length,
     });})()`,
 );
@@ -228,6 +233,10 @@ if (!distill.ok) {
         d ? (d.hasApplyCommand ? 'registry 含 novel-writer-apply-distill-backflow' : 'registry 未注册该命令') : '无法解析');
     record('蒸馏回流 · 批量蒸馏命令已注册', !!d && d.hasBatchCommand === true,
         d ? (d.hasBatchCommand ? 'registry 含 novel-writer-distill-batch' : 'registry 未注册该命令') : '无法解析');
+    record('写作闭环 · 待确认正文命令已注册', !!d && d.hasPendingCommand === true,
+        d ? (d.hasPendingCommand ? 'registry 含 novel-writer-pending-bodies' : 'registry 未注册该命令') : '无法解析');
+    record('写作闭环 · 开书探讨命令与受管块已接线', !!d && d.hasOpeningExplore === true && d.hasExploreBlock === true,
+        d ? (d.hasOpeningExplore && d.hasExploreBlock ? 'registry 含 novel-writer-opening-explore；产物含 NW-EXPLORE 标记' : '命令或受管块未命中') : '无法解析');
 }
 
 finish();

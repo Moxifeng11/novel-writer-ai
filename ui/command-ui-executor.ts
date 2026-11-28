@@ -58,9 +58,11 @@ import { ExpandTextModal } from './expand-text-modal';
 import { OutlineExpandModal } from './outline-expand-modal';
 import { ChapterSettlementModal } from './chapter-settlement-modal';
 import { IdeationModal } from './ideation-modal';
+import { OpeningExploreModal } from './opening-explore-modal';
 import { GoldenOpeningModal } from './golden-opening-modal';
 import { StepResultViewerModal } from './step-result-viewer-modal';
 import { WorldMapModal } from './world-map-modal';
+import { PendingBodiesModal } from './pending-bodies-modal';
 import { VolumeIntroModal } from './volume-intro-modal';
 import { ContinueChaptersModal } from './continue-chapters-modal';
 import { DiagnoseWriterModal } from './diagnose-writer-modal';
@@ -490,6 +492,15 @@ export class CommandUiExecutor implements CommandUiPort {
             case CommandIds.IDEATION:
                 new IdeationModal(app, plugin).open();
                 return true;
+            case CommandIds.OPENING_EXPLORE: {
+                const project = resolveProject();
+                if (!project) {
+                    showWarningNotice(t('openingExplore.noProject'));
+                    return true;
+                }
+                new OpeningExploreModal(app, project).open();
+                return true;
+            }
             case CommandIds.GOLDEN_OPENING:
                 new GoldenOpeningModal(app, plugin).open();
                 return true;
@@ -503,6 +514,15 @@ export class CommandUiExecutor implements CommandUiPort {
                     return true;
                 }
                 new WorldMapModal(app, plugin, project).open();
+                return true;
+            }
+            case CommandIds.PENDING_BODIES: {
+                const project = resolveProject();
+                if (!project) {
+                    showWarningNotice(t('pendingBodies.noProject'));
+                    return true;
+                }
+                new PendingBodiesModal(app, project).open();
                 return true;
             }
             case CommandIds.STORY_LINKAGE_BOARD:

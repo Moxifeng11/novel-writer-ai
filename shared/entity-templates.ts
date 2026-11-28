@@ -14,6 +14,14 @@
 export type EntityTemplateKind = 'faction' | 'location' | 'item';
 
 /**
+ * 实体正文「与其他元素的互信息」里的占位链接名。
+ * 地图详情解析关联要素时要跳过这些模板占位，不能当成真实实体。
+ */
+export const ENTITY_LINK_PLACEHOLDERS: ReadonlySet<string> = new Set([
+    '关联人物', '关联势力', '关联事件', '关联地点', '敌对势力', '目标',
+]);
+
+/**
  * 实体模板选项列表结构定义。
  */
 export interface EntityTemplateOptions {

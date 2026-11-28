@@ -98,6 +98,8 @@ export const ACTION_KIND_OVERRIDES: Readonly<Record<string, ActionKind>> = Objec
     'apply-distill-backflow': 'write-setting',
     'distill-batch': 'write-setting',
     'world-map': 'read',
+    'pending-bodies': 'write-prose',
+    'opening-explore': 'write-setting',
 });
 
 /**

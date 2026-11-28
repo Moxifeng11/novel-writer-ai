@@ -127,6 +127,7 @@ docs/research/yunbi/
 | **蒸馏回流切片5（状态机 + 过时检测 + 批量队列 + 体检状态）** | `shared/distill-state.ts`、`shared/distill-status.ts`、`engine/distill-batch-service.ts` | `fed9ea4c` |
 | **蒸馏回流切片6（CR 直接回写 / DL 接 TTS / 批量 writeback）** | `engine/distill-backflow-service.ts`、`ui/tts/tts-player.ts`、`ui/command-ui-executor.ts` | `b0cbf266` |
 | **切片7（GEO 地图消费链 + SC 到访 + 章节状态镜像）** | `shared/scene-visits.ts`、`ui/world-map-modal.ts`、`shared/frontmatter-schema.ts` | `9f5930b0` |
+| **切片8（11 步开书探讨 + 待确认正文 + 自动爽约 + 地图网络/图片/计划到访）** | `shared/opening-explore.ts`、`ui/opening-explore-modal.ts`、`engine/pending-body-service.ts`、`engine/scene-visit-sync.ts`、`engine/promise-ledger.ts` | 本轮 |
 
 ## 未落地的部分
 
@@ -185,3 +186,14 @@ E2E 探针扩展为 16 项（新增关系状态直接回写断言）。
 4. **章节状态镜像**：`.蒸馏状态.json` 同步写入章节 frontmatter `蒸馏状态/蒸馏时间/正文快照哈希/蒸馏失败原因`，属性面板可见。
 
 E2E 探针扩展为 19 项（新增场景到访回写 + 世界地图层级/到访 UI）。
+
+**切片8 已补齐（2026-11-29，写作闭环缺口）**：
+
+1. **outline 计划到访**：`engine/scene-visit-sync.ts` 扫描 `步骤结果/**/*_Scene展开.md` 的 `location:` / `characters:` 行，写 `来源=outline / 状态=planned`；Scene展开落盘增量刷新本章，地图打开时全量重建（outline 是派生数据，按全量替换避免残留旧计划）。
+2. **地图展示补全**：`ui/world-map-layout.ts` 提供 SVG 径向网络布局（树/网络切换、缩放）；详情显示计划/实际到访、在场人物、地点卡正文关联要素、别名解析、主要居民/势力、地理特征、地图图片（本地图片上传/展示；`engine/image-generation-service.ts` 支持 OpenAI 兼容 `/images/generations` AI 生图，图片模型需在设置里显式配置）。
+3. **待确认正文出口**：`engine/pending-body-service.ts` 扫描 `.pending/`（点目录走 `adapter.list`），命令 `novel-writer-pending-bodies` 提供预览 + 采用/弃用；采用走 `BodyWriter.adoptPending`。
+4. **11 步开书探讨**：`shared/opening-explore.ts` + `ui/opening-explore-modal.ts`，每步引导说明/输入占位/三条快速想法；情节脉络依赖前 9 步；答案写入 `01-世界架构/设定库.md` 受管块，自动进入 settingLib 上下文。
+5. **承诺账本生命周期**：新增 `截止章/优先级` 列（旧 9 列兼容）；蒸馏回写后按当前章自动把过截止章未兑现项置 `expired`（爽约），不再进入待兑现 prompt。
+6. **注意力 sandwich 底部**：正文内置模板 user prompt 末尾统一追加「动笔前最后核对」三条（顶部 L0-L3 保持），自定义模板不覆盖。
+
+E2E 探针扩展为 26 项（新增计划到访生成、网络布局、AI 生图入口、开书探讨写入设定库、待确认正文弃用）。

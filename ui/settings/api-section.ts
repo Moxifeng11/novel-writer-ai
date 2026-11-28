@@ -139,10 +139,56 @@ export class ApiSection extends SettingsSection {
                 text: t('settings.api.emptyNoProvider'),
             });
             this.renderApiGlobalSettings(detail, '');
+            this.renderImageGenerationSettings(detail);
             return;
         }
         this.renderProviderDetail(detail, selectedId);
         this.renderApiGlobalSettings(detail, selectedId);
+        this.renderImageGenerationSettings(detail);
+    }
+
+    /** 地图图片生成（可选；默认关闭，不影响聊天模型） */
+    private renderImageGenerationSettings(container: HTMLElement): void {
+        const wrap = container.createDiv({ cls: 'nw-api-global' });
+        renderCollapsibleSection(wrap, t('settings.api.imageTitle'), false, inner => {
+            inner.createEl('p', { cls: 'nw-api-global-hint', text: t('settings.api.imageDesc') });
+            const settings = this.plugin.settings;
+            const providers = this.plugin.getAllProviders();
+            new Setting(inner)
+                .setName(t('settings.api.imageProvider'))
+                .setDesc(t('settings.api.imageProviderDesc'))
+                .addDropdown(dropdown => {
+                    dropdown.addOption('', t('settings.api.imageProviderCurrent'));
+                    for (const provider of providers) dropdown.addOption(provider.id, provider.name);
+                    dropdown.setValue(settings.imageGenerationProviderId || '');
+                    dropdown.onChange(async (value) => {
+                        settings.imageGenerationProviderId = value;
+                        await this.plugin.saveSettings();
+                    });
+                });
+            new Setting(inner)
+                .setName(t('settings.api.imageModel'))
+                .setDesc(t('settings.api.imageModelDesc'))
+                .addText(text => {
+                    text.setPlaceholder(t('settings.api.imageModelPlaceholder'));
+                    text.setValue(settings.imageGenerationModel || '');
+                    text.onChange(async (value) => {
+                        settings.imageGenerationModel = value.trim();
+                        await this.plugin.saveSettings();
+                    });
+                });
+            new Setting(inner)
+                .setName(t('settings.api.imageSize'))
+                .setDesc(t('settings.api.imageSizeDesc'))
+                .addText(text => {
+                    text.setPlaceholder(t('settings.api.imageSizePlaceholder'));
+                    text.setValue(settings.imageGenerationSize || '');
+                    text.onChange(async (value) => {
+                        settings.imageGenerationSize = value.trim() || '1024x1024';
+                        await this.plugin.saveSettings();
+                    });
+                });
+        });
     }
 
     /** 顶部标题与操作 */

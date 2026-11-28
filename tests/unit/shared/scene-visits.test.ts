@@ -6,10 +6,15 @@
 import { describe, it, expect } from 'vitest';
 import { parseDistillProtocol } from '../../../shared/distill-protocol';
 import {
+    collectPlannedVisits,
     collectSceneVisits,
+    formatPlannedVisitsForPrompt,
     formatSceneVisitsForPrompt,
     mergeSceneVisits,
+    parseScenePlanFile,
     parseSceneVisitLedger,
+    replaceOutlineVisits,
+    replaceOutlineVisitsForChapter,
     serializeSceneVisitLedger,
     visitsByLocation,
 } from '../../../shared/scene-visits';
@@ -55,5 +60,61 @@ describe('scene-visits', () => {
 
     it('无到访时提示词为空串', () => {
         expect(formatSceneVisitsForPrompt(parseSceneVisitLedger(null), 5)).toBe('');
+    });
+
+    it('从 Scene展开 解析计划到访（地点/在场人物/章号）', () => {
+        const raw = [
+            '## 场景1：入山',
+            'location: [[山门]]',
+            'characters: 林昭、老道士',
+            'objective: 入门',
+            '## 场景2：藏经阁',
+            'location: 藏经阁',
+            'characters: 林昭',
+        ].join('\n');
+        const records = parseScenePlanFile(
+            '示例项目/03-大纲与章节/步骤结果/第1卷/第2章/第2章_入山_Scene展开.md',
+            raw,
+        );
+        expect(records).toHaveLength(2);
+        expect(records[0]).toMatchObject({
+            chapter: 2,
+            chapterName: '第2章_入山',
+            location: '山门',
+            source: 'outline',
+            status: 'planned',
+            characters: ['林昭', '老道士'],
+        });
+        expect(records[1].location).toBe('藏经阁');
+    });
+
+    it('计划到访整体替换：保留 distill，清掉旧 outline', () => {
+        let ledger = mergeSceneVisits(
+            parseSceneVisitLedger(null),
+            collectSceneVisits(parseDistillProtocol(RAW), 2, '第2章'),
+        );
+        ledger = mergeSceneVisits(ledger, collectPlannedVisits(2, '第2章', [{ location: '旧地点' }]));
+        expect(ledger.records.filter((record) => record.source === 'outline')).toHaveLength(1);
+
+        const replaced = replaceOutlineVisits(ledger, collectPlannedVisits(2, '第2章', [{ location: '新地点' }]));
+        expect(replaced.records.filter((record) => record.source === 'outline').map((record) => record.location)).toEqual(['新地点']);
+        expect(replaced.records.some((record) => record.source === 'distill')).toBe(true);
+    });
+
+    it('单章替换只影响本章 outline', () => {
+        let ledger = mergeSceneVisits(parseSceneVisitLedger(null), collectPlannedVisits(2, '第2章', [{ location: 'A' }]));
+        ledger = mergeSceneVisits(ledger, collectPlannedVisits(3, '第3章', [{ location: 'B' }]));
+        const replaced = replaceOutlineVisitsForChapter(ledger, 2, collectPlannedVisits(2, '第2章', [{ location: 'A2' }]));
+        expect(replaced.records.filter((record) => record.source === 'outline').map((record) => record.location)).toEqual(['A2', 'B']);
+    });
+
+    it('计划到访提示词只取当前章与下一章', () => {
+        let ledger = mergeSceneVisits(parseSceneVisitLedger(null), collectPlannedVisits(3, '第3章', [{ location: '山门' }]));
+        ledger = mergeSceneVisits(ledger, collectPlannedVisits(4, '第4章', [{ location: '藏经阁' }]));
+        ledger = mergeSceneVisits(ledger, collectPlannedVisits(6, '第6章', [{ location: '禁地' }]));
+        const prompt = formatPlannedVisitsForPrompt(ledger, 3);
+        expect(prompt).toContain('第3章：山门');
+        expect(prompt).toContain('第4章：藏经阁');
+        expect(prompt).not.toContain('禁地');
     });
 });

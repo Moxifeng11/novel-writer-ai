@@ -53,6 +53,8 @@
  *   - styles-src/43-manuscript-precheck.css
  *   - styles-src/44-tts-player.css
  *   - styles-src/45-world-map.css
+ *   - styles-src/46-pending-bodies.css
+ *   - styles-src/47-opening-explore.css
  *
  * 修改样式请编辑 styles-src/ 下对应源文件，然后运行 npm run build:styles
  * （npm run build 与 preflight 均已包含该步骤 / 一致性校验）。
@@ -32177,7 +32179,7 @@ button.nw-fw-checkup-btn--detail {
 .nw-tts-select:hover {
   border-color: var(--background-modifier-border-hover);
 }
-/* 45-world-map.css — 世界地图（地点层级 + 到访 + 详情） */
+/* 45-world-map.css — 世界地图（层级/网络 + 到访 + 相关要素 + 图片） */
 
 .nw-world-map {
     display: flex;
@@ -32209,6 +32211,36 @@ button.nw-fw-checkup-btn--detail {
     min-height: 360px;
 }
 
+.nw-world-map-view {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+}
+
+.nw-world-map-layouts {
+    display: flex;
+    gap: 4px;
+    padding: 2px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.nw-world-map-layout-btn {
+    padding: 3px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.nw-world-map-layout-btn.is-active {
+    background: var(--interactive-accent);
+    color: var(--text-on-accent);
+}
+
 .nw-world-map-tree {
     flex: 1 1 auto;
     min-width: 0;
@@ -32217,6 +32249,76 @@ button.nw-fw-checkup-btn--detail {
     border: 1px solid var(--background-modifier-border);
     border-radius: 8px;
     background: var(--background-secondary);
+}
+
+.nw-world-map-graph {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.nw-world-map-graph-bar {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.nw-world-map-graph-bar .nw-btn {
+    padding: 2px 8px;
+    min-height: 24px;
+    font-size: 12px;
+}
+
+.nw-world-map-svg {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 340px;
+}
+
+.nw-world-map-edge {
+    stroke: var(--background-modifier-border);
+    stroke-width: 1;
+}
+
+.nw-world-map-graph-node circle {
+    fill: var(--background-primary);
+    stroke: var(--text-muted);
+    stroke-width: 1.5;
+    cursor: pointer;
+}
+
+.nw-world-map-graph-node.is-visited circle {
+    fill: var(--interactive-accent);
+    stroke: var(--interactive-accent);
+}
+
+.nw-world-map-graph-node.is-planned circle {
+    fill: var(--background-primary);
+    stroke: var(--interactive-accent);
+    stroke-dasharray: 3 2;
+}
+
+.nw-world-map-graph-node.is-selected circle {
+    stroke: var(--text-accent);
+    stroke-width: 3;
+}
+
+.nw-world-map-graph-label {
+    fill: var(--text-muted);
+    font-size: 10px;
+    pointer-events: none;
+}
+
+.nw-world-map-graph-node.is-visited .nw-world-map-graph-label,
+.nw-world-map-graph-node.is-selected .nw-world-map-graph-label {
+    fill: var(--text-normal);
 }
 
 .nw-world-map-detail {
@@ -32302,6 +32404,16 @@ button.nw-fw-checkup-btn--detail {
     border-color: var(--interactive-accent);
 }
 
+.nw-world-map-node-planned {
+    flex: 0 0 auto;
+    padding: 0 6px;
+    border-radius: 10px;
+    font-size: 11px;
+    color: var(--text-muted);
+    background: var(--background-primary);
+    border: 1px dashed var(--interactive-accent);
+}
+
 .nw-world-map-children {
     margin-left: 14px;
     padding-left: 8px;
@@ -32311,4 +32423,297 @@ button.nw-fw-checkup-btn--detail {
 .nw-world-map-empty {
     color: var(--text-muted);
     font-size: 13px;
+}
+
+.nw-world-map-image {
+    margin-bottom: 8px;
+}
+
+.nw-world-map-image img {
+    width: 100%;
+    max-height: 150px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--background-modifier-border);
+}
+
+.nw-world-map-image-empty {
+    display: block;
+    padding: 10px;
+    border: 1px dashed var(--background-modifier-border);
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-align: center;
+}
+
+.nw-world-map-related {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.nw-world-map-related-item {
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    color: var(--text-normal);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.nw-world-map-related-item:hover {
+    border-color: var(--interactive-accent);
+}
+
+.nw-world-map-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.nw-world-map-actions .nw-btn {
+    font-size: 12px;
+    padding: 3px 8px;
+}
+/* 46-pending-bodies.css — 待确认正文（生成四态） */
+
+.nw-pending-bodies {
+    min-height: 360px;
+}
+
+.nw-pending-bodies-content {
+    display: flex;
+    gap: 12px;
+    min-height: 340px;
+}
+
+.nw-pending-bodies-list {
+    flex: 0 0 240px;
+    overflow: auto;
+    padding: 6px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.nw-pending-bodies-item {
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.nw-pending-bodies-item:hover {
+    background: var(--background-modifier-hover);
+}
+
+.nw-pending-bodies-item.is-selected {
+    outline: 1px solid var(--interactive-accent);
+    background: var(--background-modifier-active-hover);
+}
+
+.nw-pending-bodies-name {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.nw-pending-bodies-meta {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.nw-pending-bodies-detail {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: auto;
+    padding: 10px 12px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.nw-pending-bodies-detail h4 {
+    margin: 0 0 6px;
+}
+
+.nw-pending-bodies-path {
+    display: block;
+    margin: 8px 0;
+    padding: 4px 6px;
+    font-size: 11px;
+    word-break: break-all;
+    background: var(--background-primary);
+    border-radius: 6px;
+}
+
+.nw-pending-bodies-preview {
+    max-height: 260px;
+    overflow: auto;
+    padding: 8px;
+    white-space: pre-wrap;
+    font-size: 12px;
+    line-height: 1.6;
+    background: var(--background-primary);
+    border-radius: 6px;
+}
+
+.nw-pending-bodies-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.nw-pending-bodies-empty {
+    color: var(--text-muted);
+    font-size: 13px;
+}
+/* 47-opening-explore.css — 开书探讨（11 步引导） */
+
+.nw-opening-explore {
+    min-height: 460px;
+}
+
+.nw-opening-explore-content {
+    display: flex;
+    gap: 12px;
+    min-height: 440px;
+}
+
+.nw-opening-explore-steps {
+    flex: 0 0 220px;
+    overflow: auto;
+    padding: 6px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.nw-opening-explore-progress {
+    padding: 4px 8px 8px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.nw-opening-explore-step {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--text-normal);
+}
+
+.nw-opening-explore-step:hover {
+    background: var(--background-modifier-hover);
+}
+
+.nw-opening-explore-step.is-active {
+    outline: 1px solid var(--interactive-accent);
+    background: var(--background-modifier-active-hover);
+}
+
+.nw-opening-explore-step.is-done .nw-opening-explore-step-state {
+    color: var(--interactive-accent);
+}
+
+.nw-opening-explore-step.is-locked {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.nw-opening-explore-step-no {
+    flex: 0 0 18px;
+    height: 18px;
+    line-height: 18px;
+    text-align: center;
+    border-radius: 50%;
+    font-size: 11px;
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+}
+
+.nw-opening-explore-step-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+}
+
+.nw-opening-explore-step-state {
+    flex: 0 0 auto;
+    font-size: 11px;
+}
+
+.nw-opening-explore-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: auto;
+    padding: 12px 14px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.nw-opening-explore-main h3 {
+    margin: 0 0 8px;
+}
+
+.nw-opening-explore-guide {
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.nw-opening-explore-locked {
+    padding: 10px;
+    border: 1px dashed var(--background-modifier-border);
+    border-radius: 6px;
+    color: var(--warning);
+    font-size: 13px;
+}
+
+.nw-opening-explore-ideas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0;
+}
+
+.nw-opening-explore-idea {
+    padding: 3px 9px;
+    border-radius: 12px;
+    border: 1px solid var(--interactive-accent);
+    background: var(--background-primary);
+    color: var(--text-normal);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.nw-opening-explore-idea:hover {
+    background: var(--background-modifier-hover);
+}
+
+.nw-opening-explore-input {
+    width: 100%;
+    min-height: 160px;
+    resize: vertical;
+    padding: 8px;
+    font-size: 13px;
+    line-height: 1.7;
+    border-radius: 6px;
+    border: 1px solid var(--background-modifier-border);
+    background: var(--background-primary);
+    color: var(--text-normal);
+}
+
+.nw-opening-explore-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
 }

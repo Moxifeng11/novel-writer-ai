@@ -40,7 +40,9 @@
 - 新增/改名必须同步：`docs/regression/LINKED-SCENARIOS.md` 的锚点、Agent 工具目录、模式规则。
 - 蒸馏回流应用命令：`novel-writer-apply-distill-backflow`（长篇专属）——读取本章 `.蒸馏回流.json` 侧车，写入「剧情记忆/第N章_摘要.md」受管块；PH/OP 除回填相邻章摘要外，还追加到相邻章 `_大纲摘要.md`（章尾悬念/章首承接）与 `_信息规划.md`（章末钩子/开头承接）的受管块（目标文件不存在则跳过）。协议 v2 侧车另回写人物连续性/承诺账本/时间线/关系状态（CR 定性→小增量直接写）。**不写角色/伏笔/势力等权威数据表**。
 - 批量蒸馏命令：`novel-writer-distill-batch`（长篇专属）——扫描缺失/过时/失败章节，确认后逐章调用模型，写 `.蒸馏回流.json` 与 `.蒸馏状态.json`；可取消，失败只写状态。
-- 世界地图命令：`novel-writer-world-map`——地点卡按 `所在世界/区域` 组层级树，显示 SC 蒸馏到访（`04-项目总控/剧情记忆/场景到访.json`），可进入既有「生成地点」；只读展示，不另造写入口。
+- 世界地图命令：`novel-writer-world-map`——地点卡按 `所在世界/区域` 组层级树，可切换 SVG 网络布局；显示 SC 蒸馏到访与大纲计划到访（`04-项目总控/剧情记忆/场景到访.json`）、在场人物、正文关联要素与地图图片；可设置本地地图图片或按配置的图片模型 AI 生成地图图片、打开地点卡或进入既有「生成地点」。只读展示；图片只写地点卡字段，不另造正文入口。
+- 待确认正文命令：`novel-writer-pending-bodies`（长篇专属）——扫描 `03-大纲与章节/正文/**/.pending/*.md`，展示预览并「采用 / 弃用」；采用走 `BodyWriter.adoptPending`（完整 frontmatter/备份/字数流程），弃用只删待确认文件。
+- 开书探讨命令：`novel-writer-opening-explore`（长篇专属）——11 步引导（开篇/世界观/主角/金手指/核心冲突/势力/力量/货币/地图/情节脉络/自由讨论），每步带引导说明、输入占位与快速想法；答案写入 `01-世界架构/设定库.md` 的 `NW-EXPLORE` 受管块，随既有 settingLib 进入正文上下文。情节脉络前 9 步全部完成后才解锁。
 
 ### 2.4 事件
 
@@ -61,6 +63,9 @@
 |---|---|---|---|
 | `structuredChangeLines` | boolean | 正文末尾追加协议行（CR/CI/BT/NE）指令 | `template-vars-builder` + `step-result-saver` |
 | `distillBackflowMode` | `off` / `parse` / `inject` / `auto` / `writeback` | 蒸馏回流模式：`parse` 只解析蒸馏行生成待确认清单（零 token）；`inject` 另注入指令；`auto` 在正文完整落盘后另调一次蒸馏（无侧车时才调用，约 1 次/章）；`writeback` 在 `auto` 基础上把协议 v2 结果回写人物/承诺/时间线（关系进待确认队列） | `template-vars-builder` + `step-result-saver` + `step-runner`（`shared/distill-contract.ts`、`shared/distill-protocol.ts`、`engine/distill-auto.ts`、`engine/distill-backflow-service.ts`） |
+| `imageGenerationProviderId` | string（空=当前渠道） | 地图 AI 生图渠道 | `ui/world-map-modal.ts` + `engine/image-generation-service.ts` |
+| `imageGenerationModel` | string（空=关闭） | 地图 AI 生图模型；只调用 OpenAI 兼容 `/images/generations`，失败不回落聊天模型 | 同上 |
+| `imageGenerationSize` | string | 生图尺寸（默认 `1024x1024`） | 同上 |
 
 ### 2.6 frontmatter 字段
 
@@ -75,8 +80,10 @@
 | `涉及人物/地点/势力/物品功法` | 结算 | 章节涉及实体 |
 | `蒸馏状态` / `蒸馏时间` / `正文快照哈希` / `蒸馏失败原因` | 蒸馏状态机 | 章节蒸馏结果镜像（与 `.蒸馏状态.json` 同源） |
 | `已知信息/伤势/持有物品` | 结算 | 连续性账本（追加语义） |
+| `地图图片` | 地图弹窗（地点卡） | 世界/地点地图图片路径；不参与正文，缺失时降级为无图 |
 
 - 新字段先在本表登记，再实现写入与读取；不要用同一字段承载两种语义。
+- 承诺账本新增可选列 `截止章` / `优先级`（旧 9 列账本仍可解析）；超过截止章未兑现由蒸馏回写自动置 `expired`（爽约）。
 - 读取方必须容忍字段缺失（旧数据）。
 
 ### 2.7 路径与存储
@@ -85,7 +92,10 @@
 - 项目列表/项目身份/项目删除一律走 `shared/project-catalog.ts`：`listProjectIds`（列表）、`projectIdFromPath`（路径推断）、`isProjectDirectory`（身份判据）、`projectIdentityExists`（写入前防复活）、`removeProjectDirectory`（删除）；历史 `listProjects` / `detectProjects` 已改为委托，禁止新增第二套扫描。
 - 插件数据目录与 vault 内容分离；会话/缓存不得写入用户正文目录。
 - 配置目录/点开头隐藏目录不在 vault 索引内时，使用 `writeVaultText` 的分流或显式 `adapter` 并注明理由。
-- 蒸馏回流派生文件（均可重建，不属于权威数据）：正文同目录的 `.蒸馏回流待确认.md`（人读清单）与 `.蒸馏回流.json`（机器侧车）；`04-项目总控/剧情记忆/时间轴链.json`（跨章 T 行账本）。路径后缀统一走 `shared/paths.ts` 的 `distillChecklistPathForBody` / `distillRecordPathForBody` / `pjTimelineLedgerFile`。
+- 蒸馏回流派生文件（均可重建，不属于权威数据）：正文同目录的 `.蒸馏回流待确认.md`（人读清单）与 `.蒸馏回流.json`（机器侧车）；`04-项目总控/剧情记忆/时间轴链.json`（跨章 T 行账本）；`04-项目总控/剧情记忆/场景到访.json`（outline 计划到访 + distill 实际到访，路径 `pjSceneVisitLedgerFile`）。路径后缀统一走 `shared/paths.ts` 的 `distillChecklistPathForBody` / `distillRecordPathForBody` / `pjTimelineLedgerFile` / `pjSceneVisitLedgerFile`。
+- 待确认正文走正文同目录的 `.pending/`（点开头，Obsidian 不索引；扫描必须用 `adapter.list`）；采用后由 `BodyWriter` 清理，弃用只删该文件。
+- 地图图片存放 `01-世界架构/地点/附件/`，路径写回地点卡 frontmatter `地图图片`；图片是可替换资产，不参与正文写入。
+- 开书探讨答案写 `01-世界架构/设定库.md` 的 `<!-- NW-EXPLORE:START -->…<!-- NW-EXPLORE:END -->` 受管块；重复保存按步骤标记幂等替换，保留设定库其他内容。
 
 ### 2.8 Agent 工具权限面
 

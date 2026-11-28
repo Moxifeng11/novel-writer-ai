@@ -150,6 +150,7 @@ const COMMAND_DEFINITIONS: CommandDefinition[] = [
     { id: CommandIds.REFRESH_INFO_DEBT, name: '刷新信息债看板', group: CommandGroup.Tools, description: '刷新信息债看板' },
     { id: CommandIds.SWITCH_PROVIDER, name: '快速切换 AI 提供商', group: CommandGroup.Tools, description: '快速切换 AI 提供商' },
     { id: CommandIds.IDEATION, name: '💡 脑洞构思工坊', group: CommandGroup.Tools, description: '脑洞构思工作坊' },
+    { id: CommandIds.OPENING_EXPLORE, name: '🧭 开书探讨（11 步）', group: CommandGroup.Tools, description: '逐步问出开篇/世界观/主角/冲突/地图等设定，写入设定库' },
     { id: CommandIds.GOLDEN_OPENING, name: '🌟 黄金开篇工坊', group: CommandGroup.Tools, description: '黄金开篇设计工作坊' },
     { id: CommandIds.STEP_RESULT_VIEWER, name: '📋 步骤结果查看', group: CommandGroup.Tools, description: '查看步骤执行结果' },
     { id: CommandIds.STORY_LINKAGE_BOARD, name: '🔗 关联索引看板', group: CommandGroup.Tools, description: '时间线/伏笔 ↔ 设定库/全书规划 的关联视图与回写' },
@@ -175,6 +176,7 @@ const COMMAND_DEFINITIONS: CommandDefinition[] = [
     { id: CommandIds.BACKUP_CENTER, name: '🗂 版本与备份中心', group: CommandGroup.Tools, description: '按项目查看版本快照、步骤/结算产物与配置备份' },
     { id: CommandIds.FULL_WRITER, name: '📖 项目与章节（流程工作台）', group: CommandGroup.Views, description: '打开流程规划工作台的项目与章节页' },
     { id: CommandIds.WORLD_MAP, name: '🗺 世界地图（地点层级）', group: CommandGroup.Views, description: '按地点卡层级展示世界结构、主角到访章节，并可生成新地点' },
+    { id: CommandIds.PENDING_BODIES, name: '⏳ 待确认正文', group: CommandGroup.Tools, description: '查看 .pending 中待确认的正文，采用后写入或直接弃用' },
     { id: CommandIds.CREATION_FLOW, name: '🧭 创作流程（当前项目）', group: CommandGroup.Views, description: '打开当前项目的创作流程：阶段进度与下一步动作' },
     { id: CommandIds.MIGRATE_ENTITY_LINKS, name: '🔗 实体链接迁移（存量关系图谱化）', group: CommandGroup.Tools, description: '把存量实体的归属类字段（所属势力/当前位置/所属归属）转为 wiki-link（先预览再执行）' },
     { id: CommandIds.PROJECT_SIDE_PANEL, name: '🧭 项目速览面板（右侧栏）', group: CommandGroup.Views, description: '在右侧栏打开项目速览：当前笔记属性、标签与快捷动作' },
@@ -370,9 +372,11 @@ export class CommandRegistry {
             CommandIds.FINGERPRINT_LIBRARY,
             CommandIds.OPEN_KNOWLEDGE_BASE,
             CommandIds.IDEATION,
+            CommandIds.OPENING_EXPLORE,
             CommandIds.GOLDEN_OPENING,
             CommandIds.STEP_RESULT_VIEWER,
             CommandIds.WORLD_MAP,
+            CommandIds.PENDING_BODIES,
             CommandIds.STORY_LINKAGE_BOARD,
             CommandIds.APPLY_DISTILL_BACKFLOW,
             CommandIds.RUN_DISTILL_BATCH,
@@ -563,9 +567,11 @@ export class CommandRegistry {
         addCommand({ id: CommandIds.CONTEXT_INJECTOR, name: t('commands.ContextInjector'), checkCallback: execGuarded(CommandIds.CONTEXT_INJECTOR, LONG_ONLY) });
         addCommand({ id: CommandIds.CHAPTER_SETTLEMENT, name: t('commands.ChapterSettlement'), checkCallback: execGuarded(CommandIds.CHAPTER_SETTLEMENT, LONG_ONLY) });
         addCommand({ id: CommandIds.IDEATION, name: t('commands.Ideation'), callback: exec(CommandIds.IDEATION) });
+        addCommand({ id: CommandIds.OPENING_EXPLORE, name: t('commands.OpeningExplore'), callback: exec(CommandIds.OPENING_EXPLORE) });
         addCommand({ id: CommandIds.GOLDEN_OPENING, name: t('commands.GoldenOpening'), callback: exec(CommandIds.GOLDEN_OPENING) });
         addCommand({ id: CommandIds.STEP_RESULT_VIEWER, name: t('commands.StepResultViewer'), checkCallback: execGuarded(CommandIds.STEP_RESULT_VIEWER, LONG_ONLY) });
         addCommand({ id: CommandIds.WORLD_MAP, name: t('commands.WorldMap'), callback: exec(CommandIds.WORLD_MAP) });
+        addCommand({ id: CommandIds.PENDING_BODIES, name: t('commands.PendingBodies'), callback: exec(CommandIds.PENDING_BODIES) });
         addCommand({ id: CommandIds.STORY_LINKAGE_BOARD, name: t('commands.StoryLinkageBoard'), checkCallback: execGuarded(CommandIds.STORY_LINKAGE_BOARD, LONG_ONLY) });
         addCommand({ id: CommandIds.APPLY_DISTILL_BACKFLOW, name: t('commands.ApplyDistillBackflow'), checkCallback: execGuarded(CommandIds.APPLY_DISTILL_BACKFLOW, LONG_ONLY) });
         addCommand({ id: CommandIds.RUN_DISTILL_BATCH, name: t('commands.RunDistillBatch'), checkCallback: execGuarded(CommandIds.RUN_DISTILL_BATCH, LONG_ONLY) });

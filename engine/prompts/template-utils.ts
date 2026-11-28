@@ -35,6 +35,7 @@ import {
 } from './body-v4-prompts';
 import { MEMORY_GENERATION_PROMPTS } from './memory-prompts';
 import { COUNTABLE_HUMAN_HINTS } from './human-countable-hints';
+import { BODY_CLOSING_CHECKLIST } from '@/shared/body-closing-checklist';
 import { STEP_KEYS } from '@/shared/step-keys';
 import {
     CHARACTER_SOUL_PROMPTS,
@@ -149,6 +150,11 @@ export function getStepTemplateAuto(key: string, vars?: Record<string, string>):
     // 可数硬指标（实验 C9 的组成部分，默认关闭）：只在正文步骤追加，且放在 system 末尾。
     if (key === STEP_KEYS.BODY_GENERATION && vars?._countableHints === '1') {
         template = { ...template, systemPrompt: `${template.systemPrompt}\n\n${COUNTABLE_HUMAN_HINTS}` };
+    }
+
+    // 注意力 sandwich 的底部：核对清单在 prompt 末尾再出现一次（只对内置模板）。
+    if (key === STEP_KEYS.BODY_GENERATION && !template.userPrompt.includes(BODY_CLOSING_CHECKLIST)) {
+        template = { ...template, userPrompt: `${template.userPrompt}\n\n${BODY_CLOSING_CHECKLIST}` };
     }
 
     // 短篇/剧本：在既有模板末尾追加模式硬约束；长篇没有 creationModePrompt，保持原样。
