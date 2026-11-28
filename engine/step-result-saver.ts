@@ -15,9 +15,22 @@ import { App, TFile } from 'obsidian';
 import { getChapterFileName, CHAPTER_FILE_TYPES, findChapterFile } from './chapter-utils';
 import { BodyWriter } from './body-writer';
 import { splitProtocolLines, validateProtocolLines, renderProtocolChecklist } from '@/shared/protocol-lines';
-import { splitDistillLines, validateDistillLines, renderDistillChecklist } from '@/shared/distill-contract';
-import { parseStructuredDate, validateTimelineChain, renderTimelineChainSummary } from '@/shared/timeline-chain';
-import { pjBodyFile, pjBodyDir } from '@/shared/paths';
+import { splitDistillLines, validateDistillLines, renderDistillChecklist, type DistillParseResult } from '@/shared/distill-contract';
+import {
+    parseStructuredDate,
+    validateTimelineChain,
+    renderTimelineChainSummary,
+    type TimelineChainIssue,
+} from '@/shared/timeline-chain';
+import {
+    extractTimelineSpan,
+    parseTimelineLedger,
+    serializeTimelineLedger,
+    upsertTimelineEntry,
+    validateTimelineLedger,
+} from '@/shared/timeline-ledger';
+import { pjBodyFile, pjBodyDir, pjChapterDigestDir, pjTimelineLedgerFile } from '@/shared/paths';
+import { withWriteLock } from '@/shared/write-lock';
 import { entityDir } from '@/shared/entity-reader';
 import { findBodyFileByChapterNum } from './chapter-utils';
 import { listFolderFiles } from '@/shared/vault-tree';
@@ -388,16 +401,14 @@ export class StepResultSaver {
                     if (distillSplit.stripped) {
                         distillCleanContent = distillSplit.body;
                         const distillValidation = validateDistillLines(distillSplit.parsed);
-                        const chainNotes: string[] = [];
-                        for (const tLine of distillSplit.parsed.lines.T) {
-                            const start = parseStructuredDate(tLine.fields[0] ?? '');
-                            const end = parseStructuredDate(tLine.fields[1] ?? '');
-                            const isFlashback = /闪回/.test(tLine.fields[2] ?? '');
-                            const summary = renderTimelineChainSummary(validateTimelineChain([
-                                { chapter: chapNum ?? 0, start, end, isFlashback },
-                            ]));
-                            if (summary) chainNotes.push(summary);
-                        }
+                        // 切片2：本章 T 行登记进项目账本，再把「历史章 + 本章」一起做链式校验。
+                        // 只有拿到历史章才能判 backwards / mechanical-advance（切片1 的缺口）。
+                        const chainNotes = await this.updateTimelineLedgerAndValidate(
+                            v4Project || projectIdFromPath(chapDir),
+                            chapNum ?? 0,
+                            chapterName,
+                            distillSplit.parsed,
+                        );
                         const checklist = renderDistillChecklist(
                             distillSplit.parsed,
                             distillValidation,
@@ -583,6 +594,69 @@ export class StepResultSaver {
             log.error('[StepResultSaver] writeFixToBody 失败:', e);
             this.deps.showNotice?.('❌ 修正回写失败，正文未更新：' + (e instanceof Error ? e.message : String(e)), 6000);
         }
+    }
+
+    /**
+     * 把本章 T 行登记进项目时间轴账本，并对「历史章 + 本章」做链式校验。
+     *
+     * 失败策略：账本是派生数据，读写失败只降级为「本章内部校验」，
+     * 绝不阻断正文落盘（与协议行/蒸馏清单的辅助产物同一原则）。
+     *
+     * @param project - 项目路径（空串表示无法定位项目）
+     * @param chapterNum - 本章章号
+     * @param chapterName - 章名
+     * @param parsed - 蒸馏解析结果
+     * @returns 校验结论（供待确认清单「校验结论」段展示）
+     */
+    private async updateTimelineLedgerAndValidate(
+        project: string,
+        chapterNum: number,
+        chapterName: string,
+        parsed: DistillParseResult,
+    ): Promise<string[]> {
+        // 单章内部：每条 T 行都查（账本只登记第一条；多条时其余只做本行倒置检查）
+        const localIssues: TimelineChainIssue[] = [];
+        for (const tLine of parsed.lines.T) {
+            localIssues.push(...validateTimelineChain([{
+                chapter: chapterNum,
+                start: parseStructuredDate(tLine.fields[0] ?? ''),
+                end: parseStructuredDate(tLine.fields[1] ?? ''),
+                isFlashback: /闪回/.test(tLine.fields[2] ?? ''),
+            }]));
+        }
+
+        let ledgerIssues: TimelineChainIssue[] = [];
+        const entry = extractTimelineSpan(parsed, chapterNum, chapterName);
+        if (project && entry) {
+            const ledgerPath = pjTimelineLedgerFile(project);
+            const fs = this.getFS();
+            try {
+                const ledger = await withWriteLock(ledgerPath, async () => {
+                    let current = parseTimelineLedger(null);
+                    if (await fs.exists(ledgerPath)) {
+                        current = parseTimelineLedger(await fs.read(ledgerPath));
+                    }
+                    const next = upsertTimelineEntry(current, entry);
+                    await fs.mkdir(pjChapterDigestDir(project)).catch(() => { /* 目录已存在/创建失败由写入兜底 */ });
+                    await fs.write(ledgerPath, serializeTimelineLedger(next));
+                    return next;
+                });
+                ledgerIssues = validateTimelineLedger(ledger);
+            } catch (e) { // silent-ok: 账本是派生数据，写失败只降级为单章校验，正文落盘不受影响
+                log.warn('[StepResultSaver] 时间轴账本写入/校验失败，降级为单章校验:', e);
+            }
+        }
+
+        // 账本结论优先（覆盖跨章），同 code+chapter 的本地重复项去掉
+        const seen = new Set<string>();
+        const merged = [...ledgerIssues, ...localIssues].filter((issue) => {
+            const key = `${issue.code}:${issue.chapter}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
+        const summary = renderTimelineChainSummary(merged);
+        return summary ? [summary] : [];
     }
 
     /**

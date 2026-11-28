@@ -491,6 +491,17 @@ export function pjChapterDigestDir(project: string) { return `${project}/04-项�
 export function pjChapterDigestFile(project: string, chapterKey: string) { return `${pjChapterDigestDir(project)}/${sanitizeName(chapterKey)}_摘要.md`; }
 
 /**
+ * 章节时间轴账本（跨章链式校验的派生数据）。
+ *
+ * 与剧情记忆同目录：它属于「故事记忆」而不是权威数据表；丢失后可从
+ * 各章 `.蒸馏回流待确认.md` 重建，不应阻断正文落盘。
+ *
+ * @param project - 项目路径
+ * @returns 拼接后的 vault 相对路径
+ */
+export function pjTimelineLedgerFile(project: string) { return `${pjChapterDigestDir(project)}/时间轴链.json`; }
+
+/**
  * 一致性审核数据目录。
  *
  * 放在「04-项目总控」下与剧情记忆并列：这些是**审核产物**（断言/矛盾），

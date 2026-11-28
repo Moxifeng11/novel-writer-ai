@@ -13,6 +13,21 @@ import { MockFileSystem } from '../../../shared/file-system-port';
 import { PROJECT_IDENTITY_MARKERS } from '../../../shared/project-catalog';
 
 const CHAP_DIR = '测试项目/03-大纲与章节/步骤结果/第1卷/第5章';
+const LEDGER_PATH = '测试项目/04-项目总控/剧情记忆/时间轴链.json';
+
+function chapDir(n: number): string {
+    return `测试项目/03-大纲与章节/步骤结果/第1卷/第${n}章`;
+}
+
+function distillRaw(chapterNum: number, start: string, end: string, flashback = '正常'): string {
+    return [
+        '他把剑收回鞘里，转身走进雨里。',
+        '',
+        `C|第${chapterNum}章 雨夜|主角夺回剑谱|有人在山门外等他|山门开启来人是师兄|我这把剑不认第二个人`,
+        `EL|夺回剑谱后发现有内应，追杀者其实是师兄派来`,
+        `T|${start}|${end}|${flashback}`,
+    ].join('\n');
+}
 
 const RAW_WITH_DISTILL = [
     '他把剑收回鞘里，转身走进雨里。',
@@ -36,11 +51,29 @@ async function listAllPaths(fs: MockFileSystem, dir = '测试项目'): Promise<s
     return out;
 }
 
+/**
+ * 最小 App 适配：让 `writeVaultText` 走 adapter 分支，
+ * 把清单写进 MockFileSystem（否则无 app 时清单写盘被跳过）。
+ */
+function makeApp(fs: MockFileSystem) {
+    return {
+        vault: {
+            adapter: {
+                exists: (p: string) => fs.exists(p),
+                read: (p: string) => fs.read(p),
+                write: (p: string, content: string) => fs.write(p, content),
+                mkdir: (p: string) => fs.mkdir(p),
+            },
+        },
+    } as unknown as import('obsidian').App;
+}
+
 function makeSaver(
     fs: MockFileSystem,
     settings: { distillBackflowMode?: 'off' | 'parse' | 'inject'; structuredChangeLines?: boolean } = {},
 ): StepResultSaver {
     return new StepResultSaver({
+        app: makeApp(fs),
         fs,
         frontmatter: noopFrontmatter,
         deps: { getPlugin: () => ({ settings }) },
@@ -101,6 +134,59 @@ describe('蒸馏回流落盘', () => {
         const bodyPath = paths.find((p) => p.endsWith('.md') && p.includes('第5章') && !p.includes('待确认'));
         const body = await fs.read(readBodyPath(bodyPath));
         expect(body).not.toContain('C|第5章');
+    });
+});
+
+describe('时间轴跨章聚合（切片2）', () => {
+    let fs: MockFileSystem;
+
+    beforeEach(async () => {
+        fs = new MockFileSystem();
+        await fs.mkdir('测试项目');
+        await fs.write(`测试项目/${PROJECT_IDENTITY_MARKERS[1]}`, '# 作品信息\n\n测试项目。');
+    });
+
+    it('前章 T 行登记进账本，后章时间倒退时报 backwards', async () => {
+        const saver = makeSaver(fs, { distillBackflowMode: 'parse' });
+        await saver.saveStepResult('bodyGeneration', distillRaw(5, '公元-2-4-15', '公元-2-4-16'), chapDir(5), '第5章', '第1卷');
+        await saver.saveStepResult('bodyGeneration', distillRaw(6, '公元-2-4-14', '公元-2-4-15'), chapDir(6), '第6章', '第1卷');
+
+        const checklist = await fs.read('测试项目/03-大纲与章节/正文/第1卷/第6章_正文.蒸馏回流待确认.md');
+        expect(checklist).toContain('时间轴链式校验');
+        expect(checklist).toContain('第6章起始时间早于第5章结束');
+
+        const ledger = JSON.parse(await fs.read(LEDGER_PATH)) as { entries: Array<{ chapter: number }> };
+        expect(ledger.entries.map((e) => e.chapter)).toEqual([5, 6]);
+    });
+
+    it('连续四章每章 +1 天时报机械推进告警', async () => {
+        const saver = makeSaver(fs, { distillBackflowMode: 'parse' });
+        const dates = [
+            [5, '公元-2-4-15', '公元-2-4-15'],
+            [6, '公元-2-4-16', '公元-2-4-16'],
+            [7, '公元-2-4-17', '公元-2-4-17'],
+            [8, '公元-2-4-18', '公元-2-4-18'],
+        ] as const;
+        for (const [num, start, end] of dates) {
+            await saver.saveStepResult('bodyGeneration', distillRaw(num, start, end), chapDir(num), `第${num}章`, '第1卷');
+        }
+
+        const checklist = await fs.read('测试项目/03-大纲与章节/正文/第1卷/第8章_正文.蒸馏回流待确认.md');
+        expect(checklist).toContain('机械推进');
+    });
+
+    it('重写同一章：账本只保留一条，倒退问题随日期修正消失', async () => {
+        const saver = makeSaver(fs, { distillBackflowMode: 'parse' });
+        await saver.saveStepResult('bodyGeneration', distillRaw(5, '公元-2-4-15', '公元-2-4-16'), chapDir(5), '第5章', '第1卷');
+        await saver.saveStepResult('bodyGeneration', distillRaw(6, '公元-2-4-14', '公元-2-4-15'), chapDir(6), '第6章', '第1卷');
+        await saver.saveStepResult('bodyGeneration', distillRaw(6, '公元-2-4-16', '公元-2-4-17'), chapDir(6), '第6章', '第1卷');
+
+        const checklist = await fs.read('测试项目/03-大纲与章节/正文/第1卷/第6章_正文.蒸馏回流待确认.md');
+        expect(checklist).not.toContain('起始时间早于');
+
+        const ledger = JSON.parse(await fs.read(LEDGER_PATH)) as { entries: Array<{ chapter: number; end: string }> };
+        expect(ledger.entries.filter((e) => e.chapter === 6)).toHaveLength(1);
+        expect(ledger.entries.find((e) => e.chapter === 6)?.end).toBe('公元-2-4-17');
     });
 });
 

@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 359 | 147492 | 1955 | 1540 | 79% |
+| `engine/` | 359 | 147566 | 1955 | 1540 | 79% |
 | `services/` | 66 | 19516 | 298 | 206 | 69% |
-| `shared/` | 277 | 55981 | 2362 | 1829 | 77% |
+| `shared/` | 278 | 56202 | 2372 | 1837 | 77% |
 | `core/` | 7 | 3402 | 35 | 20 | 57% |
 | `domains/` | 15 | 1584 | 88 | 58 | 66% |
 | `ui/` | 309 | 114375 | 1185 | 946 | 80% |
@@ -353,7 +353,7 @@
 | `engine/step-definitions.ts` | 297 | 13 | 11 |
 | `engine/step-modal-controller.ts` | 673 | 2 | 2 |
 | `engine/step-prompt-assembly.ts` | 335 | 5 | 4 |
-| `engine/step-result-saver.ts` | 679 | 5 | 4 |
+| `engine/step-result-saver.ts` | 753 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
 | `engine/step-runner.ts` | 2505 | 2 | 1 |
@@ -601,7 +601,7 @@
 | `shared/obsidian-internal-bridge.ts` | 86 | 3 | 3 |
 | `shared/obsidian-query.ts` | 100 | 3 | 2 |
 | `shared/optimization-advisor.ts` | 617 | 16 | 6 |
-| `shared/paths.ts` | 1951 | 226 | 220 |
+| `shared/paths.ts` | 1962 | 227 | 221 |
 | `shared/pet-activity.ts` | 131 | 8 | 5 |
 | `shared/pet-geometry.ts` | 118 | 9 | 3 |
 | `shared/pet-image-model.ts` | 192 | 11 | 7 |
@@ -708,6 +708,7 @@
 | `shared/time-estimator.ts` | 465 | 6 | 2 |
 | `shared/timeline-chain.ts` | 267 | 9 | 6 |
 | `shared/timeline-events-format.ts` | 59 | 2 | 2 |
+| `shared/timeline-ledger.ts` | 210 | 9 | 7 |
 | `shared/token-estimator.ts` | 187 | 8 | 8 |
 | `shared/true-random.ts` | 134 | 3 | 3 |
 | `shared/tts-text.ts` | 262 | 10 | 6 |
