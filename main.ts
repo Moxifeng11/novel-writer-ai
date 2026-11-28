@@ -397,10 +397,11 @@ export interface NovelWriterSettings {
      * - `parse`：只解析正文末尾的蒸馏行（C/EL/T/CF/M/K/G/L/W/OP/PH），生成
      *   「蒸馏回流待确认」清单；不注入指令、零 token 成本（默认）
      * - `inject`：额外把蒸馏行指令注入正文模板（约 200 字/章），提高产出率
+     * - `auto`：正文完整落盘后另调一次蒸馏（模型没自带蒸馏行时才实际产出，约 1 次调用/章）
      *
      * 无论哪种模式都**不直写数据表**：产物是待确认清单，由人核对后执行。
      */
-    distillBackflowMode?: 'off' | 'parse' | 'inject';
+    distillBackflowMode?: 'off' | 'parse' | 'inject' | 'auto';
     /**
      * 正文末尾追加结构化变更行（CR/CI/BT/NE，省一次蒸馏调用）。
      *

@@ -38,6 +38,7 @@
   - 长任务可取消/有超时；
   - 不在 `running` 时静默吞掉重试（见 `chapter-orchestrator` 相关回归）。
 - 新增/改名必须同步：`docs/regression/LINKED-SCENARIOS.md` 的锚点、Agent 工具目录、模式规则。
+- 蒸馏回流应用命令：`novel-writer-apply-distill-backflow`（长篇专属）——读取本章 `.蒸馏回流.json` 侧车，写入「剧情记忆/第N章_摘要.md」受管块，PH/OP 回填相邻章摘要；**只写派生记忆，不写角色/伏笔/势力等权威数据表**。
 
 ### 2.4 事件
 
@@ -57,7 +58,7 @@
 | 键 | 取值 | 语义 | 消费方 |
 |---|---|---|---|
 | `structuredChangeLines` | boolean | 正文末尾追加协议行（CR/CI/BT/NE）指令 | `template-vars-builder` + `step-result-saver` |
-| `distillBackflowMode` | `off` / `parse` / `inject` | 蒸馏回流模式：`parse` 只解析蒸馏行生成待确认清单（零 token）；`inject` 另注入指令 | `template-vars-builder` + `step-result-saver`（`shared/distill-contract.ts`） |
+| `distillBackflowMode` | `off` / `parse` / `inject` / `auto` | 蒸馏回流模式：`parse` 只解析蒸馏行生成待确认清单（零 token）；`inject` 另注入指令；`auto` 在正文完整落盘后另调一次蒸馏（无侧车时才调用，约 1 次/章） | `template-vars-builder` + `step-result-saver` + `step-runner`（`shared/distill-contract.ts`、`engine/distill-auto.ts`） |
 
 ### 2.6 frontmatter 字段
 
@@ -81,6 +82,7 @@
 - 项目列表/项目身份/项目删除一律走 `shared/project-catalog.ts`：`listProjectIds`（列表）、`projectIdFromPath`（路径推断）、`isProjectDirectory`（身份判据）、`projectIdentityExists`（写入前防复活）、`removeProjectDirectory`（删除）；历史 `listProjects` / `detectProjects` 已改为委托，禁止新增第二套扫描。
 - 插件数据目录与 vault 内容分离；会话/缓存不得写入用户正文目录。
 - 配置目录/点开头隐藏目录不在 vault 索引内时，使用 `writeVaultText` 的分流或显式 `adapter` 并注明理由。
+- 蒸馏回流派生文件（均可重建，不属于权威数据）：正文同目录的 `.蒸馏回流待确认.md`（人读清单）与 `.蒸馏回流.json`（机器侧车）；`04-项目总控/剧情记忆/时间轴链.json`（跨章 T 行账本）。路径后缀统一走 `shared/paths.ts` 的 `distillChecklistPathForBody` / `distillRecordPathForBody` / `pjTimelineLedgerFile`。
 
 ### 2.8 Agent 工具权限面
 

@@ -1,0 +1,102 @@
+/**
+ * distill-apply-service — 「一键应用」落盘（T9 切片2）
+ *
+ * 验收：
+ * ① 本章 C/EL/T 等写入剧情记忆摘要的受管块；摘要不存在时自动创建
+ * ② 重复应用幂等；结算重写摘要时受管块不丢
+ * ③ PH/OP 回填已有相邻章摘要；目标摘要不存在时跳过并计数
+ * ④ 只写派生记忆，不碰权威数据表
+ */
+import { describe, it, expect, beforeEach } from 'vitest';
+import { MockFileSystem } from '../../../shared/file-system-port';
+import { buildDistillRecord } from '../../../shared/distill-records';
+import { parseDistillLines } from '../../../shared/distill-contract';
+import { pjChapterDigestFile } from '../../../shared/paths';
+import { applyDistillBackflow } from '../../../engine/distill-apply-service';
+import { buildChapterDigest, parseChapterDigest, writeChapterDigest } from '../../../engine/memory/chapter-digest';
+
+const PROJECT = '长篇小说/书A';
+
+const RAW = [
+    'C|第5章 雨夜|主角夺回剑谱|有人在山门外等他|山门开启来人是师兄|我这把剑不认第二个人',
+    'EL|夺回剑谱后发现有内应，追杀者其实是师兄派来',
+    'T|公元-2-4-15|公元-2-4-16|正常',
+    'CF|剑谱下落|推进|藏剑阁已空',
+    'PH|他在山门外看见一个不该出现的人',
+    'OP|师兄把剑谱放在桌上，说了一句他听不懂的话',
+].join('\n');
+
+function makeRecord(): ReturnType<typeof buildDistillRecord> {
+    return buildDistillRecord(parseDistillLines(RAW), '第5章 雨夜', 5, { errors: [], warnings: [] }, '2026-11-29T00:00:00.000Z');
+}
+
+describe('蒸馏清单一键应用', () => {
+    let fs: MockFileSystem;
+
+    beforeEach(async () => {
+        fs = new MockFileSystem();
+        await fs.mkdir(PROJECT);
+    });
+
+    it('摘要不存在时创建，并写入 C/EL/T 受管块', async () => {
+        const result = await applyDistillBackflow({} as never, fs, PROJECT, makeRecord());
+        expect(result.appliedItems).toBeGreaterThan(0);
+
+        const digestPath = pjChapterDigestFile(PROJECT, '第5章 雨夜');
+        expect(result.digestPath).toBe(digestPath);
+        const content = await fs.read(digestPath);
+        expect(content).toContain('NW-DISTILL:START');
+        expect(content).toContain('- 章节摘要：主角夺回剑谱');
+        expect(content).toContain('- 事件线：');
+        expect(content).toContain('- 时间跨度：公元-2-4-15 → 公元-2-4-16');
+
+        const digest = parseChapterDigest(content);
+        expect(digest?.distillSummary).toBe('主角夺回剑谱');
+        expect(digest?.distillHook).toBe('有人在山门外等他');
+    });
+
+    it('重复应用幂等，且更新为新摘要', async () => {
+        await applyDistillBackflow({} as never, fs, PROJECT, makeRecord());
+        const updated = buildDistillRecord(
+            parseDistillLines(RAW.replace('主角夺回剑谱', '主角夺回剑谱并发现内应')),
+            '第5章 雨夜', 5, { errors: [], warnings: [] }, '2026-11-29T01:00:00.000Z',
+        );
+        await applyDistillBackflow({} as never, fs, PROJECT, updated);
+
+        const content = await fs.read(pjChapterDigestFile(PROJECT, '第5章 雨夜'));
+        expect(content.match(/NW-DISTILL:START/g)).toHaveLength(1);
+        expect(content).toContain('主角夺回剑谱并发现内应');
+    });
+
+    it('相邻章摘要存在时回填 PH/OP，缺失时跳过并计数', async () => {
+        await fs.write(pjChapterDigestFile(PROJECT, '第4章'), '# 第4章 剧情摘要\n\n- 关键事件：旧事件\n');
+        // 第6章摘要不存在 → OP 应跳过
+        const result = await applyDistillBackflow({} as never, fs, PROJECT, makeRecord());
+
+        const prev = await fs.read(pjChapterDigestFile(PROJECT, '第4章'));
+        expect(prev).toContain('第4章 章尾悬念 ← 他在山门外看见一个不该出现的人');
+        expect(result.backfillApplied).toBe(1);
+        expect(result.backfillSkipped).toBe(1);
+
+        const current = await fs.read(pjChapterDigestFile(PROJECT, '第5章 雨夜'));
+        expect(current).toContain('第6章 章首承接 ← 师兄把剑谱放在桌上');
+    });
+
+    it('结算重写摘要时保留受管块', async () => {
+        await applyDistillBackflow({} as never, fs, PROJECT, makeRecord());
+        const digestPath = pjChapterDigestFile(PROJECT, '第5章 雨夜');
+
+        const settlementDigest = buildChapterDigest({
+            chapterKey: '第5章 雨夜',
+            bodyText: '结算后的新结尾。',
+            events: ['结算事件'],
+            generatedAt: '2026-11-29T02:00:00.000Z',
+        });
+        await writeChapterDigest({} as never, fs, PROJECT, settlementDigest);
+
+        const content = await fs.read(digestPath);
+        expect(content).toContain('结算事件');
+        expect(content).toContain('NW-DISTILL:START');
+        expect(content).toContain('- 章节摘要：主角夺回剑谱');
+    });
+});

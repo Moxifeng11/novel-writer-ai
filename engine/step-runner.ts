@@ -24,7 +24,9 @@ import { auditEmotions } from './emotion-auditor';
 import './knowledge-injector';
 import { buildInjectionLedger, formatInjectionLedger, type InjectionLedgerEntry } from '@/shared/injection-ledger';
 import './writing-profile';
-import { pjBodyFile, pjBodyDir, pluginRootDirPath } from '@/shared/paths';
+import { pjBodyFile, pjBodyDir, pluginRootDirPath, distillRecordPathForBody } from '@/shared/paths';
+import { runAutoDistillOnce } from './distill-auto';
+import { t } from '@/i18n';
 import { StepRunnerCallbacks, NOOP_CALLBACKS } from './step-runner-callbacks';
 import { StepResultSaver, type StepSaveMeta } from './step-result-saver';
 import { StepModalController } from './step-modal-controller';
@@ -685,6 +687,71 @@ export class StepRunner {
      */
     warnIfTruncated(result: APIResponse, label: string): void {
         warnIfTruncatedPrimitive(this.retryHost(), result, label);
+    }
+
+    /**
+     * 正文后自动蒸馏（`distillBackflowMode === 'auto'`）。
+     *
+     * 只在本章还没有蒸馏侧车时调用一次模型；产物与正文内嵌蒸馏行走同一套
+     * 落盘逻辑（清单 + 侧车 + 时间轴账本），失败只提示，不影响正文。
+     *
+     * @param ctx - 步骤上下文
+     * @param body - 已落盘的正文
+     * @param stepModel - 本次正文使用的模型（沿用同一模型做蒸馏）
+     * @param signal - 取消信号
+     */
+    private async runAutoDistill(
+        ctx: StepRunCtx,
+        body: string,
+        stepModel: string,
+        signal?: AbortSignal,
+    ): Promise<void> {
+        const bodyPath = this.resultSaver.getLastBodyPath();
+        const text = String(body ?? '').trim();
+        if (!bodyPath || !text) return;
+
+        this.callbacks.showProgress(t('distillApply.autoRunning'));
+        try {
+            const outcome = await runAutoDistillOnce({
+                // 读不到侧车状态时按「已存在」处理：宁可少调一次，不重复烧 token
+                hasRecord: async (path) => {
+                    try {
+                        return await this.getFS().exists(distillRecordPathForBody(path));
+                    } catch {
+                        return true;
+                    }
+                },
+                callAI: async (systemPrompt, userPrompt) => {
+                    const result = await this.callAIWithRetry(
+                        systemPrompt,
+                        userPrompt,
+                        stepModel,
+                        0.3,
+                        4096,
+                        t('distillApply.autoRunning'),
+                        signal,
+                    );
+                    return result.content || '';
+                },
+                saveArtifacts: (raw, path, name, num) =>
+                    this.resultSaver.saveDistillArtifacts(raw, path, name, num),
+            }, {
+                bodyPath,
+                body: text,
+                chapterName: ctx.chapterName,
+                chapterNum: ctx.chapterNum,
+            });
+            if (outcome === 'saved') {
+                this.callbacks.showNotice?.(t('distillApply.autoDone'), 5000);
+            } else if (outcome === 'no-lines') {
+                this.callbacks.showNotice?.(t('distillApply.autoEmpty'), 4000);
+            }
+        } catch (e) {
+            log.warn('[StepRunner] 正文后自动蒸馏失败（不影响正文）:', e);
+            this.callbacks.showNotice?.(t('distillApply.autoFailed'), 5000);
+        } finally {
+            this.callbacks.hideProgress?.();
+        }
     }
 
     /** 统一失效传播：优先走 ChapterStateManager 的同步实现 */
@@ -1749,6 +1816,12 @@ ${userPrompt}`),
                     verdict.level = 'partial';
                     verdict.valid = false;
                     if (!verdict.missing.includes('输出被截断')) verdict.missing.push('输出被截断');
+                }
+                // 切片2：auto 模式在正文完整落盘后另调一次蒸馏（模型没在正文末尾
+                // 自带蒸馏行时才有意义；已有侧车则直接跳过，零重复消耗）。
+                if (stepKey === STEP_KEYS.BODY_GENERATION && verdict.level === 'complete'
+                    && this.plugin.settings?.distillBackflowMode === 'auto') {
+                    await this.runAutoDistill(ctx, finalContent, stepModel, abortCtrl?.signal ?? undefined);
                 }
                 // v4.25：正文保存后跑三层质量验收（第一/二层零 AI）。此前 QualityGate
                 // 注册后全仓零调用；结果只进时间线与登记表，不阻断流程。

@@ -18,6 +18,10 @@ import type { CommandUiPayload, CommandUiPort, VersionFileContext } from '@/shar
 import { createLogger } from '@/shared/logger';
 import { getExecutionLedger } from '@/services/execution-ledger';
 import { revealLeafCompat } from '@/shared/workspace-reveal';
+import { projectIdFromPath, resolveDistillRecordPath } from '@/shared/paths';
+import { parseDistillRecord } from '@/shared/distill-records';
+import { applyDistillBackflow } from '@/engine/distill-apply-service';
+import { ObsidianFileSystem } from '@/shared/file-system-port';
 import type { ChapterVersionService } from '@/services/chapter-version-service';
 import { ChapterVersionModal } from './chapter-version-modal';
 import { RenameProjectModal } from './rename-project-modal';
@@ -490,6 +494,9 @@ export class CommandUiExecutor implements CommandUiPort {
             case CommandIds.STORY_LINKAGE_BOARD:
                 new StoryLinkageModal(app, plugin).open();
                 return true;
+            case CommandIds.APPLY_DISTILL_BACKFLOW:
+                await this.applyDistillBackflowFromActiveFile();
+                return true;
             case CommandIds.VALIDATE_STORY_GRAPH: {
                 const project = resolveProject();
                 if (!project) {
@@ -640,6 +647,56 @@ export class CommandUiExecutor implements CommandUiPort {
         await leaf.setViewState({ type: VIEW_TYPE_WRITING_FINGERPRINT, active: true });
         revealLeafCompat(workspace, leaf);
         showSuccessNotice('已打开写作指纹库');
+    }
+
+    /**
+     * 应用当前章节的蒸馏侧车到剧情记忆摘要。
+     *
+     * 输入可以是正文、人读清单或侧车本身；找不到侧车时提示先保存章节，
+     * 不尝试解析人读 Markdown（展示格式不是契约）。
+     */
+    private async applyDistillBackflowFromActiveFile(): Promise<void> {
+        const { app } = this.deps;
+        const active = app.workspace.getActiveFile();
+        if (!active) {
+            showWarningNotice(t('distillApply.noActive'));
+            return;
+        }
+        const recordPath = resolveDistillRecordPath(active.path);
+        if (!recordPath) {
+            showWarningNotice(t('distillApply.notChapter'));
+            return;
+        }
+        const adapter = app.vault.adapter;
+        if (!(await adapter.exists(recordPath))) {
+            showWarningNotice(t('distillApply.missing', { path: recordPath }));
+            return;
+        }
+        let raw: string;
+        try {
+            raw = await adapter.read(recordPath);
+        } catch {
+            showWarningNotice(t('distillApply.readFailed'));
+            return;
+        }
+        const record = parseDistillRecord(raw);
+        if (!record) {
+            showWarningNotice(t('distillApply.invalid'));
+            return;
+        }
+        const project = projectIdFromPath(active.path);
+        if (!project) {
+            showWarningNotice(t('distillApply.noProject'));
+            return;
+        }
+        const result = await applyDistillBackflow(app, new ObsidianFileSystem(app), project, record);
+        showSuccessNotice(
+            t('distillApply.success', { path: result.digestPath, count: String(result.appliedItems) }),
+            { timeout: 8000 },
+        );
+        if (result.backfillSkipped > 0) {
+            showWarningNotice(t('distillApply.backfillSkipped', { count: String(result.backfillSkipped) }));
+        }
     }
 
     private async openKnowledgeBase(): Promise<void> {

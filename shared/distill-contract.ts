@@ -80,7 +80,10 @@ export interface DistillValidationResult {
 /** 事件线长度上限（云笔规定 ≤30 字） */
 export const EVENT_LINE_MAX_CHARS = 30;
 
-const ALL_KINDS: DistillLineKind[] = ['C', 'EL', 'T', 'CF', 'M', 'K', 'G', 'L', 'W', 'OP', 'PH'];
+/** 全部蒸馏行种类（对外暴露，供序列化/校验层共用同一 closed set） */
+export const DISTILL_LINE_KINDS: readonly DistillLineKind[] = ['C', 'EL', 'T', 'CF', 'M', 'K', 'G', 'L', 'W', 'OP', 'PH'];
+
+const ALL_KINDS = DISTILL_LINE_KINDS;
 
 /** 各 tag 的期望字段数（不含 tag 本身） */
 const FIELD_COUNTS: Record<DistillLineKind, number> = {
@@ -126,6 +129,13 @@ PH|本章结尾留给下一章的悬念
 2. C / EL / T 三行必写；其余按需
 3. T 行日期必须写成「纪元-年-月-日」（如 公元-2-4-15）；不要写「三日后」这类相对时间
 4. 关系变化、物品变动、境界突破、新实体分别走 CR / CI / BT / NE 行，不要用上面的行代替`;
+
+/**
+ * 「正文后另调一次蒸馏」的系统提示词（auto 模式）。
+ *
+ * 与 `DISTILL_LINES_INSTRUCTION` 配对使用：后者是输出契约，这里是角色约束。
+ */
+export const DISTILL_EXTRACT_SYSTEM_PROMPT = '你是蒸馏回流提取器。只输出契约要求的蒸馏行（C/EL/T/CF/M/K/G/L/W/OP/PH），不要改写正文，不要解释。';
 
 /**
  * 从模型输出中分离正文与蒸馏行。

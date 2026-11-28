@@ -384,10 +384,14 @@ export class WritingSection extends SettingsSection {
                 .addOption('off', t('settings.writing.distillBackflowOff'))
                 .addOption('parse', t('settings.writing.distillBackflowParse'))
                 .addOption('inject', t('settings.writing.distillBackflowInject'))
+                .addOption('auto', t('settings.writing.distillBackflowAuto'))
                 .setValue(this.plugin.settings.distillBackflowMode ?? 'parse')
                 .onChange(async (value) => {
                     this.plugin.settings.distillBackflowMode =
-                        value === 'off' ? 'off' : value === 'inject' ? 'inject' : 'parse';
+                        value === 'off' ? 'off'
+                            : value === 'inject' ? 'inject'
+                                : value === 'auto' ? 'auto'
+                                    : 'parse';
                     await this.plugin.saveSettings();
                 }));
 

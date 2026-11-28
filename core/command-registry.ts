@@ -153,6 +153,7 @@ const COMMAND_DEFINITIONS: CommandDefinition[] = [
     { id: CommandIds.GOLDEN_OPENING, name: '🌟 黄金开篇工坊', group: CommandGroup.Tools, description: '黄金开篇设计工作坊' },
     { id: CommandIds.STEP_RESULT_VIEWER, name: '📋 步骤结果查看', group: CommandGroup.Tools, description: '查看步骤执行结果' },
     { id: CommandIds.STORY_LINKAGE_BOARD, name: '🔗 关联索引看板', group: CommandGroup.Tools, description: '时间线/伏笔 ↔ 设定库/全书规划 的关联视图与回写' },
+    { id: CommandIds.APPLY_DISTILL_BACKFLOW, name: '🧬 应用蒸馏回流', group: CommandGroup.Tools, description: '把本章蒸馏侧车应用到剧情记忆摘要（章尾悬念/章首承接回填相邻章摘要）' },
     { id: CommandIds.VALIDATE_STORY_GRAPH, name: '🧭 校验故事一致性', group: CommandGroup.Tools, description: '只读检查断链、孤立实体、关系缺卡、双链字段类型冲突，输出诊断报告' },
     { id: CommandIds.BATCH_DECONSTRUCT, name: '📚 批量拆解', group: CommandGroup.Tools, description: '打开知识库：批量导入书籍并按维度拆解，结果持久化到拆解库' },
     { id: CommandIds.EXPORT_MANUSCRIPT, name: '📦 成稿导出', group: CommandGroup.Tools, description: '编译全书为 Markdown / TXT / HTML 稿件' },
@@ -370,6 +371,7 @@ export class CommandRegistry {
             CommandIds.GOLDEN_OPENING,
             CommandIds.STEP_RESULT_VIEWER,
             CommandIds.STORY_LINKAGE_BOARD,
+            CommandIds.APPLY_DISTILL_BACKFLOW,
             CommandIds.VALIDATE_STORY_GRAPH,
             CommandIds.EXPORT_MANUSCRIPT,
             CommandIds.TEXT_PRECHECK,
@@ -560,6 +562,7 @@ export class CommandRegistry {
         addCommand({ id: CommandIds.GOLDEN_OPENING, name: t('commands.GoldenOpening'), callback: exec(CommandIds.GOLDEN_OPENING) });
         addCommand({ id: CommandIds.STEP_RESULT_VIEWER, name: t('commands.StepResultViewer'), checkCallback: execGuarded(CommandIds.STEP_RESULT_VIEWER, LONG_ONLY) });
         addCommand({ id: CommandIds.STORY_LINKAGE_BOARD, name: t('commands.StoryLinkageBoard'), checkCallback: execGuarded(CommandIds.STORY_LINKAGE_BOARD, LONG_ONLY) });
+        addCommand({ id: CommandIds.APPLY_DISTILL_BACKFLOW, name: t('commands.ApplyDistillBackflow'), checkCallback: execGuarded(CommandIds.APPLY_DISTILL_BACKFLOW, LONG_ONLY) });
         addCommand({ id: CommandIds.VALIDATE_STORY_GRAPH, name: t('commands.ValidateStoryGraph'), checkCallback: execGuarded(CommandIds.VALIDATE_STORY_GRAPH, LONG_ONLY) });
         addCommand({ id: CommandIds.BATCH_DECONSTRUCT, name: t('commands.BatchDeconstruct'), checkCallback: execGuarded(CommandIds.BATCH_DECONSTRUCT, LONG_ONLY) });
         addCommand({ id: CommandIds.CHARACTER_RECOGNITION, name: t('commands.CharacterRecognition'), callback: exec(CommandIds.CHARACTER_RECOGNITION) });

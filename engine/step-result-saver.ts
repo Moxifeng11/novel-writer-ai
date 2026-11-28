@@ -15,7 +15,15 @@ import { App, TFile } from 'obsidian';
 import { getChapterFileName, CHAPTER_FILE_TYPES, findChapterFile } from './chapter-utils';
 import { BodyWriter } from './body-writer';
 import { splitProtocolLines, validateProtocolLines, renderProtocolChecklist } from '@/shared/protocol-lines';
-import { splitDistillLines, validateDistillLines, renderDistillChecklist, type DistillParseResult } from '@/shared/distill-contract';
+import {
+    parseDistillLines,
+    splitDistillLines,
+    validateDistillLines,
+    renderDistillChecklist,
+    type DistillParseResult,
+    type DistillValidationResult,
+} from '@/shared/distill-contract';
+import { buildDistillRecord, serializeDistillRecord } from '@/shared/distill-records';
 import {
     parseStructuredDate,
     validateTimelineChain,
@@ -29,7 +37,14 @@ import {
     upsertTimelineEntry,
     validateTimelineLedger,
 } from '@/shared/timeline-ledger';
-import { pjBodyFile, pjBodyDir, pjChapterDigestDir, pjTimelineLedgerFile } from '@/shared/paths';
+import {
+    pjBodyFile,
+    pjBodyDir,
+    pjChapterDigestDir,
+    pjTimelineLedgerFile,
+    distillChecklistPathForBody,
+    distillRecordPathForBody,
+} from '@/shared/paths';
 import { withWriteLock } from '@/shared/write-lock';
 import { entityDir } from '@/shared/entity-reader';
 import { findBodyFileByChapterNum } from './chapter-utils';
@@ -79,8 +94,8 @@ export interface StepResultSaverDeps {
             naturalParagraphMode?: boolean;
             /** 结构化变更行开关（默认关）；关闭时不解析协议行，避免误摘正文。 */
             structuredChangeLines?: boolean;
-            /** 蒸馏回流模式；off 不介入，parse 只解析，inject 另由模板注入指令。 */
-            distillBackflowMode?: 'off' | 'parse' | 'inject';
+            /** 蒸馏回流模式；off 不介入，parse 只解析，inject 另由模板注入指令，auto 由流水线后置另调一次蒸馏。 */
+            distillBackflowMode?: 'off' | 'parse' | 'inject' | 'auto';
         };
     };
     showNotice?: (msg: string, duration?: number) => void;
@@ -136,6 +151,8 @@ export class StepResultSaver {
     private frontmatter: FrontmatterPort | null = null;
     private vaultMeta: VaultMetaPort | null = null;
     private deps: StepResultSaverDeps;
+    /** 最近一次正文落盘路径（流水线后置蒸馏据此定位侧车；非正文步骤不更新） */
+    private lastBodyPath: string | null = null;
 
     constructor(options: StepResultSaverOptions) {
         this.app = options.app;
@@ -401,37 +418,27 @@ export class StepResultSaver {
                     if (distillSplit.stripped) {
                         distillCleanContent = distillSplit.body;
                         const distillValidation = validateDistillLines(distillSplit.parsed);
-                        // 切片2：本章 T 行登记进项目账本，再把「历史章 + 本章」一起做链式校验。
-                        // 只有拿到历史章才能判 backwards / mechanical-advance（切片1 的缺口）。
-                        const chainNotes = await this.updateTimelineLedgerAndValidate(
-                            v4Project || projectIdFromPath(chapDir),
-                            chapNum ?? 0,
-                            chapterName,
-                            distillSplit.parsed,
-                        );
-                        const checklist = renderDistillChecklist(
+                        // 切片2：本章 T 行登记进项目账本，清单/侧车同源写出（见 writeDistillArtifacts）
+                        await this.writeDistillArtifacts(
                             distillSplit.parsed,
                             distillValidation,
+                            actualTargetPath,
                             chapterName,
-                            chainNotes,
+                            chapNum ?? 0,
+                            v4Project || projectIdFromPath(chapDir),
                         );
-                        const distillPath = actualTargetPath.replace(/\.md$/, '.蒸馏回流待确认.md');
+                    } else {
+                        // 重写后正文不再含蒸馏块：清掉旧侧车，避免一键应用把上一版数据写进摘要
+                        const stalePath = distillRecordPathForBody(actualTargetPath);
                         try {
-                            if (this.app) {
-                                await writeVaultText(this.app, distillPath, checklist);
-                                log.info(
-                                    `[StepResultSaver] 蒸馏回流清单已写入: ${distillPath}`
-                                    + `（错误 ${distillValidation.errors.length} / 告警 ${distillValidation.warnings.length}）`,
-                                );
-                            }
-                        } catch (e) { // silent-ok: 清单是辅助产物，写失败不影响正文落盘；正文已正确剥离蒸馏行
-                            log.warn('[StepResultSaver] 蒸馏回流清单写入失败（不影响正文）:', e);
-                        }
-                        if (distillValidation.errors.length > 0) {
-                            log.warn(`[StepResultSaver] ${chapterName} 蒸馏行硬错误：${distillValidation.errors.join('；')}`);
+                            const staleFs = this.getFS();
+                            if (await staleFs.exists(stalePath)) await staleFs.delete(stalePath);
+                        } catch (e) { // silent-ok: 清理失败只留下旧侧车；下次保存成功会再次清理
+                            log.warn('[StepResultSaver] 旧蒸馏侧车清理失败:', e);
                         }
                     }
                 }
+                this.lastBodyPath = actualTargetPath;
                 const writer = new BodyWriter({ fs: this.getFS(), frontmatter: this.getFrontmatter() });
                 await writer.write({
                     path: actualTargetPath,
@@ -593,6 +600,105 @@ export class StepResultSaver {
         } catch (e) {
             log.error('[StepResultSaver] writeFixToBody 失败:', e);
             this.deps.showNotice?.('❌ 修正回写失败，正文未更新：' + (e instanceof Error ? e.message : String(e)), 6000);
+        }
+    }
+
+    /**
+     * 最近一次正文落盘路径。
+     *
+     * 流水线「正文后自动蒸馏」需要知道侧车该写在哪；正文路径可能带章名
+     * （`第N章_标题_正文.md`），不能由章号重新拼，必须用实际落盘路径。
+     *
+     * @returns 正文路径或 null（本次会话尚未保存过正文）
+     */
+    getLastBodyPath(): string | null {
+        return this.lastBodyPath;
+    }
+
+    /**
+     * 保存「正文后另调一次蒸馏」的产物（清单 + 侧车 + 时间轴账本）。
+     *
+     * 与正文内嵌蒸馏行共用同一套落盘逻辑；模型没有产出 C/EL 行时返回 false。
+     *
+     * @param raw - 模型返回的蒸馏行文本（可含解释，parseDistillLines 会忽略非行内容）
+     * @param bodyPath - 本章正文路径
+     * @param chapterName - 章名
+     * @param chapterNum - 章号
+     * @returns 是否写出产物
+     */
+    async saveDistillArtifacts(
+        raw: string,
+        bodyPath: string,
+        chapterName: string,
+        chapterNum: number,
+    ): Promise<boolean> {
+        const parsed = parseDistillLines(raw);
+        if (parsed.lines.C.length === 0 && parsed.lines.EL.length === 0) return false;
+        const validation = validateDistillLines(parsed);
+        await this.writeDistillArtifacts(
+            parsed,
+            validation,
+            bodyPath,
+            chapterName,
+            chapterNum,
+            projectIdFromPath(bodyPath),
+        );
+        return true;
+    }
+
+    /**
+     * 蒸馏产物统一落盘：人读清单 + 机器侧车 + 时间轴账本。
+     *
+     * 三个产物都是辅助数据，任一失败只记日志，不向调用方抛错。
+     *
+     * @param parsed - 蒸馏解析结果
+     * @param validation - 校验结果
+     * @param bodyPath - 正文路径（清单/侧车与其同目录）
+     * @param chapterName - 章名
+     * @param chapterNum - 章号
+     * @param project - 项目路径
+     */
+    private async writeDistillArtifacts(
+        parsed: DistillParseResult,
+        validation: DistillValidationResult,
+        bodyPath: string,
+        chapterName: string,
+        chapterNum: number,
+        project: string,
+    ): Promise<void> {
+        // 本章 T 行登记进项目账本，再把「历史章 + 本章」一起做链式校验。
+        // 只有拿到历史章才能判 backwards / mechanical-advance（切片1 的缺口）。
+        const chainNotes = await this.updateTimelineLedgerAndValidate(project, chapterNum, chapterName, parsed);
+        const checklist = renderDistillChecklist(parsed, validation, chapterName, chainNotes);
+        const distillPath = distillChecklistPathForBody(bodyPath);
+        try {
+            if (this.app) {
+                await writeVaultText(this.app, distillPath, checklist);
+                log.info(
+                    `[StepResultSaver] 蒸馏回流清单已写入: ${distillPath}`
+                    + `（错误 ${validation.errors.length} / 告警 ${validation.warnings.length}）`,
+                );
+            }
+        } catch (e) { // silent-ok: 清单是辅助产物，写失败不影响正文落盘；正文已正确剥离蒸馏行
+            log.warn('[StepResultSaver] 蒸馏回流清单写入失败（不影响正文）:', e);
+        }
+
+        // 机器侧车（一键应用的输入）：不解析人读清单，避免把展示格式当契约
+        const recordPath = distillRecordPathForBody(bodyPath);
+        try {
+            const recordFs = this.getFS();
+            const record = buildDistillRecord(parsed, chapterName, chapterNum, validation);
+            await withWriteLock(recordPath, async () => {
+                await recordFs.mkdir(recordPath.substring(0, recordPath.lastIndexOf('/')))
+                    .catch(() => { /* 目录已存在或由写入兜底 */ });
+                await recordFs.write(recordPath, serializeDistillRecord(record));
+            });
+        } catch (e) { // silent-ok: 侧车是辅助产物；写失败只让「一键应用」不可用，不影响正文
+            log.warn('[StepResultSaver] 蒸馏回流侧车写入失败（不影响正文）:', e);
+        }
+
+        if (validation.errors.length > 0) {
+            log.warn(`[StepResultSaver] ${chapterName} 蒸馏行硬错误：${validation.errors.join('；')}`);
         }
     }
 

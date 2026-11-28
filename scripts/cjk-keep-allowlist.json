@@ -125,6 +125,11 @@
       "path": "shared/timeline-chain.ts",
       "reason": "时间轴链式校验的中文是**写入「蒸馏回流待确认」Markdown 报告**的结论文案（用户可见文档），不是 UI 组件文案；issue 已带稳定机器码 timeline.* 供非中文消费方判定",
       "reclassifiedAs": "structured"
+    },
+    {
+      "path": "shared/distill-apply.ts",
+      "reason": "受管块与相邻章补写直接写入「剧情记忆/第N章_摘要.md」，是落盘文档格式与用户可见数据；NW-DISTILL 标记与字段名是读回依据，翻译会让已有摘要失去可解析性",
+      "reclassifiedAs": "structured"
     }
   ],
   "triage": [

@@ -8,6 +8,7 @@
  */
 import { App } from 'obsidian';
 import { pjChapterDigestDir, pjChapterDigestFile, pjTimelineBoard, pjForeshadowDB, pjPromiseLedger } from '@/shared/paths';
+import { extractDistillBlock, parseDistillDigestFields, replaceDistillBlock } from '@/shared/distill-apply';
 import { listFolderFiles } from '@/shared/vault-tree';
 import { withWriteLock } from '@/shared/write-lock';
 import type { FileSystemPort } from '@/shared/file-system-port';
@@ -31,6 +32,14 @@ export interface ChapterDigest {
     endingHook: string;
     timeSpan: string;
     generatedAt: string;
+    /** 蒸馏回流摘要（来自摘要文件的 NW-DISTILL 受管块；旧摘要为空） */
+    distillSummary?: string;
+    /** 蒸馏回流事件线 */
+    distillEventLine?: string;
+    /** 蒸馏回流章尾悬念 */
+    distillHook?: string;
+    /** 蒸馏回流章首承接 */
+    distillHandoff?: string;
 }
 
 /** 生成输入 */
@@ -175,6 +184,7 @@ export function parseChapterDigest(content: string, fallbackChapter = ''): Chapt
     };
     const chapterKey = get('章') || fallbackChapter;
     if (!chapterKey) return null;
+    const distill = parseDistillDigestFields(content);
     return {
         chapterKey,
         chapterNum: chapterNumOf(chapterKey),
@@ -187,6 +197,10 @@ export function parseChapterDigest(content: string, fallbackChapter = ''): Chapt
         endingHook: parseText('结尾钩子'),
         timeSpan: get('时间跨度'),
         generatedAt: get('生成时间'),
+        distillSummary: distill?.summary,
+        distillEventLine: distill?.eventLine,
+        distillHook: distill?.hook,
+        distillHandoff: distill?.handoff,
     };
 }
 
@@ -207,7 +221,17 @@ export async function writeChapterDigest(
     const path = pjChapterDigestFile(project, digest.chapterKey);
     await fs.mkdir(pjChapterDigestDir(project)).catch(() => {});
     await withWriteLock(path, async () => {
-        await fs.write(path, formatChapterDigest(digest));
+        // 结算会重写摘要；「一键应用」写入的 NW-DISTILL 受管块必须原样保留，
+        // 否则用户每结算一次就要重新应用一遍蒸馏回流。
+        let previous = '';
+        try {
+            if (await fs.exists(path)) previous = await fs.read(path);
+        } catch (e) { // silent-ok: 读不到旧摘要时按「没有受管块」处理，不阻断本次写入
+            log.warn('[ChapterDigest] 读取旧摘要失败，蒸馏受管块可能丢失:', e);
+        }
+        const base = formatChapterDigest(digest);
+        const preserved = extractDistillBlock(previous);
+        await fs.write(path, preserved ? replaceDistillBlock(base, preserved) : base);
     });
     await updateDigestIndex(app, fs, project, digest);
 }
@@ -309,7 +333,11 @@ export function renderChapterDigestBlock(digests: ChapterDigest[]): string {
     return digests.map((digest) => {
         const events = digest.events.join('；') || '（无关键事件）';
         const threads = digest.unresolved.length > 0 ? `；未回收：${digest.unresolved.join('、')}` : '';
-        return `- ${digest.chapterKey}：${events}${threads}`;
+        // 蒸馏回流块里的摘要/钩子优先拼进提示词：它来自正文实际内容，
+        // 比结算期从台账抽的事件更贴近本章原文。
+        const distilled = digest.distillSummary ? `；本章摘要：${digest.distillSummary}` : '';
+        const hook = digest.distillHook ? `；章尾悬念：${digest.distillHook}` : '';
+        return `- ${digest.chapterKey}：${events}${threads}${distilled}${hook}`;
     }).join('\n');
 }
 

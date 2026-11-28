@@ -105,6 +105,50 @@ describe('蒸馏回流落盘', () => {
         }
     });
 
+    it('parse 模式：写出机器侧车供「一键应用」消费', async () => {
+        const saver = makeSaver(fs, { distillBackflowMode: 'parse' });
+        await saver.saveStepResult('bodyGeneration', RAW_WITH_DISTILL, CHAP_DIR, '第5章', '第1卷');
+
+        const recordPath = '测试项目/03-大纲与章节/正文/第1卷/第5章_正文.蒸馏回流.json';
+        const raw = await fs.read(recordPath);
+        expect(JSON.parse(raw)).toMatchObject({ chapterName: '第5章', chapterNum: 5 });
+        expect(raw).toContain('"kind": "C"');
+        expect(raw).toContain('"kind": "PH"');
+    });
+
+    it('重写后不再含蒸馏块：旧侧车被清理', async () => {
+        const saver = makeSaver(fs, { distillBackflowMode: 'parse' });
+        await saver.saveStepResult('bodyGeneration', RAW_WITH_DISTILL, CHAP_DIR, '第5章', '第1卷');
+        const recordPath = '测试项目/03-大纲与章节/正文/第1卷/第5章_正文.蒸馏回流.json';
+        expect(await fs.exists(recordPath)).toBe(true);
+
+        await saver.saveStepResult('bodyGeneration', '他收回剑，转身离开。', CHAP_DIR, '第5章', '第1卷');
+        expect(await fs.exists(recordPath)).toBe(false);
+    });
+
+    it('saveDistillArtifacts：纯蒸馏行（auto 模式）写出清单/侧车/账本', async () => {
+        const saver = makeSaver(fs, {});
+        const bodyPath = '测试项目/03-大纲与章节/正文/第1卷/第7章_正文.md';
+        const ok = await saver.saveDistillArtifacts(
+            distillRaw(7, '公元-2-4-20', '公元-2-4-21'),
+            bodyPath,
+            '第7章',
+            7,
+        );
+        expect(ok).toBe(true);
+        expect(await fs.exists('测试项目/03-大纲与章节/正文/第1卷/第7章_正文.蒸馏回流.json')).toBe(true);
+        expect(await fs.exists('测试项目/03-大纲与章节/正文/第1卷/第7章_正文.蒸馏回流待确认.md')).toBe(true);
+        expect(await fs.exists(LEDGER_PATH)).toBe(true);
+    });
+
+    it('saveDistillArtifacts：没有 C/EL 行时返回 false 且不写产物', async () => {
+        const saver = makeSaver(fs, {});
+        const bodyPath = '测试项目/03-大纲与章节/正文/第1卷/第7章_正文.md';
+        const ok = await saver.saveDistillArtifacts('模型只说了几句解释，没有蒸馏行。', bodyPath, '第7章', 7);
+        expect(ok).toBe(false);
+        expect(await fs.exists('测试项目/03-大纲与章节/正文/第1卷/第7章_正文.蒸馏回流.json')).toBe(false);
+    });
+
     it('off 模式：不剥离、不生成清单', async () => {
         const saver = makeSaver(fs, { distillBackflowMode: 'off' });
         await saver.saveStepResult('bodyGeneration', RAW_WITH_DISTILL, CHAP_DIR, '第5章', '第1卷');
