@@ -61,7 +61,8 @@ describe('applyDistillProtocolBackflow', () => {
         expect(first.characterApplied).toBeGreaterThan(0);
         expect(first.promiseApplied).toBe(1);
         expect(first.timelineApplied).toBe(1);
-        expect(first.filesWritten).toBeGreaterThanOrEqual(3);
+        expect(first.relationshipApplied).toBeGreaterThan(0);
+        expect(first.filesWritten).toBeGreaterThanOrEqual(4);
 
         const character = await fs.read(`${CHAR_DIR}/林昭.md`);
         expect(character).toContain('伤势:');
@@ -77,6 +78,10 @@ describe('applyDistillProtocolBackflow', () => {
         const timeline = await fs.read(pjTimelineBoard(PROJECT));
         expect(timeline).toContain('山门对峙');
         expect(timeline).toContain('公元-2-4-17');
+
+        const relationship = await fs.read(`${PROJECT}/01-世界架构/关系状态.md`);
+        expect(relationship).toContain('林昭 ↔ 老道士');
+        expect(relationship).toContain('trust');
 
         // 重复应用：同章同值不重复追加
         const before = await fs.read(`${CHAR_DIR}/林昭.md`);

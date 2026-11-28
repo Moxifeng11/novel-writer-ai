@@ -845,7 +845,7 @@ export class StepRunner {
                     character: String(result.characterApplied ?? 0),
                     promise: String(result.promiseApplied ?? 0),
                     timeline: String(result.timelineApplied ?? 0),
-                    relationship: String(result.relationshipQueued ?? 0),
+                    relationship: String(result.relationshipApplied ?? 0),
                 }), 8000);
             }
         } catch (e) {

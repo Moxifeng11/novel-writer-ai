@@ -167,10 +167,14 @@ export function buildDistillBackflowPlan(
         }
     }
 
-    // CR → 关系变更待确认队列（定性 → 小增量）
+    // CR → 关系状态（定性 → 小增量；未命中的显式关系变化给 trust +1 兜底）
     for (const item of protocol.CR列表) {
+        if (!item.角色A || !item.角色B) continue;
         const reason = `${item.关系类型}${item.变化说明 ? `：${item.变化说明}` : ''}`.slice(0, 120);
         const deltas = qualitativeDeltas(`${item.关系类型} ${item.变化说明}`);
+        if (deltas.length === 0) {
+            deltas.push({ dimension: 'trust', delta: 1 });
+        }
         for (const delta of deltas) {
             plan.relationshipQueue.push({
                 charA: item.角色A,

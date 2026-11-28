@@ -261,4 +261,36 @@ describe('tts-player：语速与音色', () => {
         expect(plugin.settings.ttsVoice).toBe('v2');
         expect(plugin.saveSettings).toHaveBeenCalledTimes(1);
     });
+
+    it('DL 对话标注让不同说话人使用不同音高（无音色清单时）', async () => {
+        const engine = new FakeEngine();
+        const doc = fakeDoc();
+        const record = {
+            version: 2,
+            chapterName: '第1章',
+            chapterNum: 1,
+            bodyHash: 'x',
+            status: 'done',
+            rawProtocol: 'DL|第二句|甲\n[蒸馏完毕]',
+            lines: [],
+            validation: { errors: [], warnings: [] },
+        };
+        const app = {
+            workspace: {
+                activeDocument: doc,
+                getActiveFile: () => ({ path: '书/第1章_正文.md', basename: '第1章' }),
+            },
+            vault: { adapter: { exists: async () => true, read: async () => JSON.stringify(record) } },
+        };
+        const player = new TtsPlayer({
+            app: app as never,
+            plugin: { settings: { ttsRate: 1, ttsVoice: '' }, saveSettings: vi.fn(async () => undefined) } as never,
+            engine,
+            doc: doc as unknown as Document,
+        });
+        player.playChapter(fakeEditor('第一句。第二句！第三句？'), '第一章');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        engine.endLast(); // 进入第二句
+        expect(engine.calls[1].options.pitch).not.toBe(1);
+    });
 });

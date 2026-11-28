@@ -16,6 +16,9 @@
 /** 云笔运行时收尾哨兵（强完整性信号） */
 export const DISTILL_PROTOCOL_SENTINEL = '[蒸馏完毕]';
 
+/** DL 说话人无法判定时模型填写的稳定值（数据，不翻译） */
+export const DISTILL_UNKNOWN_SPEAKER = '未知';
+
 /** 协议行种类 */
 export type DistillProtocolKind = 'SC' | 'EL' | 'PE' | 'PI' | 'CR' | 'CF' | 'T' | 'OL' | 'OLU' | 'EI' | 'DT' | 'DL';
 

@@ -21,6 +21,9 @@ import {
     type TtsSentence,
 } from '@/shared/tts-text';
 import { createTtsSpeechEngine, type TtsSpeechEngine } from './tts-speech';
+import { distillRecordPathForBody } from '@/shared/paths';
+import { parseDistillRecord } from '@/shared/distill-records';
+import { DISTILL_UNKNOWN_SPEAKER } from '@/shared/distill-protocol';
 
 /** 构造依赖（测试注入假引擎 / 假 document / 假插件） */
 export interface TtsPlayerDeps {
@@ -59,6 +62,8 @@ export class TtsPlayer {
     private text = '';
     private label = '';
     private offVoicesChanged: (() => void) | null = null;
+    /** 本章 DL 对话标注（锚点 → 说话人），用于多音色/音高区分 */
+    private speakers: Array<{ anchor: string; role: string }> = [];
 
     constructor(deps: TtsPlayerDeps) {
         this.app = deps.app;
@@ -192,6 +197,7 @@ export class TtsPlayer {
 
         this.buildBar();
         this.fillVoices();
+        void this.loadSpeakers();
         this.speakCurrent();
         return true;
     }
@@ -203,10 +209,12 @@ export class TtsPlayer {
         this.highlight(sentence);
         this.updateProgress();
         const rate = clampRate(this.plugin.settings?.ttsRate);
-        const voiceUri = typeof this.plugin.settings?.ttsVoice === 'string' ? this.plugin.settings.ttsVoice : '';
+        const selectedVoice = typeof this.plugin.settings?.ttsVoice === 'string' ? this.plugin.settings.ttsVoice : '';
+        const speaker = this.speakerOf(sentence);
+        const { voiceUri, pitch } = this.voiceFor(speaker, selectedVoice);
         const started = this.engine.speak(
             sentence.speech,
-            { rate, voiceUri, lang: 'zh-CN' },
+            { rate, voiceUri, pitch, lang: 'zh-CN' },
             {
                 onEnd: () => {
                     if (session !== this.session) return;
@@ -378,7 +386,54 @@ export class TtsPlayer {
         if (!this.progressEl) return;
         const total = this.sentences.length;
         const index = total === 0 ? 0 : Math.min(this.cursor + 1, total);
-        this.progressEl.setText(t('tts.progress', { index, total }));
+        const sentence = this.sentences[this.cursor];
+        const speaker = sentence ? this.speakerOf(sentence) : '';
+        const progress = t('tts.progress', { index, total });
+        this.progressEl.setText(speaker ? `${progress} · ${speaker}` : progress);
+    }
+
+    /** 读取本章蒸馏侧车里的 DL 标注（异步；失败保持空） */
+    private async loadSpeakers(): Promise<void> {
+        try {
+            const active = this.app.workspace.getActiveFile?.();
+            const adapter = this.app.vault?.adapter;
+            if (!active || !adapter) return;
+            const path = distillRecordPathForBody(active.path);
+            if (!(await adapter.exists(path))) return;
+            const record = parseDistillRecord(await adapter.read(path));
+            this.speakers = (record?.protocol?.DL列表 ?? []).map((item) => ({ anchor: item.锚点, role: item.角色 }));
+        } catch { // silent-ok: DL 标注是朗读增强，读不到就退回单音色
+            this.speakers = [];
+        }
+    }
+
+    /** 当前句的说话人（按 DL 锚点匹配） */
+    private speakerOf(sentence: TtsSentence): string {
+        const raw = sentence.raw;
+        for (const item of this.speakers) {
+            if (item.anchor && raw.includes(item.anchor)) return item.role;
+        }
+        return '';
+    }
+
+    /** 说话人 → 音色/音高（无音色清单时用音高区分） */
+    private voiceFor(speaker: string, selectedVoice: string): { voiceUri: string; pitch: number } {
+        if (!speaker || speaker === DISTILL_UNKNOWN_SPEAKER) return { voiceUri: selectedVoice, pitch: 1 };
+        const voices = this.engine.listVoices();
+        if (voices.length > 1) {
+            const index = this.hash(speaker) % voices.length;
+            return { voiceUri: voices[index].uri, pitch: 1 };
+        }
+        // Electron 桌面端通常拿不到音色清单：用音高做最小多角色区分
+        const pitch = 1 + ((this.hash(speaker) % 3) - 1) * 0.12;
+        return { voiceUri: selectedVoice, pitch };
+    }
+
+    /** 稳定字符串哈希（说话人 → 音色/音高槽位） */
+    private hash(text: string): number {
+        let value = 0;
+        for (let i = 0; i < text.length; i += 1) value = (value * 31 + text.charCodeAt(i)) >>> 0;
+        return value;
     }
 
     private updatePlayButton(): void {

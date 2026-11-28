@@ -125,6 +125,7 @@ docs/research/yunbi/
 | **蒸馏回流切片3（E2E + 时间轴体检 UI + 大纲承接应用）** | `scripts/distill-e2e-probe.mjs`、`services/timeline-chain-service.ts`、`ui/project-health-modal.ts` | `e5db287a` |
 | **蒸馏回流切片4（云笔运行时协议 v2 + 权威回写）** | `shared/distill-protocol.ts`、`engine/distill-backflow-{plan,service}.ts` | `78de9fb4` |
 | **蒸馏回流切片5（状态机 + 过时检测 + 批量队列 + 体检状态）** | `shared/distill-state.ts`、`shared/distill-status.ts`、`engine/distill-batch-service.ts` | `fed9ea4c` |
+| **蒸馏回流切片6（CR 直接回写 / DL 接 TTS / 批量 writeback）** | `engine/distill-backflow-service.ts`、`ui/tts/tts-player.ts`、`ui/command-ui-executor.ts` | 本次提交 |
 
 ## 未落地的部分
 
@@ -166,3 +167,11 @@ E2E 探针扩展为 15 项：v1 清单/相邻章补写 + v2 摘要/人物/承诺
 2. **过时检测**：正文变化后状态与结果侧车不再直接删除（v2 侧车由自动蒸馏产生），由哈希比对判 `stale`；v1 内嵌蒸馏侧车仍按旧逻辑清理。
 3. **批量队列**：命令「🧬 批量蒸馏」扫描缺失/过时/失败章节，确认后逐章执行（约 2k tokens/章），可取消；失败只写状态不改正文。
 4. **体检可见**：项目体检新增「🧬 蒸馏状态」区块（完成/缺失/过时/失败/进行中）。
+
+**切片6 已补齐（2026-11-29，去掉过度保守）**：
+
+1. **CR 直接回写**：协议 CR 行不再只进待确认队列——定性描述映射 `trust/attraction/fear/resentment/dependence` 小增量，写入 `01-世界架构/关系状态.md`（未命中关键词的显式关系变化给 `trust+1` 兜底），带章名历史与幂等。
+2. **DL 接 TTS**：TTS 朗读章节时读取蒸馏侧车 `DL列表`，按锚点识别每句说话人；有多音色时轮换音色，桌面端无音色清单时用音高（±0.12）区分，播放条显示当前说话人。
+3. **批量 writeback**：`distillBackflowMode=writeback` 时，批量蒸馏完成后自动对成功章节执行摘要+权威数据回写（单章失败不阻断其余章节）。
+
+E2E 探针扩展为 16 项（新增关系状态直接回写断言）。

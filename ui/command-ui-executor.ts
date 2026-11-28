@@ -18,7 +18,7 @@ import type { CommandUiPayload, CommandUiPort, VersionFileContext } from '@/shar
 import { createLogger } from '@/shared/logger';
 import { getExecutionLedger } from '@/services/execution-ledger';
 import { revealLeafCompat } from '@/shared/workspace-reveal';
-import { projectIdFromPath, resolveDistillRecordPath, pjWorldview } from '@/shared/paths';
+import { projectIdFromPath, resolveDistillRecordPath, pjWorldview, distillRecordPathForBody } from '@/shared/paths';
 import { parseDistillRecord } from '@/shared/distill-records';
 import { applyDistillBackflow } from '@/engine/distill-apply-service';
 import { runDistillBatch } from '@/engine/distill-batch-service';
@@ -705,13 +705,13 @@ export class CommandUiExecutor implements CommandUiPort {
             showWarningNotice(t('distillApply.backfillSkipped', { count: String(result.backfillSkipped) }));
         }
         const backflowTotal = (result.characterApplied ?? 0) + (result.promiseApplied ?? 0)
-            + (result.timelineApplied ?? 0) + (result.relationshipQueued ?? 0);
+            + (result.timelineApplied ?? 0) + (result.relationshipApplied ?? 0);
         if (backflowTotal > 0) {
             showSuccessNotice(t('distillApply.backflowDone', {
                 character: String(result.characterApplied ?? 0),
                 promise: String(result.promiseApplied ?? 0),
                 timeline: String(result.timelineApplied ?? 0),
-                relationship: String(result.relationshipQueued ?? 0),
+                relationship: String(result.relationshipApplied ?? 0),
             }), { timeout: 8000 });
         }
         if (result.backflowErrors && result.backflowErrors.length > 0) {
@@ -803,6 +803,18 @@ export class CommandUiExecutor implements CommandUiPort {
                 projectBrief,
                 characterRoster,
             }, pending);
+            // writeback 模式：批量蒸馏完成后统一回写权威数据（失败按章跳过，不改变蒸馏结果）
+            if (plugin.settings?.distillBackflowMode === 'writeback') {
+                for (const candidate of pending) {
+                    try {
+                        const recordPath = distillRecordPathForBody(candidate.path);
+                        if (!(await fs.exists(recordPath))) continue;
+                        const record = parseDistillRecord(await fs.read(recordPath));
+                        if (record) await applyDistillBackflow(app, fs, project, record);
+                    } catch { // silent-ok: 单章回写失败不影响其余章节；蒸馏结果已落盘
+                    }
+                }
+            }
             notice.hide();
             if (result.cancelled) {
                 showWarningNotice(t('distillBatch.cancelled', {

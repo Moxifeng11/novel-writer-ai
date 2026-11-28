@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 364 | 149094 | 1975 | 1545 | 78% |
+| `engine/` | 364 | 149115 | 1975 | 1545 | 78% |
 | `services/` | 67 | 19570 | 300 | 207 | 69% |
-| `shared/` | 283 | 57873 | 2445 | 1875 | 77% |
+| `shared/` | 283 | 57876 | 2446 | 1875 | 77% |
 | `core/` | 7 | 3408 | 35 | 20 | 57% |
 | `domains/` | 15 | 1584 | 88 | 58 | 66% |
-| `ui/` | 309 | 114654 | 1185 | 946 | 80% |
+| `ui/` | 309 | 114721 | 1185 | 946 | 80% |
 
 ## 文件清单
 
@@ -172,8 +172,8 @@
 | `engine/dimension-keywords.ts` | 458 | 9 | 9 |
 | `engine/distill-apply-service.ts` | 271 | 2 | 1 |
 | `engine/distill-auto.ts` | 99 | 4 | 1 |
-| `engine/distill-backflow-plan.ts` | 234 | 8 | 1 |
-| `engine/distill-backflow-service.ts` | 302 | 3 | 1 |
+| `engine/distill-backflow-plan.ts` | 238 | 8 | 1 |
+| `engine/distill-backflow-service.ts` | 319 | 3 | 1 |
 | `engine/distill-batch-service.ts` | 126 | 3 | 1 |
 | `engine/embedding/doubao-provider.ts` | 50 | 2 | 2 |
 | `engine/embedding/embedding-fingerprint.ts` | 129 | 7 | 7 |
@@ -522,7 +522,7 @@
 | `shared/diff-utils.ts` | 322 | 8 | 8 |
 | `shared/distill-apply.ts` | 340 | 16 | 11 |
 | `shared/distill-contract.ts` | 370 | 14 | 7 |
-| `shared/distill-protocol.ts` | 708 | 28 | 8 |
+| `shared/distill-protocol.ts` | 711 | 29 | 8 |
 | `shared/distill-records.ts` | 206 | 7 | 4 |
 | `shared/distill-state.ts` | 142 | 8 | 5 |
 | `shared/distill-status.ts` | 114 | 5 | 2 |
@@ -810,7 +810,7 @@
 | `ui/co-writing/text-diff.ts` | 135 | 5 | 2 |
 | `ui/co-writing/word-goal.ts` | 116 | 5 | 3 |
 | `ui/co-writing/writing-advice.ts` | 185 | 3 | 3 |
-| `ui/command-ui-executor.ts` | 935 | 2 | 2 |
+| `ui/command-ui-executor.ts` | 947 | 2 | 2 |
 | `ui/components/ai-detection-report.ts` | 110 | 2 | 1 |
 | `ui/components/analysis-report-panel.ts` | 297 | 1 | 1 |
 | `ui/components/button-compat.ts` | 38 | 1 | 1 |
@@ -1011,7 +1011,7 @@
 | `ui/svg-charts.ts` | 2358 | 49 | 49 |
 | `ui/template-manager.ts` | 721 | 5 | 2 |
 | `ui/tomato-rank-modal.ts` | 132 | 1 | 1 |
-| `ui/tts/tts-player.ts` | 428 | 4 | 2 |
+| `ui/tts/tts-player.ts` | 483 | 4 | 2 |
 | `ui/tts/tts-speech.ts` | 164 | 5 | 1 |
 | `ui/unified-entity-generate-modal.ts` | 890 | 1 | 1 |
 | `ui/unified-entity-manager-modal.ts` | 755 | 1 | 1 |

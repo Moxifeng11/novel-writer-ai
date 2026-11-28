@@ -7163,7 +7163,7 @@ export const zhCN: MessageTree = {
         noProject: '无法从当前文件定位项目',
         success: '已应用蒸馏回流到章节摘要：{path}（{count} 项）',
         backfillSkipped: '有 {count} 条相邻章补写未写入：目标章摘要还不存在，等该章结算后再应用一次即可。',
-        backflowDone: '已回写权威数据：人物 {character} 项 / 承诺 {promise} 项 / 时间线 {timeline} 项 / 关系待确认 {relationship} 项',
+        backflowDone: '已回写权威数据：人物 {character} 项 / 承诺 {promise} 项 / 时间线 {timeline} 项 / 关系 {relationship} 项',
         backflowPartial: '权威数据回写部分失败：{error}',
         autoRunning: '🧬 正文后蒸馏：提取回流数据...',
         autoDone: '🧬 正文后蒸馏完成：待确认清单已生成，可一键应用',

@@ -51,7 +51,7 @@ export interface DistillApplyResult {
     /** 协议 v2：写入时间线条数 */
     timelineApplied?: number;
     /** 协议 v2：关系变更入队条数 */
-    relationshipQueued?: number;
+    relationshipApplied?: number;
     /** 协议 v2：回写错误（不阻断摘要写入） */
     backflowErrors?: string[];
 }
@@ -189,7 +189,7 @@ export async function applyDistillBackflow(
         characterApplied: backflow?.characterApplied,
         promiseApplied: backflow?.promiseApplied,
         timelineApplied: backflow?.timelineApplied,
-        relationshipQueued: backflow?.relationshipQueued,
+        relationshipApplied: backflow?.relationshipApplied,
         ...(backflowErrors.length > 0 ? { backflowErrors } : {}),
     };
 }

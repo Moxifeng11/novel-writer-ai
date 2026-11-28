@@ -49,6 +49,7 @@ function makeV2Record() {
         '- 林昭拒绝缴械，守门老道士放行',
         'EL|林昭在山门拒绝缴械，章末仍在山门。|无|从犹豫转为坚定|无|伤势/疲劳:右手擦伤;随身物品:断剑;位置:山门|老道士：守门人',
         'PI|林昭|断剑|获得|1|随身携带',
+        'CR|林昭|老道士|师徒|老道士收她为徒',
         'OL|悬念|老道士为何说她来早了|林昭|15|18|高',
         'DT|公元-2-4-17|公元-2-4-17|清晨|清晨|对话|高|山门对峙|清晨山门',
         '[蒸馏完毕]',
@@ -208,6 +209,8 @@ try {
         const timelinePath = `${project}/02-时间线与伏笔/时间线看板.md`;
         const promiseText = await app.vault.adapter.exists(promisePath) ? await app.vault.adapter.read(promisePath) : '';
         const timelineText = await app.vault.adapter.exists(timelinePath) ? await app.vault.adapter.read(timelinePath) : '';
+        const relationshipPath = `${project}/01-世界架构/关系状态.md`;
+        const relationshipText = await app.vault.adapter.exists(relationshipPath) ? await app.vault.adapter.read(relationshipPath) : '';
 
         // 项目体检的时间轴链区块（真实 UI 渲染）
         const ledgerPath = `${project}/04-项目总控/剧情记忆/时间轴链.json`;
@@ -237,6 +240,7 @@ try {
             characterText,
             promiseText,
             timelineText,
+            relationshipText,
         };
     }, {
         project: PROJECT,
@@ -265,6 +269,7 @@ try {
     check('协议 v2 人物连续性回写', result.characterText.includes('右手擦伤（第3章）') && result.characterText.includes('断剑（第3章 获得）'));
     check('协议 v2 承诺账本回写', result.promiseText.includes('老道士为何说她来早了'));
     check('协议 v2 时间线回写', result.timelineText.includes('山门对峙'));
+    check('协议 v2 关系状态直接回写', result.relationshipText.includes('林昭 ↔ 老道士'));
     // 体检弹窗可能落在第二个 Obsidian 窗口：跨 page 收集文本
     let healthText = '';
     for (const candidate of context.pages()) {

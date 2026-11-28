@@ -7160,7 +7160,7 @@ export const enUS: MessageTree = {
         noProject: "Could not resolve the project from the active file.",
         success: "Applied distill backflow to the chapter digest: {path} ({count} items)",
         backfillSkipped: "{count} adjacent-chapter backfill items were skipped because the target digest does not exist yet. Apply again after that chapter is settled.",
-        backflowDone: "Wrote back authoritative data: {character} character fields / {promise} promises / {timeline} timeline events / {relationship} relationship items queued",
+        backflowDone: "Wrote back authoritative data: {character} character fields / {promise} promises / {timeline} timeline events / {relationship} relationship updates",
         backflowPartial: "Authoritative write-back partially failed: {error}",
         autoRunning: "🧬 Post-body distillation: extracting backflow data...",
         autoDone: "🧬 Post-body distillation complete: the pending checklist is ready to apply",

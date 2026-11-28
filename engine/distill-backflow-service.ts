@@ -30,12 +30,14 @@ import {
     parsePromiseLedger,
     type PromiseItem,
 } from './promise-ledger';
-import { appendRelationshipChanges } from './relationship-change-queue';
+import {
+    applyRelationshipChanges,
+    formatRelationshipFile,
+    getRelationshipFilePath,
+    parseRelationshipFile,
+} from './relationship-engine';
 import { buildDistillBackflowPlan, type DistillBackflowPlan } from './distill-backflow-plan';
 import { FileTxService } from '@/services/file-tx';
-import { createLogger } from '@/shared/logger';
-
-const log = createLogger('DistillBackflow');
 
 /** 回写结果 */
 export interface ProtocolBackflowResult {
@@ -49,8 +51,8 @@ export interface ProtocolBackflowResult {
     promiseSkipped: number;
     /** 时间线事件写入条数 */
     timelineApplied: number;
-    /** 关系变更入队条数 */
-    relationshipQueued: number;
+    /** 关系数值回写条数 */
+    relationshipApplied: number;
     /** 实际写入的文件数 */
     filesWritten: number;
 }
@@ -90,7 +92,7 @@ export async function applyDistillProtocolBackflow(
         promiseApplied: 0,
         promiseSkipped: 0,
         timelineApplied: 0,
-        relationshipQueued: 0,
+        relationshipApplied: 0,
         filesWritten: 0,
     };
 
@@ -101,26 +103,7 @@ export async function applyDistillProtocolBackflow(
     await applyCharacterUpdates(fs, project, chapterName, plan, writes, result);
     await applyPromiseUpdates(fs, project, chapterName, plan, writes, result);
     await applyTimelineUpdates(fs, project, chapterName, plan, writes, result);
-
-    if (app && (app as { vault?: unknown }).vault && plan.relationshipQueue.length > 0) {
-        try {
-            result.relationshipQueued = await appendRelationshipChanges(
-                app,
-                project,
-                chapterName,
-                plan.relationshipQueue.map((item) => ({
-                    charA: item.charA,
-                    charB: item.charB,
-                    dimension: item.dimension,
-                    delta: item.delta,
-                    reason: item.reason,
-                })),
-                'distill',
-            );
-        } catch (error) { // silent-ok: 关系队列只是待确认入口，入队失败已 log.warn，不阻断人物/承诺/时间线回写
-            log.warn('[DistillBackflow] 关系变更入队失败:', error);
-        }
-    }
+    await applyRelationshipUpdates(fs, project, chapterName, plan, writes, result);
 
     if (writes.size > 0) {
         const payload = [...writes.entries()].map(([path, content]) => ({ path, content }));
@@ -264,6 +247,40 @@ async function applyPromiseUpdates(
         result.promiseApplied += 1;
     }
     writes.set(path, formatPromiseLedger(items));
+}
+
+/** 关系状态写入（权威文件：01-世界架构/关系状态.md） */
+async function applyRelationshipUpdates(
+    fs: FileSystemPort,
+    project: string,
+    chapterName: string,
+    plan: DistillBackflowPlan,
+    writes: Map<string, string>,
+    result: ProtocolBackflowResult,
+): Promise<void> {
+    if (plan.relationshipQueue.length === 0) return;
+    const path = getRelationshipFilePath(project);
+    let content = '';
+    try {
+        if (await fs.exists(path)) content = await fs.read(path);
+    } catch { // silent-ok: 关系文件不存在/读失败时按空表创建，写入仍会走事务
+        content = '';
+    }
+    const relations = parseRelationshipFile(content);
+    const applied = applyRelationshipChanges(
+        relations,
+        plan.relationshipQueue.map((item) => ({
+            charA: item.charA,
+            charB: item.charB,
+            dimension: item.dimension,
+            delta: item.delta,
+            reason: item.reason,
+            chapter: chapterName,
+        })),
+        chapterName,
+    );
+    writes.set(path, formatRelationshipFile(applied.relations, chapterName));
+    result.relationshipApplied += applied.applied;
 }
 
 /** 时间线看板写入 */
