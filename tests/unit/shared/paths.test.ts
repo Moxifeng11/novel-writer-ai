@@ -26,6 +26,9 @@ import {
     pjSceneExpandTemplate,
     pjCharacterSoulTemplate,
     projectIdFromPath,
+    distillChecklistPathForBody,
+    distillRecordPathForBody,
+    resolveDistillRecordPath,
 } from '../../../shared/paths';
 
 describe('路径函数', () => {
@@ -149,5 +152,21 @@ describe('projectIdFromPath — 项目推断', () => {
 
     it('空输入返回空串', () => {
         expect(projectIdFromPath('')).toBe('');
+    });
+});
+
+describe('蒸馏产物路径', () => {
+    const body = '长篇小说/书A/03-大纲与章节/正文/第1卷/第5章_正文.md';
+
+    it('正文 → 人读清单 / 机器侧车', () => {
+        expect(distillChecklistPathForBody(body)).toBe('长篇小说/书A/03-大纲与章节/正文/第1卷/第5章_正文.蒸馏回流待确认.md');
+        expect(distillRecordPathForBody(body)).toBe('长篇小说/书A/03-大纲与章节/正文/第1卷/第5章_正文.蒸馏回流.json');
+    });
+
+    it('清单/侧车/正文都能反推到侧车；非 md 返回 null', () => {
+        expect(resolveDistillRecordPath(body)).toBe(distillRecordPathForBody(body));
+        expect(resolveDistillRecordPath(distillChecklistPathForBody(body))).toBe(distillRecordPathForBody(body));
+        expect(resolveDistillRecordPath(distillRecordPathForBody(body))).toBe(distillRecordPathForBody(body));
+        expect(resolveDistillRecordPath('长篇小说/书A/封面.png')).toBeNull();
     });
 });

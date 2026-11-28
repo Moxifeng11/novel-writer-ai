@@ -1,12 +1,12 @@
 {
   "program": "全系统业务板块优化专项",
   "rev": "v5-plan-1",
-  "updatedAt": "2026-11-28",
+  "updatedAt": "2026-11-29",
   "baseline": {
     "version": "4.97.5",
     "tests": {
-      "files": 1039,
-      "cases": 10780
+      "files": 1048,
+      "cases": 10879
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-29",
+      "group": "G2",
+      "summary": "第 124 轮（T9 蒸馏回流闭环切片2，任务板 ZC-20261128-02）：①跨章时间轴聚合——新增 shared/timeline-ledger.ts + 04-项目总控/剧情记忆/时间轴链.json，正文落盘登记 T 行后对历史章跑链式校验，补齐 backwards/mechanical-advance（切片1 只有单章 span，两条规则永不触发），重写同章幂等；②一键应用——正文同目录新增机器侧车 .蒸馏回流.json，命令 novel-writer-apply-distill-backflow 把 C/EL/T/CF/M/K/G/L/W 写入剧情记忆摘要的 NW-DISTILL 受管块，PH/OP 回填相邻章摘要，重复应用幂等、结算重写保留块，只写派生记忆不碰权威数据表；③流水线自动触发——distillBackflowMode 新增 auto，正文完整落盘且无侧车时另调一次蒸馏（engine/distill-auto.ts），无 C/EL 行/失败不阻断正文，默认仍 parse 零 token。验证：新增/扩展 26 例，相关 43 例全绿；check:func 12/12（新增 auto 接线与一键应用命令两项探针）；preflight EXIT=0。",
+      "evidence": "607d8248 + 17c63259 + tests/unit/shared/{timeline-ledger,distill-apply,paths}.test.ts + tests/unit/engine/{distill-apply-service,distill-auto}.test.ts + tests/unit/engine/step-result-saver-distill.test.ts + scripts/func-probe.mjs"
+    },
     {
       "date": "2026-11-28",
       "group": "G2",

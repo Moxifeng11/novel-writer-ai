@@ -120,6 +120,7 @@ docs/research/yunbi/
 | 朱雀检测接入知识库 | `engine/zhuque-detector.ts` | `e5b8d64f` |
 | T1-T8 优化模板（温度分档/预算计量/协议行/批注/待确认/预设/步骤门禁） | `shared/ai-task-profile.ts` 等 | 见 `docs/templates/yunbi-optimization-template.md` |
 | **蒸馏回流（18 项中的 11 项 + 双向补写 + T 行链式）** | `shared/distill-contract.ts`、`shared/timeline-chain.ts` | `30ea0f66` |
+| **蒸馏回流切片2（跨章聚合 + 一键应用 + 自动触发）** | `shared/timeline-ledger.ts`、`shared/distill-apply.ts`、`engine/distill-apply-service.ts`、`engine/distill-auto.ts` | `607d8248` + `17c63259` |
 
 ## 未落地的部分
 
@@ -135,7 +136,8 @@ docs/research/yunbi/
 | CR/CI/BT/NE（关系/物品/境界/新实体） | `shared/protocol-lines.ts`（既有） | ✅ 已上线 |
 | 出场角色 / 角色经历 | `analysis-report-engine` 实体提取（既有） | ✅ 已上线 |
 
-**仍缺（切片2 候选）**：
-1. 时间轴链式校验的**跨章聚合**（现在只做单章 reversed-span；需要读取历史章 T 行才能判「倒退/机械推进」）
-2. 待确认清单的**一键应用**（现在只生成清单，人工抄写）
-3. 蒸馏触发时机接进流水线（现在靠正文末尾自带蒸馏行；`inject` 模式可让模型产出，但未加自动「正文后蒸馏」步骤）
+**切片2 已补齐**：
+
+1. **时间轴跨章聚合**：正文落盘时把本章 T 行登记到 `04-项目总控/剧情记忆/时间轴链.json`，再把「历史章 + 本章」一起跑链式校验——`backwards`（时间倒退）与 `mechanical-advance`（连续每章 +1 天）此前因只有单章数据而永不触发，现在可实际报出；重写同章幂等覆盖。
+2. **待确认清单一键应用**：落盘时额外生成机器侧车 `<正文>.蒸馏回流.json`；命令「🧬 应用蒸馏回流」读取侧车，把 C/EL/T/CF/M/K/G/L/W 写入 `剧情记忆/第N章_摘要.md` 的 `NW-DISTILL` 受管块，PH/OP 回填相邻章摘要（目标摘要不存在时跳过）；重复应用幂等，结算重写摘要保留受管块。只写派生记忆，不碰权威数据表。
+3. **流水线自动触发**：`distillBackflowMode` 新增 `auto`——正文完整落盘且本章还没有侧车时，另调一次蒸馏（约 1 次调用/章）；模型没产出 C/EL 行则跳过，失败不影响正文。默认仍是 `parse`（零额外 token）。
