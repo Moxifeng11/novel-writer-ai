@@ -9,6 +9,9 @@ import { describe, expect, it } from 'vitest';
 import {
     I18N_KEY_OWNERS,
     extractDynamicI18nKeys,
+    extractTemplateI18nKeys,
+    extractTernaryI18nKeys,
+    matchesTemplateKey,
     findUnknownDynamicKeys,
 } from '../../../scripts/lib/i18n-dynamic-keys.mjs';
 
@@ -61,5 +64,30 @@ describe('findUnknownDynamicKeys', () => {
         expect(findUnknownDynamicKeys(files, known)).toEqual([
             { path: 'ui/b.ts', owner: 'labelKey', key: 'fingerprint.view.v1dim.wrong' },
         ]);
+    });
+});
+
+describe('模板/三元动态键', () => {
+    it('模板字面量保留全部片段（支持多个占位符）', () => {
+        const src = 't(`story.structure.${id}.stage.${index}.name`)';
+        expect(extractTemplateI18nKeys(src)).toEqual([
+            { parts: ['story.structure.', '.stage.', '.name'], raw: 'story.structure.${id}.stage.${index}.name' },
+        ]);
+    });
+
+    it('matchesTemplateKey 按首/尾/中间片段顺序匹配', () => {
+        const parts = ['story.structure.', '.stage.', '.name'];
+        expect(matchesTemplateKey('story.structure.qichengzhuanhe.stage.0.name', parts)).toBe(true);
+        expect(matchesTemplateKey('story.structure.qichengzhuanhe.stage.0.purpose', parts)).toBe(false);
+        expect(matchesTemplateKey('other.structure.qichengzhuanhe.stage.0.name', parts)).toBe(false);
+    });
+
+    it('三元表达式提取两个字面量键', () => {
+        const src = "t(pending ? 'fullwriter.selector.cardNextPending' : 'fullwriter.selector.cardNextLatest')";
+        expect(extractTernaryI18nKeys(src)).toEqual([
+            'fullwriter.selector.cardNextPending',
+            'fullwriter.selector.cardNextLatest',
+        ]);
+        expect(extractTernaryI18nKeys("t('static.key')")).toEqual([]);
     });
 });

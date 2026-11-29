@@ -56,6 +56,67 @@ export function extractDynamicI18nKeys(source) {
 }
 
 /**
+ * 提取模板字面量键：`t(\`prefix.${x}.suffix\`)`。
+ *
+ * 变量展开值不可静态知道，只保留字面量片段（parts），
+ * 由资源侧检查“是否存在按顺序匹配这些片段的键”。
+ *
+ * @param {string} source - 源码文本
+ * @returns {Array<{ parts: string[], raw: string }>} 模板键片段
+ */
+export function extractTemplateI18nKeys(source) {
+    const out = [];
+    const re = /\bt\(\s*`([^`]*)`/g;
+    for (const match of String(source ?? '').matchAll(re)) {
+        const template = match[1];
+        if (!template.includes('${') || !template.includes('.')) continue;
+        const parts = template.split(/\$\{[^}]+\}/g);
+        if (parts.length < 2) continue;
+        out.push({ parts, raw: template });
+    }
+    return out;
+}
+
+/**
+ * 判断资源键是否匹配模板片段（首段前缀、末段后缀、中间段按顺序出现）。
+ *
+ * @param {string} key - 资源键
+ * @param {string[]} parts - 模板字面量片段
+ * @returns {boolean} 是否匹配
+ */
+export function matchesTemplateKey(key, parts) {
+    if (parts.length === 0) return false;
+    const first = parts[0];
+    const last = parts[parts.length - 1];
+    if (!key.startsWith(first) || !key.endsWith(last)) return false;
+    let cursor = first.length;
+    for (const part of parts.slice(1, -1)) {
+        if (!part) continue;
+        const index = key.indexOf(part, cursor);
+        if (index < 0) return false;
+        cursor = index + part.length;
+    }
+    return true;
+}
+
+/**
+ * 提取三元表达式里的两个字面量键：`t(cond ? 'a' : 'b')`。
+ *
+ * @param {string} source - 源码文本
+ * @returns {string[]} 字面量键（可能重复）
+ */
+export function extractTernaryI18nKeys(source) {
+    const out = [];
+    const re = /\bt\([^)]*\?\s*(['"])([^'"]+)\1\s*:\s*(['"])([^'"]+)\3/g;
+    for (const match of String(source ?? '').matchAll(re)) {
+        for (const key of [match[2], match[4]]) {
+            if (key.includes('.')) out.push(key);
+        }
+    }
+    return out;
+}
+
+/**
  * 在给定文件集合里找出资源中不存在的动态键。
  *
  * @param {Array<{ path: string, source: string }>} files - 待扫描文件
