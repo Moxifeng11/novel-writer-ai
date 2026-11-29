@@ -573,6 +573,12 @@
     {
       "date": "2026-11-30",
       "group": "G1",
+      "summary": "第 146 轮（完成启下三条）：①设置交互 E2E 扩展：API Key 掩码切换、改后「恢复上一次」可用并还原；外观强调色改动后 settings 持久化且 --nw-accent 注入主窗口；同时修复密钥恢复按钮 capture 后未 refresh 一直禁用的缺陷。②LLM 层确认弹窗 E2E：取消不写 settings、确认后才加入 layers；修复取消后开关视觉仍为开启（toggle.setValue(false)）。③新增 docs/releases/next.md 待发版升级说明：min/max 字数字段移除、识别层开关收敛、memoryRecentWindowDays 新增，旧 data.json 无需迁移。验证：全量 11134 通过 + 3 跳过；preflight EXIT=0；开发仓 E2E 4/4。",
+      "evidence": "cc5e984a + tests/e2e/dev-vault-real-project.spec.ts + ui/settings/api-section.ts + ui/settings/general-sections.ts + docs/releases/next.md + docs/audits/dev-vault-settings-interaction.png"
+    },
+    {
+      "date": "2026-11-30",
+      "group": "G1",
       "summary": "第 145 轮（完成启下三条）：①关键设置项交互 E2E：开发仓新增一轮真实控件操作——API 模型勾选双向开关、写作页目标字数×最低比例实时门禁提示（3200×0.8=2560）、识别向量层开关双向切换（从设置窗口 opener 读真实 settings，规避 Obsidian 独立设置窗口重绘时序）；原有 20 页签巡检保留，E2E 共 4/4 通过。②废弃字数字段清理：minWordCount/maxWordCount 从类型与默认值彻底移除（旧 data.json 多余键忽略），字数口径只剩 defaultWordCount×wordMinRatio。③识别层参数联动：参数区新增「关闭层保留参数」说明与「恢复默认参数」按钮；恢复只重置阈值/批大小，不改层开关。验证：全量 11134 通过 + 3 跳过；preflight EXIT=0。",
       "evidence": "683a2d7c + tests/e2e/dev-vault-real-project.spec.ts + docs/audits/dev-vault-settings-interaction.png + main.ts + ui/settings/general-sections.ts + ui/settings/writing-sections.ts + i18n/messages/zh-CN.ts + i18n/messages/en-US.ts + docs/audits/2026-11-28-settings-module-map.md + tests/unit/ui/settings-fixes.test.ts"
     },
