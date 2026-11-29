@@ -5,8 +5,8 @@
   "baseline": {
     "version": "4.97.5",
     "tests": {
-      "files": 1066,
-      "cases": 11017
+      "files": 1070,
+      "cases": 11050
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-30",
+      "group": "G1",
+      "summary": "第 134 轮（继续启下四步）：①修真实 UI 缺陷：工作台左栏拖拽只写设置不改宽度——CSS 宽度改为 var(--nw-panel-nav, clamp(...))，未保存尺寸时不预写变量以保留响应式默认；E2E 连续 3 次 nav 140→190 且持久化一致。②bodyConfirmMode 降噪：新增 isPlaceholderBody（status pending / word_count 0 / 去标题后 <40 字），占位空章覆盖直接写、实稿仍进 .pending；E2E 生产默认 overwrite 下 key-paths+full-journey 通过。③视图补测：知识库/指纹库外壳与页签交互、题材校验抽 validateGenreDraft，视图测试基线 73→71，ui/views lines 25.35→34.10。④i18n：场景确认 47 条 + 操作确认 11 条迁入 sceneConfirm/operationConfirm，CJK 5157→5102。另修 E2E 陈旧断言（API 逐模型测试按钮、设置分组 primary tab、宠物卡 5 行、协同写作已删除的人工率仪表盘）。验证：preflight EXIT=0（1070 文件 / 11050 通过 + 3 跳过）；覆盖率 ui 25.08→26.06。",
+      "evidence": "2d96680c + 97ca44b4 + 9fcc1deb + 4462aea9 + 905d8630 + 46fed2ed + styles-src/02-full-writer-view.css + ui/panel-resizer.ts + ui/full-writer-view.ts + engine/body-writer.ts + engine/step-result-saver.ts + ui/views/knowledge-base-view.ts + ui/views/knowledge-base-modals.ts + ui/views/kb-modals-logic.ts + ui/scene-confirm-modal.ts + ui/components/progress/operation-confirm-modal.ts + tests/unit/ui/panel-resizer-and-motion.test.ts + tests/unit/engine/body-writer.test.ts + tests/unit/engine/step-result-saver-distill.test.ts + tests/unit/ui/views/*.test.ts + tests/unit/i18n/confirm-modals-resources.test.ts"
+    },
     {
       "date": "2026-11-29",
       "group": "G1",

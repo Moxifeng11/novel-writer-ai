@@ -1,53 +1,53 @@
 {
-  "generatedAt": "2026-11-29T15:27:42.337Z",
-  "gitHead": "4b8251359e8ac8223ca38ddb622d21926939eb9e",
+  "generatedAt": "2026-11-29T16:26:14.861Z",
+  "gitHead": "46fed2ed9b445f482ad22f78aae4eeaa12038107",
   "nodeVersion": "v24.16.0",
-  "note": "第133轮：侧抽屉/待确认正文/世界地图/只读路由新增 41 用例，ui lines 24.11→25.08，ui/views 持平",
+  "note": "第134轮：知识库/指纹库视图外壳与题材校验补测，ui 25.08→26.06，ui/views 25.35→34.10",
   "dirs": {
     "ui": {
       "files": 313,
       "lines": {
-        "total": 46345,
-        "covered": 11625,
-        "pct": 25.08
+        "total": 46351,
+        "covered": 12081,
+        "pct": 26.06
       },
       "statements": {
-        "total": 50958,
-        "covered": 12652,
-        "pct": 24.83
+        "total": 50969,
+        "covered": 13120,
+        "pct": 25.74
       },
       "branches": {
-        "total": 24845,
-        "covered": 6392,
-        "pct": 25.73
+        "total": 24854,
+        "covered": 6519,
+        "pct": 26.23
       },
       "functions": {
-        "total": 8384,
-        "covered": 1959,
-        "pct": 23.37
+        "total": 8385,
+        "covered": 2014,
+        "pct": 24.02
       }
     },
     "ui/views": {
       "files": 33,
       "lines": {
-        "total": 5112,
-        "covered": 1296,
-        "pct": 25.35
+        "total": 5118,
+        "covered": 1745,
+        "pct": 34.1
       },
       "statements": {
-        "total": 5590,
-        "covered": 1443,
-        "pct": 25.81
+        "total": 5600,
+        "covered": 1904,
+        "pct": 34
       },
       "branches": {
-        "total": 2711,
-        "covered": 861,
-        "pct": 31.76
+        "total": 2717,
+        "covered": 982,
+        "pct": 36.14
       },
       "functions": {
-        "total": 1071,
-        "covered": 323,
-        "pct": 30.16
+        "total": 1072,
+        "covered": 378,
+        "pct": 35.26
       }
     }
   }
