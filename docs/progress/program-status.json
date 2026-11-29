@@ -5,8 +5,8 @@
   "baseline": {
     "version": "4.97.5",
     "tests": {
-      "files": 1071,
-      "cases": 11060
+      "files": 1073,
+      "cases": 11068
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-30",
+      "group": "G1",
+      "summary": "第 136 轮（完成启下三项）：①知识库弹窗渲染补测：ImportBookModal 选择→表单切换、GenreEditModal 只读/创建渲染，新增 4 例；ui/views 36.73→40.19。②动态 i18n 键门禁：新增 scripts/lib/i18n-dynamic-keys.mjs，扫描 labelKey/descKey 等 346 处常量并校验 zh 资源，接入 check:i18n（v1dim 错前缀这类运行时键名不再漏网）。③开发仓真实项目复核：临时项目左栏拖拽 240→290 且持久化 290，待确认正文侧抽屉真实打开，临时项目清理，写作仓零写入；新增按需 E2E dev-vault-real-project。验证：preflight EXIT=0（1073 文件 / 11068 通过 + 3 跳过）；全量 E2E 48 通过 / 14 跳过 / 0 失败。",
+      "evidence": "c7c57bfa + 767ee7d0 + 9d530a9a + scripts/lib/i18n-dynamic-keys.mjs + scripts/check-i18n.mjs + tests/unit/scripts/i18n-dynamic-keys.test.ts + tests/unit/ui/views/knowledge-base-modals.test.ts + tests/e2e/dev-vault-real-project.spec.ts + docs/audits/2026-11-30-dev-vault-real-project-check.md + playwright.config.ts"
+    },
     {
       "date": "2026-11-30",
       "group": "G1",

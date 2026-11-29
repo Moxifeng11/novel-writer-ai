@@ -1,53 +1,53 @@
 {
-  "generatedAt": "2026-11-29T17:17:18.930Z",
-  "gitHead": "e8b5ebe6932334175a40b170aecaee3b5a23231e",
+  "generatedAt": "2026-11-29T17:38:18.652Z",
+  "gitHead": "9d530a9a7abc204b800a4c8da52424f53ef2a77d",
   "nodeVersion": "v24.16.0",
-  "note": "第135轮：协同保存失败原因/版本锁回归 + 指纹详情工具栏补测，ui 26.06→26.39，ui/views 34.10→36.73",
+  "note": "第136轮：知识库导入/题材编辑弹窗渲染补测，ui 26.39→26.77，ui/views 36.73→40.19",
   "dirs": {
     "ui": {
       "files": 313,
       "lines": {
         "total": 46370,
-        "covered": 12235,
-        "pct": 26.39
+        "covered": 12412,
+        "pct": 26.77
       },
       "statements": {
         "total": 50991,
-        "covered": 13283,
-        "pct": 26.05
+        "covered": 13463,
+        "pct": 26.4
       },
       "branches": {
         "total": 24870,
-        "covered": 6578,
-        "pct": 26.45
+        "covered": 6618,
+        "pct": 26.61
       },
       "functions": {
         "total": 8392,
-        "covered": 2047,
-        "pct": 24.39
+        "covered": 2073,
+        "pct": 24.7
       }
     },
     "ui/views": {
       "files": 33,
       "lines": {
         "total": 5118,
-        "covered": 1880,
-        "pct": 36.73
+        "covered": 2057,
+        "pct": 40.19
       },
       "statements": {
         "total": 5600,
-        "covered": 2048,
-        "pct": 36.57
+        "covered": 2228,
+        "pct": 39.79
       },
       "branches": {
         "total": 2717,
-        "covered": 1027,
-        "pct": 37.8
+        "covered": 1067,
+        "pct": 39.27
       },
       "functions": {
         "total": 1072,
-        "covered": 408,
-        "pct": 38.06
+        "covered": 434,
+        "pct": 40.49
       }
     }
   }

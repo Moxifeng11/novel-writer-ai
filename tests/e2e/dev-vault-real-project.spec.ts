@@ -9,7 +9,6 @@ import { test, expect } from '@playwright/test';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
-    describeSkipReason,
     isObsidianE2EEnabled,
     launchObsidian,
     waitForPluginLoaded,
@@ -19,7 +18,8 @@ const DEV_VAULT = String(process.env.E2E_DEV_VAULT || '').trim();
 const RUN = isObsidianE2EEnabled() && DEV_VAULT.length > 0 && fs.existsSync(DEV_VAULT);
 
 test.describe('开发仓真实项目复核', () => {
-    test.skip(!RUN, DEV_VAULT ? describeSkipReason() : '未设置 E2E_DEV_VAULT，跳过开发仓复核');
+    // skip-reason: 未启用 Obsidian E2E 或未设置 E2E_DEV_VAULT 时不跑，避免误连用户写作仓
+    test.skip(!RUN, '未设置 E2E_DEV_VAULT 或 Obsidian E2E 未启用，跳过开发仓复核');
 
     test('真实项目：左栏拖拽生效 + 待确认正文侧抽屉', async () => {
         const projectName = `E2E真实复核${Date.now()}`;
