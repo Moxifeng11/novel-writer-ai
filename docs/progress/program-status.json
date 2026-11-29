@@ -6,7 +6,7 @@
     "version": "4.97.5",
     "tests": {
       "files": 1074,
-      "cases": 11089
+      "cases": 11092
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-30",
+      "group": "G1",
+      "summary": "第 139 轮（功能入口盘点续）：新增一级命令 novel-writer-chapter-outline-tree（章节大纲树）：按当前项目打开 ChapterOutlineTreeModal，按卷/章/场景查看与编辑分卷大纲（区间过滤、拖拽排序、场景级编辑），保存按源文件分组回写；此前只能从 AI 全书规划生成完成或工作台大纲步骤进入。动作契约 write-setting（outline 命名兜底），面板 LONG_ONLY、模式规则与中文名、工具目录「项目规划」组、zh/en 各 4 键、接口契约同步。单测：动作类别 1 例、注册集合 1 例、模式守卫扩展、执行器 2 例（无项目提示/用当前项目打开）。验证：preflight EXIT=0（1074 文件 / 11092 通过 + 3 跳过）。",
+      "evidence": "35bd63f1 + shared/command-ids.ts + shared/command-mode-rules.ts + core/command-registry.ts + ui/command-ui-executor.ts + domains/long/tool-catalog.ts + i18n/messages/zh-CN.ts + i18n/messages/en-US.ts + docs/handbook/04-interface-contracts.md + tests/unit/ui/command-ui-executor-guards.test.ts + tests/unit/shared/action-contract.test.ts + tests/unit/shared/command-mode-rules.test.ts + tests/unit/core/command-registry.test.ts"
+    },
     {
       "date": "2026-11-30",
       "group": "G1",
