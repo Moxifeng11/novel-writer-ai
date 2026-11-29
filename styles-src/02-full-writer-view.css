@@ -218,8 +218,9 @@
 .novel-writer-fw-workspace > .novel-writer-fw-step-nav {
     flex: 0 0 auto;
     /* 验收 F-06：固定 140px 在英文/长标签下只能靠省略号截断（"Chapter planning" → "Chapt…"）。
-       改为随容器伸缩的区间值，窄面板取 140px、宽面板最多 208px。 */
-    width: clamp(140px, 16%, 208px);
+       默认随容器伸缩（窄面板 140px、宽面板最多 208px）；拖拽后
+       --nw-panel-nav 被写到本元素上，必须优先于 clamp，否则拖了只改设置不改宽度。 */
+    width: var(--nw-panel-nav, clamp(140px, 16%, 208px));
     min-width: 120px;
 }
 

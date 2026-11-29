@@ -2002,6 +2002,8 @@ export class FullWriterView extends ItemView {
             min: 100,
             max: 400,
             value: sizes.fwStepNav ?? 140,
+            // 没保存过尺寸时交给 CSS clamp 自适应；用户拖过才写死像素值。
+            applyInitial: sizes.fwStepNav != null,
             defaultValue: 140,
             ariaLabel: t('fullwriter.dragStepNavAria'),
             onCommit: (width) => {

@@ -69,6 +69,20 @@ describe('面板尺寸可调', () => {
         expect(main).toContain('agentWorkbenchLeftWidth?: number');
     });
 
+    it('工作台左栏宽度变量优先于 clamp（拖拽要真的改可见宽度）', () => {
+        // 回归：CSS 曾只写 width: clamp(...)，resizer 写 --nw-panel-nav 后
+        // 设置持久化了但可见宽度不变。变量必须包住 clamp 兜底。
+        expect(css).toMatch(
+            /\.novel-writer-fw-workspace > \.novel-writer-fw-step-nav\s*\{[\s\S]{0,260}width:\s*var\(--nw-panel-nav,\s*clamp\(/,
+        );
+        const view = read('ui/full-writer-view.ts');
+        // 没保存过尺寸时不要先写死 140px，保留 CSS 的响应式默认
+        expect(view).toContain('applyInitial: sizes.fwStepNav != null');
+        const resizer = read('ui/panel-resizer.ts');
+        expect(resizer).toContain('applyInitial?: boolean');
+        expect(resizer).toContain('if (applyInitial) apply(current);');
+    });
+
     it('工作台三栏宽度由 panelSizes 驱动，不再两处各写一套', () => {
         const theme = read('core/theme-manager.ts');
         const view = read('ui/full-writer-view.ts');

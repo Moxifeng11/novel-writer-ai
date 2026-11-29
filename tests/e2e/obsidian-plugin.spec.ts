@@ -1093,7 +1093,8 @@ test.describe('Novel Writer AI · 真实 Electron 链路', () => {
         expect(layout.ctxW).toBeGreaterThan(120);
         expect(layout.promptW).toBeGreaterThan(layout.navW);
         expect(layout.promptW).toBeGreaterThan(layout.ctxW);
-        expect(layout.navVar).toContain('px');
+        // 左栏未保存过尺寸时不写变量（走 CSS clamp 响应式默认）；拖过之后必须写 px
+        expect(layout.navVar === '' || layout.navVar.includes('px')).toBe(true);
         expect(layout.ctxVar).toContain('px');
 
         // G6-5：步骤完成后的刷新只重绘本步区域（data-nw-region）。

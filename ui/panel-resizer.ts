@@ -42,6 +42,13 @@ export interface PanelResizerOptions {
     max: number;
     /** 当前值（用于首次应用与双击复位） */
     value: number;
+    /**
+     * 是否在创建时把 `value` 写入 CSS 变量（默认 true）。
+     *
+     * 目标面板在 CSS 里已有响应式默认宽度（如 clamp）时传 false：
+     * 让样式先按容器自适应，用户真正拖动/键盘调整后再写入显式像素值。
+     */
+    applyInitial?: boolean;
     /** 默认值（双击复位目标） */
     defaultValue?: number;
     /** 键盘步长（px；unit=percent 时为百分比步长，如 2） */
@@ -114,6 +121,7 @@ export function createPanelResizer(options: PanelResizerOptions): PanelResizerHa
         max,
         value,
         defaultValue,
+        applyInitial = true,
         step = 8,
         unit = 'px',
         cssVar = '--nw-panel-size',
@@ -157,7 +165,7 @@ export function createPanelResizer(options: PanelResizerOptions): PanelResizerHa
         element.setAttr('title', ariaLabel);
     }
 
-    apply(current);
+    if (applyInitial) apply(current);
 
     const commit = (): void => onCommit(Math.round(current));
 
