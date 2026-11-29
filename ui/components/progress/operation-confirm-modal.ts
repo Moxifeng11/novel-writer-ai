@@ -1,6 +1,7 @@
 import { App, Modal } from 'obsidian';
 import { STORAGE_KEY_PREFIXES } from '@/shared/storage-keys';
 import { vaultClear, vaultLoad, vaultSave } from '@/shared/local-storage';
+import { t } from '@/i18n';
 
 /**
  * 操作确认弹窗配置选项
@@ -165,7 +166,7 @@ export class OperationConfirmModal extends Modal {
 				attr: { style: 'font-size: 16px;' },
 			});
 			etaBox.createSpan({
-				text: '预估时间：' + this.formatEta(),
+				text: t('operationConfirm.eta', { eta: this.formatEta() }),
 				attr: {
 					style: 'font-size: 13px; color: var(--text-muted); font-weight: 500;',
 				},
@@ -174,7 +175,7 @@ export class OperationConfirmModal extends Modal {
 
 		if (this.options.steps && this.options.steps.length > 0) {
 			body.createDiv({
-				text: '将执行以下步骤：',
+				text: t('operationConfirm.steps'),
 				attr: {
 					style: 'font-size: 13px; font-weight: 600; color: var(--text-normal); margin-bottom: 10px;',
 				},
@@ -228,7 +229,7 @@ export class OperationConfirmModal extends Modal {
 			checkbox.addEventListener('change', () => {
 				this.rememberChecked = checkbox.checked;
 			});
-			label.createSpan({ text: '不再提示此操作' });
+			label.createSpan({ text: t('operationConfirm.remember') });
 		}
 
 		const btnRow = footer.createDiv({
@@ -238,7 +239,7 @@ export class OperationConfirmModal extends Modal {
 		});
 
 		const cancelBtn = btnRow.createEl('button', {
-			text: this.options.cancelText || '取消',
+			text: this.options.cancelText || t('operationConfirm.cancel'),
 			cls: 'nw-btn nw-btn-secondary',
 			attr: {
 				type: 'button',
@@ -250,7 +251,7 @@ export class OperationConfirmModal extends Modal {
 		});
 
 		const confirmBtn = btnRow.createEl('button', {
-			text: this.options.confirmText || '开始',
+			text: this.options.confirmText || t('operationConfirm.start'),
 			cls: 'nw-btn nw-btn-primary novel-writer-primary-button',
 			attr: {
 				type: 'button',
@@ -281,25 +282,25 @@ export class OperationConfirmModal extends Modal {
 		const seconds = Math.round(ms / 1000);
 
 		if (seconds < 60) {
-			return `${seconds} 秒`;
+			return t('operationConfirm.seconds', { n: seconds });
 		}
 
 		const minutes = seconds / 60;
 
 		if (minutes < 1) {
-			return `${seconds} 秒`;
+			return t('operationConfirm.seconds', { n: seconds });
 		}
 
 		if (minutes < 10) {
 			const wholeMin = Math.floor(minutes);
 			const secs = Math.round((minutes - wholeMin) * 60);
 			if (secs === 0) {
-				return `${wholeMin} 分钟`;
+				return t('operationConfirm.minutes', { n: wholeMin });
 			}
-			return `${wholeMin} 分 ${secs} 秒`;
+			return t('operationConfirm.minutesSeconds', { m: wholeMin, s: secs });
 		}
 
-		return `${Math.round(minutes)} 分钟`;
+		return t('operationConfirm.minutes', { n: Math.round(minutes) });
 	}
 
 	private handleConfirm(): void {

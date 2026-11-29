@@ -42,7 +42,6 @@
     "ui/components/emotion-curve-view.ts": 18,
     "ui/components/notice-helpers.ts": 3,
     "ui/components/progress/loading-overlay.ts": 5,
-    "ui/components/progress/operation-confirm-modal.ts": 11,
     "ui/components/progress/task-card.ts": 22,
     "ui/components/smart-chart.ts": 7,
     "ui/consistency-audit-format.ts": 8,
@@ -154,7 +153,7 @@
     "ui/rendering/context-panel.ts": 162,
     "ui/review-chapter-modal.ts": 5,
     "ui/rewrite-suggestion-modal.ts": 14,
-    "ui/scene-confirm-modal.ts": 47,
+    "ui/scene-confirm-modal.ts": 3,
     "ui/services/agent-attachment-store.ts": 3,
     "ui/services/agent-port.ts": 70,
     "ui/services/agent-session-store.ts": 4,
@@ -204,7 +203,7 @@
     "ui/writing-style-paths.ts": 5,
     "ui/writing-style-presets.ts": 33
   },
-  "total": 5157,
+  "total": 5102,
   "updatedAt": "2026-11-29",
   "note": ""
 }

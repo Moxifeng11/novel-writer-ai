@@ -36,6 +36,7 @@ import type { SceneNode } from '@/shared/types';
 import { computePromptHash } from '@/engine/prompt-hash';
 import { ENGINE_NAMES } from '@/shared/engine-names';
 import type NovelWriterPlugin from '@/main';
+import { t } from '@/i18n';
 
 /** 断点恢复配置（可选注入；提供后失败场景保存断点，重试时展示恢复选项） */
 export interface SceneConfirmCheckpointConfig {
@@ -240,7 +241,7 @@ export class SceneConfirmModal extends Modal {
     async onOpen(): Promise<void> {
         const { contentEl } = this;
         contentEl.empty();
-        contentEl.createEl('h2', { text: '🎬 场景确认式生成' });
+        contentEl.createEl('h2', { text: t('sceneConfirm.title') });
 
         // 断点恢复面板（checklist 待补：继续 / 断点续 / 放弃 / 使用已有结果）
         if (this.checkpoint) {
@@ -252,8 +253,8 @@ export class SceneConfirmModal extends Modal {
             }
         }
 
-        contentEl.createEl('p', { text: '逐场景生成，每个场景由你确认后再继续。' });
-        const startBtn = contentEl.createEl('button', { text: '▶ 开始逐场景生成', cls: 'nw-btn nw-btn-primary novel-writer-primary-button' });
+        contentEl.createEl('p', { text: t('sceneConfirm.intro') });
+        const startBtn = contentEl.createEl('button', { text: t('sceneConfirm.start'), cls: 'nw-btn nw-btn-primary novel-writer-primary-button' });
         startBtn.onclick = () => this.runGeneration(contentEl);
     }
 
@@ -261,28 +262,28 @@ export class SceneConfirmModal extends Modal {
     private renderResumePanel(contentEl: HTMLElement, cps: GenerationCheckpoint[]): void {
         const doneCps = cps.filter((c) => c.finishReason === 'scene_done' && (c.content || '').trim() !== '');
         contentEl.createEl('p', {
-            text: `💾 检测到本章 ${cps.length} 个场景断点（${doneCps.length} 个已确认完成，${cps.length - doneCps.length} 个待重新生成）。`,
+            text: t('sceneConfirm.resumeHint', { total: cps.length, done: doneCps.length, pending: cps.length - doneCps.length }),
             cls: 'nw-sc-hint',
         });
 
-        const resumeBtn = contentEl.createEl('button', { text: '▶ 从断点继续生成', cls: 'nw-btn nw-btn-primary novel-writer-primary-button' });
+        const resumeBtn = contentEl.createEl('button', { text: t('sceneConfirm.resume'), cls: 'nw-btn nw-btn-primary novel-writer-primary-button' });
         resumeBtn.onclick = () => {
             this.resumeMap = new Map(doneCps.map((c) => [c.sceneNum, c]));
             void this.runGeneration(contentEl);
         };
 
-        const viewBtn = contentEl.createEl('button', { text: '✏️ 使用已有结果', cls: 'nw-btn nw-btn-secondary novel-writer-button' });
+        const viewBtn = contentEl.createEl('button', { text: t('sceneConfirm.useExisting'), cls: 'nw-btn nw-btn-secondary novel-writer-button' });
         viewBtn.onclick = () => {
             contentEl.empty();
-            contentEl.createEl('h3', { text: '已确认完成场景的正文（可复制取用，断点保留）' });
+            contentEl.createEl('h3', { text: t('sceneConfirm.existingTitle') });
             for (const c of doneCps) {
                 const sec = contentEl.createDiv();
-                sec.createEl('strong', { text: `场景 ${c.sceneNum}` });
+                sec.createEl('strong', { text: t('sceneConfirm.sceneLabel', { n: c.sceneNum }) });
                 sec.createEl('pre', { text: c.content, cls: 'nw-sc-body' });
             }
         };
 
-        const discardBtn = contentEl.createEl('button', { text: '🗑 放弃断点并全新生成', cls: 'nw-btn novel-writer-button' });
+        const discardBtn = contentEl.createEl('button', { text: t('sceneConfirm.discardAll'), cls: 'nw-btn novel-writer-button' });
         discardBtn.onclick = async () => {
             for (const c of cps) {
                 await this.checkpoint!.store.discard({
@@ -292,11 +293,11 @@ export class SceneConfirmModal extends Modal {
                     promptHash: c.promptHash,
                 });
             }
-            new Notice('已清除本章断点');
+            new Notice(t('sceneConfirm.discarded'));
             await this.onOpen();
         };
 
-        const skipBtn = contentEl.createEl('button', { text: '跳过断点，正常生成', cls: 'nw-btn nw-btn-secondary novel-writer-button' });
+        const skipBtn = contentEl.createEl('button', { text: t('sceneConfirm.skipResume'), cls: 'nw-btn nw-btn-secondary novel-writer-button' });
         skipBtn.onclick = () => this.runGeneration(contentEl);
     }
 
@@ -304,8 +305,8 @@ export class SceneConfirmModal extends Modal {
         contentEl.empty();
         contentEl.createEl('p', {
             text: this.resumeMap
-                ? '正在恢复已确认场景，未完成场景重新生成…'
-                : '正在解析场景规划…',
+                ? t('sceneConfirm.restoring')
+                : t('sceneConfirm.parsing'),
         });
 
         const result = await this.loop.run({
@@ -340,38 +341,38 @@ export class SceneConfirmModal extends Modal {
 
             // —— AI 生成内容区（AI 建议） ——
             const aiSection = contentEl.createDiv({ cls: 'nw-sc-ai' });
-            aiSection.createEl('h3', { text: `🤖 场景 ${item.task.num}${item.task.name ? `：${item.task.name}` : ''}` });
+            aiSection.createEl('h3', { text: t('sceneConfirm.sceneHeading', { n: item.task.num, suffix: item.task.name ? t('sceneConfirm.sceneNameSuffix', { name: item.task.name }) : '' }) });
             aiSection.createEl('pre', { text: item.body, cls: 'nw-sc-body' });
 
             if (item.conflicts.length > 0) {
                 aiSection.createDiv({
-                    text: `⚠️ 冲突提示：${item.conflicts.map((c) => c.message).join('；')}`,
+                    text: t('sceneConfirm.conflict', { list: item.conflicts.map((c) => c.message).join('；') }),
                     cls: 'nw-sc-warn',
                 });
             }
             if (!item.beatVerify.passed) {
                 aiSection.createDiv({
-                    text: `⚠️ 必做剧情未覆盖：${item.beatVerify.missingRequired.join('、') || '有缺失'}`,
+                    text: t('sceneConfirm.beatMissing', { list: item.beatVerify.missingRequired.join('、') || t('sceneConfirm.missingFallback') }),
                     cls: 'nw-sc-warn',
                 });
             }
 
             // —— 用户决策区（视觉分离） ——
             const decision = contentEl.createDiv({ cls: 'nw-sc-decision' });
-            decision.createEl('h4', { text: '你的决定' });
+            decision.createEl('h4', { text: t('sceneConfirm.decisionTitle') });
 
-            const confirmBtn = decision.createEl('button', { text: '✅ 确认，继续下一场景', cls: 'nw-btn nw-btn-primary novel-writer-primary-button' });
+            const confirmBtn = decision.createEl('button', { text: t('sceneConfirm.confirmNext'), cls: 'nw-btn nw-btn-primary novel-writer-primary-button' });
             confirmBtn.onclick = () => resolve(undefined);
 
             const fixInput = decision.createEl('input', {
                 type: 'text',
-                placeholder: '可选：输入修正指令（应用到下一场景）',
+                placeholder: t('sceneConfirm.fixPlaceholder'),
                 cls: 'nw-sc-input',
             });
-            const fixBtn = decision.createEl('button', { text: '✏️ 修正后继续', cls: 'nw-btn nw-btn-secondary novel-writer-button' });
+            const fixBtn = decision.createEl('button', { text: t('sceneConfirm.fixContinue'), cls: 'nw-btn nw-btn-secondary novel-writer-button' });
             fixBtn.onclick = () => resolve(fixInput.value.trim() || undefined);
 
-            const stopBtn = decision.createEl('button', { text: '⏹ 停止生成', cls: 'nw-btn nw-btn-secondary novel-writer-button' });
+            const stopBtn = decision.createEl('button', { text: t('sceneConfirm.stop'), cls: 'nw-btn nw-btn-secondary novel-writer-button' });
             stopBtn.onclick = () => resolve(false);
         });
     }
@@ -379,17 +380,17 @@ export class SceneConfirmModal extends Modal {
     private async renderFinal(contentEl: HTMLElement, result: SceneLoopResult): Promise<void> {
         contentEl.empty();
         const title = result.completedAll
-            ? '✅ 全部场景生成完成'
+            ? t('sceneConfirm.doneAll')
             : result.aborted
-                ? '⏹ 已停止（保留已完成场景）'
-                : '⚠️ 生成结束';
+                ? t('sceneConfirm.stopped')
+                : t('sceneConfirm.ended');
         contentEl.createEl('h2', { text: title });
 
-        contentEl.createEl('p', { text: `已完成 ${result.scenes.length} 个场景` });
+        contentEl.createEl('p', { text: t('sceneConfirm.completedCount', { count: result.scenes.length }) });
 
         if (result.failedScenes.length > 0) {
             const failSection = contentEl.createDiv({ cls: 'nw-sc-failed' });
-            failSection.createEl('h3', { text: `失败场景（${result.failedScenes.length}）` });
+            failSection.createEl('h3', { text: t('sceneConfirm.failedTitle', { count: result.failedScenes.length }) });
 
             // 断点落盘：记录失败现场，供恢复/放弃（TR-10.3）
             let checkpointSaved = false;
@@ -409,18 +410,18 @@ export class SceneConfirmModal extends Modal {
             }
 
             for (const f of result.failedScenes) {
-                failSection.createDiv({ text: `场景 ${f.task.num}${f.task.name ? `（${f.task.name}）` : ''}：${f.error}` });
+                failSection.createDiv({ text: t('sceneConfirm.failedLine', { n: f.task.num, nameSuffix: f.task.name ? t('sceneConfirm.failedNameSuffix', { name: f.task.name }) : '', error: f.error }) });
             }
 
             if (checkpointSaved) {
-                failSection.createEl('p', { text: '💾 失败现场已保存为断点，可重试或放弃。', cls: 'nw-sc-hint' });
+                failSection.createEl('p', { text: t('sceneConfirm.checkpointSaved'), cls: 'nw-sc-hint' });
             }
 
-            const retryBtn = failSection.createEl('button', { text: '↻ 重试失败场景', cls: 'nw-btn nw-btn-secondary novel-writer-button' });
+            const retryBtn = failSection.createEl('button', { text: t('sceneConfirm.retryFailed'), cls: 'nw-btn nw-btn-secondary novel-writer-button' });
             retryBtn.onclick = () => this.runGeneration(contentEl);
 
             if (this.checkpoint) {
-                const discardBtn = failSection.createEl('button', { text: '🗑 放弃断点', cls: 'nw-btn novel-writer-button' });
+                const discardBtn = failSection.createEl('button', { text: t('sceneConfirm.discardCheckpoint'), cls: 'nw-btn novel-writer-button' });
                 discardBtn.onclick = async () => {
                     for (const f of result.failedScenes) {
                         await this.checkpoint!.store.discard({
@@ -430,7 +431,7 @@ export class SceneConfirmModal extends Modal {
                             promptHash: this.checkpoint!.promptHash,
                         });
                     }
-                    failSection.createEl('p', { text: '已放弃断点。', cls: 'nw-sc-hint' });
+                    failSection.createEl('p', { text: t('sceneConfirm.discardedCheckpoint'), cls: 'nw-sc-hint' });
                     discardBtn.remove();
                 };
             }
@@ -439,25 +440,25 @@ export class SceneConfirmModal extends Modal {
         const mergedBody = mergeSceneBodies(result.scenes);
         if (mergedBody && this.hooks.writeBody) {
             const writeBtn = contentEl.createEl('button', {
-                text: '💾 写入正文（覆盖本章正文）',
+                text: t('sceneConfirm.writeBody'),
                 cls: 'nw-btn nw-btn-primary novel-writer-primary-button',
             });
             writeBtn.onclick = async () => {
                 writeBtn.disabled = true;
-                writeBtn.setText('写入中…');
+                writeBtn.setText(t('sceneConfirm.writing'));
                 try {
                     const written = await this.hooks.writeBody!(mergedBody);
-                    writeBtn.setText('✅ 已写入正文');
-                    new Notice(`已写入正文：${written.path}（${written.wordCount} 字）`);
+                    writeBtn.setText(t('sceneConfirm.written'));
+                    new Notice(t('sceneConfirm.writtenNotice', { path: written.path, words: written.wordCount }));
                 } catch (e) {
                     writeBtn.disabled = false;
-                    writeBtn.setText('💾 重试写入正文');
-                    new Notice(`写入正文失败：${(e as Error).message}`);
+                    writeBtn.setText(t('sceneConfirm.retryWrite'));
+                    new Notice(t('sceneConfirm.writeFailed', { error: (e as Error).message }));
                 }
             };
         }
 
-        const closeBtn = contentEl.createEl('button', { text: '关闭', cls: 'nw-btn novel-writer-button' });
+        const closeBtn = contentEl.createEl('button', { text: t('sceneConfirm.close'), cls: 'nw-btn novel-writer-button' });
         closeBtn.onclick = () => this.close();
     }
 
