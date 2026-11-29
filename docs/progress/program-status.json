@@ -5,8 +5,8 @@
   "baseline": {
     "version": "4.97.5",
     "tests": {
-      "files": 1070,
-      "cases": 11050
+      "files": 1071,
+      "cases": 11060
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-30",
+      "group": "G1",
+      "summary": "第 135 轮（完成启下建议）：①协同保存可观测+真缺陷：BodySaveController 返回五类结构化失败原因（empty-body/unbound-chapter/external-overwrite/project-missing/write-failed），saveDetailed 让并发保存互不覆盖；据此定位到版本保存自锁——ChapterVersionService.saveVersion 已持索引锁又调 FileTx.run 二次锁索引，30s 超时；改为同时锁索引+版本文件并调 runLocked。E2E 全量 48 通过 / 13 跳过 / 0 失败。②指纹库视图补测：详情面板、列表点击、工具栏无选中操作、V1 维度标签键；修正 fingerprint.view.v1dim 错前缀（7 个标签此前渲染键名）。③写作仓只读复核：无小说项目，未写入任何数据；磁盘产物含本轮修复标记，交互级由 dev vault E2E 覆盖。验证：preflight EXIT=0（1071 文件 / 11060 通过 + 3 跳过）；覆盖率 ui 26.06→26.39，ui/views 34.10→36.73。",
+      "evidence": "d53458f1 + cc87bfe5 + c9399073 + e8b5ebe6 + ui/cowrite/body-save-controller.ts + services/chapter-version-service.ts + ui/views/writing-fingerprint-view.ts + tests/unit/ui/cowrite/body-save-controller.test.ts + tests/unit/services/chapter-version-tx.test.ts + tests/unit/ui/views/writing-fingerprint-view.test.ts + tests/e2e/obsidian-plugin.spec.ts + docs/audits/2026-11-30-writing-vault-readonly-review.md"
+    },
     {
       "date": "2026-11-30",
       "group": "G1",

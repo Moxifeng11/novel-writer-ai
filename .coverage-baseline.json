@@ -1,53 +1,53 @@
 {
-  "generatedAt": "2026-11-29T16:26:14.861Z",
-  "gitHead": "46fed2ed9b445f482ad22f78aae4eeaa12038107",
+  "generatedAt": "2026-11-29T17:17:18.930Z",
+  "gitHead": "e8b5ebe6932334175a40b170aecaee3b5a23231e",
   "nodeVersion": "v24.16.0",
-  "note": "第134轮：知识库/指纹库视图外壳与题材校验补测，ui 25.08→26.06，ui/views 25.35→34.10",
+  "note": "第135轮：协同保存失败原因/版本锁回归 + 指纹详情工具栏补测，ui 26.06→26.39，ui/views 34.10→36.73",
   "dirs": {
     "ui": {
       "files": 313,
       "lines": {
-        "total": 46351,
-        "covered": 12081,
-        "pct": 26.06
+        "total": 46370,
+        "covered": 12235,
+        "pct": 26.39
       },
       "statements": {
-        "total": 50969,
-        "covered": 13120,
-        "pct": 25.74
+        "total": 50991,
+        "covered": 13283,
+        "pct": 26.05
       },
       "branches": {
-        "total": 24854,
-        "covered": 6519,
-        "pct": 26.23
+        "total": 24870,
+        "covered": 6578,
+        "pct": 26.45
       },
       "functions": {
-        "total": 8385,
-        "covered": 2014,
-        "pct": 24.02
+        "total": 8392,
+        "covered": 2047,
+        "pct": 24.39
       }
     },
     "ui/views": {
       "files": 33,
       "lines": {
         "total": 5118,
-        "covered": 1745,
-        "pct": 34.1
+        "covered": 1880,
+        "pct": 36.73
       },
       "statements": {
         "total": 5600,
-        "covered": 1904,
-        "pct": 34
+        "covered": 2048,
+        "pct": 36.57
       },
       "branches": {
         "total": 2717,
-        "covered": 982,
-        "pct": 36.14
+        "covered": 1027,
+        "pct": 37.8
       },
       "functions": {
         "total": 1072,
-        "covered": 378,
-        "pct": 35.26
+        "covered": 408,
+        "pct": 38.06
       }
     }
   }

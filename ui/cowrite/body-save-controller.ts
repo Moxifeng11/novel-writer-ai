@@ -218,7 +218,7 @@ export class BodySaveController {
                     3e3
                 );
             }
-            return { ok: false, failure: this.fail(reason, body ? '项目/卷/章号未绑定' : '正文为空') };
+            return { ok: false, failure: this.fail(reason, body ? 'chapter binding missing' : 'empty body') };
         }
         this.saving = true;
         this.host.updateControlState('saving');
@@ -239,7 +239,7 @@ export class BodySaveController {
                         8000,
                     );
                 }
-                return { ok: false, failure: this.fail('external-overwrite', '磁盘正文已被其它入口修改，拒绝覆盖') };
+                return { ok: false, failure: this.fail('external-overwrite', 'external overwrite detected') };
             }
             // 统一落盘入口：保留旧 frontmatter、统一标题与缩进、status 不降级
             const writer = new BodyWriter({ app: this.host.app });
@@ -281,7 +281,7 @@ export class BodySaveController {
             }
             if (showNotice)
                 new Notice(t('cowrite.save.saveFailedNotice', { msg: message || t('cowrite.save.checkPathHint') }), 6e3);
-            return { ok: false, failure: this.fail('write-failed', message || '写盘失败') };
+            return { ok: false, failure: this.fail('write-failed', message || 'write failed') };
         } finally {
             this.saving = false;
         }
