@@ -86,6 +86,7 @@ export default defineConfig([
   },
   globalIgnores([
     "main.js", "workers/", "node_modules/", "dist/", "build/", "pkg/", "test-vault/",
+    "coverage/", "tmp/",
     ".obsidian/", ".trae/", ".zcode/", "docs/", "i18n/", "scripts/", "tests/", "e2e-tests/",
     "**/*.test.*", "**/*.spec.*", "__mocks__/", "**/__mocks__/**",
     "manifest.json", "LICENSE", "*.md", "*.json", "*.yml", "*.yaml",
