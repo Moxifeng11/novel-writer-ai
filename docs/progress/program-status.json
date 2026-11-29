@@ -6,7 +6,7 @@
     "version": "4.97.5",
     "tests": {
       "files": 1074,
-      "cases": 11092
+      "cases": 11095
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-30",
+      "group": "G1",
+      "summary": "第 140 轮（功能入口盘点三）：新增一级命令 novel-writer-story-structure（故事结构）：按当前项目打开 StorySettingsModal，编辑叙述结构与创作模式；保存走 .project 写锁并同步故事结构指南/创作模式指南，后续提示词立即生效；此前只有创建向导第一步或 Agent 动作可达。动作契约显式 write-setting（未命中命名规则会落默认只读），面板 LONG_ONLY、模式规则与中文名、工具目录项目规划组、zh/en 各 4 键、接口契约同步。单测：动作类别 1 例、注册集合 1 例、模式守卫扩展、执行器 2 例（无项目提示/项目透传）。验证：preflight EXIT=0（1074 文件 / 11095 通过 + 3 跳过）。",
+      "evidence": "4e93b30a + shared/command-ids.ts + shared/action-contract.ts + shared/command-mode-rules.ts + core/command-registry.ts + ui/command-ui-executor.ts + domains/long/tool-catalog.ts + i18n/messages/zh-CN.ts + i18n/messages/en-US.ts + docs/handbook/04-interface-contracts.md + tests/unit/ui/command-ui-executor-guards.test.ts + tests/unit/shared/action-contract.test.ts + tests/unit/shared/command-mode-rules.test.ts + tests/unit/core/command-registry.test.ts"
+    },
     {
       "date": "2026-11-30",
       "group": "G1",
