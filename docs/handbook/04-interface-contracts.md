@@ -44,6 +44,7 @@
 - 待确认正文命令：`novel-writer-pending-bodies`（长篇专属）——扫描 `03-大纲与章节/正文/**/.pending/*.md`，展示预览并「采用 / 弃用」；采用走 `BodyWriter.adoptPending`（完整 frontmatter/备份/字数流程），弃用只删待确认文件。
 - 开书探讨命令：`novel-writer-opening-explore`（长篇专属）——11 步引导（开篇/世界观/主角/金手指/核心冲突/势力/力量/货币/地图/情节脉络/自由讨论），每步带引导说明、输入占位与快速想法；答案写入 `01-世界架构/设定库.md` 的 `NW-EXPLORE` 受管块，随既有 settingLib 进入正文上下文。情节脉络前 9 步全部完成后才解锁。无项目时先进入创建项目流程。
 - 侧抽屉约定：世界地图、开书探讨、待确认正文、新建项目、脑洞构思、黄金开篇统一走 `ui/components/side-drawer.ts::prepareSideDrawer`——右侧 520px（复杂编辑器 720px）全高展示，同一窗口只保留一个侧抽屉；关闭仍走 Obsidian Modal 生命周期与既有未保存守卫。
+- 只读守卫：命令路由（同步/异步）、命令面板、项目速览、世界地图统一走 `shared/read-only-guard.ts::isReadOnlyBlocked`——`read` 放行、`write-prose`/`write-setting` 阻止、`admin` 默认放行（命令面板显式 `blockAdmin` 保持历史语义）；新增写入口不得再手写 `settings.readOnlyMode` 判定。
 
 ### 2.4 事件
 

@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-11-29T01:22:25.549Z",
-  "gitHead": "a789b9309aeda16eb6c948cc222ced58f76edf79",
+  "generatedAt": "2026-11-29T15:27:42.337Z",
+  "gitHead": "4b8251359e8ac8223ca38ddb622d21926939eb9e",
   "nodeVersion": "v24.16.0",
-  "note": "全仓复核第132轮：UI 新增侧抽屉/只读守卫/响应式代码 +979 行，覆盖行数净增 +152，lines 比例因分母增长下滑 0.18pp，显式重锚",
+  "note": "第133轮：侧抽屉/待确认正文/世界地图/只读路由新增 41 用例，ui lines 24.11→25.08，ui/views 持平",
   "dirs": {
     "ui": {
       "files": 313,
       "lines": {
-        "total": 46344,
-        "covered": 11173,
-        "pct": 24.11
+        "total": 46345,
+        "covered": 11625,
+        "pct": 25.08
       },
       "statements": {
-        "total": 50957,
-        "covered": 12155,
-        "pct": 23.85
+        "total": 50958,
+        "covered": 12652,
+        "pct": 24.83
       },
       "branches": {
-        "total": 24843,
-        "covered": 6208,
-        "pct": 24.99
+        "total": 24845,
+        "covered": 6392,
+        "pct": 25.73
       },
       "functions": {
         "total": 8384,
-        "covered": 1893,
-        "pct": 22.58
+        "covered": 1959,
+        "pct": 23.37
       }
     },
     "ui/views": {
