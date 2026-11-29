@@ -1034,14 +1034,14 @@ export class ApiSection extends SettingsSection {
         if (!raw) return;
         const disabled = new Set(raw.disabledModels || []);
         const enabled = raw.models.filter(model => !disabled.has(model));
-        settings.availableModels = enabled.length > 0 ? [...enabled] : [...raw.models];
-        // 模型列表可能被用户清空（取消全部勾选）：此时 availableModels 为空，
-        // 不能把 defaultModel/flashModel/proModel 写成 undefined（会让请求回落到兜底模型），
-        // 保持旧值并提示用户在模型列表里补回或切换渠道。
-        if (settings.availableModels.length === 0) {
+        // 模型列表可能被用户清空（取消全部勾选）：此时不能把 availableModels
+        // 清空或回退成全部模型，也不把 defaultModel/flashModel/proModel 写成
+        // undefined（会让请求回落到兜底模型）；保持旧值并提示用户重新勾选。
+        if (enabled.length === 0) {
             showWarningNotice(t('settings.api.noModelsWarning'), { timeout: 8000 });
             return;
         }
+        settings.availableModels = [...enabled];
         for (const key of ['defaultModel', 'flashModel', 'proModel'] as const) {
             if (!settings.availableModels.includes(settings[key])) {
                 settings[key] = settings.availableModels[0];

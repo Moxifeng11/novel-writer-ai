@@ -39,15 +39,20 @@ export async function openProjectMemoryManager(
         const preferenceMemory = new PreferenceMemory({ app, plugin, project });
         await preferenceMemory.loadPreferences();
         const now = Date.now();
+        // 「近期」窗口由设置控制：0=不置顶，默认 14 天（上限 365）
+        const days = Number(plugin.settings?.memoryRecentWindowDays ?? 14);
+        const recentWindowMs = Number.isFinite(days) && days > 0
+            ? Math.min(days, 365) * 24 * 60 * 60 * 1000
+            : 0;
         new MemoryManagerModal(app, {
             styleGuide: styleLearner.getStyleGuide(),
             stylePatterns: styleLearner.getAllPatterns(),
             preferencePrompt: preferenceMemory.generatePreferencePrompt(),
-            preferences: sortPreferencesForChapter(preferenceMemory.getAllPreferences(), now),
+            preferences: sortPreferencesForChapter(preferenceMemory.getAllPreferences(), now, recentWindowMs),
         }, async (category, key, value) => {
             await preferenceMemory.recordPreference(category, key, value, 'explicit');
             showSuccessNotice(t('cowrite.mem.saved'), { timeout: 2000 });
-        }, { chapterName, now }).open();
+        }, { chapterName, now, recentWindowMs }).open();
     } catch (e) {
         log.warn('[MemoryManagerHost] failed to open memory manager:', e);
         showErrorNotice(t('cowrite.mem.openFailed', { error: e instanceof Error ? e.message : String(e) }));

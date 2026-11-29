@@ -138,6 +138,8 @@ export default defineConfig({
       name: 'dev-vault-real',
       testMatch: /dev-vault-real-project\.spec\.ts/,
       timeout: 180_000,
+      /* 两个用例共享同一个开发 vault（data.json/面板尺寸），并行会互相覆盖设置 */
+      fullyParallel: false,
     },
 
     /* 浏览器模拟链路已停用，保留 skip 的存量用例用于后续迁移 */

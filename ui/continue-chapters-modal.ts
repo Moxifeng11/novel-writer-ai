@@ -26,16 +26,23 @@ const log = createLogger('ContinueChaptersModal');
 export class ContinueChaptersModal extends Modal {
     private plugin: NovelWriterPlugin;
     private contextManager: ContextManager;
+    /** 章节行右键等入口的预填：项目与起始章号 */
+    private defaults: { project?: string; startChapter?: number };
     /** Markdown 渲染宿主：Modal 不是 Component，必须自管 load/unload */
     private renderHost = new Component();
     /** 长任务运行态：仅运行中才拦截关闭（审计 A-14） */
     private running = false;
     private runningGuard = new ModalRunningGuard(() => this.running);
 
-    constructor(app: App, plugin: NovelWriterPlugin) {
+    constructor(
+        app: App,
+        plugin: NovelWriterPlugin,
+        defaults: { project?: string; startChapter?: number } = {},
+    ) {
         super(app);
         this.plugin = plugin;
         this.contextManager = plugin.ctxManager;
+        this.defaults = defaults;
     }
 
     /**
@@ -67,6 +74,9 @@ export class ContinueChaptersModal extends Modal {
             projects.forEach(project => {
                 projectSelect.createEl('option', { value: project, text: project });
             });
+            if (this.defaults.project && projects.includes(this.defaults.project)) {
+                projectSelect.value = this.defaults.project;
+            }
 
             const detectButton = contentEl.createEl('button', { text: '检测续写起点', cls: 'nw-btn nw-btn-primary novel-writer-primary-button' });
             detectButton.onclick = async () => {
@@ -87,6 +97,9 @@ export class ContinueChaptersModal extends Modal {
                 placeholder: '起始章号（留空则从最后一章已完成正文+1开始）',
                 cls: 'nw-input novel-writer-input'
             });
+            if (this.defaults.startChapter && this.defaults.startChapter > 0) {
+                startChapterInput.value = String(this.defaults.startChapter);
+            }
 
             const generateContentButton = contentEl.createEl('button', { text: '自动生成续写内容', cls: 'nw-btn nw-btn-primary novel-writer-primary-button' });
             generateContentButton.onclick = async () => {

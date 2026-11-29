@@ -522,6 +522,7 @@ export function getDefaultSettings(): NovelWriterSettings {
     settlementStrictWrites: false,
         coWriteMaxTokens: 600,
         coWriteNumCtx: 0,
+        memoryRecentWindowDays: 14,
         coWriteCandidateBatching: true,
         coWriteModelMode: 'local',
         coWriteCloudProvider: '',

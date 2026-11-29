@@ -25,6 +25,12 @@ describe('isRecentlyUsed', () => {
         expect(isRecentlyUsed({}, NOW)).toBe(false);
         expect(isRecentlyUsed({ lastUpdated: 0 }, NOW)).toBe(false);
     });
+
+    it('窗口可配置：0 表示不启用，自定义天数按传入窗口判断', () => {
+        expect(isRecentlyUsed({ lastUpdated: NOW - 1000 }, NOW, 0)).toBe(false);
+        expect(isRecentlyUsed({ lastUpdated: NOW - 2 * DAY }, NOW, DAY)).toBe(false);
+        expect(isRecentlyUsed({ lastUpdated: NOW - 1000 }, NOW, DAY)).toBe(true);
+    });
 });
 
 describe('sortPreferencesForChapter', () => {
@@ -51,5 +57,13 @@ describe('sortPreferencesForChapter', () => {
         const sorted = sortPreferencesForChapter(input, NOW);
         expect(sorted).not.toBe(input);
         expect(input.map(p => p.key)).toEqual(['a']);
+    });
+
+    it('窗口为 0 时不置顶近期项，纯按更新时间排序', () => {
+        const sorted = sortPreferencesForChapter([
+            { key: 'older-recent', confidence: 0.9, lastUpdated: NOW - DAY },
+            { key: 'newer-old', confidence: 0.1, lastUpdated: NOW - 2 * DAY },
+        ], NOW, 0);
+        expect(sorted.map(p => p.key)).toEqual(['older-recent', 'newer-old']);
     });
 });

@@ -9,9 +9,9 @@
 | `engine/` | 369 | 150259 | 1998 | 1563 | 78% |
 | `services/` | 67 | 19615 | 300 | 207 | 69% |
 | `shared/` | 288 | 58818 | 2484 | 1899 | 76% |
-| `core/` | 7 | 3451 | 35 | 20 | 57% |
+| `core/` | 7 | 3452 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 317 | 116676 | 1213 | 961 | 79% |
+| `ui/` | 317 | 116741 | 1213 | 961 | 79% |
 
 ## 文件清单
 
@@ -22,7 +22,7 @@
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
 | `core/provider-manager.ts` | 800 | 4 | 2 |
-| `core/settings-service.ts` | 674 | 5 | 4 |
+| `core/settings-service.ts` | 675 | 5 | 4 |
 | `core/theme-manager.ts` | 327 | 4 | 3 |
 | `domains/harness-profile-registry.ts` | 30 | 2 | 2 |
 | `domains/kernel/domain-project-factory.ts` | 170 | 2 | 0 |
@@ -847,15 +847,15 @@
 | `ui/consistency-audit-modal.ts` | 278 | 2 | 1 |
 | `ui/context-injector-modal.ts` | 210 | 1 | 1 |
 | `ui/context-metrics-modal.ts` | 82 | 1 | 1 |
-| `ui/continue-chapters-modal.ts` | 599 | 1 | 1 |
+| `ui/continue-chapters-modal.ts` | 612 | 1 | 1 |
 | `ui/cowrite/body-save-controller.ts` | 355 | 6 | 3 |
 | `ui/cowrite/cowrite-mappers.ts` | 111 | 6 | 6 |
 | `ui/cowrite/history-modal.ts` | 56 | 1 | 1 |
 | `ui/cowrite/insert-range.ts` | 86 | 4 | 4 |
 | `ui/cowrite/iterate-instruction-modal.ts` | 64 | 1 | 1 |
 | `ui/cowrite/live-analysis-controller.ts` | 306 | 2 | 1 |
-| `ui/cowrite/memory-context.ts` | 54 | 4 | 2 |
-| `ui/cowrite/memory-manager-modal.ts` | 190 | 2 | 1 |
+| `ui/cowrite/memory-context.ts` | 62 | 4 | 2 |
+| `ui/cowrite/memory-manager-modal.ts` | 192 | 2 | 1 |
 | `ui/cowrite/suggestion-edit-modal.ts` | 161 | 1 | 1 |
 | `ui/cowrite/suggestion-history-store.ts` | 111 | 1 | 1 |
 | `ui/create-project-modal.ts` | 501 | 2 | 2 |
@@ -896,7 +896,7 @@
 | `ui/full-writer/full-writer-utils.ts` | 115 | 6 | 6 |
 | `ui/full-writer/intervention-controller.ts` | 414 | 3 | 3 |
 | `ui/full-writer/next-step.ts` | 152 | 2 | 1 |
-| `ui/full-writer/project-selector-controller.ts` | 1203 | 3 | 3 |
+| `ui/full-writer/project-selector-controller.ts` | 1214 | 3 | 3 |
 | `ui/full-writer/quick-tools-panel.ts` | 152 | 3 | 3 |
 | `ui/full-writer/recent-projects.ts` | 133 | 6 | 4 |
 | `ui/full-writer/scene-outline-controller.ts` | 1211 | 2 | 1 |
@@ -993,7 +993,7 @@
 | `ui/services/flow-repair-host.ts` | 247 | 8 | 1 |
 | `ui/services/human-sample-loader.ts` | 80 | 2 | 2 |
 | `ui/services/humanness-scorer.ts` | 134 | 3 | 3 |
-| `ui/services/memory-manager-host.ts` | 56 | 1 | 1 |
+| `ui/services/memory-manager-host.ts` | 61 | 1 | 1 |
 | `ui/services/project-create-service.ts` | 482 | 6 | 5 |
 | `ui/services/scene-confirm-entry.ts` | 70 | 2 | 1 |
 | `ui/settings-tab.ts` | 382 | 1 | 1 |
@@ -1002,10 +1002,10 @@
 | `ui/settings/api-section.ts` | 1791 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
-| `ui/settings/deconstruction-section.ts` | 415 | 1 | 1 |
+| `ui/settings/deconstruction-section.ts` | 419 | 1 | 1 |
 | `ui/settings/fingerprint-section.ts` | 447 | 1 | 1 |
 | `ui/settings/foreshadow-section.ts` | 294 | 1 | 1 |
-| `ui/settings/general-sections.ts` | 1198 | 5 | 5 |
+| `ui/settings/general-sections.ts` | 1204 | 5 | 5 |
 | `ui/settings/knowledge-section.ts` | 782 | 1 | 1 |
 | `ui/settings/locale-setting.ts` | 55 | 2 | 2 |
 | `ui/settings/mcp-section.ts` | 76 | 1 | 1 |
@@ -1014,7 +1014,7 @@
 | `ui/settings/section-factory.ts` | 125 | 4 | 1 |
 | `ui/settings/settings-search.ts` | 289 | 10 | 6 |
 | `ui/settings/setup-section.ts` | 136 | 1 | 1 |
-| `ui/settings/writing-sections.ts` | 904 | 6 | 6 |
+| `ui/settings/writing-sections.ts` | 920 | 6 | 6 |
 | `ui/settlement-recovery-modal.ts` | 149 | 1 | 1 |
 | `ui/sidebar-component.ts` | 37 | 1 | 1 |
 | `ui/states/chapter-state-manager.ts` | 403 | 1 | 1 |

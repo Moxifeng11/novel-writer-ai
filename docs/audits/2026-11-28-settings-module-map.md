@@ -5,6 +5,9 @@
 > 默认值对照 `core/settings-service.ts` getDefaultSettings()（L491-652）与
 > `main.ts` NovelWriterSettings（L294-762），消费方经全仓 grep 读取点核实。
 > 用途：「按设置摸清每个模块」的底账 + 死配置/口径分裂清单的出处。
+>
+> 2026-11-30 审计更新：死配置处置状态、`memoryRecentWindowDays` 新字段、
+> 角色识别层开关同步、availableModels 清空保护、日期展示跟随界面语言。
 
 ## 功能域与页签总览（6 域 × 20 tab）
 
@@ -51,6 +54,7 @@
 - `coWriteTemperature`（0.7）— `co-writer-engine.ts:311`；`coWriteMaxTokens`（600）— :313,391
 - `coWriteNumCtx`（0=自动）— :305；`coWriteCandidateBatching`（true）— `co-writer-engine.ts:1040`
 - `autoPlotEvaluation`（true）— `ui/cowrite/live-analysis-controller.ts:129`；`autoGhostAssociation`（true）— `co-writing-view.ts:3141`
+- `memoryRecentWindowDays`（14，0=不置顶）— `ui/services/memory-manager-host.ts`（记忆管理「近期」降序置顶与徽标）
 
 ## writing（WritingSection · writing-sections.ts）
 字数组：`defaultWordCount`（3000）— `co-writing-view.ts:3233`、`four-check-refresh.ts:49`；`minWordCount`(2500)/`maxWordCount`(5000) — **仅本页校验提示**（引擎实际按 `wordMinRatio` 消费）⚠️ 口径分裂
@@ -147,6 +151,7 @@
 | context/story-context-service | storyContextTier(65) |
 | co-writer-engine | coWriteTemperature(311)、coWriteMaxTokens(313,391)、coWriteCandidateBatching(1040)、candidateParallel(1053)、coWriteStructuredConstraints(1001)、coWriteContextDelta(1336)、fingerprintInjectionBudget(768)、referenceBookIds(817) |
 | co-writer/co-write-options + local-model-utils | coWriteModelMode(156)、coWriteCloudProvider(276)、coWriteCloudModel(134)、coWriteNumCtx(305)、providerKeys(237)、coWriteModel(101) |
+| ui/services/memory-manager-host | memoryRecentWindowDays（记忆管理「近期」窗口，0=不置顶） |
 | deconstruction-scheduler | deconstructionEngine.*(541+)、vectorEnhancedDeconstruction(562)、providerKeys(1990)、makersModelsKey |
 | engine-registry | vector*/embedding*/embeddingFallbackPolicy(1303-1345)、autoCheckUpdates 等(1503-1508)、panelSizes(1185)、language(1285) |
 | embedding/provider-factory | vectorProviderType、vectorOllama*/vectorOpenai*/vectorDoubao*/vectorQwen*、embeddingModel、embeddingEndpoint(58-74) |
@@ -168,9 +173,38 @@
 ## 死配置 / 口径分裂清单（优化候选）
 
 | 项 | 状态 | 建议 |
-|---|---|---|
-| `suggestions.*` 4 项 | 设了不生效（仅设置页读写） | 接线到建议引擎或从面板摘除 |
-| `semanticKeywordOverrides.*` 5 项 | `resolveSemanticKeywords` 零调用方 | 接线进语义检测或摘除 |
-| `vectorDeconstructionThreshold` | 仅设置页读写 | 明确语义后接线或摘除 |
-| `minWordCount/maxWordCount` vs `wordMinRatio` | 两套字数口径并存（前者仅校验展示） | 面板文案标注「仅校验」，或统一走 ratio |
+| --- | --- | --- |
+| `suggestions.*` | 已接线：`autoAdoptHighConfidence/autoAdoptThreshold` 在 `ui/rewrite-suggestion-modal.ts` 消费；`showEvidenceByDefault/batchAdoptThreshold` 已从 UI 摘除（字段保留兼容旧 data.json） | 保持；后续补 evidence 数据再回 UI |
+| `semanticKeywordOverrides.*` 5 项 | UI 已摘除（`resolveSemanticKeywords` 仍零调用方）；字段保留兼容旧 data.json | 语义检测链路补齐前不恢复 UI |
+| `vectorDeconstructionThreshold` | UI 已摘除（拆解向量无置信度阈值概念） | 字段保留兼容，勿再接线 |
+| `minWordCount/maxWordCount` vs `wordMinRatio` | 两套字数口径并存；面板描述已于 2026-11-30 明确「仅本页范围校验提示，引擎按目标字数 × 比例判定」 | 若要统一，先改引擎再删字段 |
 | `fingerprintInjectionBudget` / `embeddingModel` / `embeddingEndpoint` / `maxApiRetries` / `precisionMode` / `dedupeRulesInStyle` / `candidateParallel` / `promptCacheEnabled` / `infoDebtThreshold` | 有消费无 UI（引擎/视图直接读默认值） | 低优先：按需补 UI 或保持现状 |
+
+## 2026-11-30 逐模块复核结论（ZCode）
+
+| 页签 | 复核结论 |
+| --- | --- |
+| setup | 通过：模板自举开关有消费；自检/修复/恢复按钮均接真实服务 |
+| api | 修复：取消全部模型时 `syncAvailableModels` 不再清空 `availableModels`/改写默认模型；密钥加密、恢复、任务预算、手工上限均有消费 |
+| cowrite | 新增 `memoryRecentWindowDays`（设置 → 记忆管理「近期」置顶）；模型模式/云端渠道/温度/批处理均有消费 |
+| writing | `minWordCount/maxWordCount` 描述改为「仅本页范围提示」，与引擎 `wordMinRatio` 口径区分；其余形态/上下文/闸门/阈值项均有消费 |
+| modes | 通过：只读展示三类模式根目录与规格，无 settings 字段 |
+| recognition | 修复：顶部层开关与分组 `enabled` 双向同步（此前只开顶部 LLM 开关不运行）；规则/向量/LLM 配置均有消费 |
+| suggestions | 通过：自动采纳已接线到改写建议；无数据支撑的两项已从 UI 摘除（字段保留兼容） |
+| template | 通过：模板列表 + PromptManager；无直接 settings 控件，默认模板同源由 `check:template-parity` 兜底 |
+| fingerprint | 通过：AI 高频词/风格词覆盖有消费；日期格式改为跟随界面语言 |
+| knowledge | 通过：向量供应商/端点/模型/密钥/回退策略均有消费；置信度阈值死配置已摘除 |
+| deconstruction | 通过：维度/向量/LLM/朱雀/并发/采样均有消费；修复朱雀上限非法输入不回显 |
+| foreshadow | 通过：未揭示上限与类型配置有消费；增删改/导入导出/重置均接真实管理器 |
+| rules | 通过：规则版本状态与实验分组；语义词表死配置已从 UI 摘除 |
+| appearance | 通过：主题/配色/预设/宠物/目标字数均落 settings 并即时注入 |
+| layout | 通过：面板尺寸/恢复默认有效；修复超界输入不回显夹取值 |
+| projects | 通过：迁移/回滚按钮接真实服务，无 settings 字段 |
+| performance | 通过：只读模式/会话保留/性能监控均有消费 |
+| agent | 通过：写入审批有消费 |
+| mcp | 通过：列表概览与管理入口；服务配置由 MCP 管理中心管理 |
+| about | 通过：更新源/Token/间隔/重载；日期格式化跟随界面语言 |
+
+结论：20 个页签均完成「字段 → 默认值 → UI → 消费方」核对；本轮修复 4 处真实缺陷
+（识别层开关不同步、availableModels 全禁用清空、日期硬编码 zh-CN、面板尺寸超界不回显），
+其余为文案口径修正与死配置摘除确认。

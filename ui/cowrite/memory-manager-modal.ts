@@ -37,6 +37,8 @@ export interface MemoryManagerContext {
     chapterName?: string;
     /** 当前时间（测试注入用） */
     now?: number;
+    /** 「近期」窗口（毫秒）；<=0 表示不启用 */
+    recentWindowMs?: number;
 }
 
 type AddPreferenceHandler = (category: PreferenceCategory, key: string, value: string) => Promise<void>;
@@ -133,7 +135,7 @@ export class MemoryManagerModal extends Modal {
         for (const preference of preferences) {
             const item = list.createDiv({ cls: 'novel-writer-memory-item' });
             const title = item.createDiv({ cls: 'novel-writer-memory-item-title', text: t('cowrite.mem.prefItem', { category: preference.category || 'style', key: preference.key || '', conf: Number(preference.confidence || 0).toFixed(2) }) });
-            if (isRecentlyUsed(preference, this.context.now)) {
+            if (isRecentlyUsed(preference, this.context.now, this.context.recentWindowMs)) {
                 title.createSpan({ cls: 'novel-writer-memory-recent', text: t('cowrite.mem.recentBadge') });
             }
             const valueText = typeof preference.value === 'string' ? preference.value : JSON.stringify(preference.value);

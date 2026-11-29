@@ -30,6 +30,8 @@ describe('settings-service — 版本治理默认值（v4.23）', () => {
         expect(settings.autoRecheckAfterRevision).toBe(true);
         // 上下文体检默认开（重复段自动清空，串章只告警）
         expect(settings.contextHygieneAutoFix).toBe(true);
+        // 记忆管理「近期」窗口默认 14 天（0=不置顶）
+        expect(settings.memoryRecentWindowDays).toBe(14);
     });
 
     it('deepMergeSettings 保留旧配置里的显式取值（不被默认值覆盖）', () => {

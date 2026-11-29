@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-29T21:19:37.292Z",
+  "updatedAt": "2026-11-29T22:18:12.199Z",
   "threshold": 200,
   "note": "已补测试，收紧基线",
   "files": [
@@ -16,7 +16,6 @@
     "ui/components/analysis-report-panel.ts",
     "ui/components/character-review-panel.ts",
     "ui/context-injector-modal.ts",
-    "ui/continue-chapters-modal.ts",
     "ui/create-project-modal.ts",
     "ui/cross-volume-state-modal.ts",
     "ui/diagnose-writer-modal.ts",
@@ -88,7 +87,6 @@
     "ui/components/analysis-report-panel.ts": 297,
     "ui/components/character-review-panel.ts": 579,
     "ui/context-injector-modal.ts": 210,
-    "ui/continue-chapters-modal.ts": 599,
     "ui/create-project-modal.ts": 501,
     "ui/cross-volume-state-modal.ts": 226,
     "ui/diagnose-writer-modal.ts": 363,

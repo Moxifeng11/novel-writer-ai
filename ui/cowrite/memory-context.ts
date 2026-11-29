@@ -21,11 +21,17 @@ export interface MemoryPreferenceLike {
  *
  * @param pref - 偏好
  * @param now - 当前时间（毫秒）
+ * @param windowMs - 近期窗口（毫秒）；<=0 表示不启用
  * @returns 近期使用返回 true
  */
-export function isRecentlyUsed(pref: MemoryPreferenceLike, now: number = Date.now()): boolean {
+export function isRecentlyUsed(
+    pref: MemoryPreferenceLike,
+    now: number = Date.now(),
+    windowMs: number = RECENT_MEMORY_WINDOW_MS,
+): boolean {
+    if (windowMs <= 0) return false;
     const updated = Number(pref.lastUpdated || 0);
-    return updated > 0 && now - updated <= RECENT_MEMORY_WINDOW_MS;
+    return updated > 0 && now - updated <= windowMs;
 }
 
 /**
@@ -35,14 +41,16 @@ export function isRecentlyUsed(pref: MemoryPreferenceLike, now: number = Date.no
  *
  * @param preferences - 偏好列表
  * @param now - 当前时间（毫秒）
+ * @param windowMs - 近期窗口（毫秒）；<=0 表示不启用近期置顶
  * @returns 排序后的新数组
  */
 export function sortPreferencesForChapter<T extends MemoryPreferenceLike>(
     preferences: readonly T[],
     now: number = Date.now(),
+    windowMs: number = RECENT_MEMORY_WINDOW_MS,
 ): T[] {
     return [...preferences].sort((a, b) => {
-        const recentDiff = Number(isRecentlyUsed(b, now)) - Number(isRecentlyUsed(a, now));
+        const recentDiff = Number(isRecentlyUsed(b, now, windowMs)) - Number(isRecentlyUsed(a, now, windowMs));
         if (recentDiff !== 0) return recentDiff;
         const timeDiff = Number(b.lastUpdated || 0) - Number(a.lastUpdated || 0);
         if (timeDiff !== 0) return timeDiff;

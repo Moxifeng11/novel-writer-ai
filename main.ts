@@ -350,6 +350,8 @@ export interface NovelWriterSettings {
     coWriteMaxTokens: number;
     /** v4.15: 协同写作本地 num_ctx；0=按模型探测窗口自动 */
     coWriteNumCtx?: number;
+    /** 记忆管理「近期使用」窗口（天）；0=不启用近期置顶，默认 14 */
+    memoryRecentWindowDays?: number;
     /** M7：协同续写启用「prompt 内去重」（默认关；开启后 storyContext 已含的实体/设定不再重复注入） */
     coWriteContextDelta?: boolean;
     /** A4：协同写作复用正文步的结构化约束块（默认关） */

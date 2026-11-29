@@ -77,9 +77,11 @@ test.describe('开发仓真实项目复核', () => {
             const box = await ws.locator('.nw-fw-resizer-left').first().boundingBox();
             expect(box).not.toBeNull();
             if (!box) return;
+            // 开发 vault 会保留上次宽度：靠近上限时向左拖，避免一直顶着 clamp 上限测不出变化
+            const delta = before > 350 ? -50 : 50;
             await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
             await page.mouse.down();
-            await page.mouse.move(box.x + box.width / 2 + 50, box.y + box.height / 2, { steps: 6 });
+            await page.mouse.move(box.x + box.width / 2 + delta, box.y + box.height / 2, { steps: 6 });
             await page.mouse.up();
             await page.waitForTimeout(400);
 
@@ -88,8 +90,8 @@ test.describe('开发仓真实项目复核', () => {
                 const app = (window as unknown as { app: any }).app;
                 return app.plugins.plugins['novel-writer-ai']?.settings?.panelSizes?.fwStepNav ?? null;
             });
-            console.log('DEV_REAL_DRAG ' + JSON.stringify({ before, after, persisted }));
-            expect(after).toBeGreaterThan(before + 20);
+            console.log('DEV_REAL_DRAG ' + JSON.stringify({ before, after, persisted, delta }));
+            expect(Math.abs(after - before)).toBeGreaterThan(20);
             expect(persisted).toBe(after);
 
             // 待确认正文侧抽屉：真实项目里可打开且标题本地化
@@ -228,6 +230,56 @@ test.describe('开发仓真实项目复核', () => {
             await expect(sceneModal).toBeVisible({ timeout: 30_000 });
             await scenePage!.screenshot({ path: 'docs/audits/dev-vault-command-entrances.png' });
             await closeTopModal(scenePage!);
+
+            // 章节行右键菜单：打开「全部章节」→ 右键第1章 → 从本章续写（预填项目/第2章）
+            await runCommand('novel-writer-full-writer');
+            const selectorPage = await findPageWith('.nw-qt-action');
+            expect(selectorPage).not.toBeNull();
+            const projectCard = selectorPage!.locator(`[data-project="${projectId}"]`);
+            await expect(projectCard).toBeVisible({ timeout: 10_000 });
+            await projectCard.click();
+            await expect(
+                selectorPage!.locator('.nw-qt-project-name').filter({ hasText: projectName }),
+            ).toBeVisible({ timeout: 10_000 });
+            const allChapters = selectorPage!.locator('.nw-qt-action').filter({ hasText: '全部章节' }).first();
+            await expect(allChapters).toBeVisible();
+            await allChapters.click();
+
+            const pickerPage = await findPageWith('.novel-writer-chapter-select-btn');
+            expect(pickerPage).not.toBeNull();
+            const firstRow = pickerPage!.locator('.novel-writer-chapter-select-btn').filter({ hasText: '第1章' }).first();
+            await expect(firstRow).toBeVisible();
+            await firstRow.click({ button: 'right' });
+
+            const continueItem = pickerPage!.locator('.menu-item').filter({ hasText: '从本章续写' }).first();
+            await expect(continueItem).toBeVisible({ timeout: 10_000 });
+            await continueItem.click();
+
+            const continuePage = await (async () => {
+                const deadline = Date.now() + 20_000;
+                while (Date.now() < deadline) {
+                    for (const candidate of page.context().pages()) {
+                        if (await candidate.locator('.modal-container').filter({ hasText: '续写规划' }).count() > 0) {
+                            return candidate;
+                        }
+                    }
+                    await page.waitForTimeout(250);
+                }
+                return null;
+            })();
+            expect(continuePage).not.toBeNull();
+            await continuePage!.waitForFunction(
+                (expected) => (document.querySelector('.novel-writer-select') as HTMLSelectElement | null)?.value === expected,
+                projectId,
+                { timeout: 15_000 },
+            );
+            const prefill = await continuePage!.evaluate(() => {
+                const select = document.querySelector('.novel-writer-select') as HTMLSelectElement | null;
+                const input = document.querySelector('input.novel-writer-input') as HTMLInputElement | null;
+                return { project: select?.value || '', start: input?.value || '' };
+            });
+            expect(prefill).toEqual({ project: projectId, start: '2' });
+            await closeTopModal(continuePage!);
         } finally {
             await session.close().catch(() => undefined);
             const dir = path.join(DEV_VAULT, projectId);

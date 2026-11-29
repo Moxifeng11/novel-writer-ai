@@ -10,7 +10,7 @@ import { FakeEl, stubCreateDiv, stubDocument } from '../support/fake-dom';
 vi.mock('@/main', () => ({ default: class NovelWriterPlugin {} }));
 
 const openSpy = vi.hoisted(() => vi.fn(async () => {}));
-const modalSpies = vi.hoisted(() => ({ outline: vi.fn(), batch: vi.fn() }));
+const modalSpies = vi.hoisted(() => ({ outline: vi.fn(), batch: vi.fn(), continue: vi.fn() }));
 
 vi.mock('@/ui/services/scene-confirm-entry', () => ({
     openSceneConfirmForChapter: openSpy,
@@ -27,6 +27,13 @@ vi.mock('@/ui/batch-novels-modal', () => ({
     BatchNovelsModal: class {
         constructor(_app: unknown, _plugin: unknown, private readonly defaults: unknown) {}
         open(): void { modalSpies.batch(this.defaults); }
+    },
+}));
+
+vi.mock('@/ui/continue-chapters-modal', () => ({
+    ContinueChaptersModal: class {
+        constructor(_app: unknown, _plugin: unknown, private readonly defaults: unknown) {}
+        open(): void { modalSpies.continue(this.defaults); }
     },
 }));
 
@@ -71,6 +78,7 @@ describe('工作台章节行右键菜单', () => {
         openSpy.mockClear();
         modalSpies.outline.mockClear();
         modalSpies.batch.mockClear();
+        modalSpies.continue.mockClear();
     });
 
     afterEach(() => {
@@ -92,10 +100,11 @@ describe('工作台章节行右键菜单', () => {
             lastInstance: { items: Array<{ title?: string; onClick?: () => void }> } | null;
         }).lastInstance;
         expect(menu).not.toBeNull();
-        expect(menu?.items).toHaveLength(3);
+        expect(menu?.items).toHaveLength(4);
         expect(menu?.items[0]?.title).toContain('从本章逐场生成');
         expect(menu?.items[1]?.title).toContain('章节大纲树');
         expect(menu?.items[2]?.title).toContain('批量从本章生成');
+        expect(menu?.items[3]?.title).toContain('从本章续写');
 
         menu?.items[0]?.onClick?.();
         expect(openSpy).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({
@@ -114,6 +123,12 @@ describe('工作台章节行右键菜单', () => {
             project: '长篇小说/书A',
             volumeNum: 2,
             startChapter: 3,
+        });
+
+        menu?.items[3]?.onClick?.();
+        expect(modalSpies.continue).toHaveBeenCalledWith({
+            project: '长篇小说/书A',
+            startChapter: 4,
         });
     });
 

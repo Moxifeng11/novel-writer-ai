@@ -28,7 +28,7 @@ import { exportTextFile } from '@/shared/export-file';
 import { OperationConfirmModal } from '@/ui/components/progress';
 import { SettingsSection } from './section-base';
 import { savePendingReloadState } from '@/shared/reload-state';
-import { t } from '@/i18n';
+import { t, getLocale } from '@/i18n';
 
 /**
  * 性能监控设置分区。
@@ -577,7 +577,7 @@ export class AboutSection extends SettingsSection {
             if (cacheManager) {
                 const lastCheck = cacheManager.getUpdateLastCheck();
                 if (lastCheck) {
-                    lastCheckInfo = new Date(lastCheck).toLocaleString('zh-CN');
+                    lastCheckInfo = new Date(lastCheck).toLocaleString(getLocale());
                 }
                 const lastResult = cacheManager.getUpdateLastResult() as UpdateCheckResult | null;
                 if (lastResult?.latestVersion) {
@@ -585,7 +585,7 @@ export class AboutSection extends SettingsSection {
                     if (lastResult.error) {
                         const at = lastResult.lastSuccessAt || lastResult.checkedAt;
                         latestVersionInfo += t('settings.general.aboutLastSuccess', {
-                            time: at ? new Date(at).toLocaleString('zh-CN') : '',
+                            time: at ? new Date(at).toLocaleString(getLocale()) : '',
                         });
                     }
                 } else if (lastResult?.error) {
@@ -875,14 +875,7 @@ export class RecognitionSection extends SettingsSection {
             .addToggle(toggle => toggle
                 .setValue(layers.includes('rule'))
                 .onChange(async (value) => {
-                    const current = [...(this.plugin.settings.characterRecognitionLayers || [])];
-                    if (value && !current.includes('rule')) {
-                        current.push('rule');
-                    } else if (!value) {
-                        const idx = current.indexOf('rule');
-                        if (idx > -1) current.splice(idx, 1);
-                    }
-                    this.plugin.settings.characterRecognitionLayers = current;
+                    this.syncRecognitionLayer('rule', value);
                     await this.plugin.saveSettings();
                 }));
 
@@ -892,15 +885,9 @@ export class RecognitionSection extends SettingsSection {
             .addToggle(toggle => toggle
                 .setValue(layers.includes('vector'))
                 .onChange(async (value) => {
-                    const current = [...(this.plugin.settings.characterRecognitionLayers || [])];
-                    if (value && !current.includes('vector')) {
-                        current.push('vector');
-                    } else if (!value) {
-                        const idx = current.indexOf('vector');
-                        if (idx > -1) current.splice(idx, 1);
-                    }
-                    this.plugin.settings.characterRecognitionLayers = current;
+                    this.syncRecognitionLayer('vector', value);
                     await this.plugin.saveSettings();
+                    this.refresh();
                 }));
 
         new Setting(section)
@@ -909,23 +896,16 @@ export class RecognitionSection extends SettingsSection {
             .addToggle(toggle => toggle
                 .setValue(layers.includes('llm'))
                 .onChange(async (value) => {
-                    const current = [...(this.plugin.settings.characterRecognitionLayers || [])];
-                    if (value && !current.includes('llm')) {
+                    if (value) {
                         const confirmed = await OperationConfirmModal.confirm(this.app, {
                             title: t('settings.general.recLlmConfirmTitle'),
                             description: t('settings.general.recLlmConfirmDesc'),
                             confirmText: t('settings.general.recConfirmEnable'),
                             cancelText: t('common.cancel'),
                         });
-                        if (!confirmed) {
-                            return;
-                        }
-                        current.push('llm');
-                    } else if (!value) {
-                        const idx = current.indexOf('llm');
-                        if (idx > -1) current.splice(idx, 1);
+                        if (!confirmed) return;
                     }
-                    this.plugin.settings.characterRecognitionLayers = current;
+                    this.syncRecognitionLayer('llm', value);
                     await this.plugin.saveSettings();
                     this.refresh();
                 }));
@@ -1009,15 +989,12 @@ export class RecognitionSection extends SettingsSection {
             .addToggle(toggle => toggle
                 .setValue(vectorLayer.enabled)
                 .onChange(async (value) => {
-                    this.plugin.settings.vectorLayer = {
-                        ...this.plugin.settings.vectorLayer!,
-                        enabled: value,
-                    };
+                    this.syncRecognitionLayer('vector', value);
                     await this.plugin.saveSettings();
                     this.refresh();
                 }));
 
-        if (vectorLayer.enabled) {
+        if (layers.includes('vector')) {
             new Setting(section)
                 .setName(t('settings.general.recSemanticName'))
                 .setDesc(t('settings.general.recSemanticDesc', { value: vectorLayer.semanticFilterThreshold.toFixed(2) }))
@@ -1073,15 +1050,12 @@ export class RecognitionSection extends SettingsSection {
                         });
                         if (!confirmed) return;
                     }
-                    this.plugin.settings.llmLayer = {
-                        ...this.plugin.settings.llmLayer!,
-                        enabled: value,
-                    };
+                    this.syncRecognitionLayer('llm', value);
                     await this.plugin.saveSettings();
                     this.refresh();
                 }));
 
-        if (llmLayer.enabled) {
+        if (layers.includes('llm')) {
             new Setting(section)
                 .setName(t('settings.general.recVerifyBatchName'))
                 .setDesc(t('settings.general.recVerifyBatchDesc'))
@@ -1130,6 +1104,38 @@ export class RecognitionSection extends SettingsSection {
                         await this.plugin.saveSettings();
                     });
                 });
+        }
+    }
+
+    /**
+     * 同步「层开关」与分组 enabled。
+     *
+     * 顶部层开关与分组里的「启用向量/LLM 层」此前各写各的：只开顶部 LLM 开关时
+     * characterRecognitionLayers 有 llm，但 llmLayer.enabled 仍为 false，
+     * 识别弹窗按两者同时为真判断，用户会看到「开了却不运行」。
+     *
+     * @param layer - 层名
+     * @param enabled - 是否启用
+     */
+    private syncRecognitionLayer(layer: 'rule' | 'vector' | 'llm', enabled: boolean): void {
+        const current = [...(this.plugin.settings.characterRecognitionLayers || [])];
+        const idx = current.indexOf(layer);
+        if (enabled && idx < 0) current.push(layer);
+        else if (!enabled && idx > -1) current.splice(idx, 1);
+        this.plugin.settings.characterRecognitionLayers = current;
+
+        if (layer === 'vector') {
+            this.plugin.settings.vectorLayer = {
+                ...(this.plugin.settings.vectorLayer
+                    || { enabled: true, semanticFilterThreshold: 0.5, mergeSimilarityThreshold: 0.85 }),
+                enabled,
+            };
+        } else if (layer === 'llm') {
+            this.plugin.settings.llmLayer = {
+                ...(this.plugin.settings.llmLayer
+                    || { enabled: false, verifyBatchSize: 20, titleBatchSize: 8, minConfidence: 0.3 }),
+                enabled,
+            };
         }
     }
 }

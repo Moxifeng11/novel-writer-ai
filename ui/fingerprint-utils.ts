@@ -28,7 +28,7 @@ export function formatWordCount(count: number): string {
  * @returns 文本结果
  */
 export function formatDateTime(timestamp: number): string {
-    return new Date(timestamp).toLocaleString('zh-CN');
+    return new Date(timestamp).toLocaleString(getLocale());
 }
 
 /**

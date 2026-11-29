@@ -56,8 +56,8 @@ vi.mock('@/ui/components/notice-helpers', () => ({
 
 import { openProjectMemoryManager } from '@/ui/services/memory-manager-host';
 
-function makePlugin() {
-    return { engineRegistry: { getStyleLearner: state.learner } } as never;
+function makePlugin(settings: Record<string, unknown> = {}) {
+    return { engineRegistry: { getStyleLearner: state.learner }, settings } as never;
 }
 
 describe('openProjectMemoryManager', () => {
@@ -97,6 +97,18 @@ describe('openProjectMemoryManager', () => {
 
         expect(state.context).toMatchObject({ chapterName: '第3章' });
         expect(typeof state.context?.now).toBe('number');
+        expect(state.context?.recentWindowMs).toBe(14 * 24 * 60 * 60 * 1000);
+    });
+
+    it('设置 memoryRecentWindowDays=0 时关闭近期置顶窗口', async () => {
+        await openProjectMemoryManager(
+            {} as never,
+            makePlugin({ memoryRecentWindowDays: 0 }),
+            '长篇小说/书A',
+            '第3章',
+        );
+
+        expect(state.context?.recentWindowMs).toBe(0);
     });
 
     it('新增偏好以 explicit 写入并提示成功', async () => {

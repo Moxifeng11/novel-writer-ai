@@ -29,6 +29,7 @@ import { projectDisplayName } from '@/domains/kernel/project-locator';
 import { RenameProjectModal } from '@/ui/rename-project-modal';
 import { ChapterOutlineTreeModal } from '@/ui/chapter-outline-tree-modal';
 import { BatchNovelsModal } from '@/ui/batch-novels-modal';
+import { ContinueChaptersModal } from '@/ui/continue-chapters-modal';
 import { openSceneConfirmForChapter } from '@/ui/services/scene-confirm-entry';
 import { pjStepDir } from '@/shared/paths';
 import { volumeNumber } from '@/shared/chapter-target';
@@ -1093,6 +1094,16 @@ export class ProjectSelectorController {
                                     project,
                                     volumeNum: volNum,
                                     startChapter: chapNum,
+                                }).open();
+                            }));
+                        menu.addItem(entry => entry
+                            .setTitle(t('fullwriter.selector.menuContinueFromChapter'))
+                            .setIcon('arrow-right-circle')
+                            .onClick(() => {
+                                modal.close();
+                                new ContinueChaptersModal(this.app, this.plugin, {
+                                    project,
+                                    startChapter: chapNum + 1,
                                 }).open();
                             }));
                         menu.showAtMouseEvent(ev);

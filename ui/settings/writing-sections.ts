@@ -195,6 +195,20 @@ export class CoWriteSection extends SettingsSection {
             });
 
         new Setting(section)
+            .setName(t('settings.writing.memoryRecentName'))
+            .setDesc(t('settings.writing.memoryRecentDesc'))
+            .addText(text => {
+                text.setPlaceholder('14');
+                text.setValue(String(this.plugin.settings.memoryRecentWindowDays ?? 14));
+                text.onChange(async (value) => {
+                    const num = parseInt(value, 10);
+                    this.plugin.settings.memoryRecentWindowDays =
+                        Number.isFinite(num) && num >= 0 ? Math.min(num, 365) : 14;
+                    await this.plugin.saveSettings();
+                });
+            });
+
+        new Setting(section)
             .setName(t('settings.writing.cowriteBatchingName'))
             .setDesc(t('settings.writing.cowriteBatchingDesc'))
             .addToggle(toggle => toggle
@@ -269,7 +283,7 @@ export class WritingSection extends SettingsSection {
             .setDesc(t('settings.writing.defaultWordsDesc'))
             .addText(text => text
                 .setPlaceholder('3000')
-                .setValue(String(this.plugin.settings.defaultWordCount))
+                .setValue(String(this.plugin.settings.defaultWordCount ?? 3000))
                 .onChange(async (value) => {
                     this.plugin.settings.defaultWordCount = parseInt(value) || 3000;
                     await this.plugin.saveSettings();
@@ -281,7 +295,7 @@ export class WritingSection extends SettingsSection {
             .setDesc(t('settings.writing.minWordsDesc'))
             .addText(text => text
                 .setPlaceholder('2500')
-                .setValue(String(this.plugin.settings.minWordCount))
+                .setValue(String(this.plugin.settings.minWordCount ?? 2500))
                 .onChange(async (value) => {
                     this.plugin.settings.minWordCount = parseInt(value) || 2500;
                     await this.plugin.saveSettings();
@@ -293,7 +307,7 @@ export class WritingSection extends SettingsSection {
             .setDesc(t('settings.writing.maxWordsDesc'))
             .addText(text => text
                 .setPlaceholder('5000')
-                .setValue(String(this.plugin.settings.maxWordCount))
+                .setValue(String(this.plugin.settings.maxWordCount ?? 5000))
                 .onChange(async (value) => {
                     this.plugin.settings.maxWordCount = parseInt(value) || 5000;
                     await this.plugin.saveSettings();
@@ -872,6 +886,8 @@ export class LayoutSection extends SettingsSection {
                             const parsed = parseInt(value, 10);
                             if (!Number.isFinite(parsed)) return;
                             const clamped = Math.max(row.min, Math.min(row.max, parsed));
+                            // 输入超界时把夹取后的值写回控件，避免「显示 9999、实际存 400」
+                            if (String(clamped) !== value.trim()) text.setValue(String(clamped));
                             await persist(() => { sizes()[row.key] = clamped; });
                         });
                 })

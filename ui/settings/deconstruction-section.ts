@@ -312,7 +312,11 @@ export class DeconstructionSection extends SettingsSection {
                 text.setValue(String(cfg.zhuqueMaxChars));
                 text.onChange(async (value) => {
                     const n = Number(value.trim());
-                    if (!Number.isFinite(n) || n < 1000) return;
+                    if (!Number.isFinite(n) || n < 1000) {
+                        new Notice(t('settings.deconstruction.zhuqueMaxCharsInvalid'));
+                        text.setValue(String(cfg.zhuqueMaxChars));
+                        return;
+                    }
                     await this.ensureDeconstructionEngineSettingsPersists(s => {
                         s.zhuqueMaxChars = Math.min(200_000, Math.round(n));
                     });
