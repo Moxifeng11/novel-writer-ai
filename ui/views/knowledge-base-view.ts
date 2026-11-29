@@ -453,7 +453,9 @@ export interface ReadabilityData {
     };
 }
 
-/** 主页签（每次调用取当前语言，语言切换后重建侧栏即生效）。 */
+/** 主页签（每次调用取当前语言，语言切换后重建侧栏即生效）。
+ * @returns 四个主页签的 key/label/icon
+ */
 export function mainTabs(): { key: MainTabKey; label: string; icon: string }[] {
     return [
         { key: 'books', label: t('knowledgebase.tab.books'), icon: '📚' },
@@ -463,7 +465,9 @@ export function mainTabs(): { key: MainTabKey; label: string; icon: string }[] {
     ];
 }
 
-/** 书籍详情页签（每次调用取当前语言）。 */
+/** 书籍详情页签（每次调用取当前语言）。
+ * @returns 详情页签 key → 本地化标签
+ */
 export function bookDetailTabs(): Record<BookDetailTabKey, string> {
     return {
         overview: t('knowledgebase.dim.overview'),
@@ -479,7 +483,9 @@ export function bookDetailTabs(): Record<BookDetailTabKey, string> {
     };
 }
 
-/** 拆解维度短标签（每次调用取当前语言；调用处已有 dimensionLabels 局部变量，故不取该名）。 */
+/** 拆解维度短标签（每次调用取当前语言；调用处已有 dimensionLabels 局部变量，故不取该名）。
+ * @returns 拆解维度 key → 本地化短标签
+ */
 export function bookDimensionLabels(): Record<BreakdownDimension, string> {
     return {
         style: t('knowledgebase.dim.style'),

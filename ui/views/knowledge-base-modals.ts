@@ -24,6 +24,7 @@ type MkdirCapableAdapter = {
 
 /**
  * 写作技巧的分类选项；下拉框与只读标签共用一份键表，避免两处译名漂移。
+ * @returns 分类值 → 本地化标签
  */
 export function techniqueCategories(): Array<{ value: TechniqueDef['category']; label: string }> {
     return [
@@ -1073,10 +1074,20 @@ export class GenreEditModal extends Modal {
             techniques: this.tempGenre.techniques,
         });
         if (result.ok) return true;
-        if (result.code === 'needName') new Notice(t('knowledgebase.modal.genre.needName'));
-        else if (result.code === 'needChannel') new Notice(t('knowledgebase.modal.genre.needChannel'));
-        else if (result.code === 'needTechniques') new Notice(t('knowledgebase.modal.genre.needTechniques'));
-        else new Notice(t('knowledgebase.modal.genre.techniqueNameRequired', { count: result.index + 1 }));
+        switch (result.code) {
+            case 'needName':
+                new Notice(t('knowledgebase.modal.genre.needName'));
+                break;
+            case 'needChannel':
+                new Notice(t('knowledgebase.modal.genre.needChannel'));
+                break;
+            case 'needTechniques':
+                new Notice(t('knowledgebase.modal.genre.needTechniques'));
+                break;
+            case 'techniqueNameRequired':
+                new Notice(t('knowledgebase.modal.genre.techniqueNameRequired', { count: result.index + 1 }));
+                break;
+        }
         return false;
     }
 

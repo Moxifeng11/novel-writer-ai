@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 369 | 150207 | 1996 | 1561 | 78% |
+| `engine/` | 369 | 150259 | 1998 | 1563 | 78% |
 | `services/` | 67 | 19609 | 300 | 207 | 69% |
 | `shared/` | 288 | 58790 | 2484 | 1899 | 76% |
 | `core/` | 7 | 3439 | 35 | 20 | 57% |
 | `domains/` | 15 | 1587 | 88 | 58 | 66% |
-| `ui/` | 314 | 116215 | 1195 | 951 | 80% |
+| `ui/` | 314 | 116269 | 1202 | 956 | 80% |
 
 ## 文件清单
 
@@ -90,7 +90,7 @@
 | `engine/bases-generator.ts` | 325 | 9 | 7 |
 | `engine/batch-import-manager.ts` | 907 | 9 | 9 |
 | `engine/beat-verifier.ts` | 70 | 3 | 1 |
-| `engine/body-writer.ts` | 684 | 8 | 8 |
+| `engine/body-writer.ts` | 727 | 10 | 10 |
 | `engine/cache/index.ts` | 24 | 3 | 0 |
 | `engine/cache/preload-manager.ts` | 670 | 6 | 6 |
 | `engine/canon-vector-indexer.ts` | 132 | 8 | 5 |
@@ -363,7 +363,7 @@
 | `engine/step-definitions.ts` | 297 | 13 | 11 |
 | `engine/step-modal-controller.ts` | 673 | 2 | 2 |
 | `engine/step-prompt-assembly.ts` | 335 | 5 | 4 |
-| `engine/step-result-saver.ts` | 1107 | 5 | 4 |
+| `engine/step-result-saver.ts` | 1116 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
 | `engine/step-runner.ts` | 2709 | 2 | 1 |
@@ -837,7 +837,7 @@
 | `ui/components/notice-helpers.ts` | 160 | 3 | 3 |
 | `ui/components/progress/index.ts` | 28 | 4 | 0 |
 | `ui/components/progress/loading-overlay.ts` | 205 | 2 | 2 |
-| `ui/components/progress/operation-confirm-modal.ts` | 324 | 2 | 2 |
+| `ui/components/progress/operation-confirm-modal.ts` | 325 | 2 | 2 |
 | `ui/components/progress/progress-bar.ts` | 131 | 2 | 2 |
 | `ui/components/progress/step-list.ts` | 223 | 1 | 1 |
 | `ui/components/progress/task-card.ts` | 273 | 2 | 2 |
@@ -876,7 +876,7 @@
 | `ui/fingerprint-library-modal.ts` | 319 | 1 | 1 |
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
-| `ui/full-writer-view.ts` | 2791 | 2 | 2 |
+| `ui/full-writer-view.ts` | 2793 | 2 | 2 |
 | `ui/full-writer/batch-pipeline-runner.ts` | 503 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 26 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |
@@ -954,7 +954,7 @@
 | `ui/onboarding-modal.ts` | 318 | 1 | 1 |
 | `ui/opening-explore-modal.ts` | 224 | 1 | 1 |
 | `ui/outline-expand-modal.ts` | 998 | 2 | 1 |
-| `ui/panel-resizer.ts` | 260 | 4 | 3 |
+| `ui/panel-resizer.ts` | 268 | 4 | 3 |
 | `ui/password-modal.ts` | 152 | 1 | 1 |
 | `ui/pending-bodies-modal.ts` | 155 | 1 | 1 |
 | `ui/pet-image-settings.ts` | 469 | 3 | 3 |
@@ -982,7 +982,7 @@
 | `ui/rendering/safe-html.ts` | 36 | 2 | 2 |
 | `ui/review-chapter-modal.ts` | 67 | 1 | 1 |
 | `ui/rewrite-suggestion-modal.ts` | 230 | 1 | 1 |
-| `ui/scene-confirm-modal.ts` | 471 | 5 | 2 |
+| `ui/scene-confirm-modal.ts` | 472 | 5 | 2 |
 | `ui/services/agent-attachment-store.ts` | 171 | 10 | 6 |
 | `ui/services/agent-port.ts` | 776 | 3 | 3 |
 | `ui/services/agent-session-store.ts` | 211 | 5 | 5 |
@@ -1052,13 +1052,13 @@
 | `ui/views/kb-detail-actions.ts` | 181 | 2 | 2 |
 | `ui/views/kb-format.ts` | 171 | 9 | 7 |
 | `ui/views/kb-import-file-logic.ts` | 73 | 6 | 5 |
-| `ui/views/kb-modals-logic.ts` | 68 | 4 | 2 |
+| `ui/views/kb-modals-logic.ts` | 101 | 7 | 3 |
 | `ui/views/kb-panels-logic.ts` | 379 | 21 | 12 |
 | `ui/views/kb-stats-panel.ts` | 158 | 2 | 2 |
 | `ui/views/kb-task-panel.ts` | 305 | 25 | 20 |
 | `ui/views/kb-view-logic.ts` | 117 | 7 | 4 |
-| `ui/views/knowledge-base-modals.ts` | 1301 | 4 | 4 |
-| `ui/views/knowledge-base-view.ts` | 3279 | 10 | 10 |
+| `ui/views/knowledge-base-modals.ts` | 1304 | 5 | 5 |
+| `ui/views/knowledge-base-view.ts` | 3285 | 13 | 13 |
 | `ui/views/knowledge-capability.ts` | 116 | 3 | 1 |
 | `ui/views/knowledge-detail-state.ts` | 80 | 6 | 5 |
 | `ui/views/link-status.ts` | 130 | 2 | 1 |
