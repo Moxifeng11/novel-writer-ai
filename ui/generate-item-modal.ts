@@ -13,6 +13,7 @@ import { saveEntities, formatSaveOutcome } from '@/shared/entity-persistence';
 import { createLogger } from '@/shared/logger';
 import { nextFrame } from '@/shared/yield';
 import { isImeComposing } from '@/shared/keyboard';
+import { t } from '@/i18n';
 import { ModalDirtyGuard } from './components/modal-dirty-guard';
 
 
@@ -83,23 +84,23 @@ export class GenerateItemModal extends Modal {
         contentEl.empty();
 
         const titleBar = contentEl.createDiv({ cls: 'nw-gen-modal-titlebar' });
-        titleBar.createEl('h2', { text: '⚔️ 生成物品功法' });
-        const manageBtn = titleBar.createEl('button', { text: '📂 管理物品功法', cls: 'nw-gen-modal-manage-btn' });
+        titleBar.createEl('h2', { text: t('entityGen.item.title') });
+        const manageBtn = titleBar.createEl('button', { text: t('entityGen.item.manage'), cls: 'nw-gen-modal-manage-btn' });
 
         const projectSelect = contentEl.createEl('select', { cls: 'nw-select novel-writer-select' });
 
         manageBtn.onclick = () => {
             const project = projectSelect.value || this._currentProject;
-            if (!project) { new Notice('⚠️ 请先选择项目', 3000); return; }
+            if (!project) { new Notice(t('entityGen.common.selectProjectFirst'), 3000); return; }
             this.dirtyGuard.markClean();
             this.close();
-            new ExistingEntityManagerModal(this.app, this.plugin, project, SUBDIR_ITEMS, '⚔️ 物品功法').open();
+            new ExistingEntityManagerModal(this.app, this.plugin, project, SUBDIR_ITEMS, t('entityGen.item.manageLabel')).open();
         };
 
         const populate = async () => {
             const projects = await this.contextManager.detectProjects();
             if (projects.length === 0) {
-                contentEl.createEl('p', { text: '❌ 未找到项目，请先创建新项目' });
+                contentEl.createEl('p', { text: t('entityGen.common.noProjects') });
                 return;
             }
             projects.forEach(p => projectSelect.createEl('option', { value: p, text: p }));
@@ -112,20 +113,20 @@ export class GenerateItemModal extends Modal {
             }
 
             contentEl.createEl('label', {
-                text: '实体名称（逗号分隔，留空由 AI 自动命名）：',
+                text: t('entityGen.common.nameLabel'),
                 cls: 'nw-gen-modal-name-label'
             });
             const nameInput = contentEl.createEl('input', {
                 type: 'text',
-                placeholder: '如：星辰剑, 九转丹, 天雷诀',
+                placeholder: t('entityGen.item.namePlaceholder'),
                 cls: 'nw-input novel-writer-input'
             });
 
             const countRow = contentEl.createDiv({ cls: 'nw-gen-modal-count-row' });
-            countRow.createEl('label', { text: '生成数量：' });
+            countRow.createEl('label', { text: t('entityGen.common.countLabel') });
             const countInput = countRow.createEl('input', { type: 'number', value: '3', cls: 'nw-gen-modal-count-input' });
             countInput.setAttr('min', '1'); countInput.setAttr('max', '20');
-            const countHint = countRow.createSpan({ text: '（AI 自动命名，1-20 个）', cls: 'nw-gen-modal-count-hint' });
+            const countHint = countRow.createSpan({ text: t('entityGen.common.countHint'), cls: 'nw-gen-modal-count-hint' });
 
             nameInput.oninput = () => {
                 const rawNames = nameInput.value.trim();
@@ -133,19 +134,19 @@ export class GenerateItemModal extends Modal {
                 if (nameList.length > 0) {
                     countInput.value = String(nameList.length);
                     countInput.disabled = true;
-                    countHint.setText(`已指定 ${nameList.length} 个名称`);
+                    countHint.setText(t('entityGen.common.countSpecified', { count: nameList.length }));
                 } else {
                     countInput.disabled = false;
-                    countHint.setText('（AI 自动命名，1-20 个）');
+                    countHint.setText(t('entityGen.common.countHint'));
                 }
             };
 
             contentEl.createEl('label', {
-                text: '✍️ 提示词（描述你想要的物品/功法特点，AI 将据此生成名字和设定）',
+                text: t('entityGen.item.promptLabel'),
                 cls: 'nw-gen-modal-prompt-label'
             });
             const promptInput = contentEl.createEl('textarea', {
-                placeholder: '例如：\n- 主角意外获得的玉佩，蕴含神秘力量\n- 反派手中的禁忌法器，可以操控人心\n- 一种稀有的修炼功法，只有特定血脉才能修炼\n- 所有物品都要符合都市悬疑风格\n\n留空则由 AI 根据世界观自由发挥',
+                placeholder: t('entityGen.item.promptPlaceholder'),
                 cls: 'nw-textarea novel-writer-textarea nw-gen-modal-prompt-textarea'
             });
 
@@ -156,7 +157,7 @@ export class GenerateItemModal extends Modal {
             const progressBarFill = progressBarTrack.createDiv({ cls: 'nw-gen-modal-progress-fill' });
 
             const generateButton = contentEl.createEl('button', {
-                text: '🚀 批量生成物品功法', cls: 'nw-btn nw-btn-primary novel-writer-primary-button'
+                text: t('entityGen.item.generate'), cls: 'nw-btn nw-btn-primary novel-writer-primary-button'
             });
 
             generateButton.onclick = async () => {
@@ -167,21 +168,13 @@ export class GenerateItemModal extends Modal {
                 const count = nameList.length > 0 ? nameList.length : (parseInt(countInput.value, 10) || 3);
                 const prompt = promptInput.value.trim();
 
-                if (!this.plugin.hasAiCredentials) { new Notice('❌ 请先配置 API 密钥或本地模型端点', 5000); return; }
+                if (!this.plugin.hasAiCredentials) { new Notice(t('entityGen.common.needCredentials'), 5000); return; }
 
                 const ctx = this.plugin._pendingEntityContext;
                 const isEarlyStage = ctx?.isEarlyStage && ctx.project === project;
                 if (ctx) this.plugin._pendingEntityContext = null;
 
-                const EARLY_STAGE_HINT = `【前期内容提示】
-这是项目前期的核心物品/功法设定。请确保：
-1. 每个物品/功法有清晰的定位和核心功能
-2. 物品/功法的获取途径和使用条件要合理
-3. 为后续升级和进化留出空间
-4. 物品/功法的稀有度和强度要平衡
-5. 与世界观和势力设定保持一致
-
-`;
+                const EARLY_STAGE_HINT = t('entityGen.item.earlyStageHint');
                 const basePrompt = isEarlyStage
                     ? (prompt ? `${EARLY_STAGE_HINT}${prompt}` : EARLY_STAGE_HINT.trim())
                     : prompt;
@@ -190,21 +183,21 @@ export class GenerateItemModal extends Modal {
                 const effectivePrompt = mergeFanficRequirement(fanficBlock, basePrompt);
 
                 // 立即显示进度反馈，消除黑盒感
-                const originalButtonText = generateButton.textContent || '🚀 批量生成物品功法';
+                const originalButtonText = generateButton.textContent || t('entityGen.item.generate');
                 generateButton.disabled = true;
                 const modelName = this.plugin.settings.flashModel || this.plugin.settings.defaultModel || 'AI';
-                generateButton.setText(`⏳ 正在生成 ${count} 个物品/功法（模型：${modelName}）...`);
+                generateButton.setText(t('entityGen.common.generating', { count, label: t('entityGen.item.entityLabel'), model: modelName }));
                 progressLabel.removeClass('nw-u-d-none');
-                progressLabel.setText(`⏳ 准备中...（模型：${modelName}）`);
+                progressLabel.setText(t('entityGen.common.preparing', { model: modelName }));
                 progressBarTrack.removeClass('nw-u-d-none');
                 progressBarFill.addClass('nw-progress-anim');
-                showProgress(`⏳ 正在生成物品功法...（模型：${modelName}）`);
+                showProgress(t('entityGen.item.showProgress', { model: modelName }));
                 // 等一帧让进度条先渲染（后台窗口由 nextFrame 内部超时兜底，见 P0-2）
                 await nextFrame();
 
                 let wv = '';
                 try { const wf = this.app.vault.getAbstractFileByPath(pjWorldview(project)); if (wf instanceof TFile) wv = await this.app.vault.read(wf); } catch (e) { log.warn("[小说工坊] 操作异常:", e instanceof Error ? e.message : e); }
-                if (!wv) { new Notice('⚠️ 未找到世界观总览，建议先生成世界观', 5000); }
+                if (!wv) { new Notice(t('entityGen.common.noWorldview'), 5000); }
 
                 // 读取设定库
                 let settingLib = '';
@@ -219,21 +212,21 @@ export class GenerateItemModal extends Modal {
                 } catch (e) { log.warn('[小说工坊] 读取设定库失败:', e instanceof Error ? e.message : e); }
 
                 // 更新进度文字为生成中
-                progressLabel.setText(`⏳ AI 正在批量创作中...（模型：${modelName}）`);
+                progressLabel.setText(t('entityGen.common.creating', { model: modelName }));
 
                 let results;
                 try {
                     results = await this.aiEngine.generateItemsBatch(wv, nameList, effectivePrompt, count, '', undefined, settingLib);
                 } catch (e) {
                     hideProgress();
-                    new Notice(`❌ AI调用失败: ${(e as { message?: string })?.message || e}`, 8000);
+                    new Notice(t('entityGen.common.aiFailed', { message: String((e as { message?: string })?.message || e) }), 8000);
                     log.error('[生成物品] AI异常:', e);
                     generateButton.disabled = false; generateButton.setText(originalButtonText); progressLabel.addClass('nw-u-d-none'); progressBarTrack.addClass('nw-u-d-none'); progressBarFill.removeClass('nw-progress-anim');
                     return;
                 }
                 if (results.length === 0) {
                     hideProgress();
-                    new Notice('❌ 生成失败', 8000);
+                    new Notice(t('entityGen.common.generateFailed'), 8000);
                     generateButton.disabled = false; generateButton.setText(originalButtonText); progressLabel.addClass('nw-u-d-none'); progressBarTrack.addClass('nw-u-d-none'); progressBarFill.removeClass('nw-progress-anim');
                     return;
                 }
@@ -241,7 +234,7 @@ export class GenerateItemModal extends Modal {
                 hideProgress();
                 showSuccess(`已生成 ${results.length} 个物品功法`);
                 this._pendingResults = results.map(r => ({ entity: r, deleted: false, modified: false, validated: false }));
-                this._renderManagementPanel('物品功法');
+                this._renderManagementPanel(t('entityGen.item.entityLabel'));
             };
         };
         void populate();
@@ -252,11 +245,11 @@ export class GenerateItemModal extends Modal {
         contentEl.empty();
 
         const header = contentEl.createDiv({ cls: 'nw-gen-modal-mgmt-header' });
-        header.createEl('h3', { text: '📋 生成结果管理' });
+        header.createEl('h3', { text: t('entityGen.common.managementTitle') });
         const activeCount = this._pendingResults.filter(r => !r.deleted).length;
         const deletedCount = this._pendingResults.filter(r => r.deleted).length;
         header.createSpan({
-            text: `${activeCount} 待保存${deletedCount > 0 ? ` / ${deletedCount} 已删除` : ''}`,
+            text: t('entityGen.common.pendingSave', { active: activeCount }) + (deletedCount > 0 ? t('entityGen.common.deletedSuffix', { count: deletedCount }) : ''),
             cls: 'nw-gen-modal-mgmt-count'
         });
 
@@ -268,32 +261,32 @@ export class GenerateItemModal extends Modal {
             const titleRow = card.createDiv({ cls: 'nw-gen-modal-title-row' });
 
             if (managed.deleted) {
-                titleRow.createSpan({ text: `🗑️ ${managed.entity.name}`, cls: 'nw-gen-modal-deleted-name' });
+                titleRow.createSpan({ text: t('entityGen.common.deletedName', { name: managed.entity.name }), cls: 'nw-gen-modal-deleted-name' });
             } else {
-                const nameSpan = titleRow.createSpan({ text: `⚔️ ${managed.entity.name}`, cls: 'nw-gen-modal-entity-name' });
-                const renameBtn = titleRow.createEl('button', { text: '✏️ 改名', cls: 'nw-gen-modal-sm-btn' });
+                const nameSpan = titleRow.createSpan({ text: t('entityGen.item.entityName', { name: managed.entity.name }), cls: 'nw-gen-modal-entity-name' });
+                const renameBtn = titleRow.createEl('button', { text: t('entityGen.common.rename'), cls: 'nw-gen-modal-sm-btn' });
                 renameBtn.onclick = () => {
                     const existing = card.querySelector('.rename-inline');
-                    if (existing) { existing.remove(); renameBtn.setText('✏️ 改名'); return; }
-                    renameBtn.setText('✏️ 收起');
+                    if (existing) { existing.remove(); renameBtn.setText(t('entityGen.common.rename')); return; }
+                    renameBtn.setText(t('entityGen.common.renameCollapse'));
                     const inline = card.createDiv({ cls: 'rename-inline' });
                     inline.addClass('nw-gen-modal-inline-row');
                     const input = inline.createEl('input', { type: 'text', value: managed.entity.name });
                     input.addClass('nw-gen-modal-inline-input');
-                    const confirmBtn = inline.createEl('button', { text: '✅ 确认' });
+                    const confirmBtn = inline.createEl('button', { text: t('entityGen.common.confirm') });
                     confirmBtn.addClass('nw-gen-modal-inline-btn', 'nw-gen-modal-inline-btn-primary');
                     confirmBtn.onclick = () => {
                         const nm = input.value;
-                        if (!nm || !nm.trim()) { inline.remove(); renameBtn.setText('✏️ 改名'); return; }
+                        if (!nm || !nm.trim()) { inline.remove(); renameBtn.setText(t('entityGen.common.rename')); return; }
                         managed.entity.name = nm.trim();
                         managed.modified = true;
-                        nameSpan.setText(`⚔️ ${managed.entity.name}`);
+                        nameSpan.setText(t('entityGen.item.entityName', { name: managed.entity.name }));
                         inline.remove();
-                        renameBtn.setText('✏️ 改名');
+                        renameBtn.setText(t('entityGen.common.rename'));
                     };
-                    const cancelBtn = inline.createEl('button', { text: '取消' });
+                    const cancelBtn = inline.createEl('button', { text: t('entityGen.common.cancel') });
                     cancelBtn.addClass('nw-gen-modal-inline-btn');
-                    cancelBtn.onclick = () => { inline.remove(); renameBtn.setText('✏️ 改名'); };
+                    cancelBtn.onclick = () => { inline.remove(); renameBtn.setText(t('entityGen.common.rename')); };
                     input.addEventListener('keydown', (e) => {
                         if (isImeComposing(e)) return;
                         if (e.key === 'Enter') confirmBtn.click();
@@ -307,15 +300,15 @@ export class GenerateItemModal extends Modal {
             const previewText = managed.entity.content
                 ? managed.entity.content.replace(/^---[\s\S]*?---/, '').trim().slice(0, 300)
                 : '';
-            contentPreview.createEl('pre', { text: previewText || '(空)' });
+            contentPreview.createEl('pre', { text: previewText || t('entityGen.common.empty') });
 
             const actionRow = card.createDiv({ cls: 'nw-gen-modal-action-row' });
             if (!managed.deleted) {
-                const editBtn = actionRow.createEl('button', { text: '✏️ 编辑', cls: 'nw-gen-modal-sm-btn' });
+                const editBtn = actionRow.createEl('button', { text: t('entityGen.common.edit'), cls: 'nw-gen-modal-sm-btn' });
                 editBtn.onclick = () => {
                     const exist = card.querySelector('.entity-editor');
-                    if (exist) { exist.remove(); editBtn.setText('📝 编辑'); return; }
-                    editBtn.setText('📝 收起');
+                    if (exist) { exist.remove(); editBtn.setText(t('entityGen.common.editIdle')); return; }
+                    editBtn.setText(t('entityGen.common.editCollapse'));
                     const ed = card.createDiv({ cls: 'entity-editor' });
                     ed.addClass('nw-gen-modal-editor');
                     const ta = ed.createEl('textarea');
@@ -323,26 +316,26 @@ export class GenerateItemModal extends Modal {
                     ta.addClass('nw-gen-modal-editor-textarea');
                     const br = ed.createDiv();
                     br.addClass('nw-gen-modal-editor-actions');
-                    const sb = br.createEl('button', { text: '💾 暂存修改' });
+                    const sb = br.createEl('button', { text: t('entityGen.common.stageSave') });
                     sb.addClass('nw-gen-modal-editor-btn');
                     sb.onclick = () => {
                         managed.entity.content = ta.value;
                         managed.modified = true;
                         contentPreview.querySelector('pre')!.textContent = ta.value.replace(/^---[\s\S]*?---/, '').trim().slice(0, 300);
                         ed.remove();
-                        editBtn.setText('📝 编辑');
+                        editBtn.setText(t('entityGen.common.editIdle'));
                     };
-                    const cb = br.createEl('button', { text: '取消' });
+                    const cb = br.createEl('button', { text: t('entityGen.common.cancel') });
                     cb.addClass('nw-gen-modal-editor-btn');
-                    cb.onclick = () => { ed.remove(); editBtn.setText('📝 编辑'); };
+                    cb.onclick = () => { ed.remove(); editBtn.setText(t('entityGen.common.editIdle')); };
                 };
-                const delBtn = actionRow.createEl('button', { text: '🗑️ 删除', cls: 'nw-gen-modal-sm-btn nw-gen-modal-del-btn' });
+                const delBtn = actionRow.createEl('button', { text: t('entityGen.common.delete'), cls: 'nw-gen-modal-sm-btn nw-gen-modal-del-btn' });
                 delBtn.onclick = () => {
                     managed.deleted = true;
                     this._renderManagementPanel(entityLabel);
                 };
             } else {
-                const restoreBtn = actionRow.createEl('button', { text: '↩️ 恢复', cls: 'nw-gen-modal-sm-btn' });
+                const restoreBtn = actionRow.createEl('button', { text: t('entityGen.common.restore'), cls: 'nw-gen-modal-sm-btn' });
                 restoreBtn.onclick = () => {
                     managed.deleted = false;
                     this._renderManagementPanel(entityLabel);
@@ -352,20 +345,20 @@ export class GenerateItemModal extends Modal {
 
         const footer = contentEl.createDiv({ cls: 'nw-gen-modal-footer' });
         const saveBtn = footer.createEl('button', {
-            text: `💾 保存 ${activeCount} 个${entityLabel}`,
+            text: t('entityGen.common.saveCount', { count: activeCount, label: entityLabel }),
             cls: 'nw-btn nw-btn-primary novel-writer-primary-button'
         });
         saveBtn.onclick = async () => this._saveAllEntities();
 
         const backBtn = footer.createEl('button', {
-            text: '← 返回继续生成', cls: 'nw-btn'
+            text: t('entityGen.common.back'), cls: 'nw-btn'
         });
         backBtn.onclick = () => this._renderInputForm();
     }
 
     private async _saveAllEntities(): Promise<void> {
         const toSave = this._pendingResults.filter(r => !r.deleted);
-        if (toSave.length === 0) { new Notice('⚠️ 没有可保存的实体', 3000); return; }
+        if (toSave.length === 0) { new Notice(t('entityGen.common.noSavable'), 3000); return; }
 
         await mkdirp(this.app, entityDir(this._currentProject, 'items'));
         const outcome = await saveEntities(

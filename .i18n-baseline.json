@@ -22,7 +22,6 @@
     "ui/co-writing/dashboard-status.ts": 4,
     "ui/co-writing/editor-display.ts": 3,
     "ui/co-writing/friendly-error.ts": 9,
-    "ui/co-writing/human-rate.ts": 15,
     "ui/co-writing/kb-panel.ts": 21,
     "ui/co-writing/layout-assembly.ts": 1,
     "ui/co-writing/metrics-panel.ts": 2,
@@ -36,7 +35,6 @@
     "ui/co-writing/word-goal.ts": 1,
     "ui/co-writing/writing-advice.ts": 13,
     "ui/command-ui-executor.ts": 78,
-    "ui/components/ai-detection-report.ts": 11,
     "ui/components/analysis-report-panel.ts": 22,
     "ui/components/categorization-review-panel.ts": 31,
     "ui/components/character-review-panel.ts": 37,
@@ -105,9 +103,9 @@
     "ui/full-writer/wizard-step-validators.ts": 11,
     "ui/full-writer/wizard-types.ts": 25,
     "ui/generate-character-modal.ts": 42,
-    "ui/generate-faction-modal.ts": 58,
-    "ui/generate-item-modal.ts": 58,
-    "ui/generate-location-modal.ts": 58,
+    "ui/generate-faction-modal.ts": 6,
+    "ui/generate-item-modal.ts": 6,
+    "ui/generate-location-modal.ts": 6,
     "ui/generate-worldview-modal.ts": 56,
     "ui/golden-opening-modal.ts": 78,
     "ui/humanize-report-modal.ts": 43,
@@ -150,7 +148,7 @@
     "ui/protect-yuan-modal.ts": 12,
     "ui/quality-dashboard-modal.ts": 33,
     "ui/quality-loop-modal.ts": 53,
-    "ui/rebuild-chapters-modal.ts": 41,
+    "ui/rebuild-chapters-modal.ts": 39,
     "ui/refill-modal.ts": 73,
     "ui/rename-project-modal.ts": 11,
     "ui/rendering/context-panel.ts": 162,
@@ -206,7 +204,7 @@
     "ui/writing-style-paths.ts": 5,
     "ui/writing-style-presets.ts": 33
   },
-  "total": 5341,
-  "updatedAt": "2026-11-24",
-  "note": "2026-11-25 新增 nextChapterHook 两句兜底文案（喂模型的提示词文本，非UI文案）。与同文件已有 prevChapEnding 兜底同性质（本章为开篇,无上一章结尾/本章无上一章结尾信息），属 i18n 判据①落盘即契约的同类新增，保留原值。"
+  "total": 5157,
+  "updatedAt": "2026-11-29",
+  "note": ""
 }
