@@ -69,6 +69,7 @@ describe('真实命令分类（金标准）', () => {
         ['novel-writer-pending-bodies', 'write-prose'],
         ['novel-writer-scene-confirm', 'write-prose'],
         ['novel-writer-chapter-outline-tree', 'write-setting'],
+        ['novel-writer-story-structure', 'write-setting'],
     ];
 
     for (const [id, expected] of cases) {

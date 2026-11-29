@@ -100,6 +100,8 @@ export const ACTION_KIND_OVERRIDES: Readonly<Record<string, ActionKind>> = Objec
     'world-map': 'read',
     'pending-bodies': 'write-prose',
     'scene-confirm': 'write-prose',
+    // 叙述结构/创作模式写 .project 与指南，不属 pure admin；未显式登记会落到默认只读
+    'story-structure': 'write-setting',
     'opening-explore': 'write-setting',
 });
 

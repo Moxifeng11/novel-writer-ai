@@ -72,6 +72,8 @@ const EXPECTED_REGISTERED_IDS: string[] = [
     CommandIds.SCENE_CONFIRM,
     // 章节大纲树：分卷大纲场景级编辑一级入口
     CommandIds.CHAPTER_OUTLINE_TREE,
+    // 故事结构：叙述结构/创作模式编辑一级入口
+    CommandIds.STORY_STRUCTURE,
     // Rev 186：关联索引看板（时间线/伏笔 ↔ 设定库/全书规划）
     CommandIds.STORY_LINKAGE_BOARD,
     CommandIds.APPLY_DISTILL_BACKFLOW,

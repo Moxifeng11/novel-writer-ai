@@ -124,6 +124,8 @@ export const CommandIds = {
     SCENE_CONFIRM: 'novel-writer-scene-confirm',
     /** 章节大纲树：按卷/章/场景查看与编辑分卷大纲（含拖拽排序与回写） */
     CHAPTER_OUTLINE_TREE: 'novel-writer-chapter-outline-tree',
+    /** 故事结构：编辑长篇叙述结构/创作模式，保存后同步指南与提示词 */
+    STORY_STRUCTURE: 'novel-writer-story-structure',
 
     // ─── 版本管理类 ───
     /** 规划画布（事件节点 + 连线） */
