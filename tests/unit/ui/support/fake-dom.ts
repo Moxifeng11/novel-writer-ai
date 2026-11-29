@@ -13,6 +13,11 @@
  * ```
  */
 
+/** `data-foo-bar` → `fooBar`（HTML dataset 语义） */
+function datasetKey(attrName: string): string {
+    return attrName.slice(5).replace(/-([a-z])/g, (_m, ch: string) => ch.toUpperCase());
+}
+
 /** 通用假元素（Obsidian HTMLElement 扩展子集） */
 export class FakeEl {
     tagName: string;
@@ -22,6 +27,8 @@ export class FakeEl {
     value = '';
     innerHTML = '';
     attr: Record<string, string> = {};
+    /** `data-*` 的 camelCase 视图；与 setAttribute/getAttribute 双向同步 */
+    dataset: Record<string, string> = {};
     children: FakeEl[] = [];
     /** 父节点（remove() 需要从父的 children 里摘掉自己） */
     parent: FakeEl | null = null;
@@ -172,7 +179,10 @@ export class FakeEl {
 
     setAttribute(name: string, value: string): void {
         if (name === 'class') this.className = value;
-        else this.attr[name] = value;
+        else {
+            this.attr[name] = value;
+            if (name.startsWith('data-')) this.dataset[datasetKey(name)] = value;
+        }
     }
 
     /** Obsidian HTMLElement 扩展：setAttr 是 setAttribute 的别名 */
@@ -183,7 +193,14 @@ export class FakeEl {
 
     getAttribute(name: string): string | null {
         if (name === 'class') return this.className;
+        if (name.startsWith('data-')) return this.dataset[datasetKey(name)] ?? null;
         return this.attr[name] ?? null;
+    }
+
+    removeAttribute(name: string): void {
+        if (name === 'class') this.className = '';
+        else if (name.startsWith('data-')) delete this.dataset[datasetKey(name)];
+        else delete this.attr[name];
     }
 
     addClass(cls: string): this {
@@ -193,14 +210,27 @@ export class FakeEl {
         return this;
     }
 
+    removeClass(cls: string): this {
+        this.className = this.className.split(' ').filter((item) => item && item !== cls).join(' ');
+        return this;
+    }
+
     addEventListener(type: string, fn: (e: unknown) => void): void {
         const list = this.listeners.get(type) ?? [];
         list.push(fn);
         this.listeners.set(type, list);
     }
 
+    removeEventListener(type: string, fn: (e: unknown) => void): void {
+        const list = this.listeners.get(type);
+        if (!list) return;
+        this.listeners.set(type, list.filter((item) => item !== fn));
+    }
+
     dispatch(type: string, event: Record<string, unknown> = {}): void {
-        for (const fn of this.listeners.get(type) ?? []) fn({ preventDefault() {}, ...event });
+        for (const fn of this.listeners.get(type) ?? []) {
+            fn({ preventDefault() {}, stopPropagation() {}, ...event });
+        }
     }
 
     empty(): this {
