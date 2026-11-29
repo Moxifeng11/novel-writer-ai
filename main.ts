@@ -582,10 +582,6 @@ export interface NovelWriterSettings {
         newValue: number;
     }>;
     defaultWordCount: number;
-    /** @deprecated 仅兼容旧 data.json；字数门禁按 defaultWordCount × wordMinRatio，UI 已摘除 */
-    minWordCount?: number;
-    /** @deprecated 仅兼容旧 data.json；引擎无上限判定，UI 已摘除 */
-    maxWordCount?: number;
     enableAutoReview: boolean;
     enableAutoCorrect: boolean;
     enableAutoModelFallback: boolean;  // P0-13: AI断联时自动切换同端点下其他模型

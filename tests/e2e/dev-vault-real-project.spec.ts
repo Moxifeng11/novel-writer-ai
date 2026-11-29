@@ -359,4 +359,167 @@ test.describe('开发仓真实项目复核', () => {
             await session.close().catch(() => undefined);
         }
     });
+
+    test('关键设置项交互：模型开关/字数门禁/识别层', async () => {
+        const session = await launchObsidian({ path: DEV_VAULT });
+        const { page } = session;
+        const pageErrors: string[] = [];
+        let snapshot: {
+            providerId: string;
+            disabledModels: string[];
+            defaultWordCount: number;
+            wordMinRatio: number;
+            layers: string[];
+            vectorLayer: unknown;
+            llmLayer: unknown;
+        } | null = null;
+        try {
+            page.on('pageerror', (error) => pageErrors.push(error.message));
+            await waitForPluginLoaded(page);
+
+            const readSettings = () => page.evaluate(() => {
+                const plugin = (window as unknown as { app: any }).app.plugins.plugins['novel-writer-ai'];
+                const providerId = plugin.getCurrentProviderId();
+                const provider = (plugin.settings.customProviders || []).find((p: { id: string }) => p.id === providerId);
+                return {
+                    providerId,
+                    disabledModels: [...(provider?.disabledModels || [])],
+                    defaultWordCount: plugin.settings.defaultWordCount,
+                    wordMinRatio: plugin.settings.wordMinRatio,
+                    layers: [...(plugin.settings.characterRecognitionLayers || [])],
+                    vectorLayer: JSON.parse(JSON.stringify(plugin.settings.vectorLayer || {})),
+                    llmLayer: JSON.parse(JSON.stringify(plugin.settings.llmLayer || {})),
+                };
+            });
+            const snapshotRead = await readSettings();
+            snapshot = snapshotRead;
+
+            const findSettingsPage = async () => {
+                const deadline = Date.now() + 20_000;
+                while (Date.now() < deadline) {
+                    for (const candidate of page.context().pages()) {
+                        if (await candidate.locator('.nw-settings-tabbar').count() > 0) return candidate;
+                    }
+                    await page.waitForTimeout(250);
+                }
+                return null;
+            };
+            const openTab = async (tabId: string) => {
+                await page.evaluate((id) => {
+                    const plugin = (window as unknown as { app: any }).app.plugins.plugins['novel-writer-ai'];
+                    plugin.openSettingsTab(id);
+                }, tabId);
+                const settingsPage = await findSettingsPage();
+                expect(settingsPage).not.toBeNull();
+                settingsPage!.on('pageerror', (error) => pageErrors.push('settings:' + error.message));
+                await settingsPage!.waitForSelector(
+                    `.nw-settings-tab[data-tab-id="${tabId}"].active`,
+                    { timeout: 15_000 },
+                );
+                return settingsPage!;
+            };
+
+            // 1) API：关闭/恢复一个非默认模型的勾选
+            const api = await openTab('api');
+            await api.waitForSelector('.nw-api-model-row', { timeout: 15_000 });
+            const modelRows = api.locator('.nw-api-model-row');
+            if (await modelRows.count() >= 2) {
+                const row = modelRows.nth(1);
+                const modelId = (await row.locator('.nw-api-model-id').first().textContent() || '').trim();
+                expect(modelId.length).toBeGreaterThan(0);
+                const checkbox = row.locator('input[type=checkbox]').first();
+                const wasDisabled = await page.evaluate((id) => {
+                    const plugin = (window as unknown as { app: any }).app.plugins.plugins['novel-writer-ai'];
+                    return (plugin.settings.customProviders || []).some(
+                        (p: { disabledModels?: string[] }) => (p.disabledModels || []).includes(id),
+                    );
+                }, modelId);
+                await checkbox.click();
+                await page.waitForFunction(({ id, expected }) => {
+                    const plugin = (window as unknown as { app: any }).app.plugins.plugins['novel-writer-ai'];
+                    const disabled = (plugin.settings.customProviders || []).some(
+                        (p: { disabledModels?: string[] }) => (p.disabledModels || []).includes(id),
+                    );
+                    return disabled === expected;
+                }, { id: modelId, expected: !wasDisabled }, { timeout: 10_000 });
+                await checkbox.click();
+                await page.waitForFunction(({ id, expected }) => {
+                    const plugin = (window as unknown as { app: any }).app.plugins.plugins['novel-writer-ai'];
+                    const disabled = (plugin.settings.customProviders || []).some(
+                        (p: { disabledModels?: string[] }) => (p.disabledModels || []).includes(id),
+                    );
+                    return disabled === expected;
+                }, { id: modelId, expected: wasDisabled }, { timeout: 10_000 });
+            }
+
+            // 2) writing：目标 3200 × 最低比例 0.8 → 门禁提示 2560
+            // 后续都在同一个设置窗口内切组/切页签，避免重复 openSettingsTab 产生多个设置窗口
+            await api.click('.nw-settings-group[data-group-id="writing"]');
+            await api.click('.nw-settings-tab[data-tab-id="writing"]');
+            await api.waitForSelector('.nw-settings-tab[data-tab-id="writing"].active', { timeout: 10_000 });
+            const writing = api;
+            const defaultInput = writing.locator('.setting-item')
+                .filter({ hasText: '默认字数' }).first().locator('input[type=text]').first();
+            await defaultInput.fill('3200');
+            await defaultInput.press('Tab');
+            const ratioInput = writing.locator('.setting-item')
+                .filter({ hasText: '步骤最低字数比例' }).first().locator('input[type=text]').first();
+            await ratioInput.fill('0.8');
+            await ratioInput.press('Tab');
+            await expect(writing.locator('.nw-warning-text').first()).toContainText('2560');
+            await expect(writing.locator('.nw-warning-text').first()).toContainText('3200');
+
+            // 3) recognition：关闭/开启向量层，状态从设置窗口的 opener（主窗口）读取
+            await api.click('.nw-settings-group[data-group-id="rules"]');
+            await api.click('.nw-settings-tab[data-tab-id="recognition"]');
+            await api.waitForSelector('.nw-settings-tab[data-tab-id="recognition"].active', { timeout: 10_000 });
+            const recognition = api;
+            const readLayersFromPopout = () => recognition.evaluate(() => {
+                const app = (window as unknown as { opener?: { app?: any } }).opener?.app;
+                const plugin = app?.plugins?.plugins?.['novel-writer-ai'];
+                return [...(plugin?.settings?.characterRecognitionLayers || [])] as string[];
+            });
+
+            const vectorToggle = recognition.locator('.setting-item')
+                .filter({ hasText: '向量层' }).first().locator('input[type=checkbox]').first();
+            const beforeLayers = await readLayersFromPopout();
+            await vectorToggle.click();
+            await recognition.waitForFunction((hadVector) => {
+                const app = (window as unknown as { opener?: { app?: any } }).opener?.app;
+                const plugin = app?.plugins?.plugins?.['novel-writer-ai'];
+                return (plugin?.settings?.characterRecognitionLayers || []).includes('vector') !== hadVector;
+            }, beforeLayers.includes('vector'), { timeout: 10_000 });
+            expect((await readLayersFromPopout()).includes('vector')).toBe(!beforeLayers.includes('vector'));
+
+            // 再点一次还原，验证开关是双向可用的
+            await recognition.locator('.setting-item')
+                .filter({ hasText: '向量层' }).first().locator('input[type=checkbox]').first().click();
+            await recognition.waitForFunction((hadVector) => {
+                const app = (window as unknown as { opener?: { app?: any } }).opener?.app;
+                const plugin = app?.plugins?.plugins?.['novel-writer-ai'];
+                return (plugin?.settings?.characterRecognitionLayers || []).includes('vector') === hadVector;
+            }, beforeLayers.includes('vector'), { timeout: 10_000 });
+
+            expect(pageErrors.filter(message => /novel-writer/i.test(message))).toEqual([]);
+            await writing.screenshot({ path: 'docs/audits/dev-vault-settings-interaction.png' });
+            await recognition.keyboard.press('Escape').catch(() => undefined);
+        } finally {
+            // 还原本轮改动的设置（避免污染后续开发仓验证）
+            if (snapshot) {
+                await page.evaluate(async (snap) => {
+                    const plugin = (window as unknown as { app: any }).app.plugins.plugins['novel-writer-ai'];
+                    plugin.settings.defaultWordCount = snap.defaultWordCount;
+                    plugin.settings.wordMinRatio = snap.wordMinRatio;
+                    plugin.settings.characterRecognitionLayers = snap.layers;
+                    plugin.settings.vectorLayer = snap.vectorLayer;
+                    plugin.settings.llmLayer = snap.llmLayer;
+                    const provider = (plugin.settings.customProviders || [])
+                        .find((p: { id: string }) => p.id === snap.providerId);
+                    if (provider) provider.disabledModels = snap.disabledModels;
+                    await plugin.saveSettings();
+                }, snapshot).catch(() => undefined);
+            }
+            await session.close().catch(() => undefined);
+        }
+    });
 });

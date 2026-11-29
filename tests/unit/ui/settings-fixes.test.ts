@@ -15,6 +15,7 @@ import type { SettingsSectionHost } from '@/ui/settings/section-base';
 
 type LayerSync = {
     syncRecognitionLayer(layer: 'rule' | 'vector' | 'llm', enabled: boolean): void;
+    restoreRecognitionParams(layer: 'vector' | 'llm'): void;
 };
 type ModelSync = { syncAvailableModels(providerId: string): void };
 
@@ -63,6 +64,30 @@ describe('角色识别层开关同步', () => {
         section.syncRecognitionLayer('vector', false);
         expect(settings.characterRecognitionLayers).not.toContain('vector');
         expect((settings.vectorLayer as { enabled: boolean }).enabled).toBe(false);
+    });
+
+    it('恢复默认参数只重置阈值/批大小，不改变层开关', () => {
+        const settings: Record<string, unknown> = {
+            characterRecognitionLayers: ['rule'],
+            vectorLayer: { enabled: false, semanticFilterThreshold: 0.9, mergeSimilarityThreshold: 0.95 },
+            llmLayer: { enabled: true, verifyBatchSize: 5, titleBatchSize: 2, minConfidence: 0.9 },
+        };
+        const section = new RecognitionSection(makeHost(settings)) as unknown as LayerSync;
+
+        section.restoreRecognitionParams('vector');
+        expect(settings.vectorLayer).toMatchObject({
+            enabled: false,
+            semanticFilterThreshold: 0.5,
+            mergeSimilarityThreshold: 0.85,
+        });
+
+        section.restoreRecognitionParams('llm');
+        expect(settings.llmLayer).toMatchObject({
+            enabled: true,
+            verifyBatchSize: 20,
+            titleBatchSize: 8,
+            minConfidence: 0.3,
+        });
     });
 });
 

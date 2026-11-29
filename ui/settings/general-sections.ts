@@ -910,6 +910,11 @@ export class RecognitionSection extends SettingsSection {
                     this.refresh();
                 }));
 
+        section.createDiv({
+            cls: 'setting-item-description',
+            text: t('settings.general.recParamsKept'),
+        });
+
         const ruleLayer = this.plugin.settings.ruleLayer || {
             minMentionCount: 5,
             enableFreqFilter: true,
@@ -985,6 +990,16 @@ export class RecognitionSection extends SettingsSection {
 
         if (layers.includes('vector')) {
             new Setting(section)
+                .setName(t('settings.general.recRestoreParamsName'))
+                .setDesc(t('settings.general.recRestoreParamsDesc'))
+                .addButton(btn => btn
+                    .setButtonText(t('settings.general.recRestoreParamsBtn'))
+                    .onClick(async () => {
+                        this.restoreRecognitionParams('vector');
+                        await this.plugin.saveSettings();
+                        this.refresh();
+                    }));
+            new Setting(section)
                 .setName(t('settings.general.recSemanticName'))
                 .setDesc(t('settings.general.recSemanticDesc', { value: vectorLayer.semanticFilterThreshold.toFixed(2) }))
                 .addSlider(slider => {
@@ -1025,6 +1040,16 @@ export class RecognitionSection extends SettingsSection {
         section.createEl('h4', { text: t('settings.general.recLlmTitle'), cls: 'nw-st-h4--section' });
 
         if (layers.includes('llm')) {
+            new Setting(section)
+                .setName(t('settings.general.recRestoreParamsName'))
+                .setDesc(t('settings.general.recRestoreParamsDesc'))
+                .addButton(btn => btn
+                    .setButtonText(t('settings.general.recRestoreParamsBtn'))
+                    .onClick(async () => {
+                        this.restoreRecognitionParams('llm');
+                        await this.plugin.saveSettings();
+                        this.refresh();
+                    }));
             new Setting(section)
                 .setName(t('settings.general.recVerifyBatchName'))
                 .setDesc(t('settings.general.recVerifyBatchDesc'))
@@ -1074,6 +1099,30 @@ export class RecognitionSection extends SettingsSection {
                     });
                 });
         }
+    }
+
+    /**
+     * 恢复某层的参数默认值（不改变层开关）。
+     *
+     * @param layer - 层名
+     */
+    private restoreRecognitionParams(layer: 'vector' | 'llm'): void {
+        if (layer === 'vector') {
+            this.plugin.settings.vectorLayer = {
+                ...(this.plugin.settings.vectorLayer
+                    || { enabled: true, semanticFilterThreshold: 0.5, mergeSimilarityThreshold: 0.85 }),
+                semanticFilterThreshold: 0.5,
+                mergeSimilarityThreshold: 0.85,
+            };
+            return;
+        }
+        this.plugin.settings.llmLayer = {
+            ...(this.plugin.settings.llmLayer
+                || { enabled: false, verifyBatchSize: 20, titleBatchSize: 8, minConfidence: 0.3 }),
+            verifyBatchSize: 20,
+            titleBatchSize: 8,
+            minConfidence: 0.3,
+        };
     }
 
     /**
