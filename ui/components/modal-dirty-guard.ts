@@ -44,15 +44,19 @@ export class ModalDirtyGuard {
     private closeIntercepted = false;
     /** 确认框是否已弹出：防 Esc 连按叠加出第二个确认框 */
     private confirming = false;
+    /** 当前守卫的 Modal 根节点（用于单抽屉管理器判断是否有未保存编辑） */
+    private modalEl: HTMLElement | null = null;
 
     /** 有任何输入/变更时调用 */
     markDirty(): void {
         this.dirty = true;
+        this.modalEl?.addClass('is-dirty');
     }
 
     /** 保存成功 / 用户明确取消后调用（此后 close 不再询问） */
     markClean(): void {
         this.dirty = false;
+        this.modalEl?.removeClass('is-dirty');
     }
 
     get isDirty(): boolean {
@@ -71,6 +75,7 @@ export class ModalDirtyGuard {
     attach(modal: Modal, app: App): () => void {
         if (this.closeIntercepted) return () => undefined;
         this.closeIntercepted = true;
+        this.modalEl = modal.modalEl;
         const originalClose = modal.close.bind(modal);
         const guarded = (): void => {
             if (!this.dirty) {
@@ -101,6 +106,7 @@ export class ModalDirtyGuard {
         return () => {
             modal.close = originalClose;
             this.closeIntercepted = false;
+            this.modalEl = null;
         };
     }
 }

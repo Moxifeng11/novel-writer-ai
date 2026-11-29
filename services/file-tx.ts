@@ -24,6 +24,7 @@ import {
     type FileTxOp,
 } from '@/shared/file-tx-model';
 import { hardDeleteVaultPath } from '@/shared/file-removal';
+import { withWriteLocks } from '@/shared/write-lock';
 
 const log = createLogger('FileTx');
 
@@ -51,6 +52,26 @@ export class FileTxService {
      * @returns 事务日志（已提交）
      */
     async run(project: string, writes: readonly FileTxWrite[]): Promise<FileTxJournal> {
+        // 所有目标先取得同一组路径锁，再在锁内重读 before、写事务日志和应用更改。
+        // 这样调用方即使在外部准备了快照，也不会被本事务用旧内容覆盖。
+        const paths = [...new Set(writes.map((write) => write.path))].sort();
+        return withWriteLocks(paths, () => this.runLocked(project, writes));
+    }
+
+    /**
+     * 在调用方已持有目标路径锁时执行事务。
+     *
+     * 用于「读最新内容 → 内存合并 → 事务写回」必须在同一临界区的场景
+     * （如蒸馏回写读取多张实体卡后再写权威表）。调用方必须对 writes 的全部路径
+     * 使用 `withWriteLocks`，否则会与其它写入者竞争。
+     *
+     * @param project - 项目路径（决定日志目录）
+     * @param writes - 目标文件与内容
+     * @returns 事务日志（已提交）
+     * @example
+     * await withWriteLocks(paths, () => new FileTxService(app).runLocked(project, writes));
+     */
+    async runLocked(project: string, writes: readonly FileTxWrite[]): Promise<FileTxJournal> {
         const ops: FileTxOp[] = [];
         for (const write of writes) {
             ops.push({ path: write.path, content: write.content, before: await this.readBefore(write.path) });

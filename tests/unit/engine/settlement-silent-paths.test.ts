@@ -159,7 +159,7 @@ describe('结算静默路径可见化（DSH-20261113-23）', () => {
             settleStep_updateGrowth: (ctx: Record<string, unknown>) => Promise<void>;
         };
         const result = { updatedGrowth: 0, missingEntities: [] as Array<{ category: string; name: string; field: string }> };
-        const journal = { recordAppend: vi.fn(), recordField: vi.fn() };
+        const journal = { recordAppend: vi.fn(), recordField: vi.fn(), ensureDurable: vi.fn(async () => undefined) };
         await engineAny.settleStep_updateGrowth({
             journal,
             project: '长篇小说/测试项目',
@@ -246,7 +246,7 @@ describe('结算静默路径可见化（DSH-20261113-23）', () => {
         };
         const ctx: Record<string, unknown> = {
             snapshots: new Map<string, Map<string, unknown>>(),
-            journal: { recordField: vi.fn() },
+            journal: { recordField: vi.fn(), ensureDurable: vi.fn(async () => undefined) },
             snapshotIncomplete: false,
         };
         const file = (files as unknown as { has: (p: string) => boolean }) && null;
@@ -257,7 +257,7 @@ describe('结算静默路径可见化（DSH-20261113-23）', () => {
         fileManager.processFrontMatter = vi.fn(async () => { throw new Error('磁盘读取异常'); });
         const missingFile = new TFile();
         (missingFile as unknown as { path: string }).path = '长篇小说/测试项目/01-世界架构/人物/张三.md';
-        await engineAny.snapshotField(ctx, missingFile, '当前情绪');
+        await expect(engineAny.snapshotField(ctx, missingFile, '当前情绪')).rejects.toThrow('回滚快照失败');
         expect(ctx.snapshotIncomplete).toBe(true);
     });
 });

@@ -160,6 +160,8 @@ export class SettingsService {
 
     /** v4.27：最近一次启动时未完成的设置迁移（null = 正常） */
     private migrationIncomplete: { fromVersion: number; toVersion: number; error?: string } | null = null;
+    /** 磁盘配置来自更高 schema：未知字段必须原样保留，版本号不得降级 */
+    private sourceSchemaVersion = CURRENT_SCHEMA_VERSION;
     /** 磁盘上仍为 v1（`aes256:`）的密钥条数：下次有口令时自动升级为 v2 */
     private legacySecretCountValue = 0;
 
@@ -195,11 +197,15 @@ export class SettingsService {
         const rawData = (await this.deps.loadData()) as Record<string, unknown>;
         const outcome = migrateSettingsWithStatus(rawData);
         const migratedData = outcome.data;
+        const rawSchemaVersion = Number(rawData?.schemaVersion);
+        this.sourceSchemaVersion = Number.isFinite(rawSchemaVersion) && rawSchemaVersion > 0
+            ? rawSchemaVersion
+            : CURRENT_SCHEMA_VERSION;
         // v4.27：迁移未完成时不回写 schemaVersion（旧实现会把失败盖章为已完成，永不重试）
         this.migrationIncomplete = outcome.completed ? null : { ...outcome };
         // D5：统一深合并。旧配置缺失的嵌套字段回落默认值；数组整体替换；undefined 不覆盖。
         const defaults = getDefaultSettings();
-        const settings = deepMergeSettings(defaults, migratedData) as NovelWriterSettings;
+        const settings = deepMergeSettings<NovelWriterSettings>(defaults, migratedData);
         const rawUpdateRepo = (migratedData as Record<string, unknown> | null | undefined)?.updateGithubRepo;
         const normalizedUpdateRepo = normalizeUpdateGithubRepo(typeof rawUpdateRepo === 'string' ? rawUpdateRepo : undefined);
         const updateRepoChanged = typeof rawUpdateRepo === 'string' && rawUpdateRepo !== normalizedUpdateRepo;
@@ -270,6 +276,12 @@ export class SettingsService {
         if (!outcome.completed) {
             // 迁移失败：保留磁盘原文件（不写 schemaVersion），交给下次启动重试
             log.warn('[SettingsService] 设置迁移未完成，跳过回写以保留原始数据:', outcome.error || `停在 v${outcome.toVersion}`);
+            return;
+        }
+        if (this.sourceSchemaVersion > CURRENT_SCHEMA_VERSION) {
+            // 更高版本配置：unknown 字段与新语义由更新版本负责。启动时不做自动回写，
+            // 避免把 schemaVersion 降回当前版本、把未来字段按旧形状重写。
+            log.warn(`[SettingsService] 磁盘配置来自更高版本 v${this.sourceSchemaVersion}，跳过自动回写`);
             return;
         }
         // v1 密文只在已有会话口令时自动升级；无口令时保存会触发口令框，
@@ -421,8 +433,13 @@ export class SettingsService {
                 ? { ...settings.canonResearch, apiKey: encryptedCanonKey }
                 : settings.canonResearch,
         };
-        const dataToSave = this.migrationIncomplete
-            ? { ...baseData, schemaVersion: this.migrationIncomplete.toVersion }
+        const targetVersion = Math.max(
+            CURRENT_SCHEMA_VERSION,
+            this.sourceSchemaVersion,
+            this.migrationIncomplete?.toVersion ?? 0,
+        );
+        const dataToSave = this.migrationIncomplete || targetVersion > CURRENT_SCHEMA_VERSION
+            ? { ...baseData, schemaVersion: targetVersion }
             : withCurrentVersion(baseData);
         // 双写缓存
         if (this.deps.cacheManager && settings.panelLayout) {

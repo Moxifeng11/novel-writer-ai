@@ -96,6 +96,36 @@ describe('applyDistillProtocolBackflow', () => {
         expect(after.length).toBeGreaterThanOrEqual(before.length);
     });
 
+    it('权威账本存在但读失败：中止回写，不覆盖旧数据', async () => {
+        const promisePath = pjPromiseLedger(PROJECT);
+        await fs.write(promisePath, '# 承诺账本\n\n| 1 | 旧承诺 | 悬念 | 第1章 | 甲 | 第3章 | open | 第1章 | 保留 |\n');
+        const original = await fs.read(promisePath);
+        let failPromiseRead = true;
+        const brokenFs = new class extends MockFileSystem {
+            async read(path: string): Promise<string> {
+                if (failPromiseRead && path === promisePath) throw new Error('模拟账本读取失败');
+                return super.read(path);
+            }
+        }();
+        await brokenFs.mkdir(CHAR_DIR);
+        await brokenFs.write(`${CHAR_DIR}/林昭.md`, characterContent());
+        await brokenFs.write(promisePath, original);
+        const writes: Array<{ path: string; content: string }> = [];
+
+        await expect(applyDistillProtocolBackflow(
+            {} as never,
+            brokenFs,
+            PROJECT,
+            '第3章',
+            3,
+            parseDistillProtocol(RAW),
+            { writeMany: async (items) => { writes.push(...items); } },
+        )).rejects.toThrow('读取承诺账本失败');
+        expect(writes).toEqual([]);
+        failPromiseRead = false;
+        expect(await brokenFs.read(promisePath)).toBe(original);
+    });
+
     it('人物不存在时计入 characterSkipped，不抛错', async () => {
         const protocol = parseDistillProtocol(RAW.replace(/林昭/g, '不存在的人'));
         const result = await applyDistillProtocolBackflow({} as never, fs, PROJECT, '第3章', 3, protocol, { writeMany });

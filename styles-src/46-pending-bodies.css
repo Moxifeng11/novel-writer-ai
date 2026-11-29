@@ -89,3 +89,19 @@
     color: var(--text-muted);
     font-size: 13px;
 }
+
+@media (max-width: 760px) {
+    .nw-pending-bodies-content {
+        flex-direction: column;
+    }
+
+    .nw-pending-bodies-list {
+        flex: 0 0 auto;
+        max-height: 28vh;
+    }
+
+    .nw-pending-bodies-detail {
+        flex: 1 1 auto;
+        min-height: 240px;
+    }
+}

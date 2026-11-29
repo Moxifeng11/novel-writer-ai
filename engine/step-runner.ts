@@ -728,15 +728,23 @@ export class StepRunner {
         } catch {
             state = null;
         }
+        const recordPath = distillRecordPathForBody(bodyPath);
         const shouldRun = async (): Promise<boolean> => {
             if (isDistillFresh(state, bodyHash)) {
                 try {
-                    return !(await fs.exists(distillRecordPathForBody(bodyPath)));
+                    return !(await fs.exists(recordPath));
                 } catch {
                     return false;
                 }
             }
             if (state?.status === 'processing' && !isDistillProcessingExpired(state)) return false;
+            // 状态缺失/过期时也要先看侧车：正文里已有的蒸馏块已经生成侧车，
+            // 再调一次模型只会覆盖它（writeback 下还会二次回写权威数据）。
+            try {
+                if (await fs.exists(recordPath)) return false;
+            } catch {
+                return false;
+            }
             return true;
         };
 
@@ -754,8 +762,8 @@ export class StepRunner {
                 startedAt: new Date().toISOString(),
             });
             const outcome = await runAutoDistillOnce({
-                hasRecord: async () => false,
-                shouldRun: async () => true,
+                hasRecord: async () => fs.exists(recordPath).catch(() => false),
+                shouldRun,
                 callAI: async (systemPrompt, userPrompt) => {
                     const result = await this.callAIWithRetry(
                         systemPrompt,
@@ -2074,10 +2082,29 @@ ${userPrompt}`),
                     this.callbacks.showSuccess(successMessage);
                 }
             } else {
-                log.warn(`[StepRunner] ${stepKey} 文件写入失败，stepCompleted 未标记`);
-                const message = `❌ ${currentStep.label} 保存失败，请重试`;
-                this.reportFailure({ stepKey, stepLabel, message, kind: 'save' });
-                this.callbacks.showError(message);
+                const pendingPath = stepKey === STEP_KEYS.BODY_GENERATION
+                    ? this.resultSaver.getLastPendingBodyPath()
+                    : null;
+                if (pendingPath) {
+                    // 用户开启正文确认：不是写失败，而是生成结果停在待确认区。
+                    // 不标记步骤完成，避免导航/结算把未采用的新稿当成正文。
+                    const message = `⏳ ${currentStep.label} 已进入待确认区：${pendingPath}`;
+                    log.info(`[StepRunner] ${stepKey} 已进入待确认区，正文未修改: ${pendingPath}`);
+                    this.reportFailure({
+                        stepKey,
+                        stepLabel,
+                        message,
+                        kind: 'pending',
+                        retryable: false,
+                        detail: pendingPath,
+                    });
+                    this.callbacks.showNotice(message, 8000);
+                } else {
+                    log.warn(`[StepRunner] ${stepKey} 文件写入失败，stepCompleted 未标记`);
+                    const message = `❌ ${currentStep.label} 保存失败，请重试`;
+                    this.reportFailure({ stepKey, stepLabel, message, kind: 'save' });
+                    this.callbacks.showError(message);
+                }
             }
 
             // analysisReport 成功落盘后记录会话快照（供分析历史/对比）

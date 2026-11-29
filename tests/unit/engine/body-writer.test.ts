@@ -480,6 +480,40 @@ describe('BodyWriter — 覆盖前备份（P0-3）', () => {
     });
 
     // 数据安全口径（2026-11-15）：备份失败时必须阻断覆盖，否则唯一原稿会被静默替换
+    it('已存在正文读取失败时 fail closed：不备份、不覆盖原稿', async () => {
+        await fs.write(P_FAIL, '---\nstatus: written\n---\n\n唯一原稿。');
+        const spy = spySaveVersion();
+        let failRead = false;
+        let writesAfterFailure = 0;
+        const failingFs = new class extends MockFileSystem {
+            async read(path: string): Promise<string> {
+                if (failRead && path === P_FAIL) throw new Error('模拟短暂磁盘读取失败');
+                return super.read(path);
+            }
+            async write(path: string, content: string): Promise<void> {
+                if (failRead) writesAfterFailure += 1;
+                return super.write(path, content);
+            }
+        }();
+        failingFs.setFile('项目/作品信息.md', '# 项目');
+        failingFs.setFile(P_FAIL, '---\nstatus: written\n---\n\n唯一原稿。');
+        failRead = true;
+        const writer = new BodyWriter({ app: makeApp(), fs: failingFs, frontmatter });
+
+        await expect(writer.write({
+            path: P_FAIL,
+            raw: '# 第11章 新稿\n\n不能覆盖的输出。',
+            chapterNum: 11,
+            chapterName: '第11章',
+            project: '项目',
+            writingMode: 'pipeline',
+            contract: DEFAULT_BODY_FORMAT,
+        })).rejects.toThrow(/已阻止覆盖以保护原稿/);
+
+        expect(spy).not.toHaveBeenCalled();
+        expect(writesAfterFailure).toBe(0);
+    });
+
     it('版本服务抛错时阻断覆盖，原稿保留且本次内容另存旁路草稿', async () => {
         await fs.write(P_FAIL, '---\nstatus: written\n---\n\n旧正文。');
         const spy = spySaveVersion();

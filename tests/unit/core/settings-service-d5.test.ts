@@ -107,6 +107,23 @@ describe('SettingsService.loadSettings — D5 迁移回写', () => {
 
         expect(saved).toHaveLength(0);
     });
+
+    it('更高版本配置：启动不回写，显式保存不降级且保留未知字段', async () => {
+        const futureVersion = CURRENT_SCHEMA_VERSION + 10;
+        const { service, saved, current } = createService({
+            schemaVersion: futureVersion,
+            futureOnlyField: 'keep-me',
+        });
+
+        await service.loadSettings();
+        expect(saved).toHaveLength(0);
+
+        await service.saveSettings();
+        const written = saved[saved.length - 1];
+        expect(written.schemaVersion).toBe(futureVersion);
+        expect(written.futureOnlyField).toBe('keep-me');
+        expect(current()).toBeDefined();
+    });
 });
 
 describe('SettingsService — 密钥不降级（2026-10-29 修复 API Key 失效）', () => {

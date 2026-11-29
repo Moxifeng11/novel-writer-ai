@@ -1378,7 +1378,8 @@ export class FullWriterView extends ItemView {
             vars: this.vars,
             isLoading: this.isLoading,
             buildTemplateVars: () => this.buildTemplateVars(),
-            saveStepResult: async (key, content, meta) => { await this.stepRunner.saveStepResult(key, content, this.chapDir, this.chapterName, this.volume, meta); },
+            saveStepResult: (key, content, meta) =>
+                this.stepRunner.saveStepResult(key, content, this.chapDir, this.chapterName, this.volume, meta),
             renderInContainer: (c) => this.renderInContainer(c),
             refreshAfterStep: () => this.refreshAfterStep(),
             setIsLoading: (v) => {

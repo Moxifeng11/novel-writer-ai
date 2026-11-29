@@ -44,7 +44,10 @@ export class SettlementJournalStore {
      */
     async save(chapterName: string, entries: readonly JournalEntry[]): Promise<void> {
         const path = this.pathOf(chapterName);
-        if (entries.length === 0) return;
+        if (entries.length === 0) {
+            await this.clear(chapterName);
+            return;
+        }
         const payload: SettlementJournalPayload = { version: 1, chapterName, startedAt: Date.now(), entries: [...entries] };
         const dir = path.split('/').slice(0, -1).join('/');
         if (dir && !this.app.vault.getAbstractFileByPath(dir)) {
@@ -64,7 +67,7 @@ export class SettlementJournalStore {
     async clear(chapterName: string): Promise<void> {
         const path = this.pathOf(chapterName);
         const file = this.app.vault.getAbstractFileByPath(path);
-        if (file instanceof TFile) await hardDeleteVaultPath(this.app, file.path).catch(() => undefined); // silent-ok: 删除失败不影响结算结果
+        if (file instanceof TFile) await hardDeleteVaultPath(this.app, file.path);
     }
 
     /**

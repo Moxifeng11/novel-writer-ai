@@ -17,6 +17,7 @@ export type StepFailureKind =
     | 'save'
     | 'incomplete'
     | 'truncated'
+    | 'pending'
     | 'exception'
     | 'cancelled';
 
@@ -71,6 +72,7 @@ const SUGGESTIONS: Record<StepFailureKind, string> = {
     save: '检查章节目录写权限与磁盘空间，然后点击「重试本步」；已生成内容会保留在日志中。',
     incomplete: '按缺失项补齐内容后重试本步；若模型输出上限不足，可提高该任务输出上限或分段生成。',
     truncated: '提高该步骤的模型输出上限，或先缩短输入后重试；已保存的草稿不会丢失。',
+    pending: '正文已写入待确认区（原正文未修改）。打开「待确认正文」预览后采用或弃用；采用后再继续结算。',
     exception: '展开执行日志查看堆栈；若为网络/解析异常可直接重试，连续失败请检查控制台错误。',
     cancelled: '任务已取消；点击「重试本步」可继续，已完成步骤不会重复执行。',
 };

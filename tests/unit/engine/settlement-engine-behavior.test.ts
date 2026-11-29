@@ -158,6 +158,11 @@ function makeHarness(
             getAbstractFileByPath: (path: string) => fileObjs.get(path) || (folders.has(path) ? new TFolder() : null),
             read: async (file: TFile) => fs.read(file.path),
             modify: async (file: TFile, content: string) => fs.write(file.path, content),
+            createFolder: async (path: string) => { folders.add(path); },
+            create: async (path: string, content: string) => {
+                files.set(path, content);
+                return ensureFileObj(path);
+            },
         },
         // 结算内的信息债刷新会读章节 frontmatter；内存测试不提供真实索引
         metadataCache: { getFileCache: () => null },
@@ -522,7 +527,7 @@ DELETE_ENTITY: 人物 | 甲`;
             path: string,
         ) => Promise<string>;
 
-        await record.call(h.engine, ctx, CHAR_PATH);
+        await expect(record.call(h.engine, ctx, CHAR_PATH)).rejects.toThrow('回滚快照失败');
 
         // 旧实现会把「存在但读失败」当成新建 → 回滚时删除用户已有文件
         expect(ctx.createdFiles).not.toContain(CHAR_PATH);

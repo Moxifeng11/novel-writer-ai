@@ -34,4 +34,44 @@ describe('ProjectRenameService — 元数据迁移', () => {
         expect(await app.vault.adapter.exists(pluginStylePatternsFile('新名'))).toBe(true);
         expect(await app.vault.adapter.exists(pluginPreferenceFile('旧名'))).toBe(false);
     });
+
+    it('不安全名称（路径穿越/分隔符）在服务边界拒绝', async () => {
+        const app = new App() as any;
+        await app.vault.createFolder('旧名');
+        const renameFile = vi.fn();
+        app.fileManager = { renameFile };
+
+        await expect(new ProjectRenameService(app).rename('旧名', '../逃逸')).rejects.toThrow('项目名称不合法');
+        await expect(new ProjectRenameService(app).rename('旧名', 'a/b')).rejects.toThrow('项目名称不合法');
+        expect(renameFile).not.toHaveBeenCalled();
+    });
+
+    it('同名不改名，保留项目路径', async () => {
+        const app = new App() as any;
+        await app.vault.createFolder('旧名');
+        const renameFile = vi.fn();
+        app.fileManager = { renameFile };
+
+        const result = await new ProjectRenameService(app).rename('旧名', '旧名');
+        expect(result.success).toBe(true);
+        expect(result.newProject).toBe('旧名');
+        expect(renameFile).not.toHaveBeenCalled();
+    });
+
+    it('模式库项目：按项目 ID 键迁移偏好与风格文件', async () => {
+        const app = new App() as any;
+        await app.vault.createFolder('长篇小说/书A');
+        await app.vault.write('长篇小说/书A/.project', '# 书A\n');
+        await app.vault.adapter.write(pluginPreferenceFile('长篇小说/书A'), '{"id":1}');
+        await app.vault.adapter.write(pluginStylePatternsFile('长篇小说/书A'), '{"id":2}');
+        const renameFile = vi.fn(async (folder: TFolder, newPath: string) => { folder.path = newPath; });
+        app.fileManager = { renameFile };
+
+        const result = await new ProjectRenameService(app).rename('长篇小说/书A', '书B');
+
+        expect(result.newProject).toBe('长篇小说/书B');
+        expect(await app.vault.adapter.exists(pluginPreferenceFile('长篇小说/书B'))).toBe(true);
+        expect(await app.vault.adapter.exists(pluginStylePatternsFile('长篇小说/书B'))).toBe(true);
+        expect(await app.vault.adapter.exists(pluginPreferenceFile('长篇小说/书A'))).toBe(false);
+    });
 });

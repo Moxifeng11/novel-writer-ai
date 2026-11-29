@@ -48,7 +48,11 @@ export class OpeningExploreModal extends Modal {
     /** 打开时加载。 */
     onOpen(): void {
         this.modalEl.addClass('nw-scope', 'nw-modal');
-        prepareSideDrawer(this);
+        if (!prepareSideDrawer(this)) {
+            new Notice(t('sideDrawer.finishCurrent'));
+            this.close();
+            return;
+        }
         this.titleEl.setText(t('openingExplore.title'));
         this.contentEl.empty();
         this.contentEl.addClass('nw-opening-explore');
@@ -89,6 +93,13 @@ export class OpeningExploreModal extends Modal {
             const done = Boolean(String(this.answers[step.id] ?? '').trim());
             const row = this.listEl!.createDiv({
                 cls: `nw-opening-explore-step${index === this.current ? ' is-active' : ''}${done ? ' is-done' : ''}${unlocked ? '' : ' is-locked'}`,
+            });
+            row.tabIndex = 0;
+            row.setAttribute('role', 'button');
+            row.addEventListener('keydown', (event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                void this.goTo(index);
             });
             row.createSpan({ cls: 'nw-opening-explore-step-no', text: String(index + 1) });
             row.createSpan({ cls: 'nw-opening-explore-step-title', text: t(step.titleKey) });
@@ -151,28 +162,30 @@ export class OpeningExploreModal extends Modal {
             new Notice(t('openingExplore.locked', { steps: missing.join(', ') }));
             return;
         }
-        await this.saveDraft();
+        if (!(await this.saveDraft())) return;
         this.current = index;
         this.draft = this.answers[target.id] ?? '';
         this.render();
     }
 
     /** 保存当前草稿，可选提示 */
-    private async saveDraft(notify = false): Promise<void> {
-        if (this.saving) return;
+    private async saveDraft(notify = false): Promise<boolean> {
+        if (this.saving) return false;
         const step = OPENING_EXPLORE_STEPS[this.current];
-        if (!this.isUnlocked(step.id)) return;
+        if (!this.isUnlocked(step.id)) return false;
         if (this.draft === (this.answers[step.id] ?? '')) {
             if (notify) new Notice(t('openingExplore.saved'));
-            return;
+            return true;
         }
         this.saving = true;
         try {
             this.answers = await saveOpeningExploreStep(this.fs, this.project, step.id, this.draft);
             if (notify) new Notice(t('openingExplore.saved'));
+            return true;
         } catch (e) {
             log.warn('[OpeningExplore] save failed:', e instanceof Error ? e.message : String(e));
             new Notice(t('openingExplore.saveFailed'));
+            return false;
         } finally {
             this.saving = false;
         }
@@ -180,7 +193,7 @@ export class OpeningExploreModal extends Modal {
 
     /** 保存并进入下一步 */
     private async saveAndNext(): Promise<void> {
-        await this.saveDraft();
+        if (!(await this.saveDraft())) return;
         if (this.current < OPENING_EXPLORE_STEPS.length - 1) {
             this.current += 1;
             this.draft = this.answers[OPENING_EXPLORE_STEPS[this.current].id] ?? '';

@@ -7,10 +7,11 @@
  * ③ **不直写数据表**（清单只是待确认）
  * ④ 无 C/EL 的普通散文不被误摘
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { StepResultSaver } from '../../../engine/step-result-saver';
 import { MockFileSystem } from '../../../shared/file-system-port';
 import { PROJECT_IDENTITY_MARKERS } from '../../../shared/project-catalog';
+import { ChapterVersionService } from '../../../services/chapter-version-service';
 
 const CHAP_DIR = '测试项目/03-大纲与章节/步骤结果/第1卷/第5章';
 const LEDGER_PATH = '测试项目/04-项目总控/剧情记忆/时间轴链.json';
@@ -70,13 +71,18 @@ function makeApp(fs: MockFileSystem) {
 
 function makeSaver(
     fs: MockFileSystem,
-    settings: { distillBackflowMode?: 'off' | 'parse' | 'inject'; structuredChangeLines?: boolean } = {},
+    settings: {
+        distillBackflowMode?: 'off' | 'parse' | 'inject';
+        structuredChangeLines?: boolean;
+        bodyConfirmMode?: 'off' | 'overwrite' | 'always';
+    } = {},
 ): StepResultSaver {
     return new StepResultSaver({
         app: makeApp(fs),
         fs,
         frontmatter: noopFrontmatter,
-        deps: { getPlugin: () => ({ settings }) },
+        // 旧用例默认直写；正文确认行为由显式 bodyConfirmMode 用例覆盖
+        deps: { getPlugin: () => ({ settings: { ...settings, bodyConfirmMode: settings.bodyConfirmMode ?? 'off' } }) },
     });
 }
 
@@ -84,10 +90,34 @@ describe('蒸馏回流落盘', () => {
     let fs: MockFileSystem;
 
     beforeEach(async () => {
+        // 覆盖写会触发版本备份；测试替身没有版本库，统一 mock 成功。
+        vi.spyOn(ChapterVersionService.prototype, 'saveVersion').mockResolvedValue({} as never);
         fs = new MockFileSystem();
         const projectRoot = CHAP_DIR.split('/')[0];
         await fs.mkdir(projectRoot);
         await fs.write(`${projectRoot}/${PROJECT_IDENTITY_MARKERS[1]}`, '# 作品信息\n\n测试项目。');
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('正文确认模式：结果进 .pending，正文不动，步骤不标完成', async () => {
+        const bodyPath = '测试项目/03-大纲与章节/正文/第1卷/第5章_正文.md';
+        await fs.mkdir('测试项目/03-大纲与章节/正文/第1卷');
+        await fs.write(bodyPath, '# 第5章 旧稿\n\n原正文。');
+        const saver = makeSaver(fs, { bodyConfirmMode: 'always', distillBackflowMode: 'parse' });
+
+        const saved = await saver.saveStepResult(
+            'bodyGeneration',
+            '# 第5章 新稿\n\n这是进入待确认区的新正文。',
+            CHAP_DIR,
+            '第5章',
+            '第1卷',
+        );
+
+        expect(saved).toBe(false);
+        expect(saver.getLastPendingBodyPath()).toContain('/.pending/');
+        expect(await fs.read(bodyPath)).toContain('原正文。');
+        expect(await fs.read(saver.getLastPendingBodyPath()!)).toContain('进入待确认区');
     });
 
     it('parse 模式：蒸馏行从正文剥离，正文其余保留', async () => {

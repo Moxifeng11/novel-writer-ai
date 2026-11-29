@@ -52,12 +52,13 @@ describe('SettlementJournal 快照', () => {
         expect(restored.snapshot()).toEqual(journal.snapshot());
     });
 
-    it('记录触发落盘回调', () => {
+    it('记录触发落盘回调', async () => {
         const journal = new SettlementJournal();
         const seen: number[] = [];
-        journal.setChangeSink(entries => seen.push(entries.length));
+        journal.setChangeSink(async (entries) => { seen.push(entries.length); });
         journal.recordAppend(`${PROJECT}/a.md`, 'x');
         journal.recordAppend(`${PROJECT}/a.md`, 'y');
+        await journal.flushChanges();
         expect(seen).toEqual([1, 2]);
     });
 });

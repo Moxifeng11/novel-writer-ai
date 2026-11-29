@@ -5,7 +5,7 @@
  * （目前主链路是「续写规划」）。这里集中展示并提供「采用 / 弃用」，
  * 避免用户只能看到一条路径提示、还要自己找文件。
  */
-import { App, Modal } from 'obsidian';
+import { App, Modal, Notice } from 'obsidian';
 import {
     adoptPendingBody,
     discardPendingBody,
@@ -38,7 +38,11 @@ export class PendingBodiesModal extends Modal {
     /** 打开时加载。 */
     onOpen(): void {
         this.modalEl.addClass('nw-scope', 'nw-modal');
-        prepareSideDrawer(this);
+        if (!prepareSideDrawer(this)) {
+            new Notice(t('sideDrawer.finishCurrent'));
+            this.close();
+            return;
+        }
         this.titleEl.setText(t('pendingBodies.title'));
         this.contentEl.empty();
         this.contentEl.addClass('nw-pending-bodies');
@@ -70,6 +74,15 @@ export class PendingBodiesModal extends Modal {
         for (const item of this.items) {
             const row = this.listEl.createDiv({ cls: 'nw-pending-bodies-item' });
             row.dataset.path = item.path;
+            row.tabIndex = 0;
+            row.setAttribute('role', 'button');
+            row.addEventListener('keydown', (event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                this.selected = item;
+                this.renderDetail();
+                this.markSelected();
+            });
             row.createDiv({ cls: 'nw-pending-bodies-name', text: item.chapterName });
             row.createDiv({
                 cls: 'nw-pending-bodies-meta',

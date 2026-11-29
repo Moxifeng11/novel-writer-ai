@@ -1079,6 +1079,12 @@ export const zhCN: MessageTree = {
             discard: '丢弃并关闭',
             keep: '留在此页继续编辑',
     },
+    sideDrawer: {
+        finishCurrent: '当前面板还有未保存的修改，请先保存或关闭它，再打开新面板。',
+    },
+    projectSidePanel: {
+        readOnly: '🔒 只读模式已开启：不能修改文件属性、补齐属性或执行写操作。',
+    },
     modalRunningGuard: {
             title: '任务正在运行',
             description: '关闭弹窗不会中断任务，任务会继续在后台执行（进度条仍在）。要现在关闭吗？',
@@ -4874,6 +4880,7 @@ export const zhCN: MessageTree = {
             kindSave: '保存失败',
             kindIncomplete: '内容不完整',
             kindTruncated: '输出截断',
+            kindPending: '待确认',
             kindException: '执行异常',
             kindCancelled: '已取消',
             kindDefault: '执行失败',
@@ -7189,6 +7196,7 @@ export const zhCN: MessageTree = {
         aiImageNeedConfig: '请先在「设置 → API → 地图图片生成」里填写图片模型。',
         aiImageFailed: 'AI 生成地图图片失败：{error}',
         openCard: '打开地点卡',
+        readOnly: '只读模式已开启：不能修改地图或地点卡。',
         noProject: '请先打开一个项目',
     },
     openingExplore: {

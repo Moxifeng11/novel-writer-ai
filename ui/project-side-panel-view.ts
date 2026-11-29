@@ -252,6 +252,10 @@ export class ProjectSidePanelView extends ItemView {
             warn.setText(`缺少必填属性：${missing.map((spec) => spec.label).join('、')}`);
             const fix = warn.createEl('button', { cls: 'nw-side-panel-link', text: '补齐' });
             fix.addEventListener('click', () => { void (async () => {
+                if (this.plugin.settings.readOnlyMode) {
+                    new Notice(t('projectSidePanel.readOnly'), 4000);
+                    return;
+                }
                 const plan = planPropertyCompletionForFile(file.path, frontmatter);
                 if (!plan) return;
                 await applyPropertyCompletion(this.app, [plan]);
@@ -363,6 +367,11 @@ export class ProjectSidePanelView extends ItemView {
     }
 
     private async writeProperty(file: TFile, key: string, value: string | number | string[]): Promise<void> {
+        if (this.plugin.settings.readOnlyMode) {
+            new Notice(t('projectSidePanel.readOnly'), 4000);
+            await this.render();
+            return;
+        }
         try {
             await new ObsidianFrontmatter(this.app).processFrontmatter(file, (fm) => { fm[key] = value; });
             showSuccessNotice(`已更新「${key}」`, { timeout: 2000 });
@@ -373,6 +382,10 @@ export class ProjectSidePanelView extends ItemView {
     }
 
     private async runAction(actionId: string, file: TFile | null): Promise<void> {
+        if (this.plugin.settings.readOnlyMode && (actionId === 'settle' || actionId === 'generate-bases')) {
+            new Notice(t('projectSidePanel.readOnly'), 4000);
+            return;
+        }
         const project = this.plugin.getActiveProject() ?? '';
         switch (actionId) {
             case 'open-chapter': {

@@ -206,7 +206,9 @@ export class HomeView extends ItemView {
                 void this.plugin.commandUiPort?.executeCommand(CommandIds.CREATE_PROJECT);
             });
             this.actionButton(actions, t('home.importExample'), 'nw-btn-secondary', () => {
-                void this.plugin.commandUiPort?.executeCommand(CommandIds.IMPORT_EXAMPLE);
+                // import-example 的执行体在 InternalRegistry（含真实创建逻辑），
+                // 不在 CommandUiExecutor 的 Modal 分发表里；走 UI 端口会落到 no-op。
+                void this.plugin.registry.execute(CommandIds.IMPORT_EXAMPLE);
             });
             return;
         }

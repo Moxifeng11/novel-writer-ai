@@ -64,6 +64,7 @@
 |---|---|---|---|
 | `structuredChangeLines` | boolean | 正文末尾追加协议行（CR/CI/BT/NE）指令 | `template-vars-builder` + `step-result-saver` |
 | `distillBackflowMode` | `off` / `parse` / `inject` / `auto` / `writeback` | 蒸馏回流模式：`parse` 只解析蒸馏行生成待确认清单（零 token）；`inject` 另注入指令；`auto` 在正文完整落盘后另调一次蒸馏（无侧车时才调用，约 1 次/章）；`writeback` 在 `auto` 基础上把协议 v2 结果回写人物/承诺/时间线（关系进待确认队列） | `template-vars-builder` + `step-result-saver` + `step-runner`（`shared/distill-contract.ts`、`shared/distill-protocol.ts`、`engine/distill-auto.ts`、`engine/distill-backflow-service.ts`） |
+| `bodyConfirmMode` | `off` / `overwrite` / `always` | 正文写入确认：`overwrite` 覆盖已有正文时进入 `.pending`；`always` 每次进入；主流水线正文步骤与续写规划同口径消费 | `engine/step-result-saver.ts` + `ui/continue-chapters-modal.ts` |
 | `imageGenerationProviderId` | string（空=当前渠道） | 地图 AI 生图渠道 | `ui/world-map-modal.ts` + `engine/image-generation-service.ts` |
 | `imageGenerationModel` | string（空=关闭） | 地图 AI 生图模型；只调用 OpenAI 兼容 `/images/generations`，失败不回落聊天模型 | 同上 |
 | `imageGenerationSize` | string | 生图尺寸（默认 `1024x1024`） | 同上 |

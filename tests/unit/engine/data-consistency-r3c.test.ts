@@ -29,6 +29,7 @@ function makePort(content: string) {
             read: async () => current,
             write: async (_p: string, next: string) => { current = next; },
             exists: async () => true,
+            delete: async () => undefined,
         },
         frontmatter: {
             restoreField: async () => undefined,

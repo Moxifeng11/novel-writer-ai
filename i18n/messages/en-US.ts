@@ -1076,6 +1076,12 @@ export const enUS: MessageTree = {
             discard: 'Discard and close',
             keep: 'Keep editing',
     },
+    sideDrawer: {
+        finishCurrent: 'The current panel has unsaved changes. Save or close it before opening another panel.',
+    },
+    projectSidePanel: {
+        readOnly: '🔒 Read-only mode is on: file properties, completion and write actions are disabled.',
+    },
     modalRunningGuard: {
             title: 'Task still running',
             description: 'Closing this window does not stop the task — it keeps running in the background (the progress bar stays). Close anyway?',
@@ -4871,6 +4877,7 @@ export const enUS: MessageTree = {
             kindSave: 'Save failed',
             kindIncomplete: 'Incomplete content',
             kindTruncated: 'Output truncated',
+            kindPending: 'Pending confirmation',
             kindException: 'Execution exception',
             kindCancelled: 'Cancelled',
             kindDefault: 'Execution failed',
@@ -7186,6 +7193,7 @@ export const enUS: MessageTree = {
         aiImageNeedConfig: "Set an image model in Settings → API → Map image generation first.",
         aiImageFailed: "AI map image generation failed: {error}",
         openCard: "Open location card",
+        readOnly: "Read-only mode is on: maps and location cards cannot be modified.",
         noProject: "Open a project first.",
     },
     openingExplore: {

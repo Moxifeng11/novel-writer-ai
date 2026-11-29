@@ -622,6 +622,7 @@ export class SettlementEngine {
                     read: (p: string) => withWriteLock(p, () => this.getFS().read(p)),
                     write: (p: string, content: string) => withWriteLock(p, () => this.getFS().write(p, content)),
                     exists: (p: string) => this.getFS().exists(p),
+                    delete: (p: string) => withWriteLock(p, () => this.getFS().delete(p)),
                 };
                 const fmPort = {
                     readField: async (path: string, field: string): Promise<string> => withWriteLock(path, async () => {
@@ -643,7 +644,7 @@ export class SettlementEngine {
                 };
                 const report = await journal.rollback(fsPort, fmPort);
                 reverted = report.reverted;
-                failed = report.failed;
+                failed = report.failed + (report.persistenceFailed ? 1 : 0);
                 if (failed === 0) await store.clear(name).catch(() => undefined); // silent-ok: 清理失败不影响恢复结果
             }
             results.push({ chapterName: name, entries: entries.length, reverted, failed, cleared: !dryRun && failed === 0 });
@@ -695,9 +696,10 @@ export class SettlementEngine {
 
         // 结算日志实时落盘：中途崩溃后下次启动仍可回滚（成功/已回滚时清理）
         const journalStore = new SettlementJournalStore(this.app, project);
-        ctx.journal.setChangeSink(entries => {
-            void journalStore.save(chapName, entries).catch(e => log.warn('[SettlementEngine] 结算日志落盘失败:', e));
-        });
+        // 单事务文件落盘也要串行：多个快速快照的 adapter 修改不能乱序完成，
+        // 否则较早快照可能晚于较新快照落盘，崩溃恢复会漏掉前面已登记的写入。
+        const journalWriteLock = `settlement-journal:${project}:${chapName}`;
+        ctx.journal.setChangeSink((entries) => withWriteLock(journalWriteLock, () => journalStore.save(chapName, entries)));
 
         // 空指令集守卫：报告里没有任何 UPDATE_/NEW_/RELATION/GROWTH/EMOTION/DELETE
         // 且没有强制揭示时，不得「什么都不写却标记已结算」——交给调用方决定改用轻结算。
@@ -749,6 +751,16 @@ export class SettlementEngine {
         // ─── 18: 结算守卫汇总（v4.20：拒绝/搁置一次性告知）───
         this.settleStep_reportGuards(ctx);
 
+        // 最终 barrier：有日志落盘失败时必须进入失败回滚，不得按完整结算结束。
+        try {
+            await ctx.journal.ensureDurable();
+        } catch (e) {
+            log.error('[SettlementEngine] 回滚日志未持久化，终止结算并尝试回滚:', e);
+            ctx.hasPartialFailure = true;
+            ctx.snapshotIncomplete = true;
+            this.notifier.showNotice('⚠️ 结算恢复日志写入失败，已中止后续结算并尝试回滚。', NOTICE_CRITICAL);
+        }
+
         // ─── 汇总 + 回滚（hasPartialFailure 时）───
         this.settleStep_aggregateAndMaybeRollback(ctx);
         // 异步部分（回滚 / V2 关系）放到独立方法，避免上面同步汇总后再 await
@@ -789,8 +801,8 @@ export class SettlementEngine {
         ctx.result.mode = 'full';
         // 桌宠：一章结算完成 → 短暂「开心」
         if (!ctx.hasPartialFailure) markPetActivity('happy', 5000);
-        if (!ctx.hasPartialFailure || ctx.result.rollback) {
-            await journalStore.clear(chapName).catch(() => undefined); // silent-ok: 清理失败不影响结算结果
+        if (!ctx.hasPartialFailure && !ctx.rollbackFailed) {
+            await journalStore.clear(chapName).catch((e) => log.warn('[SettlementEngine] 已完成结算日志清理失败，保留日志待检查:', e));
         }
         return ctx.result;
     }
@@ -893,24 +905,31 @@ export class SettlementEngine {
         if (knownBefore !== undefined) {
             if (knownBefore === null) {
                 ctx.createdFiles.push(path);
+                ctx.journal.recordCreatedFile(path);
+                await ctx.journal.ensureDurable();
                 return '';
             }
             ctx.journal.recordWholeFile(path, knownBefore);
+            await ctx.journal.ensureDurable();
             return knownBefore;
         }
         try {
             const fs = this.getFS();
             if (!(await fs.exists(path))) {
                 ctx.createdFiles.push(path);
+                ctx.journal.recordCreatedFile(path);
+                await ctx.journal.ensureDurable();
                 return '';
             }
             const before = await fs.read(path);
             ctx.journal.recordWholeFile(path, before);
+            await ctx.journal.ensureDurable();
             return before;
         } catch (e) {
-            log.warn('[SettlementEngine] 记录文件前值失败（将标记回滚不完整）:', path, e);
+            log.error('[SettlementEngine] 记录文件前值失败，已阻止后续写入:', path, e);
             ctx.snapshotIncomplete = true;
-            return '';
+            ctx.hasPartialFailure = true;
+            throw new Error(`读取 ${path} 的回滚快照失败`);
         }
     }
 
@@ -924,12 +943,14 @@ export class SettlementEngine {
             await this.getFrontmatter().processFrontmatter(file, (fm: FrontMatter) => { origVal = fm[field] ?? ''; });
             // 统一进 journal：失败回滚时与追加类条目一起按逆序恢复
             ctx.journal.recordField(file.path, field, origVal);
+            await ctx.journal.ensureDurable();
         } catch (e) {
-            // DSH-20261113-23 ④：快照读取失败必须置 snapshotIncomplete——
-            // finalizeRollback 据此标 settlement_partial，提示用户手动检查。
+            // 快照读取失败时不能把空串当成原值继续写；否则回滚会用空值覆盖用户原字段。
             ctx.snapshotIncomplete = true;
-            log.warn('[SettlementEngine] 快照失败:', e);
-            this.notifier.showNotice('SettlementEngine：数据读取异常，部分功能可能受限');
+            ctx.hasPartialFailure = true;
+            log.error('[SettlementEngine] 快照失败，已阻止后续写入:', file.path, field, e);
+            this.notifier.showNotice(`⚠️ 读取「${file.basename || file.path}」的 ${field} 快照失败，已跳过该字段写入`);
+            throw new Error(`读取 ${file.path}#${field} 的回滚快照失败`);
         }
         ctx.snapshots.get(file.path)!.set(field, origVal);
     }
@@ -1003,16 +1024,31 @@ export class SettlementEngine {
                 // 「最后变更章/时间」会指向一个已被回滚的章节。
                 await this.snapshotField(ctx, file, 'entity_last_changed_at');
                 await this.snapshotField(ctx, file, 'entity_last_changed_chapter');
+                await ctx.journal.flushChanges();
+                if (ctx.journal.persistenceFailed) {
+                    throw new Error(`回滚日志未能持久化，已阻止写入：${ctx.journal.persistenceError}`);
+                }
+                let snapshotFailed = false;
+                // 追加类字段先按锁内快照算出是否要记录 marker，并在写目标之前把 journal 落盘。
+                // processFrontmatter 的 updater 是同步回调，不能在里面 await。
+                const original = String(ctx.snapshots.get(file.path)?.get(field) ?? '').trim();
+                const addition = `${value}（${ctx.chapName}）`;
+                let appendAddition: string | null = null;
+                if (CONTINUITY_APPEND_FIELDS.has(field) && !original.includes(addition)) {
+                    appendAddition = addition;
+                    ctx.journal.recordAppend(file.path, addition, field);
+                    await ctx.journal.ensureDurable();
+                }
                 await this.getFrontmatter().processFrontmatter(file, (fm: FrontMatter) => {
+                    if (ctx.snapshotIncomplete) {
+                        snapshotFailed = true;
+                        return;
+                    }
                     if (CONTINUITY_APPEND_FIELDS.has(field)) {
                         // v4.25 连续性账本：已知信息/伤势/持有物品 追加语义 + 来源章，
                         // 覆盖语义会丢历史（上一章知道的事不会因为本章更新而消失）
-                        const prev = String(fm[field] || '').trim();
-                        const addition = `${value}（${ctx.chapName}）`;
-                        // 重复结算时同章同值不再追加（此前会写两遍「（第N章）」）
-                        if (!prev.includes(addition)) {
-                            fm[field] = prev ? `${prev}；${addition}` : addition;
-                            ctx.journal.recordAppend(file.path, addition, field);
+                        if (appendAddition) {
+                            fm[field] = original ? `${original}；${appendAddition}` : appendAddition;
                         }
                     } else {
                         fm[field] = value;
@@ -1021,6 +1057,10 @@ export class SettlementEngine {
                     fm['entity_last_changed_at'] = new Date().toISOString();
                     fm['entity_last_changed_chapter'] = ctx.chapName;
                 });
+                await ctx.journal.flushChanges();
+                if (snapshotFailed || ctx.snapshotIncomplete || ctx.journal.persistenceFailed) {
+                    throw new Error(ctx.journal.persistenceError || `回滚快照或日志不完整，已阻止写入 ${file.path}`);
+                }
             });
             return 'applied';
         } catch (e) {
@@ -1149,6 +1189,7 @@ export class SettlementEngine {
 
                 if (changed) {
                     ctx.journal.recordWholeFile(fp, originalContent);
+                    await ctx.journal.ensureDurable();
                     await this.getFS().write(fp, content);
                 }
             });
@@ -1227,6 +1268,9 @@ export class SettlementEngine {
                 // 也不会各自登记 createdFiles 导致一方回滚时删掉另一方合法新建的文件。
                 const created = await withWriteLock(fp, async () => {
                     if (this.getVaultMeta().getAbstractFileByPath(fp)) return false;
+                    ctx.createdFiles.push(fp);
+                    ctx.journal.recordCreatedFile(fp);
+                    await ctx.journal.ensureDurable();
                     await this.getFS().mkdir(entityDir(ctx.project, 'characters'));
                 const content = `---
 tags: [人物, nw/实体/人物]
@@ -1279,7 +1323,6 @@ ${nc.description || '暂无描述'}
                     return true;
                 });
                 if (!created) continue;
-                ctx.createdFiles.push(fp);
                 ctx.result.createdChars++;
                 ctx.result.chars.push(nc.name);
             } catch (e) { const errMsg = e instanceof Error ? e.message : String(e); log.warn('[SettlementEngine] 新建人物失败:', nc.name, e); this.notifier.showNotice(`❌ 新建人物「${nc.name}」失败：${errMsg}`, NOTICE_ERROR); ctx.hasPartialFailure = true; }
@@ -1295,6 +1338,9 @@ ${nc.description || '暂无描述'}
                 // 也不会各自登记 createdFiles 导致一方回滚时删掉另一方合法新建的文件。
                 const created = await withWriteLock(fp, async () => {
                     if (this.getVaultMeta().getAbstractFileByPath(fp)) return false;
+                    ctx.createdFiles.push(fp);
+                    ctx.journal.recordCreatedFile(fp);
+                    await ctx.journal.ensureDurable();
                     await this.getFS().mkdir(entityDir(ctx.project, 'locations'));
                 const content = `---
 tags: [地点, nw/实体/地点]
@@ -1327,7 +1373,6 @@ ${nl.description || '暂无描述'}
                     return true;
                 });
                 if (!created) continue;
-                ctx.createdFiles.push(fp);
                 ctx.result.createdLocs++;
                 ctx.result.locs.push(nl.name);
             } catch (e) { const errMsg = e instanceof Error ? e.message : String(e); log.warn('[SettlementEngine] 新建地点失败:', nl.name, e); this.notifier.showNotice(`❌ 新建地点「${nl.name}」失败：${errMsg}`, NOTICE_ERROR); ctx.hasPartialFailure = true; }
@@ -1343,6 +1388,9 @@ ${nl.description || '暂无描述'}
                 // 也不会各自登记 createdFiles 导致一方回滚时删掉另一方合法新建的文件。
                 const created = await withWriteLock(fp, async () => {
                     if (this.getVaultMeta().getAbstractFileByPath(fp)) return false;
+                    ctx.createdFiles.push(fp);
+                    ctx.journal.recordCreatedFile(fp);
+                    await ctx.journal.ensureDurable();
                     await this.getFS().mkdir(entityDir(ctx.project, 'factions'));
                 const content = `---
 tags: [势力, nw/实体/势力]
@@ -1373,7 +1421,6 @@ ${nf.description || '暂无描述'}
                     return true;
                 });
                 if (!created) continue;
-                ctx.createdFiles.push(fp);
                 ctx.result.createdFactions++;
                 ctx.result.factions.push(nf.name);
             } catch (e) { const errMsg = e instanceof Error ? e.message : String(e); log.warn('[SettlementEngine] 新建势力失败:', nf.name, e); this.notifier.showNotice(`❌ 新建势力「${nf.name}」失败：${errMsg}`, NOTICE_ERROR); ctx.hasPartialFailure = true; }
@@ -1389,6 +1436,9 @@ ${nf.description || '暂无描述'}
                 // 也不会各自登记 createdFiles 导致一方回滚时删掉另一方合法新建的文件。
                 const created = await withWriteLock(fp, async () => {
                     if (this.getVaultMeta().getAbstractFileByPath(fp)) return false;
+                    ctx.createdFiles.push(fp);
+                    ctx.journal.recordCreatedFile(fp);
+                    await ctx.journal.ensureDurable();
                     await this.getFS().mkdir(entityDir(ctx.project, 'items'));
                 const content = `---
 tags: [物品功法, nw/实体/物品]
@@ -1420,7 +1470,6 @@ ${ni.description || '暂无描述'}
                     return true;
                 });
                 if (!created) continue;
-                ctx.createdFiles.push(fp);
                 ctx.result.createdItems++;
                 ctx.result.items.push(ni.name);
             } catch (e) { const errMsg = e instanceof Error ? e.message : String(e); log.warn('[SettlementEngine] 新建物品功法失败:', ni.name, e); this.notifier.showNotice(`❌ 新建物品功法「${ni.name}」失败：${errMsg}`, NOTICE_ERROR); ctx.hasPartialFailure = true; }
@@ -1457,7 +1506,11 @@ ${ni.description || '暂无描述'}
                         return;
                     }
                     if (exists) ctx.journal.recordWholeFile(fp, c);
-                    else ctx.createdFiles.push(fp);
+                    else {
+                        ctx.createdFiles.push(fp);
+                        ctx.journal.recordCreatedFile(fp);
+                    }
+                    await ctx.journal.ensureDurable();
                     if (!exists) await this.getFS().mkdir(pjTimelineDir(ctx.project)).catch(() => {});
                     await this.getFS().write(fp, written.content);
                     created = true;
@@ -1499,6 +1552,9 @@ ${ni.description || '暂无描述'}
                 }
                 if (tlF instanceof TFile) ctx.journal.recordWholeFile(tlPath, previous);
                 else ctx.createdFiles.push(tlPath);
+                await ctx.journal.ensureDurable();
+                if (!(tlF instanceof TFile)) ctx.journal.recordCreatedFile(tlPath);
+                await ctx.journal.ensureDurable();
                 if (!(tlF instanceof TFile)) await this.getFS().mkdir(pjTimelineDir(ctx.project)).catch(() => {});
                 await this.getFS().write(tlPath, written.content);
                 return true;
@@ -1548,6 +1604,7 @@ ${ni.description || '暂无描述'}
                     }
                     // D3-15：先登记 marker 再写盘；写一半失败也能按标记回滚
                     ctx.journal.recordAppend(fp, growthEntry.trim());
+                    await ctx.journal.ensureDurable();
                     await this.getFS().write(fp, content);
                     return true;
                 });
@@ -1725,12 +1782,14 @@ ${ni.description || '暂无描述'}
         if (ctx.hasPartialFailure) {
             const journalSize = ctx.journal.size;
             if (journalSize > 0) {
+                await ctx.journal.flushChanges();
                 log.warn(`[SettlementEngine] 检测到部分失败，按 journal 回滚 ${journalSize} 条`);
                 // v4.39：回滚的每个读/写都按文件加锁，避免与协同保存/其它结算交错写同一文件。
                 const fsPort = {
                     read: (p: string) => withWriteLock(p, () => this.getFS().read(p)),
                     write: (p: string, content: string) => withWriteLock(p, () => this.getFS().write(p, content)),
                     exists: (p: string) => this.getFS().exists(p),
+                    delete: (p: string) => withWriteLock(p, () => this.getFS().delete(p)),
                 };
                 const fmPort = {
                     readField: async (path: string, field: string): Promise<string> => withWriteLock(path, async () => {
@@ -1751,8 +1810,9 @@ ${ni.description || '暂无描述'}
                     }),
                 };
                 const report = await ctx.journal.rollback(fsPort, fmPort);
-                ctx.result.rollback = { reverted: report.reverted, failed: report.failed };
-                if (report.failed > 0) ctx.rollbackFailed = true;
+                const failed = report.failed + (report.persistenceFailed ? 1 : 0);
+                ctx.result.rollback = { reverted: report.reverted, failed };
+                if (failed > 0) ctx.rollbackFailed = true;
                 // 快照读取失败过 → 无法保证恢复完整性，按回滚不完整处理（可见化）
                 if (ctx.snapshotIncomplete) ctx.rollbackFailed = true;
             }
@@ -1760,8 +1820,11 @@ ${ni.description || '暂无描述'}
             // 清理 NEW 操作创建的文件
             for (const fp of ctx.createdFiles) {
                 try {
+                    // created-file 与整个文件回滚共用单一 journal，先删后移除条目。
+                    if (ctx.journal.snapshot().some((entry) => entry.kind === 'created-file' && entry.path === fp)) continue;
                     await withWriteLock(fp, () => this.getFS().delete(fp));
                 } catch (e) {
+                    ctx.rollbackFailed = true;
                     log.warn('[SettlementEngine] 清理新建文件失败:', fp, e);
                 }
             }

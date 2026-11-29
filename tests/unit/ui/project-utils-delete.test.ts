@@ -51,8 +51,18 @@ describe('deleteProject — 路径防线', () => {
         expect(rmdirs).toEqual(['长篇小说/书A']);
     });
 
+    it('非项目目录即使存在也不得递归删除', async () => {
+        const { app, removed, rmdirs } = makeApp(['长篇小说/素材/a.md']);
+        await expect(deleteProject(app, '长篇小说/素材')).rejects.toThrow('拒绝删除非项目目录');
+        expect(removed).toEqual([]);
+        expect(rmdirs).toEqual([]);
+    });
+
     it('首尾斜杠会被规范化后再删除', async () => {
-        const { app, rmdirs } = makeApp(['长篇小说/书A/a.md']);
+        const { app, rmdirs } = makeApp([
+            '长篇小说/书A/作品信息.md',
+            '长篇小说/书A/a.md',
+        ]);
         await deleteProject(app, '/长篇小说/书A/');
         expect(rmdirs).toEqual(['长篇小说/书A']);
     });

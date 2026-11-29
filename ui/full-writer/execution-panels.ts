@@ -229,6 +229,7 @@ function kindLabel(kind: StepFailure['kind']): string {
         save: t('fullwriter.ep.kindSave'),
         incomplete: t('fullwriter.ep.kindIncomplete'),
         truncated: t('fullwriter.ep.kindTruncated'),
+        pending: t('fullwriter.ep.kindPending'),
         exception: t('fullwriter.ep.kindException'),
         cancelled: t('fullwriter.ep.kindCancelled'),
     };

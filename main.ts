@@ -59,6 +59,7 @@ import { AgentWorkbenchView } from './ui/agent-workbench-view';
 import { VIEW_TYPE_AGENT_WORKBENCH } from './shared/view-types';
 import { detachPluginLeaves } from './shared/plugin-leaves';
 import { executeObsidianCommand, listObsidianCommands } from './shared/obsidian-internal-bridge';
+import { actionKind } from './shared/action-contract';
 import { disposeInlineWorkerUrls, getWorkerRuntimeMode, probePluginWorkers } from './shared/plugin-worker-url';
 import { clearPetActivity, markPetActivity } from './shared/pet-activity';
 import { isProjectDirectory } from './shared/project-catalog';
@@ -3074,6 +3075,12 @@ export default class NovelWriterPlugin extends Plugin {
     }
 
     executeCommand(commandId: string): boolean {
+        // 快捷工具/侧栏/其他 UI 都走这里，不能只依赖命令面板的 guardExecute。
+        const kind = actionKind(commandId);
+        if (this.settings.readOnlyMode && (kind === 'write-prose' || kind === 'write-setting')) {
+            new Notice('🔒 只读模式已开启：该命令会修改作品，已阻止。可在设置中关闭只读模式。', 5000);
+            return false;
+        }
         // 使用内置的 Registry（函数指针）替代 Obsidian 字符串 ID 路由
         if (this.registry.has(commandId)) {
             this.registry.execute(commandId).catch(err => log.error('[小说工坊] Registry 执行失败:', err));

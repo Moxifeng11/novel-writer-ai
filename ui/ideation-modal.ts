@@ -113,7 +113,11 @@ export class IdeationModal extends Modal {
      */
     onOpen(): void {
         this.modalEl.addClass('nw-scope');
-        prepareSideDrawer(this, true);
+        if (!prepareSideDrawer(this, true)) {
+            new Notice(t('sideDrawer.finishCurrent'));
+            this.close();
+            return;
+        }
         const { contentEl } = this;
         const wrapper = contentEl.parentElement as HTMLElement;
         if (wrapper) {

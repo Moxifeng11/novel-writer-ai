@@ -108,6 +108,8 @@ export interface StepResultSaverDeps {
             structuredChangeLines?: boolean;
             /** 蒸馏回流模式；off 不介入，parse 只解析，inject 另由模板注入指令，auto 后置另调一次蒸馏，writeback 再自动回写权威数据。 */
             distillBackflowMode?: 'off' | 'parse' | 'inject' | 'auto' | 'writeback';
+            /** 正文写入确认：off/overwrite/always（与续写规划同口径） */
+            bodyConfirmMode?: 'off' | 'overwrite' | 'always';
         };
     };
     showNotice?: (msg: string, duration?: number) => void;
@@ -165,6 +167,8 @@ export class StepResultSaver {
     private deps: StepResultSaverDeps;
     /** 最近一次正文落盘路径（流水线后置蒸馏据此定位侧车；非正文步骤不更新） */
     private lastBodyPath: string | null = null;
+    /** 最近一次正文进入待确认区时的路径（正文未改动） */
+    private lastPendingBodyPath: string | null = null;
 
     constructor(options: StepResultSaverOptions) {
         this.app = options.app;
@@ -425,15 +429,50 @@ export class StepResultSaver {
                  */
                 const distillMode = this.deps.getPlugin?.()?.settings?.distillBackflowMode ?? 'parse';
                 let distillCleanContent = cleanContent;
+                let distillArtifacts: { parsed: DistillParseResult; validation: DistillValidationResult } | null = null;
                 if (distillMode !== 'off') {
                     const distillSplit = splitDistillLines(cleanContent);
                     if (distillSplit.stripped) {
                         distillCleanContent = distillSplit.body;
-                        const distillValidation = validateDistillLines(distillSplit.parsed);
+                        distillArtifacts = {
+                            parsed: distillSplit.parsed,
+                            validation: validateDistillLines(distillSplit.parsed),
+                        };
+                    }
+                }
+                this.lastPendingBodyPath = null;
+                const writer = new BodyWriter({ fs: this.getFS(), frontmatter: this.getFrontmatter() });
+                const confirmMode = plugin?.settings?.bodyConfirmMode ?? 'overwrite';
+                const shouldConfirm = confirmMode === 'always'
+                    || (confirmMode === 'overwrite' && await this.getFS().exists(actualTargetPath));
+                // 先提交正文，再提交派生侧车/账本：正文写入失败时不能留下对应新稿的蒸馏产物。
+                const bodyResult = await writer.write({
+                    path: actualTargetPath,
+                    raw: distillCleanContent,
+                    chapterNum: chapNum,
+                    chapterName,
+                    volume,
+                    project,
+                    writingMode: 'pipeline',
+                    frontmatterPatch: patch,
+                    truncated,
+                    naturalize: plugin?.settings?.naturalParagraphMode !== false,
+                    requireConfirm: shouldConfirm,
+                });
+                if (bodyResult.pendingPath) {
+                    this.lastPendingBodyPath = bodyResult.pendingPath;
+                    this.deps.showNotice?.('正文已进入待确认区（正文未修改），请在「待确认正文」中采用或弃用。', 8000);
+                    return false;
+                }
+                this.lastPendingBodyPath = null;
+                this.lastBodyPath = actualTargetPath;
+
+                if (distillMode !== 'off') {
+                    if (distillArtifacts) {
                         // 切片2：本章 T 行登记进项目账本，清单/侧车同源写出（见 writeDistillArtifacts）
                         await this.writeDistillArtifacts(
-                            distillSplit.parsed,
-                            distillValidation,
+                            distillArtifacts.parsed,
+                            distillArtifacts.validation,
                             actualTargetPath,
                             chapterName,
                             chapNum ?? 0,
@@ -441,8 +480,8 @@ export class StepResultSaver {
                             v4VolN || undefined,
                         );
                     } else {
-                        // 重写后正文不再含 v1 蒸馏块：清掉旧侧车，避免一键应用把上一版数据写进摘要。
-                        // 但 v2 侧车是「正文后自动蒸馏」的产物，正文本身不含蒸馏行；
+                        // 重写后正文不再含 v1 蒸馏块：正文已成功落盘，才清理旧侧车。
+                        // v2 侧车是「正文后自动蒸馏」的产物，正文本身不含蒸馏行；
                         // 这里不能删——由状态文件的正文哈希判定 stale，交给批量/自动重蒸。
                         const stalePath = distillRecordPathForBody(actualTargetPath);
                         try {
@@ -463,20 +502,6 @@ export class StepResultSaver {
                         }
                     }
                 }
-                this.lastBodyPath = actualTargetPath;
-                const writer = new BodyWriter({ fs: this.getFS(), frontmatter: this.getFrontmatter() });
-                await writer.write({
-                    path: actualTargetPath,
-                    raw: distillCleanContent,
-                    chapterNum: chapNum,
-                    chapterName,
-                    volume,
-                    project,
-                    writingMode: 'pipeline',
-                    frontmatterPatch: patch,
-                    truncated,
-                    naturalize: plugin?.settings?.naturalParagraphMode !== false,
-                });
 
                 return true;
             } else if (stepKey === 'infoPlan') {
@@ -650,6 +675,15 @@ export class StepResultSaver {
     }
 
     /**
+     * 最近一次正文是否进入了待确认区。
+     *
+     * @returns 待确认路径；未触发确认时为 null
+     */
+    getLastPendingBodyPath(): string | null {
+        return this.lastPendingBodyPath;
+    }
+
+    /**
      * 保存「正文后另调一次蒸馏」的产物（清单 + 侧车 + 时间轴账本）。
      *
      * 与正文内嵌蒸馏行共用同一套落盘逻辑；模型没有产出 C/EL 行时返回 false。
@@ -733,8 +767,10 @@ export class StepResultSaver {
         });
         // 章节 frontmatter 镜像：让属性面板直接看到蒸馏状态（云笔章节同名字段）
         try {
-            const file = this.getVaultMeta().getAbstractFileByPath(bodyPath);
-            if (file instanceof TFile) {
+            // 正文 frontmatter 与正文整篇写入共用 bodyPath 锁，避免镜像字段被并发写覆盖。
+            await withWriteLock(bodyPath, async () => {
+                const file = this.getVaultMeta().getAbstractFileByPath(bodyPath);
+                if (!(file instanceof TFile)) return;
                 await this.getFrontmatter().processFrontmatter(file, (fm) => {
                     fm['蒸馏状态'] = state.status;
                     fm['蒸馏时间'] = state.finishedAt || state.startedAt || '';
@@ -742,7 +778,7 @@ export class StepResultSaver {
                     if (state.error) fm['蒸馏失败原因'] = state.error;
                     else delete fm['蒸馏失败原因'];
                 });
-            }
+            });
         } catch (e) { // silent-ok: frontmatter 镜像是展示增强，失败不影响状态文件/正文
             log.warn('[StepResultSaver] 蒸馏状态 frontmatter 镜像失败（不影响正文）:', e);
         }

@@ -27,7 +27,7 @@ import {
 } from '@/shared/scene-visits';
 import { findProtagonistName } from '@/shared/protagonist';
 import type { DistillProtocolResult } from '@/shared/distill-protocol';
-import { withWriteLock } from '@/shared/write-lock';
+import { withWriteLocks } from '@/shared/write-lock';
 import { appendEventToContent } from './ledger/ledger-write';
 import {
     applyPromiseInstruction,
@@ -111,32 +111,71 @@ export async function applyDistillProtocolBackflow(
 
     const protagonistName = options.protagonistName || await detectProtagonistName(fs, project);
     const plan = buildDistillBackflowPlan(protocol, chapterNum, chapterName, protagonistName);
+    // 先把可能被改写的所有路径确定下来，再在同一组锁内完成「读最新 → 合并 → 写回」。
+    // 只锁写入阶段不够：结算可能在本服务读人物卡/账本之后、写事务之前完成一次合法更新，
+    // 随后本服务用旧快照整表覆盖它。
+    const characterPaths = await resolveCharacterTargetPaths(
+        fs,
+        project,
+        new Set(plan.characterUpdates.map((update) => update.name)),
+    );
+    const lockPaths = [
+        ...characterPaths,
+        pjPromiseLedger(project),
+        pjTimelineBoard(project),
+        pjSceneVisitLedgerFile(project),
+        getRelationshipFilePath(project),
+    ];
     const writes = new Map<string, string>();
+    await withWriteLocks(lockPaths, async () => {
+        await applyCharacterUpdates(fs, project, chapterName, plan, writes, result);
+        await applyPromiseUpdates(fs, project, chapterName, chapterNum, plan, writes, result);
+        await applyTimelineUpdates(fs, project, chapterName, plan, writes, result);
+        await applySceneVisits(fs, project, chapterNum, chapterName, protocol, writes, result);
+        await applyRelationshipUpdates(fs, project, chapterName, plan, writes, result);
 
-    await applyCharacterUpdates(fs, project, chapterName, plan, writes, result);
-    await applyPromiseUpdates(fs, project, chapterName, chapterNum, plan, writes, result);
-    await applyTimelineUpdates(fs, project, chapterName, plan, writes, result);
-    await applySceneVisits(fs, project, chapterNum, chapterName, protocol, writes, result);
-    await applyRelationshipUpdates(fs, project, chapterName, plan, writes, result);
-
-    if (writes.size > 0) {
+        if (writes.size === 0) return;
         const payload = [...writes.entries()].map(([path, content]) => ({ path, content }));
         if (options.writeMany) {
             await options.writeMany(payload);
         } else if (app && (app as { vault?: unknown }).vault) {
-            await new FileTxService(app).run(project, payload);
+            // 调用方已持有全部目标路径锁，使用 runLocked 避免嵌套同路径锁死锁
+            await new FileTxService(app).runLocked(project, payload);
         } else {
             for (const write of payload) {
-                await withWriteLock(write.path, async () => {
-                    const dir = write.path.substring(0, write.path.lastIndexOf('/'));
-                    if (dir) await fs.mkdir(dir).catch(() => { /* 目录已存在 */ });
-                    await fs.write(write.path, write.content);
-                });
+                const dir = write.path.substring(0, write.path.lastIndexOf('/'));
+                if (dir) await fs.mkdir(dir).catch(() => { /* 目录已存在 */ });
+                await fs.write(write.path, write.content);
             }
         }
         result.filesWritten = payload.length;
-    }
+    });
     return result;
+}
+
+/** 按姓名解析可能被回写的人物卡路径（只用于加锁；内容仍在锁内重读） */
+async function resolveCharacterTargetPaths(
+    fs: FileSystemPort,
+    project: string,
+    names: Set<string>,
+): Promise<string[]> {
+    if (names.size === 0) return [];
+    try {
+        const files = await fs.listFiles(entityDir(project, 'characters'));
+        const paths: string[] = [];
+        for (const file of files) {
+            if (!file.name.endsWith('.md')) continue;
+            try {
+                const fm = parseFrontmatter(await fs.read(file.path));
+                const name = String(fm['姓名'] || fm['名称'] || file.name.replace(/\.md$/, '')).trim();
+                if (name && names.has(name)) paths.push(file.path);
+            } catch { // silent-ok: 单卡读失败会在锁内回写阶段按 skipped 计数，不阻断其他卡
+            }
+        }
+        return paths;
+    } catch { // silent-ok: 人物目录不可读时回写阶段会逐条计入 skipped
+        return [];
+    }
 }
 
 /** 自动识别主角名 */
@@ -232,12 +271,14 @@ async function applyPromiseUpdates(
 ): Promise<void> {
     const path = pjPromiseLedger(project);
     let content = DEFAULT_PROMISE_LEDGER;
-    let existed = false;
-    try {
-        existed = await fs.exists(path);
-        if (existed) content = await fs.read(path);
-    } catch { // silent-ok: 账本读失败按空账本重建；下面的写入会落盘
-        content = DEFAULT_PROMISE_LEDGER;
+    const existed = await fs.exists(path);
+    if (existed) {
+        try {
+            content = await fs.read(path);
+        } catch (e) {
+            // 存在但读失败 ≠ 空账本：此时写回会用默认表覆盖历史承诺。
+            throw new Error(`读取承诺账本失败，已中止回写：${path}（${e instanceof Error ? e.message : String(e)}）`);
+        }
     }
     let items: PromiseItem[] = parsePromiseLedger(content);
     for (const open of plan.promisesToOpen) {
@@ -286,10 +327,12 @@ async function applySceneVisits(
     if (additions.length === 0) return;
     const path = pjSceneVisitLedgerFile(project);
     let ledger = parseSceneVisitLedger(null);
-    try {
-        if (await fs.exists(path)) ledger = parseSceneVisitLedger(await fs.read(path));
-    } catch { // silent-ok: 旧账本读失败按空处理，写入会重建
-        ledger = parseSceneVisitLedger(null);
+    if (await fs.exists(path)) {
+        try {
+            ledger = parseSceneVisitLedger(await fs.read(path));
+        } catch (e) {
+            throw new Error(`读取场景到访账本失败，已中止回写：${path}（${e instanceof Error ? e.message : String(e)}）`);
+        }
     }
     const merged = mergeSceneVisits(ledger, additions);
     writes.set(path, serializeSceneVisitLedger(merged));
@@ -308,10 +351,12 @@ async function applyRelationshipUpdates(
     if (plan.relationshipQueue.length === 0) return;
     const path = getRelationshipFilePath(project);
     let content = '';
-    try {
-        if (await fs.exists(path)) content = await fs.read(path);
-    } catch { // silent-ok: 关系文件不存在/读失败时按空表创建，写入仍会走事务
-        content = '';
+    if (await fs.exists(path)) {
+        try {
+            content = await fs.read(path);
+        } catch (e) {
+            throw new Error(`读取关系状态失败，已中止回写：${path}（${e instanceof Error ? e.message : String(e)}）`);
+        }
     }
     const relations = parseRelationshipFile(content);
     const applied = applyRelationshipChanges(
@@ -342,10 +387,12 @@ async function applyTimelineUpdates(
     if (plan.timelineEvents.length === 0) return;
     const path = pjTimelineBoard(project);
     let content = '';
-    try {
-        if (await fs.exists(path)) content = await fs.read(path);
-    } catch {
-        content = '';
+    if (await fs.exists(path)) {
+        try {
+            content = await fs.read(path);
+        } catch (e) {
+            throw new Error(`读取时间线看板失败，已中止回写：${path}（${e instanceof Error ? e.message : String(e)}）`);
+        }
     }
     for (const event of plan.timelineEvents) {
         const next = appendEventToContent(content, {

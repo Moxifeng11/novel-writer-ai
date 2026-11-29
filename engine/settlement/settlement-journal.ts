@@ -24,6 +24,7 @@ export type JournalEntry =
     // before 保留原类型：list 字段（涉及人物/持有物品）回滚成字符串会让 YAML 类型漂移
     | { kind: 'frontmatter-field'; path: string; field: string; before: unknown }
     | { kind: 'whole-file-before'; path: string; before: string }
+    | { kind: 'created-file'; path: string }
     | { kind: 'append-marker'; path: string; marker: string; field?: string };
 
 /**
@@ -33,6 +34,7 @@ export interface JournalFilePort {
     read(path: string): Promise<string>;
     write(path: string, content: string): Promise<void>;
     exists(path: string): Promise<boolean>;
+    delete(path: string): Promise<void>;
 }
 
 /**
@@ -64,6 +66,8 @@ export interface RollbackReport {
     reverted: number;
     failed: number;
     failures: Array<{ entry: JournalEntry; error: string }>;
+    /** 剩余恢复条目无法持久化，必须保留原日志/标记 partial */
+    persistenceFailed?: boolean;
 }
 
 /**
@@ -71,8 +75,17 @@ export interface RollbackReport {
  */
 export class SettlementJournal {
     private entries: JournalEntry[] = [];
-    /** 日志变化回调（落盘用；异步 fire-and-forget，不阻塞结算） */
-    private changeSink: ((entries: JournalEntry[]) => void) | null = null;
+    private durable: boolean;
+
+    constructor(options: { durable?: boolean } = {}) {
+        this.durable = options.durable === true;
+    }
+    /** 日志变化回调（落盘用；生产接入需同步完成后才允许目标写入） */
+    private changeSink: ((entries: JournalEntry[]) => Promise<void>) | null = null;
+    /** 同步入口里启动的持久化任务；结算退出/回滚前需等待完成 */
+    private pendingChanges: Promise<void> = Promise.resolve();
+    private persistenceFailedValue = false;
+    private persistenceErrorMessage = '';
     /** 同一文件只保留第一份前值（后续写入不覆盖回滚点） */
     private wholeFileSeen = new Set<string>();
     private fieldSeen = new Set<string>();
@@ -83,8 +96,33 @@ export class SettlementJournal {
      *
      * @param sink - 回调（收到当前全部条目）
      */
-    setChangeSink(sink: ((entries: JournalEntry[]) => void) | null): void {
+    setChangeSink(sink: ((entries: JournalEntry[]) => Promise<void>) | null): void {
         this.changeSink = sink;
+        this.durable = sink !== null;
+        if (this.durable && this.entries.length > 0) this.notifyChange();
+    }
+
+    /** 等待所有已排队的日志快照持久化完成。 */
+    async flushChanges(): Promise<void> {
+        await this.pendingChanges;
+    }
+
+    /** 等待并要求本次快照已可靠持久化；失败时调用方不得继续写目标数据。 */
+    async ensureDurable(): Promise<void> {
+        await this.flushChanges();
+        if (this.durable && this.persistenceFailedValue) {
+            throw new Error(`结算恢复日志未能持久化：${this.persistenceErrorMessage || 'unknown error'}`);
+        }
+    }
+
+    /** 当前日志快照是否有持久化失败（写前失败时调用方必须中止目标写）。 */
+    get persistenceFailed(): boolean {
+        return this.persistenceFailedValue;
+    }
+
+    /** 最近一次日志持久化错误 */
+    get persistenceError(): string {
+        return this.persistenceErrorMessage;
     }
 
     /**
@@ -105,6 +143,15 @@ export class SettlementJournal {
     static fromSnapshot(entries: readonly JournalEntry[]): SettlementJournal {
         const journal = new SettlementJournal();
         journal.entries = [...entries];
+        journal.wholeFileSeen = new Set(entries
+            .filter((entry): entry is Extract<JournalEntry, { kind: 'whole-file-before' }> => entry.kind === 'whole-file-before')
+            .map((entry) => entry.path));
+        journal.fieldSeen = new Set(entries
+            .filter((entry): entry is Extract<JournalEntry, { kind: 'frontmatter-field' }> => entry.kind === 'frontmatter-field')
+            .map((entry) => `${entry.path}\u0000${entry.field}`));
+        journal.markerSeen = new Set(entries
+            .filter((entry): entry is Extract<JournalEntry, { kind: 'append-marker' }> => entry.kind === 'append-marker')
+            .map((entry) => `${entry.path}\u0000${entry.field ?? ''}\u0000${entry.marker.trim()}`));
         return journal;
     }
 
@@ -165,14 +212,32 @@ export class SettlementJournal {
         this.notifyChange();
     }
 
-    /** 通知日志变化（回调自身负责容错） */
+    /**
+     * 记录本次新建文件；事务回滚删除失败时能重试清理。
+     *
+     * @param path - 本次新建的文件路径
+     */
+    recordCreatedFile(path: string): void {
+        if (this.entries.some((entry) => entry.kind === 'created-file' && entry.path === path)) return;
+        this.entries.push({ kind: 'created-file', path });
+        this.notifyChange();
+    }
+
+    /** 通知日志变化；持久化排队且失败状态可被写前检查发现 */
     private notifyChange(): void {
         if (!this.changeSink) return;
-        try {
-            this.changeSink(this.snapshot());
-        } catch { // silent-ok: 落盘回调失败不能影响结算主流程
-            // 忽略
-        }
+        const snapshot = this.snapshot();
+        if (!this.durable) return;
+        this.pendingChanges = this.pendingChanges
+            .then(async () => {
+                if (this.persistenceFailedValue) throw new Error('前一条回滚日志快照未能持久化');
+                await this.changeSink?.(snapshot);
+            })
+            .catch((error: unknown) => {
+                this.persistenceFailedValue = true;
+                this.persistenceErrorMessage = error instanceof Error ? error.message : String(error);
+                log.error('[SettlementJournal] 回滚日志持久化失败:', this.persistenceErrorMessage);
+            });
     }
 
     /**
@@ -183,11 +248,15 @@ export class SettlementJournal {
       * @returns RollbackReport 实例
      */
     async rollback(fs: JournalFilePort, frontmatter: JournalFrontmatterPort): Promise<RollbackReport> {
+        await this.flushChanges();
         const report: RollbackReport = { reverted: 0, failed: 0, failures: [] };
+        const failedEntries: JournalEntry[] = [];
         for (let i = this.entries.length - 1; i >= 0; i--) {
             const entry = this.entries[i];
             try {
-                if (entry.kind === 'frontmatter-field') {
+                if (entry.kind === 'created-file') {
+                    if (await fs.exists(entry.path)) await fs.delete(entry.path);
+                } else if (entry.kind === 'frontmatter-field') {
                     await frontmatter.restoreField(entry.path, entry.field, entry.before);
                 } else if (entry.kind === 'whole-file-before') {
                     await fs.write(entry.path, entry.before);
@@ -206,12 +275,33 @@ export class SettlementJournal {
                 log.warn(`[SettlementJournal] 回滚条目失败（${entry.kind} ${entry.path}）:`, message);
                 report.failed++;
                 report.failures.push({ entry, error: message });
+                failedEntries.unshift(entry);
             }
         }
-        this.entries = [];
-        this.wholeFileSeen.clear();
-        this.fieldSeen.clear();
-        this.markerSeen.clear();
+        this.entries = failedEntries;
+        this.wholeFileSeen = new Set(failedEntries
+            .filter((entry): entry is Extract<JournalEntry, { kind: 'whole-file-before' }> => entry.kind === 'whole-file-before')
+            .map((entry) => entry.path));
+        this.fieldSeen = new Set(failedEntries
+            .filter((entry): entry is Extract<JournalEntry, { kind: 'frontmatter-field' }> => entry.kind === 'frontmatter-field')
+            .map((entry) => `${entry.path}\u0000${entry.field}`));
+        this.markerSeen = new Set(failedEntries
+            .filter((entry): entry is Extract<JournalEntry, { kind: 'append-marker' }> => entry.kind === 'append-marker')
+            .map((entry) => `${entry.path}\u0000${entry.field ?? ''}\u0000${entry.marker.trim()}`));
+
+        if (this.durable) {
+            try {
+                if (failedEntries.length === 0) await this.changeSink?.([]);
+                else await this.changeSink?.(failedEntries);
+            } catch (error) {
+                this.persistenceFailedValue = true;
+                this.persistenceErrorMessage = error instanceof Error ? error.message : String(error);
+                report.persistenceFailed = true;
+                log.error('[SettlementJournal] 回滚后日志更新失败:', this.persistenceErrorMessage);
+            }
+        }
+        await this.flushChanges();
+        report.persistenceFailed = this.persistenceFailedValue || report.persistenceFailed === true;
         return report;
     }
 }

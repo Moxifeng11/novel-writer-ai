@@ -19,7 +19,12 @@ const ACTIVE_DRAWERS = new Set<Modal>();
  * @example
  * prepareSideDrawer(this, true);
  */
-export function prepareSideDrawer(modal: Modal, wide = false): void {
+export function prepareSideDrawer(modal: Modal, wide = false): boolean {
+    const doc = modal.modalEl?.ownerDocument;
+    const dirty = doc
+        ? [...doc.querySelectorAll('.modal.nw-side-drawer.is-dirty')].filter((el) => el !== modal.modalEl)
+        : [];
+    if (dirty.length > 0) return false;
     for (const other of ACTIVE_DRAWERS) {
         if (other !== modal) other.close();
     }
@@ -31,4 +36,5 @@ export function prepareSideDrawer(modal: Modal, wide = false): void {
         ACTIVE_DRAWERS.delete(modal);
         originalClose();
     };
+    return true;
 }

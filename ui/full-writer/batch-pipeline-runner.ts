@@ -375,9 +375,8 @@ export class BatchPipelineRunner {
                 viewVars: {},
                 stepResults,
             }),
-            saveStepResult: async (key, content, meta) => {
-                await this.stepRunner.saveStepResult(key, content, chapDir, target.chapterName, target.volume, meta);
-            },
+            saveStepResult: (key, content, meta) =>
+                this.stepRunner.saveStepResult(key, content, chapDir, target.chapterName, target.volume, meta),
             renderInContainer: async () => {},
             setIsLoading: (v) => { ctx.isLoading = v; },
             getAbortController: () => abortController,

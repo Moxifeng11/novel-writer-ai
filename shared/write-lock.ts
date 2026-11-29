@@ -64,3 +64,28 @@ export async function withWriteLock<T>(
 
     return task;
 }
+
+/**
+ * 同时持有多个文件锁，再执行「读最新值 → 合并 → 写回」。
+ *
+ * 锁按字典序获取，所有调用方一致，避免 A/B 两方反向加锁造成死锁。
+ *
+ * @param filePaths - 需要同时锁定的路径
+ * @param fn - 锁内执行的读改写逻辑
+ * @returns fn 的返回值
+ * @example
+ * await withWriteLocks(['书/承诺账本.md', '书/时间线.md'], async () => {
+ *   // 在锁内读取、合并、写入
+ * });
+ */
+export async function withWriteLocks<T>(
+    filePaths: readonly string[],
+    fn: () => Promise<T>,
+): Promise<T> {
+    const ordered = [...new Set(filePaths.filter(Boolean))].sort();
+    const acquire = (index: number): Promise<T> => {
+        if (index >= ordered.length) return fn();
+        return withWriteLock(ordered[index], () => acquire(index + 1));
+    };
+    return acquire(0);
+}

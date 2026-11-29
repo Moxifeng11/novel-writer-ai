@@ -47,10 +47,7 @@ export interface SettleContext {
      */
     snapshots: Map<string, Map<string, unknown>>;
 
-    /**
-     * NEW 操作创建的文件路径列表。
-     * 回滚阶段（hasPartialFailure 时）需要删除这些新文件，否则会留下脏数据。
-     */
+    /** NEW 操作创建的文件路径列表（旧兼容计数）；真实回滚条目记录在 journal。 */
     createdFiles: string[];
 
     /** 任意一个 step 抛错但被 catch 后置 true，触发汇总阶段的回滚 */

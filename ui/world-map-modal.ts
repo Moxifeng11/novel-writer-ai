@@ -87,7 +87,11 @@ export class WorldMapModal extends Modal {
     /** 打开时加载。 */
     onOpen(): void {
         this.modalEl.addClass('nw-scope', 'nw-modal');
-        prepareSideDrawer(this, true);
+        if (!prepareSideDrawer(this, true)) {
+            new Notice(t('sideDrawer.finishCurrent'));
+            this.close();
+            return;
+        }
         this.titleEl.setText(t('worldMap.title'));
         this.contentEl.empty();
         this.contentEl.addClass('nw-world-map');
@@ -106,10 +110,12 @@ export class WorldMapModal extends Modal {
         this.bodyEl.empty();
         this.bodyEl.createEl('p', { cls: 'nw-world-map-empty', text: t('worldMap.syncing') });
         const fs = new ObsidianFileSystem(this.app);
-        try {
-            await syncOutlineSceneVisits(this.app, fs, this.project);
-        } catch (e) { // silent-ok: 计划到访同步失败仍可看已有层级/实际到访
-            log.warn('[WorldMap] failed to sync outline planned visits:', e instanceof Error ? e.message : String(e));
+        if (!this.plugin.settings.readOnlyMode) {
+            try {
+                await syncOutlineSceneVisits(this.app, fs, this.project);
+            } catch (e) { // silent-ok: 计划到访同步失败仍可看已有层级/实际到访
+                log.warn('[WorldMap] failed to sync outline planned visits:', e instanceof Error ? e.message : String(e));
+            }
         }
         this.bodyEl.empty();
         const files = listEntityFiles(this.app, this.project, 'locations');
@@ -287,6 +293,13 @@ export class WorldMapModal extends Modal {
         seen.add(node.name);
         const row = host.createDiv({ cls: `nw-world-map-node${depth === 0 ? ' is-root' : ''}` });
         row.dataset.name = node.name;
+        row.tabIndex = 0;
+        row.setAttribute('role', 'button');
+        row.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            this.select(node);
+        });
         const head = row.createDiv({ cls: 'nw-world-map-node-head' });
         head.createSpan({ cls: 'nw-world-map-node-icon', text: depth === 0 ? '🌍' : node.type ? '📍' : '•' });
         head.createSpan({ cls: 'nw-world-map-node-name', text: node.name });
@@ -372,6 +385,14 @@ export class WorldMapModal extends Modal {
             const group = createSvg('g');
             group.addClass('nw-world-map-graph-node');
             group.dataset.name = node.name;
+            group.setAttribute('tabindex', '0');
+            group.setAttribute('role', 'button');
+            group.addEventListener('keydown', (event) => {
+                const key = event.key;
+                if (key !== 'Enter' && key !== ' ') return;
+                event.preventDefault();
+                this.select(node);
+            });
             const circle = createSvg('circle');
             circle.setAttribute('cx', String(position.x));
             circle.setAttribute('cy', String(position.y));
@@ -532,6 +553,10 @@ export class WorldMapModal extends Modal {
 
     /** 选择本地图片并写入地点卡 */
     private pickImage(node: MapNode): void {
+        if (this.plugin.settings.readOnlyMode) {
+            new Notice(t('worldMap.readOnly'));
+            return;
+        }
         const input = this.detailEl?.createEl('input', {
             type: 'file',
             attr: { accept: 'image/png,image/jpeg,image/webp' },
@@ -565,6 +590,10 @@ export class WorldMapModal extends Modal {
 
     /** 移除地图图片字段 */
     private async removeImage(node: MapNode): Promise<void> {
+        if (this.plugin.settings.readOnlyMode) {
+            new Notice(t('worldMap.readOnly'));
+            return;
+        }
         try {
             await clearLocationImage(this.app, node.path);
             node.image = '';
@@ -577,6 +606,10 @@ export class WorldMapModal extends Modal {
 
     /** AI 生成地图图片（OpenAI 兼容 /images/generations） */
     private async generateMapImage(node: MapNode, button: HTMLButtonElement): Promise<void> {
+        if (this.plugin.settings.readOnlyMode) {
+            new Notice(t('worldMap.readOnly'));
+            return;
+        }
         const settings = this.plugin.settings;
         const model = String(settings.imageGenerationModel || '').trim();
         if (!model) {
@@ -638,6 +671,12 @@ export class WorldMapModal extends Modal {
 
     /** 打开既有生成地点弹窗（不另造写入口） */
     private openGenerator(): void {
+        if (this.plugin.settings.readOnlyMode) {
+            new Notice(t('worldMap.readOnly'));
+            return;
+        }
+        // 从项目 A 的地图进入生成：预选 A，避免默认落到列表第一个项目。
+        this.plugin._pendingEntityProject = this.project;
         new GenerateLocationModal(this.app, this.plugin).open();
     }
 }

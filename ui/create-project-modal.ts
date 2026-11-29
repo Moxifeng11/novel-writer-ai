@@ -62,7 +62,11 @@ export class CreateProjectModal extends Modal {
      */
     onOpen(): void {
         this.modalEl.addClass('nw-scope', 'nw-modal', 'nw-create-project-modal');
-        prepareSideDrawer(this);
+        if (!prepareSideDrawer(this)) {
+            new Notice(t('sideDrawer.finishCurrent'));
+            this.close();
+            return;
+        }
         const { contentEl } = this;
 
         contentEl.empty();

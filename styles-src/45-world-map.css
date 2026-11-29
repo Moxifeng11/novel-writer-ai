@@ -259,6 +259,21 @@
     font-size: 13px;
 }
 
+@media (max-width: 760px) {
+    .nw-world-map-content {
+        flex-direction: column;
+    }
+
+    .nw-world-map-view {
+        min-height: 260px;
+    }
+
+    .nw-world-map-detail {
+        flex: 0 0 auto;
+        max-height: 45vh;
+    }
+}
+
 .nw-world-map-image {
     margin-bottom: 8px;
 }

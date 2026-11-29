@@ -5,8 +5,8 @@
   "baseline": {
     "version": "4.97.5",
     "tests": {
-      "files": 1060,
-      "cases": 10940
+      "files": 1061,
+      "cases": 10950
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-29",
+      "group": "G1",
+      "summary": "第 132 轮（全仓代码复核与高风险修复）：①BodyWriter 既有正文读取失败改为 fail-closed，不再按新建覆盖原稿；②结算 journal 改为可等待持久化（ensureDurable），目标写入前等待日志落盘，回滚失败条目保留并支持 retry，清理日志只在完整成功且无 rollback 失败时执行；③蒸馏回写把人物卡/承诺/时间线/场景/关系的读改写放入同一组 withWriteLocks，存在但读失败时中止而非空表覆盖；④StepResultSaver 先落正文再提交侧车/账本，正文失败不留新副产物；⑤合并规划保存回调改为返回 boolean，false 不再误标步骤完成；⑥正文 bodyConfirmMode 接入主流水线：进入 .pending 返回 pending 态，不标步骤完成；⑦新增 withWriteLocks 与 FileTx.runLocked；项目删除加项目身份校验；高版本 schema 设置不自动回写且保存不降级；⑧只读模式接入主命令路由/项目速览/地图写操作；侧抽屉脏状态阻止叠层、窄屏单栏、地图/待确认/开书探讨键盘可达；项目改名服务校验名称并迁移 ID 键偏好。验证：1061 文件 / 10950 通过 + 3 跳过；preflight EXIT=0；dev vault E2E 27/27。",
+      "evidence": "TODO_COMMIT + engine/body-writer.ts + engine/settlement-engine.ts + engine/settlement/settlement-journal.ts + engine/distill-backflow-service.ts + engine/step-result-saver.ts + engine/step-runner.ts + shared/write-lock.ts + services/file-tx.ts + shared/project-catalog.ts + core/settings-service.ts + main.ts + tests/unit/engine/body-writer.test.ts + tests/unit/engine/settlement-journal.test.ts + tests/unit/engine/distill-backflow-service.test.ts + tests/unit/shared/write-lock.test.ts + tests/unit/services/project-rename-service.test.ts"
+    },
     {
       "date": "2026-11-29",
       "group": "G5",

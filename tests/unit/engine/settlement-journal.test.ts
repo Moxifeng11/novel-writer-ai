@@ -19,6 +19,7 @@ function makeDisk(initial: Record<string, string> = {}) {
         read: async (path) => files.get(path) ?? '',
         write: async (path, content) => { files.set(path, content); },
         exists: async (path) => files.has(path),
+        delete: async (path) => { files.delete(path); },
     };
     const fields = new Map<string, unknown>();
     const fm: JournalFrontmatterPort = {
@@ -88,6 +89,35 @@ describe('SettlementJournal — frontmatter 字段', () => {
     });
 });
 
+describe('SettlementJournal — 持久化屏障', () => {
+    it('日志落盘失败时 ensureDurable 拒绝，不把目标写入当成安全', async () => {
+        const journal = new SettlementJournal();
+        journal.setChangeSink(async () => { throw new Error('disk full'); });
+        journal.recordField('char.md', '当前状态', '健康');
+
+        await expect(journal.ensureDurable()).rejects.toThrow('disk full');
+        expect(journal.persistenceFailed).toBe(true);
+        expect(journal.snapshot()).toHaveLength(1);
+    });
+
+    it('回滚失败的条目保留在日志中，成功条目被移除', async () => {
+        const disk = makeDisk({ 'bad.md': 'x', 'good.md': 'y' });
+        const journal = new SettlementJournal();
+        journal.recordWholeFile('bad.md', 'bad-before');
+        journal.recordWholeFile('good.md', 'good-before');
+        const fs: JournalFilePort = {
+            ...disk.fs,
+            write: async (path, content) => {
+                if (path === 'bad.md') throw new Error('disk full');
+                await disk.fs.write(path, content);
+            },
+        };
+        const report = await journal.rollback(fs, disk.fm);
+        expect(report.failed).toBe(1);
+        expect(journal.snapshot()).toEqual([{ kind: 'whole-file-before', path: 'bad.md', before: 'bad-before' }]);
+    });
+});
+
 describe('SettlementJournal — 回滚失败可见性', () => {
     it('单条失败不影响其它条目，并计入 failed', async () => {
         const journal = new SettlementJournal();
@@ -99,6 +129,7 @@ describe('SettlementJournal — 回滚失败可见性', () => {
             write: async (path) => {
                 if (path === 'bad.md') throw new Error('disk full');
             },
+            delete: async () => undefined,
         };
         const fm: JournalFrontmatterPort = {
             readField: async () => '',

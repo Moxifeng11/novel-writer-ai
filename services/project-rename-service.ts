@@ -13,6 +13,7 @@ import {
     pluginStylePatternsFile,
 } from '@/shared/paths';
 import { projectDisplayName } from '@/domains/kernel/project-locator';
+import { isSafeProjectFolderName } from '@/shared/project-name';
 import { writeVaultText } from '@/shared/file-system-port';
 import { withWriteLock } from '@/shared/write-lock';
 
@@ -40,11 +41,18 @@ export class ProjectRenameService {
      */
     async rename(oldProject: string, newName: string): Promise<ProjectRenameResult> {
         const warnings: string[] = [];
+        const safeName = String(newName || '').trim();
+        if (!isSafeProjectFolderName(safeName)) {
+            throw new Error(`项目名称不合法：${JSON.stringify(newName)}`);
+        }
         const parent = oldProject.includes('/')
             ? oldProject.slice(0, oldProject.lastIndexOf('/'))
             : '';
         const displayName = projectDisplayName(oldProject);
-        const newProject = parent ? `${parent}/${newName}` : newName;
+        if (safeName === displayName) {
+            return { success: true, oldProject, newProject: oldProject, warnings };
+        }
+        const newProject = parent ? `${parent}/${safeName}` : safeName;
         const folder = this.app.vault.getAbstractFileByPath(oldProject);
         if (!(folder instanceof TFolder)) {
             throw new Error('未找到当前项目文件夹，无法重命名');
@@ -177,11 +185,18 @@ export class ProjectRenameService {
 
     private async migratePluginData(oldProject: string, oldDisplayName: string, newProject: string, newDisplayName: string): Promise<void> {
         const adapter = this.app.vault.adapter;
-        const pairs: Array<[string, string]> = [
+        // PreferenceMemory / StyleLearner 用项目 ID 作键；旧版也曾用显示名作键。
+        // 两种都尝试迁移，避免模式库项目（长篇小说/书名）改名后偏好“消失”。
+        const candidates: Array<[string, string]> = [
+            [pluginPreferenceFile(oldProject), pluginPreferenceFile(newProject)],
+            [pluginStylePatternsFile(oldProject), pluginStylePatternsFile(newProject)],
             [pluginPreferenceFile(oldDisplayName), pluginPreferenceFile(newDisplayName)],
             [pluginStylePatternsFile(oldDisplayName), pluginStylePatternsFile(newDisplayName)],
         ];
-        for (const [oldPath, newPath] of pairs) {
+        const seen = new Set<string>();
+        for (const [oldPath, newPath] of candidates) {
+            if (seen.has(oldPath) || oldPath === newPath) continue;
+            seen.add(oldPath);
             if (!(await adapter.exists(oldPath))) continue;
             if (await adapter.exists(newPath)) continue;
             // write-entry-allow: 插件偏好/风格指纹是 .json，位于插件数据目录。

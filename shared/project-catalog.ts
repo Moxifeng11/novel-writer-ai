@@ -169,6 +169,17 @@ export async function removeProjectDirectory(app: App, project: string): Promise
     }
 
     const adapter = app.vault.adapter;
+    // 手工删除入口也必须做项目身份校验：递归删除不可逆，不能把普通目录当项目清空。
+    let hasIdentity = false;
+    for (const marker of PROJECT_IDENTITY_MARKERS) {
+        if (await adapter.exists(`${target}/${marker}`)) {
+            hasIdentity = true;
+            break;
+        }
+    }
+    if (!hasIdentity) {
+        throw new Error(`拒绝删除非项目目录：${target}（未找到项目身份标志）`);
+    }
     const removeDir = async (dirPath: string): Promise<void> => {
         const list = await adapter.list(dirPath);
         for (const file of list.files) await adapter.remove(file);

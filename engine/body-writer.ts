@@ -329,7 +329,10 @@ ${fmRaw}
                 }
             } catch (e) {
                 if (e instanceof BackupBlockedError) throw e;
-                log.warn('[BodyWriter] 读取旧正文失败，将按新建处理:', e);
+                // 存在 ≠ 可读取：读失败时无法保留 frontmatter，也无法创建覆盖前备份。
+                // 必须 fail closed，不能把磁盘/权限异常当作新建并覆盖原稿。
+                log.error('[BodyWriter] 读取既有正文失败，已阻止覆盖:', req.path, e);
+                throw new Error(`读取既有正文失败，已阻止覆盖以保护原稿：${req.path}（${e instanceof Error ? e.message : String(e)}）`);
             }
         }
 
