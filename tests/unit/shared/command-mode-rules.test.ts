@@ -8,7 +8,7 @@ import {
 
 describe('command-mode-rules — 命令模式守卫表', () => {
     it('长篇专属命令在短篇/剧本项目下不可用', () => {
-        for (const id of [CommandIds.PLAN_BOOK, CommandIds.CHAPTER_SETTLEMENT, CommandIds.WORLDVIEW, CommandIds.CO_WRITING]) {
+        for (const id of [CommandIds.PLAN_BOOK, CommandIds.CHAPTER_SETTLEMENT, CommandIds.WORLDVIEW, CommandIds.CO_WRITING, CommandIds.SCENE_CONFIRM, CommandIds.PENDING_BODIES]) {
             expect(isCommandAllowedInMode(id, 'long')).toBe(true);
             expect(isCommandAllowedInMode(id, 'short')).toBe(false);
             expect(isCommandAllowedInMode(id, 'script')).toBe(false);

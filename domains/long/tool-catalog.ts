@@ -63,6 +63,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
             { label: '章节结算', labelKey: 'toolCatalog.long.tool.chapterSettlement', desc: '完成本章结算（分析报告+状态更新）', descKey: 'toolCatalog.long.tool.chapterSettlementDesc', icon: '✅', commandId: CommandIds.CHAPTER_SETTLEMENT },
             { label: '步骤结果查看', labelKey: 'toolCatalog.long.tool.stepResultViewer', desc: '按章节查看所有步骤结果文件', descKey: 'toolCatalog.long.tool.stepResultViewerDesc', icon: '📋', commandId: CommandIds.STEP_RESULT_VIEWER },
             { label: '待确认正文', labelKey: 'toolCatalog.long.tool.pendingBodies', desc: '预览 AI 生成的待确认正文，采用或弃用', descKey: 'toolCatalog.long.tool.pendingBodiesDesc', icon: 'hourglass', commandId: CommandIds.PENDING_BODIES },
+            { label: '逐场确认生成', labelKey: 'toolCatalog.long.tool.sceneConfirm', desc: '基于 Scene展开 逐场生成正文，逐场确认', descKey: 'toolCatalog.long.tool.sceneConfirmDesc', icon: '🎬', commandId: CommandIds.SCENE_CONFIRM },
             { label: '关联索引看板', labelKey: 'toolCatalog.long.tool.storyLinkage', desc: '时间线/伏笔 ↔ 设定库/全书规划 的关联视图与回写', descKey: 'toolCatalog.long.tool.storyLinkageDesc', icon: '🔗', commandId: CommandIds.STORY_LINKAGE_BOARD },
             { label: '文笔风格蒸馏', labelKey: 'toolCatalog.long.tool.styleDistiller', desc: '学习并应用新的文笔风格', descKey: 'toolCatalog.long.tool.styleDistillerDesc', icon: '🎨', commandId: CommandIds.STYLE_DISTILLER },
             { label: '上下文注入', labelKey: 'toolCatalog.long.tool.contextInjector', desc: '手动注入上下文信息到当前章节', descKey: 'toolCatalog.long.tool.contextInjectorDesc', icon: '💉', commandId: CommandIds.CONTEXT_INJECTOR },

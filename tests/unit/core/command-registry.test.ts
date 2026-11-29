@@ -68,6 +68,8 @@ const EXPECTED_REGISTERED_IDS: string[] = [
     CommandIds.STEP_RESULT_VIEWER,
     CommandIds.WORLD_MAP,
     CommandIds.PENDING_BODIES,
+    // 逐场确认生成：断点续写的场景向导一级入口
+    CommandIds.SCENE_CONFIRM,
     // Rev 186：关联索引看板（时间线/伏笔 ↔ 设定库/全书规划）
     CommandIds.STORY_LINKAGE_BOARD,
     CommandIds.APPLY_DISTILL_BACKFLOW,

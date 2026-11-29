@@ -7,7 +7,7 @@
  * （示例项目导入、信息债刷新、元素提取、版本保存等）。
  */
 
-import { App, Editor, MarkdownView, Notice } from 'obsidian';
+import { App, Editor, MarkdownView, Notice, TFile } from 'obsidian';
 import type NovelWriterPlugin from '@/main';
 import { CommandIds } from '@/shared/command-ids';
 
@@ -35,6 +35,9 @@ import { PreResearchModal } from './pre-research-modal';
 import { ModeDocumentModal } from './mode-document-modal';
 import { OperationConfirmModal } from './components/progress';
 import { showErrorNotice, showSuccessNotice, showWarningNotice } from './components/notice-helpers';
+import { openSceneConfirmWizard } from '@/ui/scene-confirm-modal';
+import { listFolderFiles } from '@/shared/vault-tree';
+import { findChapterFile, CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
 import { t } from '@/i18n';
 import { getTtsPlayer } from './tts/tts-player';
 import { ConsistencyAuditModal } from './consistency-audit-modal';
@@ -527,6 +530,9 @@ export class CommandUiExecutor implements CommandUiPort {
                 new PendingBodiesModal(app, project).open();
                 return true;
             }
+            case CommandIds.SCENE_CONFIRM:
+                await this.openSceneConfirmForActiveChapter();
+                return true;
             case CommandIds.STORY_LINKAGE_BOARD:
                 new StoryLinkageModal(app, plugin).open();
                 return true;
@@ -975,5 +981,49 @@ export class CommandUiExecutor implements CommandUiPort {
         // Obsidian 的 getActiveFile() 会为 null，提前 return 会让命令「执行了但没反应」
         // ——2026-11-13 实测踩过，排查耗时很久。
         new ConsistencyAuditModal(this.deps.app, this.deps.plugin).open();
+    }
+
+    /**
+     * 逐场确认生成：从当前章节的 Scene展开 + 大纲摘要读取入参。
+     *
+     * 此前只能在工作台 Scene展开 结果块里点小按钮进入；命令/工具目录拿不到入口。
+     * 这里把同一向导提升为一级命令，正文写入仍由向导内的 BodyWriter 完成。
+     */
+    private async openSceneConfirmForActiveChapter(): Promise<void> {
+        const target = this.deps.plugin.getActiveChapterTarget();
+        if (!target) {
+            showWarningNotice(t('sceneConfirm.needTarget'));
+            return;
+        }
+        const files = listFolderFiles<TFile>(this.deps.app.vault, target.chapDir, { recursive: true });
+        const sceneFile = findChapterFile(files, target.chapDir, CHAPTER_FILE_TYPES.sceneExpand);
+        if (!sceneFile) {
+            showWarningNotice(t('sceneConfirm.needSceneExpand'));
+            return;
+        }
+        let expansionText: string;
+        let chapterPlan = '';
+        try {
+            expansionText = await this.deps.app.vault.read(sceneFile);
+            const planFile = findChapterFile(files, target.chapDir, CHAPTER_FILE_TYPES.outline)
+                ?? findChapterFile(files, target.chapDir, CHAPTER_FILE_TYPES.plotDistill);
+            if (planFile) chapterPlan = await this.deps.app.vault.read(planFile);
+        } catch (e) {
+            showErrorNotice(t('sceneConfirm.readFailed', { error: e instanceof Error ? e.message : String(e) }));
+            return;
+        }
+        if (!expansionText.trim()) {
+            showWarningNotice(t('sceneConfirm.needSceneExpand'));
+            return;
+        }
+        await openSceneConfirmWizard({
+            plugin: this.deps.plugin,
+            project: target.project,
+            chapterName: target.chapterName,
+            chapterNumber: target.chapterNum,
+            expansionText,
+            chapterPlan,
+            volumeName: target.volume,
+        });
     }
 }

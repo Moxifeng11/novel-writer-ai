@@ -32,7 +32,7 @@ vi.mock('obsidian', async (importOriginal) => {
     return { ...actual, Notice: RecordingNotice };
 });
 
-const openSpies = vi.hoisted(() => ({ planBook: vi.fn() }));
+const openSpies = vi.hoisted(() => ({ planBook: vi.fn(), sceneConfirm: vi.fn(async () => {}) }));
 
 vi.mock('../../../ui/plan-book-modal', () => ({
     PlanBookModal: class {
@@ -41,18 +41,27 @@ vi.mock('../../../ui/plan-book-modal', () => ({
     },
 }));
 
+vi.mock('../../../ui/scene-confirm-modal', () => ({
+    openSceneConfirmWizard: openSpies.sceneConfirm,
+}));
+
 import { CommandUiExecutor } from '@/ui/command-ui-executor';
 import { CommandIds } from '@/shared/command-ids';
 import { forgetProjectMode } from '@/shared/project-mode';
 
 /** 只提供守卫路径需要的 plugin 成员 */
-function makeExecutor(project: string) {
+function makeExecutor(
+    project: string,
+    target: Record<string, unknown> | null = null,
+    vault: Record<string, unknown> = {},
+) {
     const plugin = {
         getWorkbenchContext: () => undefined,
         getActiveProject: () => project,
+        getActiveChapterTarget: () => target,
     };
     const executor = new CommandUiExecutor({
-        app: { vault: {} },
+        app: { vault },
         plugin,
         getVersionService: () => null,
     } as never);
@@ -63,6 +72,7 @@ describe('command-ui-executor 守卫（模式拦截）', () => {
     beforeEach(() => {
         noticeCalls.length = 0;
         openSpies.planBook.mockClear();
+        openSpies.sceneConfirm.mockClear();
         forgetProjectMode('短篇创作/书B');
         forgetProjectMode('长篇小说/书A');
         forgetProjectMode('剧本创作/书C');
@@ -91,5 +101,87 @@ describe('command-ui-executor 守卫（模式拦截）', () => {
 
         expect(openSpies.planBook).toHaveBeenCalledTimes(1);
         expect(noticeCalls.some(c => typeof c.message === 'string' && c.message.includes('仅适用于'))).toBe(false);
+    });
+});
+
+describe('command-ui-executor 逐场确认生成入口', () => {
+    const chapDir = '长篇小说/书A/03-大纲与章节/正文/第1卷/第1章';
+    const target = {
+        project: '长篇小说/书A',
+        volume: '第1卷',
+        chapterName: '第1章',
+        chapterNum: 1,
+        chapDir,
+        bodyPath: `${chapDir}/第1章_正文.md`,
+    };
+
+    beforeEach(() => {
+        noticeCalls.length = 0;
+        openSpies.sceneConfirm.mockClear();
+        forgetProjectMode('长篇小说/书A');
+    });
+
+    it('没有活动章节时只提示，不打开向导', async () => {
+        const { executor } = makeExecutor('长篇小说/书A');
+
+        await expect(executor.executeCommand(CommandIds.SCENE_CONFIRM)).resolves.toBe(true);
+
+        expect(openSpies.sceneConfirm).not.toHaveBeenCalled();
+        expect(noticeCalls.some(c => typeof c.message === 'string' && c.message.includes('请先打开一个章节'))).toBe(true);
+    });
+
+    it('章节没有 Scene展开 时提示先做该步骤', async () => {
+        const files = [
+            { path: `${chapDir}/第1章_大纲摘要.md`, name: '第1章_大纲摘要.md', extension: 'md' },
+        ];
+        const vault = {
+            getAbstractFileByPath: (path: string) => path === chapDir ? { path: chapDir, name: '第1章', children: files } : null,
+            read: vi.fn(async () => '大纲内容'),
+        };
+        const { executor } = makeExecutor('长篇小说/书A', target, vault);
+
+        await expect(executor.executeCommand(CommandIds.SCENE_CONFIRM)).resolves.toBe(true);
+
+        expect(openSpies.sceneConfirm).not.toHaveBeenCalled();
+        expect(noticeCalls.some(c => typeof c.message === 'string' && c.message.includes('Scene展开'))).toBe(true);
+    });
+
+    it('读取 Scene展开 失败时提示错误，不打开向导', async () => {
+        const files = [
+            { path: `${chapDir}/第1章_Scene展开.md`, name: '第1章_Scene展开.md', extension: 'md' },
+        ];
+        const vault = {
+            getAbstractFileByPath: (path: string) => path === chapDir ? { path: chapDir, name: '第1章', children: files } : null,
+            read: vi.fn(async () => { throw new Error('EACCES'); }),
+        };
+        const { executor } = makeExecutor('长篇小说/书A', target, vault);
+
+        await expect(executor.executeCommand(CommandIds.SCENE_CONFIRM)).resolves.toBe(true);
+
+        expect(openSpies.sceneConfirm).not.toHaveBeenCalled();
+        expect(noticeCalls.some(c => typeof c.message === 'string' && c.message.includes('读取 Scene展开/章节规划失败'))).toBe(true);
+    });
+
+    it('有 Scene展开 时把展开文本与章节规划交给向导', async () => {
+        const files = [
+            { path: `${chapDir}/第1章_Scene展开.md`, name: '第1章_Scene展开.md', extension: 'md' },
+            { path: `${chapDir}/第1章_大纲摘要.md`, name: '第1章_大纲摘要.md', extension: 'md' },
+        ];
+        const vault = {
+            getAbstractFileByPath: (path: string) => path === chapDir ? { path: chapDir, name: '第1章', children: files } : null,
+            read: vi.fn(async (file: { name: string }) => file.name.includes('Scene展开') ? '场景一：雨夜追车' : '本章大纲'),
+        };
+        const { executor } = makeExecutor('长篇小说/书A', target, vault);
+
+        await expect(executor.executeCommand(CommandIds.SCENE_CONFIRM)).resolves.toBe(true);
+
+        expect(openSpies.sceneConfirm).toHaveBeenCalledWith(expect.objectContaining({
+            project: '长篇小说/书A',
+            chapterName: '第1章',
+            chapterNumber: 1,
+            expansionText: '场景一：雨夜追车',
+            chapterPlan: '本章大纲',
+            volumeName: '第1卷',
+        }));
     });
 });

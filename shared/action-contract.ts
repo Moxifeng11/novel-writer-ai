@@ -99,6 +99,7 @@ export const ACTION_KIND_OVERRIDES: Readonly<Record<string, ActionKind>> = Objec
     'distill-batch': 'write-setting',
     'world-map': 'read',
     'pending-bodies': 'write-prose',
+    'scene-confirm': 'write-prose',
     'opening-explore': 'write-setting',
 });
 

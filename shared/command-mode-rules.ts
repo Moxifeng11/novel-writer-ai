@@ -45,6 +45,10 @@ export const COMMAND_MODE_RULES: Record<string, CreationMode[]> = {
     [CommandIds.NARRATIVE_OVERVIEW]: LONG_ONLY,
     [CommandIds.STEP_RESULT_VIEWER]: LONG_ONLY,
     [CommandIds.STORY_LINKAGE_BOARD]: LONG_ONLY,
+    // 逐场确认走长篇章节目录（Scene展开 + 大纲摘要），短篇/剧本没有对应步骤
+    [CommandIds.SCENE_CONFIRM]: LONG_ONLY,
+    // 待确认正文只存在于长篇 03-大纲与章节/正文 的 .pending 目录
+    [CommandIds.PENDING_BODIES]: LONG_ONLY,
     [CommandIds.BATCH_DECONSTRUCT]: LONG_ONLY,
     // 实体/设定/标签/文笔：三模式共用 01-设定库 与项目路径，不再按长篇独占
     // （P1-7 遗留：短篇/剧本目录里这几个按钮曾被整组过滤掉，用户以为没有这些功能）
@@ -89,6 +93,8 @@ export const COMMAND_MODE_LABELS: Record<string, string> = {
     [CommandIds.NARRATIVE_OVERVIEW]: '叙事总览',
     [CommandIds.STEP_RESULT_VIEWER]: '步骤结果查看',
     [CommandIds.STORY_LINKAGE_BOARD]: '故事联动看板',
+    [CommandIds.SCENE_CONFIRM]: '逐场确认生成',
+    [CommandIds.PENDING_BODIES]: '待确认正文',
     [CommandIds.BATCH_DECONSTRUCT]: '批量拆书',
     [CommandIds.ADD_FANFIC]: '添加同人设定',
     [CommandIds.CHARACTER_RECOGNITION]: '角色识别审核',

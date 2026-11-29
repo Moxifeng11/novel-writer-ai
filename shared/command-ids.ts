@@ -120,6 +120,8 @@ export const CommandIds = {
     WORLD_MAP: 'novel-writer-world-map',
     /** 待确认正文：查看/采用/弃用 .pending 生成结果 */
     PENDING_BODIES: 'novel-writer-pending-bodies',
+    /** 逐场确认生成：基于 Scene展开 逐场生成并逐场确认 */
+    SCENE_CONFIRM: 'novel-writer-scene-confirm',
 
     // ─── 版本管理类 ───
     /** 规划画布（事件节点 + 连线） */
