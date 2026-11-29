@@ -60,6 +60,7 @@ import { VIEW_TYPE_AGENT_WORKBENCH } from './shared/view-types';
 import { detachPluginLeaves } from './shared/plugin-leaves';
 import { executeObsidianCommand, listObsidianCommands } from './shared/obsidian-internal-bridge';
 import { actionKind } from './shared/action-contract';
+import { readOnlyCommandDenyReason } from './shared/read-only-guard';
 import { disposeInlineWorkerUrls, getWorkerRuntimeMode, probePluginWorkers } from './shared/plugin-worker-url';
 import { clearPetActivity, markPetActivity } from './shared/pet-activity';
 import { isProjectDirectory } from './shared/project-catalog';
@@ -3077,8 +3078,9 @@ export default class NovelWriterPlugin extends Plugin {
     executeCommand(commandId: string): boolean {
         // 快捷工具/侧栏/其他 UI 都走这里，不能只依赖命令面板的 guardExecute。
         const kind = actionKind(commandId);
-        if (this.settings.readOnlyMode && (kind === 'write-prose' || kind === 'write-setting')) {
-            new Notice('🔒 只读模式已开启：该命令会修改作品，已阻止。可在设置中关闭只读模式。', 5000);
+        const denyReason = readOnlyCommandDenyReason(this.settings, kind);
+        if (denyReason) {
+            new Notice(denyReason, 5000);
             return false;
         }
         // 使用内置的 Registry（函数指针）替代 Obsidian 字符串 ID 路由
@@ -3121,6 +3123,12 @@ export default class NovelWriterPlugin extends Plugin {
     }
 
     private async executeCommandAsyncInner(commandId: string, project?: string): Promise<boolean> {
+        // 与同步路由同一判定：Agent/长流程不能成为只读模式的旁路。
+        const denyReason = readOnlyCommandDenyReason(this.settings, actionKind(commandId));
+        if (denyReason) {
+            new Notice(denyReason, 5000);
+            return false;
+        }
         // S3-7（安全 r3）：Agent 显式指定目标项目时，执行期间把它作为工作台上下文，
         // 避免命令层回退到「活动文件/界面当前项目」而作用到另一个项目。
         const target = String(project || '').trim();

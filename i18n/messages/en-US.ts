@@ -1739,6 +1739,7 @@ export const enUS: MessageTree = {
         cancel: 'Cancel',
         confirm: 'OK',
         confirmTitle: 'Please confirm',
+        readOnlyCommandBlocked: '🔒 Read-only mode is on: this command would modify the work and was blocked. Turn off read-only mode in settings to allow it.',
         confirmTexts: {
             rebuildChapters: {
                 title: 'Rebuild chapters {start}-{end} ({total} in total)?',

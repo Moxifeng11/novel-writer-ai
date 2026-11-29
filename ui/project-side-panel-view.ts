@@ -26,6 +26,7 @@ import {
     type PropertySpec,
 } from '@/shared/frontmatter-schema';
 import { isNamespaceTag } from '@/shared/tag-taxonomy';
+import { isReadOnlyBlocked } from '@/shared/read-only-guard';
 import {
     applyPropertyCompletion,
     planPropertyCompletionForFile,
@@ -252,7 +253,7 @@ export class ProjectSidePanelView extends ItemView {
             warn.setText(`缺少必填属性：${missing.map((spec) => spec.label).join('、')}`);
             const fix = warn.createEl('button', { cls: 'nw-side-panel-link', text: '补齐' });
             fix.addEventListener('click', () => { void (async () => {
-                if (this.plugin.settings.readOnlyMode) {
+                if (isReadOnlyBlocked(this.plugin.settings, 'write-setting')) {
                     new Notice(t('projectSidePanel.readOnly'), 4000);
                     return;
                 }
@@ -367,7 +368,7 @@ export class ProjectSidePanelView extends ItemView {
     }
 
     private async writeProperty(file: TFile, key: string, value: string | number | string[]): Promise<void> {
-        if (this.plugin.settings.readOnlyMode) {
+        if (isReadOnlyBlocked(this.plugin.settings, 'write-setting')) {
             new Notice(t('projectSidePanel.readOnly'), 4000);
             await this.render();
             return;
@@ -382,7 +383,8 @@ export class ProjectSidePanelView extends ItemView {
     }
 
     private async runAction(actionId: string, file: TFile | null): Promise<void> {
-        if (this.plugin.settings.readOnlyMode && (actionId === 'settle' || actionId === 'generate-bases')) {
+        const writeKind = actionId === 'settle' ? 'write-prose' : 'write-setting';
+        if ((actionId === 'settle' || actionId === 'generate-bases') && isReadOnlyBlocked(this.plugin.settings, writeKind)) {
             new Notice(t('projectSidePanel.readOnly'), 4000);
             return;
         }

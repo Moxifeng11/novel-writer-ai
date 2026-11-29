@@ -17,6 +17,7 @@ import type { CreationMode } from '@/shared/creation-mode';
 import { getProjectModeSync } from '@/shared/project-mode';
 import { LONG_ONLY, SCRIPT_ONLY, SHORT_ONLY } from '@/shared/command-mode-rules';
 import { actionKind, changesProse, type ActionKind } from '@/shared/action-contract';
+import { isReadOnlyBlocked, readOnlyCommandBlockedMessage } from '@/shared/read-only-guard';
 import { t } from '@/i18n';
 
 
@@ -485,8 +486,9 @@ export class CommandRegistry {
      */
     private guardExecute(id: string): void {
         const kind = actionKind(id);
-        if (kind !== 'read' && (this.deps.plugin.settings as { readOnlyMode?: boolean }).readOnlyMode) {
-            new Notice('🔒 只读模式已开启：该命令会修改作品，已阻止。可在设置中关闭只读模式。', 5000);
+        // 命令面板历史上连 admin 一起拦；保持原语义由 blockAdmin 显式声明。
+        if (isReadOnlyBlocked(this.deps.plugin.settings, kind, { blockAdmin: true })) {
+            new Notice(readOnlyCommandBlockedMessage(), 5000);
             return;
         }
         if (changesProse(id)) {

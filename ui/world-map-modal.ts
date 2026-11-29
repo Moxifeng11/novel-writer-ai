@@ -29,6 +29,7 @@ import { generateImage } from '@/engine/image-generation-service';
 import { GenerateLocationModal } from './generate-location-modal';
 import { prepareSideDrawer } from '@/ui/components/side-drawer';
 import { layoutMapGraph, MAP_GRAPH_HEIGHT, MAP_GRAPH_WIDTH, type MapGraphNodeInput } from './world-map-layout';
+import { isReadOnlyBlocked } from '@/shared/read-only-guard';
 import { t } from '@/i18n';
 
 const log = createLogger('WorldMapModal');
@@ -110,7 +111,7 @@ export class WorldMapModal extends Modal {
         this.bodyEl.empty();
         this.bodyEl.createEl('p', { cls: 'nw-world-map-empty', text: t('worldMap.syncing') });
         const fs = new ObsidianFileSystem(this.app);
-        if (!this.plugin.settings.readOnlyMode) {
+        if (!isReadOnlyBlocked(this.plugin.settings, 'write-setting')) {
             try {
                 await syncOutlineSceneVisits(this.app, fs, this.project);
             } catch (e) { // silent-ok: 计划到访同步失败仍可看已有层级/实际到访
@@ -553,7 +554,7 @@ export class WorldMapModal extends Modal {
 
     /** 选择本地图片并写入地点卡 */
     private pickImage(node: MapNode): void {
-        if (this.plugin.settings.readOnlyMode) {
+        if (isReadOnlyBlocked(this.plugin.settings, 'write-setting')) {
             new Notice(t('worldMap.readOnly'));
             return;
         }
@@ -590,7 +591,7 @@ export class WorldMapModal extends Modal {
 
     /** 移除地图图片字段 */
     private async removeImage(node: MapNode): Promise<void> {
-        if (this.plugin.settings.readOnlyMode) {
+        if (isReadOnlyBlocked(this.plugin.settings, 'write-setting')) {
             new Notice(t('worldMap.readOnly'));
             return;
         }
@@ -606,7 +607,7 @@ export class WorldMapModal extends Modal {
 
     /** AI 生成地图图片（OpenAI 兼容 /images/generations） */
     private async generateMapImage(node: MapNode, button: HTMLButtonElement): Promise<void> {
-        if (this.plugin.settings.readOnlyMode) {
+        if (isReadOnlyBlocked(this.plugin.settings, 'write-setting')) {
             new Notice(t('worldMap.readOnly'));
             return;
         }
@@ -671,7 +672,7 @@ export class WorldMapModal extends Modal {
 
     /** 打开既有生成地点弹窗（不另造写入口） */
     private openGenerator(): void {
-        if (this.plugin.settings.readOnlyMode) {
+        if (isReadOnlyBlocked(this.plugin.settings, 'write-setting')) {
             new Notice(t('worldMap.readOnly'));
             return;
         }

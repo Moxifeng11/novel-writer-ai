@@ -1742,6 +1742,7 @@ export const zhCN: MessageTree = {
         cancel: '取消',
         confirm: '确定',
         confirmTitle: '请确认',
+        readOnlyCommandBlocked: '🔒 只读模式已开启：该命令会修改作品，已阻止。可在设置中关闭只读模式。',
         confirmTexts: {
             rebuildChapters: {
                 title: '将重建第{start}-{end}章（共{total}章）？',

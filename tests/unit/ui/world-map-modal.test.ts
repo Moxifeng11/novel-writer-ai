@@ -52,6 +52,7 @@ interface Seed {
 
 function makeApp(seeds: Seed[]): { app: App; files: TFile[] } {
     const app = new App() as App & { vault: { _seedFile: (p: string, c: string) => TFile } };
+    (app.vault.adapter as unknown as { getResourcePath: (p: string) => string }).getResourcePath = (p) => `app://${p}`;
     const files: TFile[] = [];
     for (const seed of seeds) {
         const file = app.vault._seedFile(seed.file, seed.body);
@@ -331,7 +332,6 @@ describe('WorldMapModal 非只读写入口与图片', () => {
         const seeds = seedStandard();
         seeds[1].frontmatter = { ...seeds[1].frontmatter, 地图图片: '01-世界架构/地点/附件/剑阁.png' };
         const { app } = makeApp(seeds);
-        (app.vault.adapter as unknown as { getResourcePath: (p: string) => string }).getResourcePath = (p) => `app://${p}`;
         const { root } = await open(app, makePlugin(false));
         const nodes = root.findAll('nw-world-map-node');
         nodes.find((n) => n.getAttribute('data-name') === '剑阁')!.dispatch('click');
@@ -367,6 +367,8 @@ describe('WorldMapModal 非只读写入口与图片', () => {
         await vi.waitFor(() => expect(mocks.generateImage).toHaveBeenCalledTimes(1));
         await vi.waitFor(() => expect(mocks.saveImage).toHaveBeenCalledTimes(1));
         expect(mocks.saveImage.mock.calls[0][4]).toBe('png');
+        await vi.waitFor(() => expect(root.querySelectorAll<FakeEl>('img').map((i) => i.getAttribute('src')))
+            .toContain('app://01-世界架构/地点/附件/图.png'));
     });
 
     it('AI 生图失败：恢复按钮文案并提示', async () => {
