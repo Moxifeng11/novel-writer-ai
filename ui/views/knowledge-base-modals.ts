@@ -9,7 +9,7 @@ import { showErrorNotice, showSuccessNotice } from '@/ui/components/notice-helpe
 import { isImeComposing } from '@/shared/keyboard';
 import { t } from '@/i18n';
 import { ModalDirtyGuard } from '@/ui/components/modal-dirty-guard';
-import { detectGenreChanges, isValidBookName } from './kb-modals-logic';
+import { detectGenreChanges, isValidBookName, validateGenreDraft } from './kb-modals-logic';
 
 const log = createLogger('KnowledgeBaseModals');
 
@@ -25,7 +25,7 @@ type MkdirCapableAdapter = {
 /**
  * 写作技巧的分类选项；下拉框与只读标签共用一份键表，避免两处译名漂移。
  */
-function techniqueCategories(): Array<{ value: TechniqueDef['category']; label: string }> {
+export function techniqueCategories(): Array<{ value: TechniqueDef['category']; label: string }> {
     return [
         { value: 'structure', label: t('knowledgebase.modal.genre.cat.structure') },
         { value: 'cool_point', label: t('knowledgebase.modal.genre.cat.coolPoint') },

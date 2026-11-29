@@ -65,3 +65,36 @@ export function detectGenreChanges(
 export function isValidBookName(name: string | undefined | null): boolean {
     return normalize(name).length > 0;
 }
+
+/** 题材编辑草稿的最小形状（只校验保存必需的字段） */
+export interface GenreDraftLike {
+    name: string;
+    category?: string;
+    techniques: ReadonlyArray<{ name: string }>;
+}
+
+/** 题材至少需要的写作技巧条数 */
+export const MIN_GENRE_TECHNIQUES = 5;
+
+/**
+ * 校验题材草稿是否可保存。
+ *
+ * 返回结构化错误码而不是直接弹 Notice：弹窗层负责文案，纯逻辑可单测。
+ *
+ * @param draft - 题材草稿
+ * @returns 校验结果
+ */
+export function validateGenreDraft(draft: GenreDraftLike):
+    | { ok: true }
+    | { ok: false; code: 'needName' | 'needChannel' | 'needTechniques' }
+    | { ok: false; code: 'techniqueNameRequired'; index: number } {
+    if (!normalize(draft.name)) return { ok: false, code: 'needName' };
+    if (!normalize(draft.category)) return { ok: false, code: 'needChannel' };
+    if (draft.techniques.length < MIN_GENRE_TECHNIQUES) return { ok: false, code: 'needTechniques' };
+    for (let i = 0; i < draft.techniques.length; i += 1) {
+        if (!normalize(draft.techniques[i].name)) {
+            return { ok: false, code: 'techniqueNameRequired', index: i };
+        }
+    }
+    return { ok: true };
+}
