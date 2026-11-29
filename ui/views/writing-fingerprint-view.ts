@@ -858,13 +858,13 @@ export class WritingFingerprintView extends ItemView {
         });
 
         const featureLabels = [
-            { key: 'sentenceRhythm', labelKey: 'fingerprint.view.v1dim.sentenceRhythm' },
-            { key: 'wordPreference', labelKey: 'fingerprint.view.v1dim.wordPreference' },
-            { key: 'narrativeStyle', labelKey: 'fingerprint.view.v1dim.narrativeStyle' },
-            { key: 'rhetoric', labelKey: 'fingerprint.view.v1dim.rhetoric' },
-            { key: 'dialogueStyle', labelKey: 'fingerprint.view.v1dim.dialogueStyle' },
-            { key: 'paragraphStructure', labelKey: 'fingerprint.view.v1dim.paragraphStructure' },
-            { key: 'overallTone', labelKey: 'fingerprint.view.v1dim.overallTone' },
+            { key: 'sentenceRhythm', labelKey: 'fingerprint.v1dim.sentenceRhythm' },
+            { key: 'wordPreference', labelKey: 'fingerprint.v1dim.wordPreference' },
+            { key: 'narrativeStyle', labelKey: 'fingerprint.v1dim.narrativeStyle' },
+            { key: 'rhetoric', labelKey: 'fingerprint.v1dim.rhetoric' },
+            { key: 'dialogueStyle', labelKey: 'fingerprint.v1dim.dialogueStyle' },
+            { key: 'paragraphStructure', labelKey: 'fingerprint.v1dim.paragraphStructure' },
+            { key: 'overallTone', labelKey: 'fingerprint.v1dim.overallTone' },
         ];
 
         buildFeatureRows(fp.features as unknown as Record<string, unknown>, featureLabels.map(l => ({ key: l.key, label: t(l.labelKey) }))).forEach(f => {

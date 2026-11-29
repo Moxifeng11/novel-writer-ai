@@ -12,6 +12,7 @@ vi.mock('@/main', () => ({ default: class NovelWriterPlugin {} }));
 
 import { WritingFingerprintView } from '@/ui/views/writing-fingerprint-view';
 import { StyleFingerprintLibrary } from '@/engine/style-fingerprint-library';
+import { t } from '@/i18n';
 
 function pluginStub() {
     return {
@@ -96,5 +97,78 @@ describe('WritingFingerprintView 外壳', () => {
         await view.onClose();
         await view.onClose();
         expect(view.fingerprintLibrary).not.toBeNull();
+    });
+
+    it('有指纹时列表与详情面板可渲染，点击列表项切换选中', async () => {
+        const { view, root } = mount();
+        await view.onOpen();
+        const anyView = view as unknown as {
+            templateFingerprints: unknown[];
+            filter: { activeScope: string };
+            selectedFingerprintId: string | null;
+            selectedFingerprintScope: string | null;
+            renderFingerprintList(): void;
+            renderDetailPanel(): void;
+        };
+        const fp = {
+            id: 'fp-template-1',
+            name: '模板指纹甲',
+            scope: 'template',
+            enabled: true,
+            source: '内置模板',
+            tags: ['冷峻'],
+            extractedAt: 1_700_000_000_000,
+            stats: { wordCount: 1200 },
+            samples: [],
+            features: {},
+        };
+        anyView.templateFingerprints = [fp];
+        anyView.filter.activeScope = 'template';
+        anyView.selectedFingerprintId = fp.id;
+        anyView.selectedFingerprintScope = 'template';
+        // 详情面板通过 fingerprintLibrary.getFingerprint 取对象，同步注册到库
+        (view.fingerprintLibrary as unknown as { templateFingerprints: Map<string, unknown> })
+            .templateFingerprints.set(fp.id, fp);
+        anyView.renderFingerprintList();
+        anyView.renderDetailPanel();
+
+        expect(root.allText()).toContain('模板指纹甲');
+        expect(root.findAll('nw-fingerprint-list-item')).toHaveLength(1);
+        expect(root.findAll('nw-fingerprint-detail-header')).toHaveLength(1);
+
+        root.findAll('nw-fingerprint-list-item')[0].dispatch('click');
+        expect(root.findAll('nw-fingerprint-detail-header')).toHaveLength(1);
+
+        await view.onClose();
+    });
+
+    it('工具栏无选中时点击删除/启停/混合/分类不抛错', async () => {
+        const { view, root } = mount();
+        await view.onOpen();
+        const buttons = root.findAll('nw-fingerprint-toolbar-btn');
+        const targets = new Set([
+            t('fingerprint.view.tbDelete'),
+            t('fingerprint.view.tbToggle'),
+            t('fingerprint.view.tbBlend'),
+            t('fingerprint.view.tbClassify'),
+        ]);
+        const clicked = buttons.filter((button) => targets.has(button.textContent));
+        expect(clicked.length).toBeGreaterThanOrEqual(3);
+        for (const button of clicked) button.dispatch('click');
+        expect(root.findAll('nw-fingerprint-list')).toHaveLength(1);
+
+        await view.onClose();
+    });
+
+    it('V1 维度标签键真实存在（修复 fingerprint.view.v1dim 错前缀）', () => {
+        const keys = [
+            'sentenceRhythm', 'wordPreference', 'narrativeStyle', 'rhetoric',
+            'dialogueStyle', 'paragraphStructure', 'overallTone',
+        ];
+        for (const key of keys) {
+            const label = t(`fingerprint.v1dim.${key}`);
+            expect(label).not.toBe(`fingerprint.v1dim.${key}`);
+            expect(label.length).toBeGreaterThan(0);
+        }
     });
 });
