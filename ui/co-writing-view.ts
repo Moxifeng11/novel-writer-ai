@@ -3451,17 +3451,30 @@ ${text}`;
     return this.bodySaveController.save(showNotice);
   }
 
-  /** 保存并返回本次调用的详细结果（E2E/诊断用；并发保存互不覆盖） */
+  /**
+   * 保存并返回本次调用的详细结果。
+   *
+   * @param showNotice - 是否显示保存提示
+   * @returns 本次保存的 ok 与失败原因（并发保存互不覆盖）
+   */
   saveBodyDetailed(showNotice: boolean): Promise<BodySaveOutcome> {
     return this.bodySaveController.saveDetailed(showNotice);
   }
 
-  /** 最近一次保存失败原因（E2E/诊断用；成功后为 null） */
+  /**
+   * 最近一次保存失败原因。
+   *
+   * @returns 失败原因；最近一次保存成功或尚未保存时为 null
+   */
   getLastSaveFailure(): BodySaveFailure | null {
     return this.bodySaveController.lastFailure;
   }
 
-  /** 最近保存尝试轨迹（诊断/E2E 用） */
+  /**
+   * 最近保存尝试轨迹（诊断/E2E 用）。
+   *
+   * @returns 最近 20 次 start/ok/fail 事件
+   */
   getSaveDebugTrail(): ReadonlyArray<{ event: string; reason?: string; bodyLen: number }> {
     return this.bodySaveController.debugTrail;
   }

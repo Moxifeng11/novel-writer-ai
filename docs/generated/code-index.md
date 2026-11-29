@@ -7,11 +7,11 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 369 | 150259 | 1998 | 1563 | 78% |
-| `services/` | 67 | 19609 | 300 | 207 | 69% |
+| `services/` | 67 | 19615 | 300 | 207 | 69% |
 | `shared/` | 288 | 58790 | 2484 | 1899 | 76% |
 | `core/` | 7 | 3439 | 35 | 20 | 57% |
 | `domains/` | 15 | 1587 | 88 | 58 | 66% |
-| `ui/` | 314 | 116269 | 1202 | 956 | 80% |
+| `ui/` | 314 | 116368 | 1205 | 957 | 79% |
 
 ## 文件清单
 
@@ -415,7 +415,7 @@
 | `services/baseline-probe-service.ts` | 226 | 4 | 1 |
 | `services/canon-research-service.ts` | 876 | 12 | 10 |
 | `services/chapter-recognizer.ts` | 289 | 5 | 5 |
-| `services/chapter-version-service.ts` | 749 | 4 | 4 |
+| `services/chapter-version-service.ts` | 755 | 4 | 4 |
 | `services/checkpoint-manager.ts` | 345 | 4 | 4 |
 | `services/constraint-block-service.ts` | 172 | 5 | 2 |
 | `services/context-metrics-service.ts` | 179 | 2 | 1 |
@@ -782,7 +782,7 @@
 | `ui/chapter-version-modal.ts` | 542 | 2 | 2 |
 | `ui/character-recognition-modal.ts` | 228 | 1 | 1 |
 | `ui/co-write/logic-check-format.ts` | 92 | 6 | 4 |
-| `ui/co-writing-view.ts` | 3962 | 3 | 2 |
+| `ui/co-writing-view.ts` | 3990 | 3 | 2 |
 | `ui/co-writing/asset-status.ts` | 167 | 7 | 5 |
 | `ui/co-writing/brief-panel.ts` | 248 | 9 | 8 |
 | `ui/co-writing/chapter-context.ts` | 273 | 15 | 11 |
@@ -848,7 +848,7 @@
 | `ui/context-injector-modal.ts` | 210 | 1 | 1 |
 | `ui/context-metrics-modal.ts` | 82 | 1 | 1 |
 | `ui/continue-chapters-modal.ts` | 599 | 1 | 1 |
-| `ui/cowrite/body-save-controller.ts` | 284 | 3 | 2 |
+| `ui/cowrite/body-save-controller.ts` | 355 | 6 | 3 |
 | `ui/cowrite/cowrite-mappers.ts` | 111 | 6 | 6 |
 | `ui/cowrite/history-modal.ts` | 56 | 1 | 1 |
 | `ui/cowrite/insert-range.ts` | 86 | 4 | 4 |
