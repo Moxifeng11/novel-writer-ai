@@ -7,7 +7,7 @@
  * （示例项目导入、信息债刷新、元素提取、版本保存等）。
  */
 
-import { App, Editor, MarkdownView, Notice, TFile } from 'obsidian';
+import { App, Editor, MarkdownView, Notice } from 'obsidian';
 import type NovelWriterPlugin from '@/main';
 import { CommandIds } from '@/shared/command-ids';
 
@@ -35,9 +35,7 @@ import { PreResearchModal } from './pre-research-modal';
 import { ModeDocumentModal } from './mode-document-modal';
 import { OperationConfirmModal } from './components/progress';
 import { showErrorNotice, showSuccessNotice, showWarningNotice } from './components/notice-helpers';
-import { openSceneConfirmWizard } from '@/ui/scene-confirm-modal';
-import { listFolderFiles } from '@/shared/vault-tree';
-import { findChapterFile, CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
+import { openSceneConfirmForChapter } from './services/scene-confirm-entry';
 import { t } from '@/i18n';
 import { getTtsPlayer } from './tts/tts-player';
 import { ConsistencyAuditModal } from './consistency-audit-modal';
@@ -47,6 +45,7 @@ import { runGraphValidation } from '@/engine/graph/graph-validation-trigger';
 import { PlanBookModal } from './plan-book-modal';
 import { ChapterOutlineTreeModal } from './chapter-outline-tree-modal';
 import { StorySettingsModal } from './story-settings-modal';
+import { openProjectMemoryManager } from './services/memory-manager-host';
 import { ReviewChapterModal } from './review-chapter-modal';
 import { QualityDashboardModal } from './quality-dashboard-modal';
 import { StoryLinkageModal } from './story-linkage-modal';
@@ -355,6 +354,15 @@ export class CommandUiExecutor implements CommandUiPort {
                     return true;
                 }
                 new StorySettingsModal(app, plugin, project).open();
+                return true;
+            }
+            case CommandIds.MEMORY_MANAGER: {
+                const project = resolveProject();
+                if (!project) {
+                    showWarningNotice(t('cowrite.mem.noProject'));
+                    return true;
+                }
+                await openProjectMemoryManager(app, plugin, project);
                 return true;
             }
             case CommandIds.PLAN_BOOK:
@@ -1004,10 +1012,7 @@ export class CommandUiExecutor implements CommandUiPort {
     }
 
     /**
-     * 逐场确认生成：从当前章节的 Scene展开 + 大纲摘要读取入参。
-     *
-     * 此前只能在工作台 Scene展开 结果块里点小按钮进入；命令/工具目录拿不到入口。
-     * 这里把同一向导提升为一级命令，正文写入仍由向导内的 BodyWriter 完成。
+     * 逐场确认生成：把当前章节交给章节级入口（命令面板与工作台共用同一份解析）。
      */
     private async openSceneConfirmForActiveChapter(): Promise<void> {
         const target = this.deps.plugin.getActiveChapterTarget();
@@ -1015,35 +1020,12 @@ export class CommandUiExecutor implements CommandUiPort {
             showWarningNotice(t('sceneConfirm.needTarget'));
             return;
         }
-        const files = listFolderFiles<TFile>(this.deps.app.vault, target.chapDir, { recursive: true });
-        const sceneFile = findChapterFile(files, target.chapDir, CHAPTER_FILE_TYPES.sceneExpand);
-        if (!sceneFile) {
-            showWarningNotice(t('sceneConfirm.needSceneExpand'));
-            return;
-        }
-        let expansionText: string;
-        let chapterPlan = '';
-        try {
-            expansionText = await this.deps.app.vault.read(sceneFile);
-            const planFile = findChapterFile(files, target.chapDir, CHAPTER_FILE_TYPES.outline)
-                ?? findChapterFile(files, target.chapDir, CHAPTER_FILE_TYPES.plotDistill);
-            if (planFile) chapterPlan = await this.deps.app.vault.read(planFile);
-        } catch (e) {
-            showErrorNotice(t('sceneConfirm.readFailed', { error: e instanceof Error ? e.message : String(e) }));
-            return;
-        }
-        if (!expansionText.trim()) {
-            showWarningNotice(t('sceneConfirm.needSceneExpand'));
-            return;
-        }
-        await openSceneConfirmWizard({
-            plugin: this.deps.plugin,
+        await openSceneConfirmForChapter(this.deps.app, this.deps.plugin, {
             project: target.project,
             chapterName: target.chapterName,
             chapterNumber: target.chapterNum,
-            expansionText,
-            chapterPlan,
             volumeName: target.volume,
+            chapDir: target.chapDir,
         });
     }
 }

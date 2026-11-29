@@ -3890,7 +3890,7 @@ ${text}`;
     const snapshot = this.engine?.getMemorySnapshot?.() || { styleGuide: '', stylePatterns: [], preferencePrompt: '', preferences: [] };
     new MemoryManagerModal(this.app, snapshot, async (category, key: string, value: string) => {
       await this.facade.addExplicitPreference(category, key, value);
-      showSuccessNotice('偏好记忆已写入', { timeout: 2000 });
+      showSuccessNotice(t('cowrite.mem.saved'), { timeout: 2000 });
     }).open();
   }
 

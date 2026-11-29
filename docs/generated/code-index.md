@@ -8,16 +8,16 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 369 | 150259 | 1998 | 1563 | 78% |
 | `services/` | 67 | 19615 | 300 | 207 | 69% |
-| `shared/` | 288 | 58811 | 2484 | 1899 | 76% |
-| `core/` | 7 | 3448 | 35 | 20 | 57% |
-| `domains/` | 15 | 1590 | 88 | 58 | 66% |
-| `ui/` | 314 | 116438 | 1205 | 957 | 79% |
+| `shared/` | 288 | 58818 | 2484 | 1899 | 76% |
+| `core/` | 7 | 3451 | 35 | 20 | 57% |
+| `domains/` | 15 | 1591 | 88 | 58 | 66% |
+| `ui/` | 316 | 116570 | 1208 | 959 | 79% |
 
 ## 文件清单
 
 | 文件 | 行数 | 导出 | 有 JSDoc |
 |---|---:|---:|---:|
-| `core/command-registry.ts` | 847 | 9 | 5 |
+| `core/command-registry.ts` | 850 | 9 | 5 |
 | `core/crypto-service.ts` | 447 | 5 | 3 |
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
@@ -30,7 +30,7 @@
 | `domains/kernel/tool-catalog-aggregator.ts` | 139 | 9 | 8 |
 | `domains/kernel/tool-catalog-types.ts` | 24 | 2 | 0 |
 | `domains/long/harness-profile.ts` | 44 | 1 | 1 |
-| `domains/long/tool-catalog.ts` | 125 | 4 | 3 |
+| `domains/long/tool-catalog.ts` | 126 | 4 | 3 |
 | `domains/memory/history.ts` | 128 | 9 | 6 |
 | `domains/memory/model.ts` | 247 | 19 | 11 |
 | `domains/memory/patch.ts` | 34 | 3 | 2 |
@@ -475,7 +475,7 @@
 | `services/writeback-audit-service.ts` | 97 | 2 | 1 |
 | `services/writeback-review-service.ts` | 79 | 2 | 1 |
 | `services/writing-stats-service.ts` | 443 | 6 | 6 |
-| `shared/action-contract.ts` | 309 | 14 | 13 |
+| `shared/action-contract.ts` | 311 | 14 | 13 |
 | `shared/adaptive-debounce-manager.ts` | 315 | 2 | 2 |
 | `shared/ai-credentials.ts` | 96 | 4 | 4 |
 | `shared/ai-task-profile.ts` | 133 | 5 | 3 |
@@ -506,8 +506,8 @@
 | `shared/character-rules.ts` | 180 | 10 | 6 |
 | `shared/clipboard.ts` | 43 | 1 | 1 |
 | `shared/co-writer-types.ts` | 113 | 0 | 0 |
-| `shared/command-ids.ts` | 158 | 2 | 2 |
-| `shared/command-mode-rules.ts` | 152 | 8 | 5 |
+| `shared/command-ids.ts` | 160 | 2 | 2 |
+| `shared/command-mode-rules.ts` | 155 | 8 | 5 |
 | `shared/command-ui-port.ts` | 48 | 4 | 2 |
 | `shared/constraint-block-model.ts` | 109 | 7 | 3 |
 | `shared/content-classifier.ts` | 248 | 11 | 11 |
@@ -820,7 +820,7 @@
 | `ui/co-writing/text-diff.ts` | 135 | 5 | 2 |
 | `ui/co-writing/word-goal.ts` | 116 | 5 | 3 |
 | `ui/co-writing/writing-advice.ts` | 185 | 3 | 3 |
-| `ui/command-ui-executor.ts` | 1050 | 2 | 2 |
+| `ui/command-ui-executor.ts` | 1032 | 2 | 2 |
 | `ui/components/ai-detection-report.ts` | 110 | 2 | 1 |
 | `ui/components/analysis-report-panel.ts` | 297 | 1 | 1 |
 | `ui/components/button-compat.ts` | 38 | 1 | 1 |
@@ -895,7 +895,7 @@
 | `ui/full-writer/full-writer-utils.ts` | 115 | 6 | 6 |
 | `ui/full-writer/intervention-controller.ts` | 414 | 3 | 3 |
 | `ui/full-writer/next-step.ts` | 152 | 2 | 1 |
-| `ui/full-writer/project-selector-controller.ts` | 1154 | 3 | 3 |
+| `ui/full-writer/project-selector-controller.ts` | 1183 | 3 | 3 |
 | `ui/full-writer/quick-tools-panel.ts` | 152 | 3 | 3 |
 | `ui/full-writer/recent-projects.ts` | 133 | 6 | 4 |
 | `ui/full-writer/scene-outline-controller.ts` | 1211 | 2 | 1 |
@@ -992,7 +992,9 @@
 | `ui/services/flow-repair-host.ts` | 247 | 8 | 1 |
 | `ui/services/human-sample-loader.ts` | 80 | 2 | 2 |
 | `ui/services/humanness-scorer.ts` | 134 | 3 | 3 |
+| `ui/services/memory-manager-host.ts` | 51 | 1 | 1 |
 | `ui/services/project-create-service.ts` | 482 | 6 | 5 |
+| `ui/services/scene-confirm-entry.ts` | 70 | 2 | 1 |
 | `ui/settings-tab.ts` | 382 | 1 | 1 |
 | `ui/settings-utils.ts` | 64 | 2 | 2 |
 | `ui/settings/agent-section.ts` | 40 | 1 | 1 |

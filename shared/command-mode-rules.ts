@@ -53,6 +53,8 @@ export const COMMAND_MODE_RULES: Record<string, CreationMode[]> = {
     [CommandIds.CHAPTER_OUTLINE_TREE]: LONG_ONLY,
     // 故事结构编辑器写长篇 .project 叙述结构字段与模板指南
     [CommandIds.STORY_STRUCTURE]: LONG_ONLY,
+    // 风格/偏好记忆由长篇协同写作学习与消费
+    [CommandIds.MEMORY_MANAGER]: LONG_ONLY,
     [CommandIds.BATCH_DECONSTRUCT]: LONG_ONLY,
     // 实体/设定/标签/文笔：三模式共用 01-设定库 与项目路径，不再按长篇独占
     // （P1-7 遗留：短篇/剧本目录里这几个按钮曾被整组过滤掉，用户以为没有这些功能）
@@ -101,6 +103,7 @@ export const COMMAND_MODE_LABELS: Record<string, string> = {
     [CommandIds.PENDING_BODIES]: '待确认正文',
     [CommandIds.CHAPTER_OUTLINE_TREE]: '章节大纲树',
     [CommandIds.STORY_STRUCTURE]: '故事结构',
+    [CommandIds.MEMORY_MANAGER]: '风格/偏好记忆',
     [CommandIds.BATCH_DECONSTRUCT]: '批量拆书',
     [CommandIds.ADD_FANFIC]: '添加同人设定',
     [CommandIds.CHARACTER_RECOGNITION]: '角色识别审核',

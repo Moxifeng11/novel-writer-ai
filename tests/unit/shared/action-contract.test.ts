@@ -70,6 +70,7 @@ describe('真实命令分类（金标准）', () => {
         ['novel-writer-scene-confirm', 'write-prose'],
         ['novel-writer-chapter-outline-tree', 'write-setting'],
         ['novel-writer-story-structure', 'write-setting'],
+        ['novel-writer-memory-manager', 'write-setting'],
     ];
 
     for (const [id, expected] of cases) {

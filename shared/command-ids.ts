@@ -126,6 +126,8 @@ export const CommandIds = {
     CHAPTER_OUTLINE_TREE: 'novel-writer-chapter-outline-tree',
     /** 故事结构：编辑长篇叙述结构/创作模式，保存后同步指南与提示词 */
     STORY_STRUCTURE: 'novel-writer-story-structure',
+    /** 风格/偏好记忆：查看协同写作学到的模式，手动写入偏好 */
+    MEMORY_MANAGER: 'novel-writer-memory-manager',
 
     // ─── 版本管理类 ───
     /** 规划画布（事件节点 + 连线） */

@@ -22,6 +22,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
         buttons: [
             { label: '新建项目', labelKey: 'toolCatalog.long.tool.createProject', desc: '新建长篇小说或同人项目', descKey: 'toolCatalog.long.tool.createProjectDesc', icon: '📁', commandId: CommandIds.CREATE_PROJECT },
             { label: '故事结构', labelKey: 'toolCatalog.long.tool.storyStructure', desc: '编辑叙述结构与创作模式，保存后同步结构指南与写作提示词', descKey: 'toolCatalog.long.tool.storyStructureDesc', icon: '🧬', commandId: CommandIds.STORY_STRUCTURE },
+            { label: '风格/偏好记忆', labelKey: 'toolCatalog.long.tool.memoryManager', desc: '查看协同写作学到的风格模式，手动写入偏好记忆', descKey: 'toolCatalog.long.tool.memoryManagerDesc', icon: '🧠', commandId: CommandIds.MEMORY_MANAGER },
             { label: '脑洞构思工坊', labelKey: 'toolCatalog.long.tool.ideation', desc: '题材发散、创意评估、核心概念提炼', descKey: 'toolCatalog.long.tool.ideationDesc', icon: '💡', commandId: CommandIds.IDEATION },
             { label: '开书探讨', labelKey: 'toolCatalog.long.tool.openingExplore', desc: '11 步问出开篇、世界观、主角与核心冲突，写入设定库', descKey: 'toolCatalog.long.tool.openingExploreDesc', icon: 'compass', commandId: CommandIds.OPENING_EXPLORE },
             { label: '黄金开篇工坊', labelKey: 'toolCatalog.long.tool.goldenOpening', desc: '黄金三章设计、钩子生成、节奏分析', descKey: 'toolCatalog.long.tool.goldenOpeningDesc', icon: '🌟', commandId: CommandIds.GOLDEN_OPENING },

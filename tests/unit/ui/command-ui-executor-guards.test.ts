@@ -32,7 +32,7 @@ vi.mock('obsidian', async (importOriginal) => {
     return { ...actual, Notice: RecordingNotice };
 });
 
-const openSpies = vi.hoisted(() => ({ planBook: vi.fn(), sceneConfirm: vi.fn(async () => {}), outlineTree: vi.fn(), storyStructure: vi.fn() }));
+const openSpies = vi.hoisted(() => ({ planBook: vi.fn(), sceneConfirm: vi.fn(async () => {}), outlineTree: vi.fn(), storyStructure: vi.fn(), memoryManager: vi.fn(async () => {}) }));
 
 vi.mock('../../../ui/plan-book-modal', () => ({
     PlanBookModal: class {
@@ -57,6 +57,10 @@ vi.mock('../../../ui/story-settings-modal', () => ({
         constructor(_app: unknown, _plugin: unknown, private readonly project: string) {}
         open(): void { openSpies.storyStructure(this.project); }
     },
+}));
+
+vi.mock('../../../ui/services/memory-manager-host', () => ({
+    openProjectMemoryManager: openSpies.memoryManager,
 }));
 
 import { CommandUiExecutor } from '@/ui/command-ui-executor';
@@ -89,6 +93,7 @@ describe('command-ui-executor 守卫（模式拦截）', () => {
         openSpies.sceneConfirm.mockClear();
         openSpies.outlineTree.mockClear();
         openSpies.storyStructure.mockClear();
+        openSpies.memoryManager.mockClear();
         forgetProjectMode('短篇创作/书B');
         forgetProjectMode('长篇小说/书A');
         forgetProjectMode('剧本创作/书C');
@@ -125,6 +130,7 @@ describe('command-ui-executor 章节大纲树入口', () => {
         noticeCalls.length = 0;
         openSpies.outlineTree.mockClear();
         openSpies.storyStructure.mockClear();
+        openSpies.memoryManager.mockClear();
         forgetProjectMode('长篇小说/书A');
     });
 
@@ -150,6 +156,7 @@ describe('command-ui-executor 故事结构入口', () => {
     beforeEach(() => {
         noticeCalls.length = 0;
         openSpies.storyStructure.mockClear();
+        openSpies.memoryManager.mockClear();
         forgetProjectMode('长篇小说/书A');
     });
 
@@ -168,6 +175,31 @@ describe('command-ui-executor 故事结构入口', () => {
         await expect(executor.executeCommand(CommandIds.STORY_STRUCTURE)).resolves.toBe(true);
 
         expect(openSpies.storyStructure).toHaveBeenCalledWith('长篇小说/书A');
+    });
+});
+
+describe('command-ui-executor 风格/偏好记忆入口', () => {
+    beforeEach(() => {
+        noticeCalls.length = 0;
+        openSpies.memoryManager.mockClear();
+        forgetProjectMode('长篇小说/书A');
+    });
+
+    it('没有项目时只提示，不打开记忆管理', async () => {
+        const { executor } = makeExecutor('');
+
+        await expect(executor.executeCommand(CommandIds.MEMORY_MANAGER)).resolves.toBe(true);
+
+        expect(openSpies.memoryManager).not.toHaveBeenCalled();
+        expect(noticeCalls.some(c => typeof c.message === 'string' && c.message.includes('请先打开一个项目'))).toBe(true);
+    });
+
+    it('有项目时用当前项目打开记忆管理', async () => {
+        const { executor } = makeExecutor('长篇小说/书A');
+
+        await expect(executor.executeCommand(CommandIds.MEMORY_MANAGER)).resolves.toBe(true);
+
+        expect(openSpies.memoryManager).toHaveBeenCalledWith(expect.anything(), expect.anything(), '长篇小说/书A');
     });
 });
 

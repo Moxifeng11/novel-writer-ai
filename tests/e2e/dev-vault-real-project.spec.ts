@@ -21,6 +21,16 @@ test.describe('开发仓真实项目复核', () => {
     // skip-reason: 未启用 Obsidian E2E 或未设置 E2E_DEV_VAULT 时不跑，避免误连用户写作仓
     test.skip(!RUN, '未设置 E2E_DEV_VAULT 或 Obsidian E2E 未启用，跳过开发仓复核');
 
+    test.beforeAll(() => {
+        // 开发 vault 是「真实目录 + 产物同步」，不同步就会测到旧 main.js（假绿/假红都出现过）
+        const repoMain = path.resolve(__dirname, '..', '..', 'main.js');
+        const devMain = path.join(DEV_VAULT, '.obsidian', 'plugins', 'novel-writer-ai', 'main.js');
+        if (fs.existsSync(repoMain) && fs.existsSync(devMain)
+            && fs.statSync(devMain).mtimeMs < fs.statSync(repoMain).mtimeMs) {
+            throw new Error(`开发 vault 产物落后于仓内 main.js，请先运行：node scripts/dev-vault.mjs sync --vault=${DEV_VAULT}`);
+        }
+    });
+
     test('真实项目：左栏拖拽生效 + 待确认正文侧抽屉', async () => {
         const projectName = `E2E真实复核${Date.now()}`;
         const projectId = `长篇小说/${projectName}`;
@@ -104,6 +114,122 @@ test.describe('开发仓真实项目复核', () => {
         } finally {
             await session.close().catch(() => undefined);
             // 清理临时项目（仅删本次唯一命名的目录）
+            const dir = path.join(DEV_VAULT, projectId);
+            if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test('三个一级命令在真实工作台打开对应弹窗', async () => {
+        const projectName = `E2E命令入口${Date.now()}`;
+        const projectId = `长篇小说/${projectName}`;
+        const bodyPath = `${projectId}/03-大纲与章节/正文/第1卷/第1章_正文.md`;
+        const stepDir = `${projectId}/03-大纲与章节/步骤结果/第1卷/第1章`;
+        const session = await launchObsidian({ path: DEV_VAULT });
+        try {
+            const { page } = session;
+            await waitForPluginLoaded(page);
+
+            await page.evaluate(async ({ projectId, bodyPath, stepDir }) => {
+                const app = (window as unknown as { app: any }).app;
+                const plugin = app.plugins.plugins['novel-writer-ai'];
+                const adapter = app.vault.adapter;
+                const name = projectId.split('/').pop();
+                await adapter.mkdir('长篇小说').catch(() => undefined);
+                await adapter.mkdir(projectId).catch(() => undefined);
+                await adapter.write(`${projectId}/.project`, `# ${name}\n\n## 类型\noriginal\n`);
+                await adapter.mkdir(`${projectId}/01-世界架构`).catch(() => undefined);
+                await adapter.write(
+                    `${projectId}/01-世界架构/世界观总览.md`,
+                    '---\n世界名称: E2E 命令入口\n---\n\n# 世界观\n',
+                );
+                await adapter.mkdir(`${projectId}/03-大纲与章节/正文/第1卷`).catch(() => undefined);
+                await adapter.write(
+                    bodyPath,
+                    '---\nstatus: pending\nword_count: 0\n---\n\n# 第1章\n\n占位，等待生成。\n',
+                );
+                await adapter.mkdir(stepDir).catch(() => undefined);
+                await adapter.write(
+                    `${stepDir}/第1章_Scene展开.md`,
+                    '## 场景1：雨夜初遇\nobjective: 找到失落的信物\nemotion_arc: 警惕(3) → 动摇(5)\nconflict: 争夺玉佩\nsensory_hook: 铁锈味的雨\nbody_reaction: 指尖发凉\nsubtext: 嘴上质问，心里已信了三分\ncliffhanger: 追兵围了上来\n',
+                );
+                await adapter.write(
+                    `${stepDir}/第1章_大纲摘要.md`,
+                    '# 第1章 雨夜\n\n主角在雨夜遭遇追兵，争夺玉佩。\n',
+                );
+                await new Promise((resolve) => setTimeout(resolve, 800));
+                plugin.openChapterInFullWriter(projectId, bodyPath);
+            }, { projectId, bodyPath, stepDir });
+
+            // 等工作台上下文真正绑定到临时项目，否则模式守卫/项目解析会拿不到项目
+            await page.waitForFunction(() => {
+                const plugin = (window as unknown as { app: any }).app.plugins.plugins['novel-writer-ai'];
+                return !!plugin?.getWorkbenchContext?.()?.project;
+            }, undefined, { timeout: 30_000 });
+            // 开发仓可能残留「示例项目」上下文；这里显式绑定本次临时项目，保证命令解析确定
+            await page.evaluate(({ projectId, stepDir }) => {
+                const plugin = (window as unknown as { app: any }).app.plugins.plugins['novel-writer-ai'];
+                plugin._workbenchContext = {
+                    project: projectId,
+                    volume: '第1卷',
+                    chapterName: '第1章',
+                    chapterNum: 1,
+                    chapDir: stepDir,
+                };
+            }, { projectId, stepDir });
+
+            const runCommand = async (commandId: string) => {
+                await page.evaluate(async (id) => {
+                    const plugin = (window as unknown as { app: any }).app.plugins.plugins['novel-writer-ai'];
+                    await plugin.registry.execute(id);
+                }, commandId);
+            };
+            const closeTopModal = async (target = page) => {
+                await target.evaluate(() => {
+                    const buttons = document.querySelectorAll<HTMLElement>('.modal-container .modal-close-button');
+                    buttons[buttons.length - 1]?.click();
+                });
+                await target.waitForTimeout(400);
+            };
+            // Obsidian 1.8 的 Modal 会挂在「当前活动窗口」；工作台可能在独立窗口，
+            // 因此在所有 page 里找目标元素（与待确认正文用例同一口径）。
+            const findPageWith = async (selector: string, timeout = 20_000) => {
+                const deadline = Date.now() + timeout;
+                while (Date.now() < deadline) {
+                    for (const candidate of page.context().pages()) {
+                        if (await candidate.locator(selector).count() > 0) return candidate;
+                    }
+                    await page.waitForTimeout(250);
+                }
+                return null;
+            };
+
+            await runCommand('novel-writer-story-structure');
+            const storyPage = await findPageWith('.nw-story-settings-modal');
+            expect(storyPage).not.toBeNull();
+            await expect(storyPage!.locator('.nw-story-settings-modal')).toBeVisible();
+            await closeTopModal(storyPage!);
+
+            await runCommand('novel-writer-chapter-outline-tree');
+            const outlinePage = await findPageWith('.nw-outline-tree-modal');
+            expect(outlinePage).not.toBeNull();
+            await expect(outlinePage!.locator('.nw-outline-tree-modal')).toBeVisible();
+            await closeTopModal(outlinePage!);
+
+            await runCommand('novel-writer-memory-manager');
+            const memoryPage = await findPageWith('.novel-writer-memory-modal');
+            expect(memoryPage).not.toBeNull();
+            await expect(memoryPage!.locator('.novel-writer-memory-modal')).toBeVisible();
+            await closeTopModal(memoryPage!);
+
+            await runCommand('novel-writer-scene-confirm');
+            const scenePage = await findPageWith('.modal-container');
+            expect(scenePage).not.toBeNull();
+            const sceneModal = scenePage!.locator('.modal-container').filter({ hasText: '场景确认式生成' }).first();
+            await expect(sceneModal).toBeVisible({ timeout: 30_000 });
+            await scenePage!.screenshot({ path: 'docs/audits/dev-vault-command-entrances.png' });
+            await closeTopModal(scenePage!);
+        } finally {
+            await session.close().catch(() => undefined);
             const dir = path.join(DEV_VAULT, projectId);
             if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
         }

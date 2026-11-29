@@ -74,6 +74,8 @@ const EXPECTED_REGISTERED_IDS: string[] = [
     CommandIds.CHAPTER_OUTLINE_TREE,
     // 故事结构：叙述结构/创作模式编辑一级入口
     CommandIds.STORY_STRUCTURE,
+    // 记忆管理：风格/偏好记忆项目级入口
+    CommandIds.MEMORY_MANAGER,
     // Rev 186：关联索引看板（时间线/伏笔 ↔ 设定库/全书规划）
     CommandIds.STORY_LINKAGE_BOARD,
     CommandIds.APPLY_DISTILL_BACKFLOW,

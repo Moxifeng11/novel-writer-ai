@@ -27,6 +27,9 @@ import type { CreationFlowSnapshot } from '@/shared/creation-flow';
 import { listModeUnits, modeUnitLabel } from '@/shared/mode-content';
 import { projectDisplayName } from '@/domains/kernel/project-locator';
 import { RenameProjectModal } from '@/ui/rename-project-modal';
+import { openSceneConfirmForChapter } from '@/ui/services/scene-confirm-entry';
+import { pjStepDir } from '@/shared/paths';
+import { volumeNumber } from '@/shared/chapter-target';
 import { OperationConfirmModal } from '@/ui/components/progress';
 import {
     getProjectCover,
@@ -1049,6 +1052,32 @@ export class ProjectSelectorController {
                     }
                     modal.close();
                 };
+                if (isLong) {
+                    // 右键：不打开正文也能从该章直接进入逐场确认（命令面板之外的就近入口）
+                    item.setAttribute('title', t('fullwriter.selector.menuSceneConfirmHint'));
+                    item.oncontextmenu = (ev: MouseEvent) => {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        const chapNum = Number.parseInt(ch.chapter.match(/(\d+)/)?.[1] || '', 10);
+                        if (!Number.isFinite(chapNum) || chapNum <= 0) return;
+                        const volNum = volumeNumber(ch.volume) || 1;
+                        const menu = new Menu();
+                        menu.addItem(entry => entry
+                            .setTitle(t('fullwriter.selector.menuSceneConfirm'))
+                            .setIcon('clapperboard')
+                            .onClick(() => {
+                                modal.close();
+                                void openSceneConfirmForChapter(this.app, this.plugin, {
+                                    project,
+                                    chapterName: ch.chapter,
+                                    chapterNumber: chapNum,
+                                    volumeName: ch.volume || undefined,
+                                    chapDir: pjStepDir(project, volNum, chapNum),
+                                });
+                            }));
+                        menu.showAtMouseEvent(ev);
+                    };
+                }
                 rows.push({
                     el: item,
                     groupEl: group,
