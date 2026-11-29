@@ -362,7 +362,9 @@ export class CommandUiExecutor implements CommandUiPort {
                     showWarningNotice(t('cowrite.mem.noProject'));
                     return true;
                 }
-                await openProjectMemoryManager(app, plugin, project);
+                const target = this.deps.plugin.getActiveChapterTarget();
+                const chapterName = target?.project === project ? target.chapterName : undefined;
+                await openProjectMemoryManager(app, plugin, project, chapterName);
                 return true;
             }
             case CommandIds.PLAN_BOOK:

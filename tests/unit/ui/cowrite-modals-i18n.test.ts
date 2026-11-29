@@ -64,6 +64,25 @@ describe('协同写作弹窗双语（缺口⑦ 第二期第21片）', () => {
         expect(text).toContain('手动添加偏好');
     });
 
+    it('记忆管理器：有章节上下文时提示本章并标出近期偏好', () => {
+        const now = 1_800_000_000_000;
+        const modal = new MemoryManagerModal(
+            {} as never,
+            {
+                stylePatterns: [],
+                preferences: [{ category: 'style', key: '短句', confidence: 0.9, lastUpdated: now - 1000 }],
+            },
+            async () => undefined,
+            { chapterName: '第3章', now },
+        );
+        modal.onOpen();
+        const modalRec = modalInstances[modalInstances.length - 1];
+        const text = collectText(modalRec.contentEl) + collectText(modalRec.titleEl);
+        expect(text).toContain('本章：第3章');
+        expect(text).toContain('近期');
+        expect(text).toContain('style · 短句');
+    });
+
     it('记忆管理器：en 全英文且不回退键名', () => {
         setLocale('en-US');
         const modal = new MemoryManagerModal({} as never, { stylePatterns: [], preferences: [] }, async () => undefined);

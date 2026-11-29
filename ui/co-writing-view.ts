@@ -30,7 +30,7 @@ import { ChapterSettlementModal } from './chapter-settlement-modal';
 import { SuggestionEditModal } from './cowrite/suggestion-edit-modal';
 import { IterateInstructionModal } from './cowrite/iterate-instruction-modal';
 import { HistoryModal } from './cowrite/history-modal';
-import { MemoryManagerModal } from './cowrite/memory-manager-modal';
+import { openProjectMemoryManager } from './services/memory-manager-host';
 import { RefillModal } from './refill-modal';
 import { OutlineExpandModal } from './outline-expand-modal';
 import { LiveAnalysisController } from './cowrite/live-analysis-controller';
@@ -3887,11 +3887,9 @@ ${text}`;
    * 打开记忆管理。
    */
   handleOpenMemoryManager() {
-    const snapshot = this.engine?.getMemorySnapshot?.() || { styleGuide: '', stylePatterns: [], preferencePrompt: '', preferences: [] };
-    new MemoryManagerModal(this.app, snapshot, async (category, key: string, value: string) => {
-      await this.facade.addExplicitPreference(category, key, value);
-      showSuccessNotice(t('cowrite.mem.saved'), { timeout: 2000 });
-    }).open();
+    if (!this.project) return;
+    // 与命令面板共用项目级宿主：偏好按「近期使用优先」排序，并带上本章上下文
+    void openProjectMemoryManager(this.app, this.plugin, this.project, this.chapterName);
   }
 
   /** 最近一次读到的规划文本（大纲/情绪规划），供面板 B 解析预期节奏；切章时更新 */

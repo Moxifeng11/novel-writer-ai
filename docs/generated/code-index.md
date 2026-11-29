@@ -11,7 +11,7 @@
 | `shared/` | 288 | 58818 | 2484 | 1899 | 76% |
 | `core/` | 7 | 3451 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 316 | 116570 | 1208 | 959 | 79% |
+| `ui/` | 317 | 116676 | 1213 | 961 | 79% |
 
 ## 文件清单
 
@@ -782,7 +782,7 @@
 | `ui/chapter-version-modal.ts` | 542 | 2 | 2 |
 | `ui/character-recognition-modal.ts` | 228 | 1 | 1 |
 | `ui/co-write/logic-check-format.ts` | 92 | 6 | 4 |
-| `ui/co-writing-view.ts` | 3990 | 3 | 2 |
+| `ui/co-writing-view.ts` | 3988 | 3 | 2 |
 | `ui/co-writing/asset-status.ts` | 167 | 7 | 5 |
 | `ui/co-writing/brief-panel.ts` | 248 | 9 | 8 |
 | `ui/co-writing/chapter-context.ts` | 273 | 15 | 11 |
@@ -820,7 +820,7 @@
 | `ui/co-writing/text-diff.ts` | 135 | 5 | 2 |
 | `ui/co-writing/word-goal.ts` | 116 | 5 | 3 |
 | `ui/co-writing/writing-advice.ts` | 185 | 3 | 3 |
-| `ui/command-ui-executor.ts` | 1032 | 2 | 2 |
+| `ui/command-ui-executor.ts` | 1034 | 2 | 2 |
 | `ui/components/ai-detection-report.ts` | 110 | 2 | 1 |
 | `ui/components/analysis-report-panel.ts` | 297 | 1 | 1 |
 | `ui/components/button-compat.ts` | 38 | 1 | 1 |
@@ -854,7 +854,8 @@
 | `ui/cowrite/insert-range.ts` | 86 | 4 | 4 |
 | `ui/cowrite/iterate-instruction-modal.ts` | 64 | 1 | 1 |
 | `ui/cowrite/live-analysis-controller.ts` | 306 | 2 | 1 |
-| `ui/cowrite/memory-manager-modal.ts` | 163 | 1 | 1 |
+| `ui/cowrite/memory-context.ts` | 54 | 4 | 2 |
+| `ui/cowrite/memory-manager-modal.ts` | 190 | 2 | 1 |
 | `ui/cowrite/suggestion-edit-modal.ts` | 161 | 1 | 1 |
 | `ui/cowrite/suggestion-history-store.ts` | 111 | 1 | 1 |
 | `ui/create-project-modal.ts` | 501 | 2 | 2 |
@@ -895,7 +896,7 @@
 | `ui/full-writer/full-writer-utils.ts` | 115 | 6 | 6 |
 | `ui/full-writer/intervention-controller.ts` | 414 | 3 | 3 |
 | `ui/full-writer/next-step.ts` | 152 | 2 | 1 |
-| `ui/full-writer/project-selector-controller.ts` | 1183 | 3 | 3 |
+| `ui/full-writer/project-selector-controller.ts` | 1203 | 3 | 3 |
 | `ui/full-writer/quick-tools-panel.ts` | 152 | 3 | 3 |
 | `ui/full-writer/recent-projects.ts` | 133 | 6 | 4 |
 | `ui/full-writer/scene-outline-controller.ts` | 1211 | 2 | 1 |
@@ -992,7 +993,7 @@
 | `ui/services/flow-repair-host.ts` | 247 | 8 | 1 |
 | `ui/services/human-sample-loader.ts` | 80 | 2 | 2 |
 | `ui/services/humanness-scorer.ts` | 134 | 3 | 3 |
-| `ui/services/memory-manager-host.ts` | 51 | 1 | 1 |
+| `ui/services/memory-manager-host.ts` | 56 | 1 | 1 |
 | `ui/services/project-create-service.ts` | 482 | 6 | 5 |
 | `ui/services/scene-confirm-entry.ts` | 70 | 2 | 1 |
 | `ui/settings-tab.ts` | 382 | 1 | 1 |

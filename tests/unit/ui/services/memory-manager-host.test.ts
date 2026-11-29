@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
     snapshot: null as Record<string, unknown> | null,
+    context: null as Record<string, unknown> | null,
     handler: null as ((category: string, key: string, value: string) => Promise<void>) | null,
     opened: false,
     record: vi.fn(async () => {}),
@@ -24,16 +25,25 @@ vi.mock('@/engine/preference-memory', () => ({
     PreferenceMemory: class {
         loadPreferences = state.load;
         generatePreferencePrompt = () => '【用户写作偏好】';
-        getAllPreferences = () => [{ category: 'style', key: '短句', confidence: 0.9 }];
+        getAllPreferences = () => [
+            { category: 'style', key: '旧偏好', confidence: 0.99, lastUpdated: Date.now() - 30 * 24 * 60 * 60 * 1000 },
+            { category: 'style', key: '近期偏好', confidence: 0.4, lastUpdated: Date.now() - 60 * 1000 },
+        ];
         recordPreference = state.record;
     },
 }));
 
 vi.mock('@/ui/cowrite/memory-manager-modal', () => ({
     MemoryManagerModal: class {
-        constructor(_app: unknown, snapshot: Record<string, unknown>, handler: typeof state.handler) {
+        constructor(
+            _app: unknown,
+            snapshot: Record<string, unknown>,
+            handler: typeof state.handler,
+            context: Record<string, unknown>,
+        ) {
             state.snapshot = snapshot;
             state.handler = handler;
+            state.context = context;
         }
         open(): void { state.opened = true; }
     },
@@ -53,6 +63,7 @@ function makePlugin() {
 describe('openProjectMemoryManager', () => {
     beforeEach(() => {
         state.snapshot = null;
+        state.context = null;
         state.handler = null;
         state.opened = false;
         state.record.mockClear();
@@ -72,6 +83,20 @@ describe('openProjectMemoryManager', () => {
             styleGuide: '少用形容词',
             preferencePrompt: '【用户写作偏好】',
         });
+    });
+
+    it('偏好按近期使用优先排序（低置信近期项在旧高置信项之前）', async () => {
+        await openProjectMemoryManager({} as never, makePlugin(), '长篇小说/书A');
+
+        const preferences = (state.snapshot?.preferences ?? []) as Array<{ key: string }>;
+        expect(preferences.map(p => p.key)).toEqual(['近期偏好', '旧偏好']);
+    });
+
+    it('传入章节名时把章节上下文交给弹窗', async () => {
+        await openProjectMemoryManager({} as never, makePlugin(), '长篇小说/书A', '第3章');
+
+        expect(state.context).toMatchObject({ chapterName: '第3章' });
+        expect(typeof state.context?.now).toBe('number');
     });
 
     it('新增偏好以 explicit 写入并提示成功', async () => {

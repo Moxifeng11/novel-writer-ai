@@ -27,6 +27,8 @@ import type { CreationFlowSnapshot } from '@/shared/creation-flow';
 import { listModeUnits, modeUnitLabel } from '@/shared/mode-content';
 import { projectDisplayName } from '@/domains/kernel/project-locator';
 import { RenameProjectModal } from '@/ui/rename-project-modal';
+import { ChapterOutlineTreeModal } from '@/ui/chapter-outline-tree-modal';
+import { BatchNovelsModal } from '@/ui/batch-novels-modal';
 import { openSceneConfirmForChapter } from '@/ui/services/scene-confirm-entry';
 import { pjStepDir } from '@/shared/paths';
 import { volumeNumber } from '@/shared/chapter-target';
@@ -1074,6 +1076,24 @@ export class ProjectSelectorController {
                                     volumeName: ch.volume || undefined,
                                     chapDir: pjStepDir(project, volNum, chapNum),
                                 });
+                            }));
+                        menu.addItem(entry => entry
+                            .setTitle(t('fullwriter.selector.menuOutlineTree'))
+                            .setIcon('list-tree')
+                            .onClick(() => {
+                                modal.close();
+                                new ChapterOutlineTreeModal(this.app, this.plugin, project).open();
+                            }));
+                        menu.addItem(entry => entry
+                            .setTitle(t('fullwriter.selector.menuBatchFromChapter'))
+                            .setIcon('layers')
+                            .onClick(() => {
+                                modal.close();
+                                new BatchNovelsModal(this.app, this.plugin, {
+                                    project,
+                                    volumeNum: volNum,
+                                    startChapter: chapNum,
+                                }).open();
                             }));
                         menu.showAtMouseEvent(ev);
                     };

@@ -199,7 +199,23 @@ describe('command-ui-executor 风格/偏好记忆入口', () => {
 
         await expect(executor.executeCommand(CommandIds.MEMORY_MANAGER)).resolves.toBe(true);
 
-        expect(openSpies.memoryManager).toHaveBeenCalledWith(expect.anything(), expect.anything(), '长篇小说/书A');
+        expect(openSpies.memoryManager).toHaveBeenCalledWith(expect.anything(), expect.anything(), '长篇小说/书A', undefined);
+    });
+
+    it('活动章节属于当前项目时把章节名交给记忆管理', async () => {
+        const { executor } = makeExecutor('长篇小说/书A', {
+            project: '长篇小说/书A',
+            volume: '第1卷',
+            chapterName: '第3章',
+            chapterNum: 3,
+            chapDir: '长篇小说/书A/03-大纲与章节/步骤结果/第1卷/第3章',
+        });
+
+        await expect(executor.executeCommand(CommandIds.MEMORY_MANAGER)).resolves.toBe(true);
+
+        expect(openSpies.memoryManager).toHaveBeenCalledWith(
+            expect.anything(), expect.anything(), '长篇小说/书A', '第3章',
+        );
     });
 });
 
