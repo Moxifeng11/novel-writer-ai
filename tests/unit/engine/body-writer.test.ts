@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { App, TFile } from 'obsidian';
-import { BodyWriter, defaultBodyPath, extractChapterTitle } from '../../../engine/body-writer';
+import { BodyWriter, defaultBodyPath, extractChapterTitle, isPlaceholderBody } from '../../../engine/body-writer';
 import { MockFileSystem, FrontmatterPort } from '../../../shared/file-system-port';
 import { DEFAULT_BODY_FORMAT, INDENT_TWO_FULL_WIDTH } from '../../../shared/body-format';
 import { ChapterVersionService } from '../../../services/chapter-version-service';
@@ -572,5 +572,33 @@ describe('defaultBodyPath', () => {
 
     it('卷号缺省且无章名时用章号兜底', () => {
         expect(defaultBodyPath('书', 0, 7)).toBe('书/第7章_正文.md');
+    });
+});
+
+describe('isPlaceholderBody', () => {
+    it('空文件/纯空白视为占位', () => {
+        expect(isPlaceholderBody('')).toBe(true);
+        expect(isPlaceholderBody('   \n\n')).toBe(true);
+    });
+
+    it('status: pending 或 word_count: 0 视为占位（即使有少量正文）', () => {
+        expect(isPlaceholderBody('---\nstatus: pending\n---\n# 第1章\n\n待写。')).toBe(true);
+        expect(isPlaceholderBody('---\nstatus: written\nword_count: 0\n---\n# 第1章\n\n待写。')).toBe(true);
+    });
+
+    it('只有标题/一句占位说明视为占位', () => {
+        expect(isPlaceholderBody('# 第1章 试炼\n')).toBe(true);
+        expect(isPlaceholderBody('# 第1章 试炼\n\n本章待生成。')).toBe(true);
+    });
+
+    it('真实正文不视为占位', () => {
+        const body = '---\nstatus: written\nword_count: 1200\n---\n# 第1章 试炼\n\n'
+            + '他把剑收回鞘里，转身走进雨里。'.repeat(20);
+        expect(isPlaceholderBody(body)).toBe(false);
+    });
+
+    it('刚好达到阈值边界按实稿处理', () => {
+        const text = '正文'.repeat(20); // 40 字，>= 阈值
+        expect(isPlaceholderBody(`# 第1章\n\n${text}`)).toBe(false);
     });
 });

@@ -74,9 +74,8 @@ const FORCED_SETTINGS: Record<string, unknown> = {
     enableAutoCorrect: false,
     autoRevisionAfterQC: false,
     autoRecheckAfterRevision: false,
-    // mock AI 流程断言「正文直接落盘」；若沿用生产默认 overwrite，
-    // 预置的占位正文会进入 .pending，一键流程会停在正文步骤等人工采用。
-    bodyConfirmMode: 'off',
+    // 不覆盖 bodyConfirmMode：保留生产默认 overwrite，验证「预置占位正文」
+    // 会被 isPlaceholderBody 识别并直接写入，而不是停在 .pending。
     // 生产默认 costly：正文生成前弹「步骤执行门禁」等用户确认；
     // E2E 无人点击，会永远停在正文步骤（无 AI 请求）。测试里显式关闭。
     stepGateMode: 'off',

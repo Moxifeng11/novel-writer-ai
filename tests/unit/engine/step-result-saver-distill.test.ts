@@ -120,6 +120,48 @@ describe('蒸馏回流落盘', () => {
         expect(await fs.read(saver.getLastPendingBodyPath()!)).toContain('进入待确认区');
     });
 
+    it('overwrite 模式：占位/空章直接写入，不打断一键流程', async () => {
+        const bodyPath = '测试项目/03-大纲与章节/正文/第1卷/第5章_正文.md';
+        await fs.mkdir('测试项目/03-大纲与章节/正文/第1卷');
+        await fs.write(bodyPath, '---\nstatus: pending\n---\n# 第5章\n\n待生成。');
+        const saver = makeSaver(fs, { bodyConfirmMode: 'overwrite', distillBackflowMode: 'parse' });
+
+        const saved = await saver.saveStepResult(
+            'bodyGeneration',
+            '# 第5章 新稿\n\n这是新生成的完整正文，占位骨架应当被直接替换。',
+            CHAP_DIR,
+            '第5章',
+            '第1卷',
+        );
+
+        expect(saved).toBe(true);
+        expect(saver.getLastPendingBodyPath()).toBeNull();
+        expect(await fs.read(bodyPath)).toContain('新生成的完整正文');
+        expect(await fs.read(bodyPath)).not.toContain('待生成');
+    });
+
+    it('overwrite 模式：已有实稿仍进入 .pending，原稿不动', async () => {
+        const bodyPath = '测试项目/03-大纲与章节/正文/第1卷/第5章_正文.md';
+        await fs.mkdir('测试项目/03-大纲与章节/正文/第1卷');
+        const oldBody = '---\nstatus: written\nword_count: 1200\n---\n# 第5章 旧稿\n\n'
+            + '他把剑收回鞘里，转身走进雨里。'.repeat(20);
+        await fs.write(bodyPath, oldBody);
+        const saver = makeSaver(fs, { bodyConfirmMode: 'overwrite', distillBackflowMode: 'parse' });
+
+        const saved = await saver.saveStepResult(
+            'bodyGeneration',
+            '# 第5章 新稿\n\n这是会覆盖实稿的新正文。',
+            CHAP_DIR,
+            '第5章',
+            '第1卷',
+        );
+
+        expect(saved).toBe(false);
+        expect(saver.getLastPendingBodyPath()).toContain('/.pending/');
+        expect(await fs.read(bodyPath)).toContain('他把剑收回鞘里');
+        expect(await fs.read(bodyPath)).not.toContain('会覆盖实稿');
+    });
+
     it('parse 模式：蒸馏行从正文剥离，正文其余保留', async () => {
         const saver = makeSaver(fs, { distillBackflowMode: 'parse' });
         const ok = await saver.saveStepResult('bodyGeneration', RAW_WITH_DISTILL, CHAP_DIR, '第5章', '第1卷');

@@ -2526,7 +2526,7 @@ export const enUS: MessageTree = {
             stepGateCostly: 'Costly steps only (recommended)',
             stepGateAll: 'Every manual step',
             bodyConfirmName: 'Confirm before writing',
-            bodyConfirmDesc: 'Whether AI-generated text goes to a pending area first, waiting for your confirmation. Prevents a bad generation from overwriting the original.',
+            bodyConfirmDesc: 'Whether AI-generated text goes to a pending area first, waiting for your confirmation. Prevents a bad generation from overwriting the original; placeholder/empty chapters (e.g. a new chapter with only a title) are written directly so one-click flows are not interrupted.',
             bodyConfirmOff: 'No confirmation (write directly)',
             bodyConfirmOverwrite: 'Confirm only when overwriting (recommended)',
             bodyConfirmAlways: 'Always confirm',

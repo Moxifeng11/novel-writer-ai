@@ -13,7 +13,7 @@
 
 import { App, TFile } from 'obsidian';
 import { getChapterFileName, CHAPTER_FILE_TYPES, findChapterFile } from './chapter-utils';
-import { BodyWriter } from './body-writer';
+import { BodyWriter, isPlaceholderBody } from './body-writer';
 import { splitProtocolLines, validateProtocolLines, renderProtocolChecklist } from '@/shared/protocol-lines';
 import {
     parseDistillLines,
@@ -443,8 +443,17 @@ export class StepResultSaver {
                 this.lastPendingBodyPath = null;
                 const writer = new BodyWriter({ fs: this.getFS(), frontmatter: this.getFrontmatter() });
                 const confirmMode = plugin?.settings?.bodyConfirmMode ?? 'overwrite';
-                const shouldConfirm = confirmMode === 'always'
-                    || (confirmMode === 'overwrite' && await this.getFS().exists(actualTargetPath));
+                // overwrite 模式只保护「已有实稿」：新建章节的占位骨架（标题/一句话）
+                // 不打断一键流程；读取失败按实稿处理（安全侧，交给 BodyWriter fail-closed）。
+                let shouldConfirm = confirmMode === 'always';
+                if (!shouldConfirm && confirmMode === 'overwrite' && await this.getFS().exists(actualTargetPath)) {
+                    try {
+                        shouldConfirm = !isPlaceholderBody(await this.getFS().read(actualTargetPath));
+                    } catch (e) {
+                        log.warn(`[StepResultSaver] 读取既有正文失败，按实稿走确认 → ${actualTargetPath}:`, e instanceof Error ? e.message : String(e));
+                        shouldConfirm = true;
+                    }
+                }
                 // 先提交正文，再提交派生侧车/账本：正文写入失败时不能留下对应新稿的蒸馏产物。
                 const bodyResult = await writer.write({
                     path: actualTargetPath,

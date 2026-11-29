@@ -160,6 +160,49 @@ export function extractChapterTitle(content: string, chapterNum?: number): strin
     return title.replace(/^《|》$/g, '').replace(/[。！？!?]$/, '').slice(0, 30);
 }
 
+/**
+ * 占位正文判定阈值：去掉 frontmatter 与标题行后少于此字符数，视为「空章/占位」。
+ *
+ * 新建章节的骨架通常只有标题或一句占位说明；覆盖它不需要用户确认，
+ * 否则「一键完成本章」会被 .pending 打断。真正的草稿/正文仍走确认。
+ */
+export const PLACEHOLDER_BODY_MAX_CHARS = 40;
+
+/**
+ * 判断一份正文是否是「占位/空章」。
+ *
+ * 判据（命中任一即占位）：
+ * - 空文件；
+ * - frontmatter `status: pending`（待写章）；
+ * - frontmatter `word_count: 0`；
+ * - 去掉 frontmatter 与 `# 标题` 后，正文少于 {@link PLACEHOLDER_BODY_MAX_CHARS} 字符。
+ *
+ * @param raw - 正文文件原文（含 frontmatter）
+ * @returns 是否占位
+ *
+ * @example
+ * ```ts
+ * isPlaceholderBody('---\nstatus: pending\n---\n# 第1章\n'); // true
+ * isPlaceholderBody('---\nstatus: written\n---\n# 第1章\n\n' + '正文'.repeat(80)); // false
+ * ```
+ */
+export function isPlaceholderBody(raw: string): boolean {
+    const text = String(raw ?? '');
+    if (!text.trim()) return true;
+    const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+    if (fm) {
+        const status = /^status:\s*['"]?([^\s'"]+)/m.exec(fm[1])?.[1];
+        if (status === 'pending') return true;
+        const wordCount = /^word_count:\s*(\d+)/m.exec(fm[1])?.[1];
+        if (wordCount !== undefined && Number(wordCount) === 0) return true;
+    }
+    const body = text
+        .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
+        .replace(/^#\s+.*$/m, '')
+        .trim();
+    return body.length < PLACEHOLDER_BODY_MAX_CHARS;
+}
+
 /** 备份失败阻断覆盖（不得被「读取旧正文失败」的降级 catch 吞掉） */
 class BackupBlockedError extends Error {}
 

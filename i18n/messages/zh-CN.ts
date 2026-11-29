@@ -2529,7 +2529,7 @@ export const zhCN: MessageTree = {
             stepGateCostly: '仅高成本步骤确认（推荐）',
             stepGateAll: '所有手动步骤都确认',
             bodyConfirmName: '正文生成后确认',
-            bodyConfirmDesc: 'AI 生成的正文是否先进入「待确认」区，等你确认后再写入。防止 AI 写坏了覆盖原稿。',
+            bodyConfirmDesc: 'AI 生成的正文是否先进入「待确认」区，等你确认后再写入。防止 AI 写坏了覆盖原稿；占位/空章（如新建章节只有标题）直接写入，不打断一键流程。',
             bodyConfirmOff: '不确认（生成后直接写入）',
             bodyConfirmOverwrite: '仅覆盖已有正文时确认（推荐）',
             bodyConfirmAlways: '每次都确认',
