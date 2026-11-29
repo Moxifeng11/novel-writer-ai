@@ -903,7 +903,11 @@ export class RecognitionSection extends SettingsSection {
                             confirmText: t('settings.general.recConfirmEnable'),
                             cancelText: t('common.cancel'),
                         });
-                        if (!confirmed) return;
+                        if (!confirmed) {
+                            // 取消后把控件拨回关闭，避免「看起来开着、实际没写」
+                            toggle.setValue(false);
+                            return;
+                        }
                     }
                     this.syncRecognitionLayer('llm', value);
                     await this.plugin.saveSettings();

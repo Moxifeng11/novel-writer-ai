@@ -11,7 +11,7 @@
 | `shared/` | 288 | 58818 | 2484 | 1899 | 76% |
 | `core/` | 7 | 3450 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 317 | 116732 | 1213 | 961 | 79% |
+| `ui/` | 317 | 116740 | 1213 | 961 | 79% |
 
 ## 文件清单
 
@@ -999,13 +999,13 @@
 | `ui/settings-tab.ts` | 382 | 1 | 1 |
 | `ui/settings-utils.ts` | 64 | 2 | 2 |
 | `ui/settings/agent-section.ts` | 40 | 1 | 1 |
-| `ui/settings/api-section.ts` | 1791 | 1 | 1 |
+| `ui/settings/api-section.ts` | 1795 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
 | `ui/settings/deconstruction-section.ts` | 419 | 1 | 1 |
 | `ui/settings/fingerprint-section.ts` | 447 | 1 | 1 |
 | `ui/settings/foreshadow-section.ts` | 294 | 1 | 1 |
-| `ui/settings/general-sections.ts` | 1222 | 5 | 5 |
+| `ui/settings/general-sections.ts` | 1226 | 5 | 5 |
 | `ui/settings/knowledge-section.ts` | 782 | 1 | 1 |
 | `ui/settings/locale-setting.ts` | 55 | 2 | 2 |
 | `ui/settings/mcp-section.ts` | 76 | 1 | 1 |

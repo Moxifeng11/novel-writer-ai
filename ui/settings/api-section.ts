@@ -649,11 +649,15 @@ export class ApiSection extends SettingsSection {
                 attr: { ...SECRET_INPUT_ATTRS, placeholder: display.placeholder, title: display.title },
             });
             const keySnapshotKey = `apiKey:${raw.id}`;
+            let restoreKey: ReturnType<typeof createRestoreButton> | null = null;
             input.addEventListener('change', () => { void (async () => {
                 const typed = input.value.trim();
                 // 密文未解锁时输入框是空的：留空失焦不写回，避免把密文清掉
                 if (!typed && isStoredCiphertext(storedKey)) return;
                 apiFieldSnapshots.capture(keySnapshotKey, storedKey);
+                // 输入后立即让「恢复上一次」可用：旧实现只在渲染时判一次，
+                // 用户改完密钥不重开设置页就永远点不了恢复。
+                restoreKey?.refresh();
                 this.plugin.settings.providerKeys = this.plugin.settings.providerKeys || {};
                 this.plugin.settings.providerKeys[raw.id] = typed;
                 // 当前供应商的密钥同时写回全局字段，避免两条读取路径不一致
@@ -677,7 +681,7 @@ export class ApiSection extends SettingsSection {
                 input.type = input.type === 'password' ? 'text' : 'password';
                 eye.setText(input.type === 'password' ? '👁' : '🙈');
             };
-            createRestoreButton(row, {
+            restoreKey = createRestoreButton(row, {
                 label: t('settings.api.restorePrevious'),
                 title: t('settings.api.restorePreviousHint'),
                 isAvailable: () => apiFieldSnapshots.get(keySnapshotKey) !== undefined,

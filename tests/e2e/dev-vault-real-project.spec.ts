@@ -367,11 +367,15 @@ test.describe('开发仓真实项目复核', () => {
         let snapshot: {
             providerId: string;
             disabledModels: string[];
+            providerKeys: Record<string, string>;
+            apiKey: string;
             defaultWordCount: number;
             wordMinRatio: number;
             layers: string[];
             vectorLayer: unknown;
             llmLayer: unknown;
+            theme: string;
+            themeColors: unknown;
         } | null = null;
         try {
             page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -384,11 +388,15 @@ test.describe('开发仓真实项目复核', () => {
                 return {
                     providerId,
                     disabledModels: [...(provider?.disabledModels || [])],
+                    providerKeys: JSON.parse(JSON.stringify(plugin.settings.providerKeys || {})),
+                    apiKey: plugin.settings.apiKey || '',
                     defaultWordCount: plugin.settings.defaultWordCount,
                     wordMinRatio: plugin.settings.wordMinRatio,
                     layers: [...(plugin.settings.characterRecognitionLayers || [])],
                     vectorLayer: JSON.parse(JSON.stringify(plugin.settings.vectorLayer || {})),
                     llmLayer: JSON.parse(JSON.stringify(plugin.settings.llmLayer || {})),
+                    theme: plugin.settings.theme || 'auto',
+                    themeColors: JSON.parse(JSON.stringify(plugin.settings.themeColors || {})),
                 };
             });
             const snapshotRead = await readSettings();
@@ -417,6 +425,18 @@ test.describe('开发仓真实项目复核', () => {
                     { timeout: 15_000 },
                 );
                 return settingsPage!;
+            };
+            const findModalPage = async (text: string) => {
+                const deadline = Date.now() + 20_000;
+                while (Date.now() < deadline) {
+                    for (const candidate of page.context().pages()) {
+                        if (await candidate.locator('.modal-container').filter({ hasText: text }).count() > 0) {
+                            return candidate;
+                        }
+                    }
+                    await page.waitForTimeout(250);
+                }
+                return null;
             };
 
             // 1) API：关闭/恢复一个非默认模型的勾选
@@ -451,6 +471,29 @@ test.describe('开发仓真实项目复核', () => {
                     return disabled === expected;
                 }, { id: modelId, expected: wasDisabled }, { timeout: 10_000 });
             }
+            // API Key：密码掩码切换 + 修改后可恢复
+            const keyRow = api.locator('.nw-api-key-row').first();
+            const keyInput = keyRow.locator('input').first();
+            const eyeBtn = keyRow.locator('.nw-api-icon-btn').first();
+            await expect(keyInput).toHaveAttribute('type', 'password');
+            await eyeBtn.click();
+            await expect(keyInput).toHaveAttribute('type', 'text');
+            await eyeBtn.click();
+            await expect(keyInput).toHaveAttribute('type', 'password');
+
+            const restoreKeyBtn = keyRow.locator('.nw-api-restore-btn').first();
+            await expect(restoreKeyBtn).toBeDisabled();
+            await keyInput.fill('e2e-temp-key');
+            await keyInput.press('Tab');
+            await expect(restoreKeyBtn).toBeEnabled({ timeout: 5_000 });
+            await restoreKeyBtn.click();
+            await page.waitForFunction(({ id, expected }) => {
+                const plugin = (window as unknown as { app: any }).app.plugins.plugins['novel-writer-ai'];
+                return (plugin.settings.providerKeys?.[id] || '') === expected;
+            }, {
+                id: snapshot!.providerId,
+                expected: snapshot!.providerKeys[snapshot!.providerId] || '',
+            }, { timeout: 10_000 });
 
             // 2) writing：目标 3200 × 最低比例 0.8 → 门禁提示 2560
             // 后续都在同一个设置窗口内切组/切页签，避免重复 openSettingsTab 产生多个设置窗口
@@ -500,6 +543,60 @@ test.describe('开发仓真实项目复核', () => {
                 return (plugin?.settings?.characterRecognitionLayers || []).includes('vector') === hadVector;
             }, beforeLayers.includes('vector'), { timeout: 10_000 });
 
+            // 4) LLM 层：取消确认不生效，确认后才写入
+            const llmToggle = recognition.locator('.setting-item')
+                .filter({ hasText: 'LLM 层' }).first().locator('input[type=checkbox]').first();
+            if ((await readLayersFromPopout()).includes('llm')) {
+                await llmToggle.click();
+                await recognition.waitForFunction(() => {
+                    const app = (window as unknown as { opener?: { app?: any } }).opener?.app;
+                    const plugin = app?.plugins?.plugins?.['novel-writer-ai'];
+                    return !(plugin?.settings?.characterRecognitionLayers || []).includes('llm');
+                }, undefined, { timeout: 10_000 });
+            }
+
+            await llmToggle.click();
+            const cancelPage = await findModalPage('启用 LLM 层');
+            expect(cancelPage).not.toBeNull();
+            await cancelPage!.locator('.modal-container')
+                .filter({ hasText: '启用 LLM 层' }).first()
+                .locator('button').filter({ hasText: '取消' }).first().click();
+            await recognition.waitForTimeout(400);
+            expect(await readLayersFromPopout()).not.toContain('llm');
+
+            await llmToggle.click();
+            const confirmPage = await findModalPage('启用 LLM 层');
+            expect(confirmPage).not.toBeNull();
+            await confirmPage!.locator('.modal-container')
+                .filter({ hasText: '启用 LLM 层' }).first()
+                .locator('button').filter({ hasText: '确认开启' }).first().click();
+            await recognition.waitForFunction(() => {
+                const app = (window as unknown as { opener?: { app?: any } }).opener?.app;
+                const plugin = app?.plugins?.plugins?.['novel-writer-ai'];
+                return (plugin?.settings?.characterRecognitionLayers || []).includes('llm');
+            }, undefined, { timeout: 10_000 });
+            expect(await readLayersFromPopout()).toContain('llm');
+
+            // 5) 外观：改强调色 → settings 持久化 + CSS 变量注入主窗口
+            await api.click('.nw-settings-group[data-group-id="ui"]');
+            await api.click('.nw-settings-tab[data-tab-id="appearance"]');
+            await api.waitForSelector('.nw-settings-tab[data-tab-id="appearance"].active', { timeout: 10_000 });
+            const accentInput = api.locator('.setting-item')
+                .filter({ hasText: '强调色' }).first().locator('input[type=color]').first();
+            await accentInput.evaluate((el: HTMLInputElement) => {
+                el.value = '#112233';
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            await api.waitForFunction(() => {
+                const app = (window as unknown as { opener?: { app?: any } }).opener?.app;
+                const plugin = app?.plugins?.plugins?.['novel-writer-ai'];
+                return (plugin?.settings?.themeColors?.accent || '').toLowerCase() === '#112233';
+            }, undefined, { timeout: 10_000 });
+            await page.waitForFunction(() => (
+                getComputedStyle(document.documentElement).getPropertyValue('--nw-accent').trim().toLowerCase() === '#112233'
+            ), undefined, { timeout: 10_000 });
+
             expect(pageErrors.filter(message => /novel-writer/i.test(message))).toEqual([]);
             await writing.screenshot({ path: 'docs/audits/dev-vault-settings-interaction.png' });
             await recognition.keyboard.press('Escape').catch(() => undefined);
@@ -510,9 +607,14 @@ test.describe('开发仓真实项目复核', () => {
                     const plugin = (window as unknown as { app: any }).app.plugins.plugins['novel-writer-ai'];
                     plugin.settings.defaultWordCount = snap.defaultWordCount;
                     plugin.settings.wordMinRatio = snap.wordMinRatio;
+                    plugin.settings.providerKeys = snap.providerKeys;
+                    plugin.settings.apiKey = snap.apiKey;
                     plugin.settings.characterRecognitionLayers = snap.layers;
                     plugin.settings.vectorLayer = snap.vectorLayer;
                     plugin.settings.llmLayer = snap.llmLayer;
+                    plugin.settings.theme = snap.theme;
+                    plugin.settings.themeColors = snap.themeColors;
+                    plugin.injectThemeVariables();
                     const provider = (plugin.settings.customProviders || [])
                         .find((p: { id: string }) => p.id === snap.providerId);
                     if (provider) provider.disabledModels = snap.disabledModels;
