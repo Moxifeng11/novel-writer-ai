@@ -9,9 +9,9 @@
 | `engine/` | 369 | 150259 | 1998 | 1563 | 78% |
 | `services/` | 67 | 19615 | 300 | 207 | 69% |
 | `shared/` | 288 | 58818 | 2484 | 1899 | 76% |
-| `core/` | 7 | 3452 | 35 | 20 | 57% |
+| `core/` | 7 | 3450 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 317 | 116741 | 1213 | 961 | 79% |
+| `ui/` | 317 | 116683 | 1213 | 961 | 79% |
 
 ## 文件清单
 
@@ -22,7 +22,7 @@
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
 | `core/provider-manager.ts` | 800 | 4 | 2 |
-| `core/settings-service.ts` | 675 | 5 | 4 |
+| `core/settings-service.ts` | 673 | 5 | 4 |
 | `core/theme-manager.ts` | 327 | 4 | 3 |
 | `domains/harness-profile-registry.ts` | 30 | 2 | 2 |
 | `domains/kernel/domain-project-factory.ts` | 170 | 2 | 0 |
@@ -780,7 +780,7 @@
 | `ui/chapter-outline-tree-modal.ts` | 1397 | 1 | 1 |
 | `ui/chapter-settlement-modal.ts` | 430 | 1 | 1 |
 | `ui/chapter-version-modal.ts` | 542 | 2 | 2 |
-| `ui/character-recognition-modal.ts` | 228 | 1 | 1 |
+| `ui/character-recognition-modal.ts` | 227 | 1 | 1 |
 | `ui/co-write/logic-check-format.ts` | 92 | 6 | 4 |
 | `ui/co-writing-view.ts` | 3988 | 3 | 2 |
 | `ui/co-writing/asset-status.ts` | 167 | 7 | 5 |
@@ -1005,7 +1005,7 @@
 | `ui/settings/deconstruction-section.ts` | 419 | 1 | 1 |
 | `ui/settings/fingerprint-section.ts` | 447 | 1 | 1 |
 | `ui/settings/foreshadow-section.ts` | 294 | 1 | 1 |
-| `ui/settings/general-sections.ts` | 1204 | 5 | 5 |
+| `ui/settings/general-sections.ts` | 1173 | 5 | 5 |
 | `ui/settings/knowledge-section.ts` | 782 | 1 | 1 |
 | `ui/settings/locale-setting.ts` | 55 | 2 | 2 |
 | `ui/settings/mcp-section.ts` | 76 | 1 | 1 |
@@ -1014,7 +1014,7 @@
 | `ui/settings/section-factory.ts` | 125 | 4 | 1 |
 | `ui/settings/settings-search.ts` | 289 | 10 | 6 |
 | `ui/settings/setup-section.ts` | 136 | 1 | 1 |
-| `ui/settings/writing-sections.ts` | 920 | 6 | 6 |
+| `ui/settings/writing-sections.ts` | 894 | 6 | 6 |
 | `ui/settlement-recovery-modal.ts` | 149 | 1 | 1 |
 | `ui/sidebar-component.ts` | 37 | 1 | 1 |
 | `ui/states/chapter-state-manager.ts` | 403 | 1 | 1 |

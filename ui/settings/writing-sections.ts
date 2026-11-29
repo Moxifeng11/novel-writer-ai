@@ -266,17 +266,15 @@ export class WritingSection extends SettingsSection {
         };
 
         group(t('settings.writing.groupWordTitle'), t('settings.writing.groupWordDesc'));
-        let wordRangeHint: HTMLElement | null = null;
-        const validateWordRange = (): void => {
-            if (!wordRangeHint) return;
-            const min = Number(this.plugin.settings.minWordCount) || 0;
-            const def = Number(this.plugin.settings.defaultWordCount) || 0;
-            const max = Number(this.plugin.settings.maxWordCount) || 0;
-            const problems: string[] = [];
-            if (min > def) problems.push(t('settings.writing.warnMinGtDefault'));
-            if (def > max) problems.push(t('settings.writing.warnDefaultGtMax'));
-            if (min > max) problems.push(t('settings.writing.warnMinGtMax'));
-            wordRangeHint.setText(problems.length > 0 ? `⚠️ ${problems.join('；')}` : '');
+        // 字数口径唯一来源：目标字数（defaultWordCount）+ 步骤最低比例（wordMinRatio）。
+        // 旧 minWordCount/maxWordCount 只是本页校验展示，已从 UI 摘除（字段保留兼容旧 data.json）。
+        const wordGateHint = section.createDiv({ cls: 'nw-warning-text nw-u-fs-12px' });
+        const updateWordGateHint = (): void => {
+            const target = Number(this.plugin.settings.defaultWordCount) || 3000;
+            const ratio = Number(this.plugin.settings.wordMinRatio);
+            const safeRatio = Number.isFinite(ratio) && ratio > 0 ? ratio : 0.7;
+            const min = Math.max(1, Math.floor(target * safeRatio));
+            wordGateHint.setText(t('settings.writing.wordGateHint', { min, target }));
         };
         new Setting(section)
             .setName(t('settings.writing.defaultWordsName'))
@@ -287,35 +285,10 @@ export class WritingSection extends SettingsSection {
                 .onChange(async (value) => {
                     this.plugin.settings.defaultWordCount = parseInt(value) || 3000;
                     await this.plugin.saveSettings();
-                    validateWordRange();
+                    updateWordGateHint();
                 }));
 
-        new Setting(section)
-            .setName(t('settings.writing.minWordsName'))
-            .setDesc(t('settings.writing.minWordsDesc'))
-            .addText(text => text
-                .setPlaceholder('2500')
-                .setValue(String(this.plugin.settings.minWordCount ?? 2500))
-                .onChange(async (value) => {
-                    this.plugin.settings.minWordCount = parseInt(value) || 2500;
-                    await this.plugin.saveSettings();
-                    validateWordRange();
-                }));
-
-        new Setting(section)
-            .setName(t('settings.writing.maxWordsName'))
-            .setDesc(t('settings.writing.maxWordsDesc'))
-            .addText(text => text
-                .setPlaceholder('5000')
-                .setValue(String(this.plugin.settings.maxWordCount ?? 5000))
-                .onChange(async (value) => {
-                    this.plugin.settings.maxWordCount = parseInt(value) || 5000;
-                    await this.plugin.saveSettings();
-                    validateWordRange();
-                }));
-
-        wordRangeHint = section.createDiv({ cls: 'nw-warning-text nw-u-fs-12px' });
-        validateWordRange();
+        updateWordGateHint();
 
         group(t('settings.writing.groupFormTitle'), t('settings.writing.groupFormDesc'));
         new Setting(section)
@@ -575,6 +548,7 @@ export class WritingSection extends SettingsSection {
                     this.plugin.settings.wordMinRatio = ratio;
                     setBusinessThresholdOverrides({ wordMinRatio: ratio });
                     await this.plugin.saveSettings();
+                    updateWordGateHint();
                 }));
 
         new Setting(section)

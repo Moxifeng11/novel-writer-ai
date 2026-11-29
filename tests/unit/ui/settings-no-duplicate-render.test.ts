@@ -185,14 +185,12 @@ describe('创作模式设置与字数校验', () => {
         expect(zh).toContain('项目库根目录');
     });
 
-    it('写作配置对字数上下限做实时一致性提示', () => {
+    it('写作配置使用统一字数门禁提示（不再有独立上下限字段）', () => {
         const writing = read('ui/settings/writing-sections.ts');
-        expect(writing).toContain('validateWordRange');
-        // i18n 第二期第五片：提示文案进资源，源码只剩键名
-        expect(writing).toContain("t('settings.writing.warnMinGtDefault')");
-        expect(writing).toContain("t('settings.writing.warnDefaultGtMax')");
+        expect(writing).toContain('updateWordGateHint');
+        expect(writing).toContain("t('settings.writing.wordGateHint'");
+        expect(writing).not.toContain('validateWordRange');
         const zh = read('i18n/messages/zh-CN.ts');
-        expect(zh).toContain('最小字数大于默认字数');
-        expect(zh).toContain('默认字数大于最大字数');
+        expect(zh).toContain('字数硬门禁');
     });
 });

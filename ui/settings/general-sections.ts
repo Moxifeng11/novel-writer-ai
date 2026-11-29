@@ -983,17 +983,6 @@ export class RecognitionSection extends SettingsSection {
 
         section.createEl('h4', { text: t('settings.general.recVectorTitle'), cls: 'nw-st-h4--section' });
 
-        new Setting(section)
-            .setName(t('settings.general.recVectorEnableName'))
-            .setDesc(t('settings.general.recVectorEnableDesc'))
-            .addToggle(toggle => toggle
-                .setValue(vectorLayer.enabled)
-                .onChange(async (value) => {
-                    this.syncRecognitionLayer('vector', value);
-                    await this.plugin.saveSettings();
-                    this.refresh();
-                }));
-
         if (layers.includes('vector')) {
             new Setting(section)
                 .setName(t('settings.general.recSemanticName'))
@@ -1034,26 +1023,6 @@ export class RecognitionSection extends SettingsSection {
         };
 
         section.createEl('h4', { text: t('settings.general.recLlmTitle'), cls: 'nw-st-h4--section' });
-
-        new Setting(section)
-            .setName(t('settings.general.recLlmEnableName'))
-            .setDesc(t('settings.general.recLlmEnableDesc'))
-            .addToggle(toggle => toggle
-                .setValue(llmLayer.enabled)
-                .onChange(async (value) => {
-                    if (value) {
-                        const confirmed = await OperationConfirmModal.confirm(this.app, {
-                            title: t('settings.general.recLlmConfirmTitle'),
-                            description: t('settings.general.recLlmConfirmDesc'),
-                            confirmText: t('settings.general.recConfirmEnable'),
-                            cancelText: t('common.cancel'),
-                        });
-                        if (!confirmed) return;
-                    }
-                    this.syncRecognitionLayer('llm', value);
-                    await this.plugin.saveSettings();
-                    this.refresh();
-                }));
 
         if (layers.includes('llm')) {
             new Setting(section)

@@ -57,7 +57,7 @@
 - `memoryRecentWindowDays`（14，0=不置顶）— `ui/services/memory-manager-host.ts`（记忆管理「近期」降序置顶与徽标）
 
 ## writing（WritingSection · writing-sections.ts）
-字数组：`defaultWordCount`（3000）— `co-writing-view.ts:3233`、`four-check-refresh.ts:49`；`minWordCount`(2500)/`maxWordCount`(5000) — **仅本页校验提示**（引擎实际按 `wordMinRatio` 消费）⚠️ 口径分裂
+字数组：`defaultWordCount`（3000）— `co-writing-view.ts:3233`、`four-check-refresh.ts:49`；字数硬门禁 = `defaultWordCount × wordMinRatio`（`step-definitions.ts:143`）；`minWordCount/maxWordCount` 已从 UI 摘除（字段仅兼容旧 data.json），页面只显示计算后的门禁提示
 形态组：`naturalParagraphMode`(true) — `step-result-saver.ts:379`；`stepGateMode`('costly') — `step-runner.ts:1222`；`bodyConfirmMode`('overwrite') — `continue-chapters-modal.ts:420`；`activeBodyTemplate`('auto') — `template-vars-builder.ts:1151`；`humanVoiceMode`('exemplar') — `step-runner.ts:874`；`countableHumanHints`(false) — :1154；`structuredChangeLines`(false) — `step-result-saver.ts:341`、`template-vars-builder.ts:676`
 上下文组：`storyContextTier`('auto') — `story-context-service.ts:65`；`enableAutoModelFallback`(true) — `ai-api-client.ts:662`；`contextTokenCap`(0) — `step-runner.ts:1142`；`contextCompressionMode`('extractive') — :263；`contextScope`('compact') — `entity-state-controller.ts:47`；`promptSplitRatio`(0.67) — `step-prompt-assembly.ts:291`
 闸门组：`refineRounds`(3) — `step-modal-controller.ts:485`；`autoRevisionAfterQC`(true) — `step-runner.ts:1791`；`bodySceneContextStrict`(false) — `template-vars-builder.ts:380`；`sceneLoopBodyGeneration`(false) — :1546；`settlementStrictWrites`(false) — :248；`coWriteStructuredConstraints`(false) — `co-writer-engine.ts:1001`；`contextHygieneAutoFix`(true) — :1167
@@ -67,7 +67,7 @@
 无用户可改项（三类创作模式只读展示，常量 `MODE_LIBRARY_ROOTS` / `CREATION_MODE_SPECS`）。
 
 ## recognition（RecognitionSection · general-sections.ts）
-- `characterRecognitionLayers`(['rule','vector'])×3 层开关 — `character-recognition-modal.ts:108`（组装 RecognitionOptions → `character-recognition-pipeline.ts`）
+- `characterRecognitionLayers`(['rule','vector'])×3 层开关 — `character-recognition-modal.ts:108`（组装 RecognitionOptions → `character-recognition-pipeline.ts`）；分组 `vectorLayer.enabled/llmLayer.enabled` 已收敛为层开关的镜像，UI 不再单独提供
 - `ruleLayer.minMentionCount`(5)/`enableFreqFilter`(true)/`enableContextCheck`(true)/`enableVerbFilter`(true)
 - `vectorLayer.enabled`(true)/`semanticFilterThreshold`(0.5)/`mergeSimilarityThreshold`(0.85)
 - `llmLayer.enabled`(false)/`verifyBatchSize`(20)/`titleBatchSize`(8)/`minConfidence`(0.3)
@@ -177,7 +177,7 @@
 | `suggestions.*` | 已接线：`autoAdoptHighConfidence/autoAdoptThreshold` 在 `ui/rewrite-suggestion-modal.ts` 消费；`showEvidenceByDefault/batchAdoptThreshold` 已从 UI 摘除（字段保留兼容旧 data.json） | 保持；后续补 evidence 数据再回 UI |
 | `semanticKeywordOverrides.*` 5 项 | UI 已摘除（`resolveSemanticKeywords` 仍零调用方）；字段保留兼容旧 data.json | 语义检测链路补齐前不恢复 UI |
 | `vectorDeconstructionThreshold` | UI 已摘除（拆解向量无置信度阈值概念） | 字段保留兼容，勿再接线 |
-| `minWordCount/maxWordCount` vs `wordMinRatio` | 两套字数口径并存；面板描述已于 2026-11-30 明确「仅本页范围校验提示，引擎按目标字数 × 比例判定」 | 若要统一，先改引擎再删字段 |
+| `minWordCount/maxWordCount` vs `wordMinRatio` | 已统一：min/max 从 UI 摘除，页面显示 `defaultWordCount × wordMinRatio` 计算后的硬门禁提示；字段保留兼容旧 data.json | 保持单一口径 |
 | `fingerprintInjectionBudget` / `embeddingModel` / `embeddingEndpoint` / `maxApiRetries` / `precisionMode` / `dedupeRulesInStyle` / `candidateParallel` / `promptCacheEnabled` / `infoDebtThreshold` | 有消费无 UI（引擎/视图直接读默认值） | 低优先：按需补 UI 或保持现状 |
 
 ## 2026-11-30 逐模块复核结论（ZCode）
@@ -207,4 +207,5 @@
 
 结论：20 个页签均完成「字段 → 默认值 → UI → 消费方」核对；本轮修复 4 处真实缺陷
 （识别层开关不同步、availableModels 全禁用清空、日期硬编码 zh-CN、面板尺寸超界不回显），
-其余为文案口径修正与死配置摘除确认。
+其余为文案口径修正与死配置摘除确认。开发仓 E2E 已加入「6 域 20 页签逐个点击巡检」
+（`dev-vault-real-project.spec.ts`），真实渲染空面板或未捕获异常会直接失败。

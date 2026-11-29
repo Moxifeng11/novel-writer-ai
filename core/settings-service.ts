@@ -593,8 +593,6 @@ export function getDefaultSettings(): NovelWriterSettings {
         thinkingMode: 'auto',
         thinkingBudget: 0,
         defaultWordCount: 3000,
-        minWordCount: 2500,
-        maxWordCount: 5000,
         enableAutoReview: true,
         enableAutoCorrect: true,
         enableAutoModelFallback: true,

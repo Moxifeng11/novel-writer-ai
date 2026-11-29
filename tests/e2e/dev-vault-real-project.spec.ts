@@ -286,4 +286,77 @@ test.describe('开发仓真实项目复核', () => {
             if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
         }
     });
+
+    test('设置页 6 域 20 页签逐个点击巡检', async () => {
+        const session = await launchObsidian({ path: DEV_VAULT });
+        const pageErrors: string[] = [];
+        try {
+            const { page } = session;
+            page.on('pageerror', (error) => pageErrors.push(error.message));
+            await waitForPluginLoaded(page);
+
+            await page.evaluate(async () => {
+                const app = (window as unknown as { app: any }).app;
+                const plugin = app.plugins.plugins['novel-writer-ai'];
+                // 高级页签默认折叠；巡检要覆盖全部 20 个，先打开高级
+                if (plugin.settings.settingsUiShowAdvanced !== true) {
+                    plugin.settings.settingsUiShowAdvanced = true;
+                    await plugin.saveSettings();
+                }
+                app.setting.open();
+                app.setting.openTabById('novel-writer-ai');
+            });
+
+            // Obsidian 设置可能开在独立窗口；在所有 page 里找设置外壳
+            let settingsPage = null;
+            const deadline = Date.now() + 20_000;
+            while (Date.now() < deadline && !settingsPage) {
+                for (const candidate of page.context().pages()) {
+                    if (await candidate.locator('.nw-settings-tabbar').count() > 0) {
+                        settingsPage = candidate;
+                        break;
+                    }
+                }
+                if (!settingsPage) await page.waitForTimeout(250);
+            }
+            expect(settingsPage, `设置外壳未出现；pages=${page.context().pages().length}`).not.toBeNull();
+            const settings = settingsPage!;
+
+            const visited: string[] = [];
+            for (const group of ['connect', 'writing', 'rules', 'knowledge', 'ui', 'ops']) {
+                const groupEl = settings.locator(`.nw-settings-group[data-group-id="${group}"]`);
+                await expect(groupEl).toBeVisible();
+                await groupEl.click();
+                await settings.waitForTimeout(150);
+                const tabIds = await settings.$$eval(
+                    '.nw-settings-tabbar [data-tab-id]',
+                    els => els.map(el => el.getAttribute('data-tab-id') || '').filter(Boolean),
+                );
+                for (const tabId of tabIds) {
+                    await settings.click(`.nw-settings-tab[data-tab-id="${tabId}"]`);
+                    // 异步分区（知识库/指纹/拆解/伏笔）允许加载，但最终必须有内容
+                    await settings.waitForFunction(() => {
+                        const content = document.querySelector('.nw-settings-tab-content');
+                        return !!content && (content.textContent || '').trim().length > 10;
+                    }, undefined, { timeout: 20_000 });
+                    const active = await settings.evaluate(() => (
+                        document.querySelector('.nw-settings-tab.active')?.getAttribute('data-tab-id') || ''
+                    ));
+                    expect(active).toBe(tabId);
+                    visited.push(tabId);
+                }
+            }
+
+            expect(new Set(visited).size).toBe(20);
+            expect(visited).toContain('setup');
+            expect(visited).toContain('about');
+            // 渲染期未捕获异常（只筛插件自身堆栈，避免把 Obsidian 无关噪音算进来）
+            expect(pageErrors.filter(message => /novel-writer/i.test(message))).toEqual([]);
+            await settings.screenshot({ path: 'docs/audits/dev-vault-settings-sweep.png' });
+            // 设置可能开在独立窗口（该页面没有 window.app），用 Esc 关闭
+            await settings.keyboard.press('Escape').catch(() => undefined);
+        } finally {
+            await session.close().catch(() => undefined);
+        }
+    });
 });
