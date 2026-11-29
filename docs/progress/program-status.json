@@ -1,12 +1,12 @@
 {
   "program": "全系统业务板块优化专项",
   "rev": "v5-plan-1",
-  "updatedAt": "2026-11-29",
+  "updatedAt": "2026-11-30",
   "baseline": {
     "version": "4.97.5",
     "tests": {
       "files": 1074,
-      "cases": 11083
+      "cases": 11089
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-30",
+      "group": "G1",
+      "summary": "第 138 轮（有效推进·功能入口）：①新增一级命令 novel-writer-scene-confirm（逐场确认生成）：以活动章节为入参，读同目录 Scene展开 + 大纲摘要（缺省回退 情节蒸馏），直接打开既有 openSceneConfirmWizard；此前该向导只能从工作台 Scene展开 结果块的小按钮进入，命令面板/工具目录不可达。无章节、无 Scene展开、读取失败三类空态只提示不生成；动作契约归 write-prose，面板按 LONG_ONLY 注册，工具目录补「逐场确认生成」入口，zh/en 各补 6 键。②纠正「待确认正文」位格：手册写明长篇专属，但面板用 callback 常显、执行器无模式规则，短篇/剧本也能执行；改为 checkCallback LONG_ONLY 并补模式规则与中文名。③单测：动作类别 2 例、注册集合 1 例、模式守卫扩到两命令、执行器 6 例（无章节/无展开/读取失败/入参透传）。验证：preflight EXIT=0（1074 文件 / 11089 通过 + 3 跳过）。",
+      "evidence": "88b8e0a8 + shared/command-ids.ts + shared/action-contract.ts + shared/command-mode-rules.ts + core/command-registry.ts + ui/command-ui-executor.ts + domains/long/tool-catalog.ts + i18n/messages/zh-CN.ts + i18n/messages/en-US.ts + docs/handbook/04-interface-contracts.md + tests/unit/ui/command-ui-executor-guards.test.ts + tests/unit/shared/action-contract.test.ts + tests/unit/shared/command-mode-rules.test.ts + tests/unit/core/command-registry.test.ts"
+    },
     {
       "date": "2026-11-30",
       "group": "G1",
