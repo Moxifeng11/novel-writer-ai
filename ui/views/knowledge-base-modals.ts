@@ -1067,25 +1067,17 @@ export class GenreEditModal extends Modal {
     }
 
     private validate(): boolean {
-        if (!this.tempGenre.name.trim()) {
-            new Notice(t('knowledgebase.modal.genre.needName'));
-            return false;
-        }
-        if (!this.tempGenre.category) {
-            new Notice(t('knowledgebase.modal.genre.needChannel'));
-            return false;
-        }
-        if (this.tempGenre.techniques.length < 5) {
-            new Notice(t('knowledgebase.modal.genre.needTechniques'));
-            return false;
-        }
-        for (let i = 0; i < this.tempGenre.techniques.length; i++) {
-            if (!this.tempGenre.techniques[i].name.trim()) {
-                new Notice(t('knowledgebase.modal.genre.techniqueNameRequired', { count: i + 1 }));
-                return false;
-            }
-        }
-        return true;
+        const result = validateGenreDraft({
+            name: this.tempGenre.name,
+            category: this.tempGenre.category,
+            techniques: this.tempGenre.techniques,
+        });
+        if (result.ok) return true;
+        if (result.code === 'needName') new Notice(t('knowledgebase.modal.genre.needName'));
+        else if (result.code === 'needChannel') new Notice(t('knowledgebase.modal.genre.needChannel'));
+        else if (result.code === 'needTechniques') new Notice(t('knowledgebase.modal.genre.needTechniques'));
+        else new Notice(t('knowledgebase.modal.genre.techniqueNameRequired', { count: result.index + 1 }));
+        return false;
     }
 
     /**
