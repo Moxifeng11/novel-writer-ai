@@ -297,8 +297,10 @@ test.describe('Novel Writer AI · 真实 Electron 链路', () => {
             const detail = root.querySelector<HTMLElement>('.nw-api-detail');
             const urlInput = root.querySelector<HTMLInputElement>('.nw-api-text-input');
             const select = root.querySelector<HTMLSelectElement>('.nw-api-select');
-            const testRow = root.querySelector<HTMLElement>('.nw-api-test-row');
             const modelList = root.querySelector<HTMLElement>('.nw-api-model-list');
+            const perModelTestButtons = root.querySelectorAll(
+                '.nw-api-model-row .nw-api-model-actions .nw-api-icon-btn',
+            ).length;
             return {
                 sidebarW: sidebar ? Math.round(sidebar.getBoundingClientRect().width) : 0,
                 detailW: detail ? Math.round(detail.getBoundingClientRect().width) : 0,
@@ -309,9 +311,8 @@ test.describe('Novel Writer AI · 真实 Electron 链路', () => {
                 switches: root.querySelectorAll('.nw-api-switch').length,
                 hasFetchButton: Array.from(root.querySelectorAll('button'))
                     .some(button => (button.textContent || '').includes('从 URL 获取')),
-                // 4.81.1：连通性测试上移到模型列表之前
-                testBeforeModels: Boolean(testRow && modelList
-                    && (testRow.compareDocumentPosition(modelList) & Node.DOCUMENT_POSITION_FOLLOWING)),
+                // M-20：连通性测试改为每个模型行独立按钮（旧渠道级 test-row 已移除）
+                perModelTestButtons,
                 modelListMaxH: modelList ? getComputedStyle(modelList).maxHeight : '',
                 detailMaxH: detail ? getComputedStyle(detail).maxHeight : '',
             };
@@ -337,8 +338,8 @@ test.describe('Novel Writer AI · 真实 Electron 链路', () => {
         expect(metrics.switches).toBeGreaterThan(0);
         expect(metrics.hasFetchButton).toBe(true);
 
-        // 4.81.1：测试连通性紧邻密钥、在模型列表之前；列表限高，详情区内部滚动
-        expect(metrics.testBeforeModels).toBe(true);
+        // M-20：每个模型行都有独立测试按钮；列表限高，详情区内部滚动
+        expect(metrics.perModelTestButtons).toBeGreaterThan(0);
         expect(metrics.modelListMaxH).toBe('240px');
         expect(parseFloat(metrics.detailMaxH)).toBeGreaterThan(300);
 
@@ -739,12 +740,14 @@ test.describe('Novel Writer AI · 真实 Electron 链路', () => {
             return matched ? parseInt(matched[1].replace(/,/g, ''), 10) : 0;
         }, { timeout: 15_000 }).toBeGreaterThanOrEqual(1500);
 
-        // 单击展开迷你卡（本周/本月/累计/连续）
+        // 单击展开迷你卡（今日/本周/本月/累计/连续）
         await page.locator('.nw-pet-body-wrap').click();
-        await expect.poll(async () => page.locator('.nw-pet-card-row').count(), { timeout: 5_000 }).toBe(4);
+        await expect.poll(async () => page.locator('.nw-pet-card-row').count(), { timeout: 5_000 }).toBe(5);
         const cardLabels = await page.locator('.nw-pet-card-row').allInnerTexts();
+        expect(cardLabels.join(' ')).toContain('今日');
         expect(cardLabels.join(' ')).toContain('本周');
         expect(cardLabels.join(' ')).toContain('本月');
+        expect(cardLabels.join(' ')).toContain('连续');
 
         // 双击宠物打开统计弹窗。
         // Obsidian 的 Modal 可能落在独立页面（弹窗窗口），要在所有 page 里找。
@@ -925,6 +928,12 @@ test.describe('Novel Writer AI · 真实 Electron 链路', () => {
             };
             const root = host.app?.setting?.activeTab?.containerEl;
             if (!root) return false;
+            // 设置页会记住上次分组；API 页签只在 connect 组内，先切回该组再找。
+            const group = root.querySelector<HTMLElement>('.nw-settings-group[data-group-id="connect"]');
+            if (group && !group.classList.contains('active')) {
+                group.click();
+                return false;
+            }
             const tab = Array.from(root.querySelectorAll('.nw-settings-tab'))
                 .find(el => ((el as HTMLElement).textContent || '').includes('API 配置'));
             if (!tab) return false;
@@ -2135,6 +2144,12 @@ test.describe('Novel Writer AI · 真实 Electron 链路', () => {
             };
             const root = host.app?.setting?.activeTab?.containerEl;
             if (!root) return false;
+            // 设置页会记住上次分组；API 页签只在 connect 组内，先切回该组再找。
+            const group = root.querySelector<HTMLElement>('.nw-settings-group[data-group-id="connect"]');
+            if (group && !group.classList.contains('active')) {
+                group.click();
+                return false;
+            }
             const tab = Array.from(root.querySelectorAll('.nw-settings-tab'))
                 .find(el => ((el as HTMLElement).textContent || '').includes('API 配置'));
             (tab as HTMLElement | undefined)?.click();

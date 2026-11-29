@@ -112,21 +112,21 @@ test.describe('Novel Writer AI · 设置 6 分组一级 tab', () => {
             expect(initial.pills, '初屏必须有 6 个一级分组 pill（修复前为 0）').toBe(6);
             expect(initial.labels).toEqual(EXPECTED_GROUPS);
             expect(initial.activeGroup).toBe('connect');
-            // 高级默认折叠：connect 组只有 api
-            expect(initial.tabIds).toEqual(['api']);
+            // 高级默认折叠：connect 组的 primary tab（setup/api/agent/mcp）可见
+            expect(initial.tabIds).toEqual(['setup', 'api', 'agent', 'mcp']);
 
             // ② 点击「✍️ 写作与协同」pill：二级 tab 切到 cowrite/writing（真实 click 事件）
             await modalPage.locator('.nw-settings-group[data-group-id="writing"]').click();
             await expect(modalPage.locator('.nw-settings-tab[data-tab-id="cowrite"]')).toBeVisible({ timeout: 5_000 });
             const afterGroupClick = await readShell(modalPage);
             expect(afterGroupClick.activeGroup).toBe('writing');
-            expect(afterGroupClick.tabIds).toEqual(['cowrite', 'writing']);
+            expect(afterGroupClick.tabIds).toEqual(['cowrite', 'writing', 'modes']);
             expect(modalPage.locator('.nw-settings-group[data-group-id="writing"].active')).toHaveCount(1);
             expect(modalPage.locator('.nw-settings-group[data-group-id="connect"].active')).toHaveCount(0);
 
-            // ③ 点「⚙ 高级设置」：advanced tab（modes/suggestions）出现并持久化
+            // ③ 点「⚙ 高级设置」：advanced tab（suggestions）出现并持久化
             await modalPage.locator('.nw-settings-tab-advanced-toggle').click();
-            await expect(modalPage.locator('.nw-settings-tab[data-tab-id="modes"]')).toBeVisible({ timeout: 5_000 });
+            await expect(modalPage.locator('.nw-settings-tab[data-tab-id="suggestions"]')).toBeVisible({ timeout: 5_000 });
             const afterAdvanced = await readShell(modalPage);
             expect(afterAdvanced.tabIds).toEqual(['cowrite', 'writing', 'modes', 'suggestions']);
             // saveSettings 在主窗口上下文执行——回主页面验证持久化
@@ -136,8 +136,8 @@ test.describe('Novel Writer AI · 设置 6 分组一级 tab', () => {
 
             // 再点一次收起：advanced tab 退场
             await modalPage.locator('.nw-settings-tab-advanced-toggle').click();
-            await expect(modalPage.locator('.nw-settings-tab[data-tab-id="modes"]')).toHaveCount(0, { timeout: 5_000 });
-            expect((await readShell(modalPage)).tabIds).toEqual(['cowrite', 'writing']);
+            await expect(modalPage.locator('.nw-settings-tab[data-tab-id="suggestions"]')).toHaveCount(0, { timeout: 5_000 });
+            expect((await readShell(modalPage)).tabIds).toEqual(['cowrite', 'writing', 'modes']);
 
             // 证据截图（任务 accept：截图 / dev:console 证据）
             await page.waitForTimeout(300);

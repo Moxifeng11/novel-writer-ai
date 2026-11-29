@@ -5,8 +5,8 @@
   "baseline": {
     "version": "4.97.5",
     "tests": {
-      "files": 1061,
-      "cases": 10953
+      "files": 1066,
+      "cases": 11017
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-29",
+      "group": "G1",
+      "summary": "第 133 轮（启下四步）：①UI 关键路径补测：侧抽屉单实例/脏状态拒绝、待确认正文列表/详情/键盘/采用/弃用/异常、世界地图树/网络/缩放/拖动/图片/只读写入口，新增 41 用例；②实体生成弹窗 i18n：地点/势力/物品三个近复制弹窗 48 组硬编码文案迁入 entityGen（zh/en 各 +86 键，含前期提示与多行占位），UI 层 CJK 基线 5341→5157；③结算崩溃注入：日志已写/目标半写/回滚中断三时点 + ensureDurable 写前屏障 + 回滚后日志更新失败，10 用例证明恢复可重入；④只读契约集中化：shared/read-only-guard.ts 收口判定，命令面板/项目速览/世界地图统一调用，补上 executeCommandAsync 未拦写的旁路。⑤E2E 陈旧断言与无人值守环境修正：API 模型测试按钮改为逐模型、设置分组 primary tab、宠物卡 5 行；E2E 显式关闭 bodyConfirmMode 与 stepGateMode，避免一键流程停在正文步骤等人工确认。验证：preflight EXIT=0（1066 文件 / 11017 通过 + 3 跳过）。",
+      "evidence": "5c603d64 + 2b80c6e0 + e8a8f17f + 0708d1a9 + db3b8059 + shared/read-only-guard.ts + ui/components/side-drawer.ts + ui/pending-bodies-modal.ts + ui/world-map-modal.ts + ui/generate-location-modal.ts + ui/generate-faction-modal.ts + ui/generate-item-modal.ts + i18n/messages/zh-CN.ts + i18n/messages/en-US.ts + tests/unit/ui/components/side-drawer.test.ts + tests/unit/ui/pending-bodies-modal.test.ts + tests/unit/ui/world-map-modal.test.ts + tests/unit/i18n/entity-gen-resources.test.ts + tests/unit/engine/settlement-journal-crash.test.ts + tests/unit/shared/read-only-guard.test.ts"
+    },
     {
       "date": "2026-11-29",
       "group": "G1",
