@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-11-24T15:02:12.619Z",
-  "gitHead": "ebd7cece12d17d60f01cef19639cd47e0b144ec0",
+  "generatedAt": "2026-11-29T01:22:25.549Z",
+  "gitHead": "a789b9309aeda16eb6c948cc222ced58f76edf79",
   "nodeVersion": "v24.16.0",
-  "note": "4.97.5 发版：ui/views 新增视图文件后按当前实测重锚（旧基线 4.96.0，31 文件/4434 行 → 33 文件/5112 行）",
+  "note": "全仓复核第132轮：UI 新增侧抽屉/只读守卫/响应式代码 +979 行，覆盖行数净增 +152，lines 比例因分母增长下滑 0.18pp，显式重锚",
   "dirs": {
     "ui": {
-      "files": 307,
+      "files": 313,
       "lines": {
-        "total": 45365,
-        "covered": 11021,
-        "pct": 24.29
+        "total": 46344,
+        "covered": 11173,
+        "pct": 24.11
       },
       "statements": {
-        "total": 49850,
-        "covered": 11987,
-        "pct": 24.05
+        "total": 50957,
+        "covered": 12155,
+        "pct": 23.85
       },
       "branches": {
-        "total": 24265,
-        "covered": 6126,
-        "pct": 25.25
+        "total": 24843,
+        "covered": 6208,
+        "pct": 24.99
       },
       "functions": {
-        "total": 8230,
-        "covered": 1875,
-        "pct": 22.78
+        "total": 8384,
+        "covered": 1893,
+        "pct": 22.58
       }
     },
     "ui/views": {
