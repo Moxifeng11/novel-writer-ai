@@ -6,7 +6,7 @@
     "version": "4.97.5",
     "tests": {
       "files": 1074,
-      "cases": 11095
+      "cases": 11103
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-30",
+      "group": "G1",
+      "summary": "第 141 轮（完成启下三条）：①记忆管理一级入口 novel-writer-memory-manager（长篇专属）：按项目组装 StyleLearner + PreferenceMemory 打开 MemoryManagerModal，新增偏好 explicit 写项目偏好文件，不依赖协同写作会话；动作契约显式 write-setting，面板/模式守卫/工具目录/文案/接口契约同步，协同视图成功文案改走 i18n。②工作台章节行右键「从本章逐场生成」：抽出 ui/services/scene-confirm-entry.ts 共享入口（命令与工作台共用），按 pjStepDir 换算步骤目录，短篇/剧本行不挂菜单。③开发仓按需 E2E：依次执行故事结构/章节大纲树/记忆管理/逐场确认四个命令，跨窗口断言弹窗；启动前校验开发 vault 产物不落后于仓内 main.js，避免测到旧构建。验证：新增 5 例单测（记忆宿主 3 + 章节右键 2）并扩契约/注册/模式/执行器断言；全量 11103 通过 + 3 跳过；preflight EXIT=0；开发仓 E2E 2/2 通过。",
+      "evidence": "676268d0 + ui/services/memory-manager-host.ts + ui/services/scene-confirm-entry.ts + ui/full-writer/project-selector-controller.ts + ui/command-ui-executor.ts + ui/co-writing-view.ts + shared/command-ids.ts + shared/action-contract.ts + shared/command-mode-rules.ts + core/command-registry.ts + domains/long/tool-catalog.ts + i18n/messages/zh-CN.ts + i18n/messages/en-US.ts + docs/handbook/04-interface-contracts.md + tests/unit/ui/services/memory-manager-host.test.ts + tests/unit/ui/full-writer/chapter-context-menu.test.ts + tests/e2e/dev-vault-real-project.spec.ts + .view-tests-baseline.json"
+    },
     {
       "date": "2026-11-30",
       "group": "G1",
