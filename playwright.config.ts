@@ -126,6 +126,13 @@ export default defineConfig({
       timeout: 55 * 60_000,
     },
 
+    /* 开发仓真实项目复核：默认 skip，需 E2E_DEV_VAULT=<路径> 显式开启 */
+    {
+      name: 'dev-vault-real',
+      testMatch: /dev-vault-real-project\.spec\.ts/,
+      timeout: 180_000,
+    },
+
     /* 浏览器模拟链路已停用，保留 skip 的存量用例用于后续迁移 */
     {
       name: 'legacy-browser',
