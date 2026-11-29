@@ -20,6 +20,7 @@ import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { extractDynamicI18nKeys } from './lib/i18n-dynamic-keys.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BASELINE_FILE = join(ROOT, '.i18n-baseline.json');
@@ -120,6 +121,9 @@ if (placeholderMismatch.length) {
 const keyFiles = KEY_SCAN_DIRS.flatMap(dir => collectTs(join(ROOT, dir)));
 const unknownKeys = [];
 const dynamicKeys = [];
+/** `labelKey: '...'` 等存进配置、运行时再 t() 的键 */
+const unknownDynamicKeys = [];
+let dynamicRefCount = 0;
 for (const file of keyFiles) {
     const text = readFileSync(file, 'utf8');
     for (const match of text.matchAll(/\bt\(\s*(['"`])([^'"`$]*)\1/g)) {
@@ -130,13 +134,23 @@ for (const file of keyFiles) {
     for (const match of text.matchAll(/\btranslate\(\s*['"](?:zh-CN|en-US)['"]\s*,\s*(['"`])([^'"`$]*)\1/g)) {
         if (!(match[2] in zh)) unknownKeys.push(rel(file) + ' → ' + match[2]);
     }
+    for (const ref of extractDynamicI18nKeys(text)) {
+        dynamicRefCount += 1;
+        if (!(ref.key in zh)) unknownDynamicKeys.push(`${rel(file)} → ${ref.owner}: ${ref.key}`);
+    }
     if (!rel(file).startsWith('i18n/') && /\bt\(\s*[^`'")\s]/.test(text)) dynamicKeys.push(rel(file));
 }
 console.log(`键引用: 扫描 ${keyFiles.length} 个文件，无法解析的键 ${unknownKeys.length} 个，动态键调用 ${dynamicKeys.length} 处`);
+console.log(`动态键常量: ${dynamicRefCount} 处（labelKey/descKey 等），资源缺失 ${unknownDynamicKeys.length} 个`);
 
 if (unknownKeys.length) {
     console.error('❌ t() 引用了资源里不存在的键:');
     for (const row of unknownKeys.slice(0, 20)) console.error('   ' + row);
+    failed = true;
+}
+if (unknownDynamicKeys.length) {
+    console.error('❌ 动态键常量引用了资源里不存在的键（运行时只会显示键名）:');
+    for (const row of unknownDynamicKeys.slice(0, 20)) console.error('   ' + row);
     failed = true;
 }
 if (dynamicKeys.length) {

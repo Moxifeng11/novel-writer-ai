@@ -230,7 +230,7 @@ L2 全部 + 以下：
 | `check:program` | R-O5 台账渲染一致 | 提交前 |
 | `check:linked-scenarios` | R-O6 联动场景登记 | 提交前 |
 | `check:changelog` | 变更日志结构 | 提交前 |
-| `check:i18n` | R-U1 中文棘轮 | 提交前 |
+| `check:i18n` | R-U1 中文棘轮 + 字面量/动态键存在性（labelKey/descKey 等） | 提交前 |
 | `check:engine-msg` | R-U2 消息码生成 | 提交前 |
 | `check:cjk-keep` | R-U3 引擎中文白名单 | 提交前 |
 | `check:styles` | R-U4 样式拼接 | 提交前 |
