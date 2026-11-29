@@ -8,16 +8,16 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 369 | 150207 | 1996 | 1561 | 78% |
 | `services/` | 67 | 19609 | 300 | 207 | 69% |
-| `shared/` | 287 | 58695 | 2478 | 1895 | 76% |
-| `core/` | 7 | 3437 | 35 | 20 | 57% |
+| `shared/` | 288 | 58790 | 2484 | 1899 | 76% |
+| `core/` | 7 | 3439 | 35 | 20 | 57% |
 | `domains/` | 15 | 1587 | 88 | 58 | 66% |
-| `ui/` | 314 | 116233 | 1195 | 951 | 80% |
+| `ui/` | 314 | 116215 | 1195 | 951 | 80% |
 
 ## 文件清单
 
 | 文件 | 行数 | 导出 | 有 JSDoc |
 |---|---:|---:|---:|
-| `core/command-registry.ts` | 836 | 9 | 5 |
+| `core/command-registry.ts` | 838 | 9 | 5 |
 | `core/crypto-service.ts` | 447 | 5 | 3 |
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
@@ -674,6 +674,7 @@
 | `shared/rag/eval-score.ts` | 177 | 9 | 9 |
 | `shared/rag/neighbors.ts` | 110 | 3 | 3 |
 | `shared/rag/query-plan.ts` | 95 | 5 | 5 |
+| `shared/read-only-guard.ts` | 95 | 6 | 4 |
 | `shared/rebuild-guard.ts` | 42 | 2 | 2 |
 | `shared/reload-state.ts` | 97 | 4 | 2 |
 | `shared/report-instructions-adapter.ts` | 89 | 2 | 1 |
@@ -919,9 +920,9 @@
 | `ui/full-writer/wizard-types.ts` | 77 | 5 | 3 |
 | `ui/full-writer/wizard-view-access.ts` | 45 | 2 | 2 |
 | `ui/generate-character-modal.ts` | 646 | 1 | 1 |
-| `ui/generate-faction-modal.ts` | 383 | 1 | 1 |
-| `ui/generate-item-modal.ts` | 383 | 1 | 1 |
-| `ui/generate-location-modal.ts` | 383 | 1 | 1 |
+| `ui/generate-faction-modal.ts` | 376 | 1 | 1 |
+| `ui/generate-item-modal.ts` | 376 | 1 | 1 |
+| `ui/generate-location-modal.ts` | 376 | 1 | 1 |
 | `ui/generate-worldview-modal.ts` | 302 | 1 | 1 |
 | `ui/golden-opening-modal.ts` | 1473 | 1 | 1 |
 | `ui/home-view.ts` | 263 | 2 | 1 |
@@ -966,7 +967,7 @@
 | `ui/polish-editor.ts` | 926 | 5 | 5 |
 | `ui/pre-research-modal.ts` | 726 | 2 | 2 |
 | `ui/project-health-modal.ts` | 304 | 1 | 1 |
-| `ui/project-side-panel-view.ts` | 472 | 5 | 5 |
+| `ui/project-side-panel-view.ts` | 474 | 5 | 5 |
 | `ui/project-utils.ts` | 366 | 11 | 10 |
 | `ui/prompt-import-preview-modal.ts` | 135 | 2 | 1 |
 | `ui/prompt-manager-logic.ts` | 76 | 4 | 3 |
@@ -1069,7 +1070,7 @@
 | `ui/wizard-checker.ts` | 572 | 2 | 1 |
 | `ui/workspace-manager.ts` | 139 | 2 | 2 |
 | `ui/world-map-layout.ts` | 191 | 6 | 1 |
-| `ui/world-map-modal.ts` | 749 | 1 | 1 |
+| `ui/world-map-modal.ts` | 750 | 1 | 1 |
 | `ui/writing-pet.ts` | 712 | 10 | 8 |
 | `ui/writing-stats-modal.ts` | 245 | 1 | 1 |
 | `ui/writing-stats-settings.ts` | 74 | 1 | 1 |
