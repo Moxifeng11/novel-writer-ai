@@ -32,7 +32,7 @@ vi.mock('obsidian', async (importOriginal) => {
     return { ...actual, Notice: RecordingNotice };
 });
 
-const openSpies = vi.hoisted(() => ({ planBook: vi.fn(), sceneConfirm: vi.fn(async () => {}) }));
+const openSpies = vi.hoisted(() => ({ planBook: vi.fn(), sceneConfirm: vi.fn(async () => {}), outlineTree: vi.fn() }));
 
 vi.mock('../../../ui/plan-book-modal', () => ({
     PlanBookModal: class {
@@ -43,6 +43,13 @@ vi.mock('../../../ui/plan-book-modal', () => ({
 
 vi.mock('../../../ui/scene-confirm-modal', () => ({
     openSceneConfirmWizard: openSpies.sceneConfirm,
+}));
+
+vi.mock('../../../ui/chapter-outline-tree-modal', () => ({
+    ChapterOutlineTreeModal: class {
+        constructor(_app: unknown, _plugin: unknown, private readonly project: string) {}
+        open(): void { openSpies.outlineTree(this.project); }
+    },
 }));
 
 import { CommandUiExecutor } from '@/ui/command-ui-executor';
@@ -73,6 +80,7 @@ describe('command-ui-executor 守卫（模式拦截）', () => {
         noticeCalls.length = 0;
         openSpies.planBook.mockClear();
         openSpies.sceneConfirm.mockClear();
+        openSpies.outlineTree.mockClear();
         forgetProjectMode('短篇创作/书B');
         forgetProjectMode('长篇小说/书A');
         forgetProjectMode('剧本创作/书C');
@@ -101,6 +109,31 @@ describe('command-ui-executor 守卫（模式拦截）', () => {
 
         expect(openSpies.planBook).toHaveBeenCalledTimes(1);
         expect(noticeCalls.some(c => typeof c.message === 'string' && c.message.includes('仅适用于'))).toBe(false);
+    });
+});
+
+describe('command-ui-executor 章节大纲树入口', () => {
+    beforeEach(() => {
+        noticeCalls.length = 0;
+        openSpies.outlineTree.mockClear();
+        forgetProjectMode('长篇小说/书A');
+    });
+
+    it('没有项目时只提示，不打开大纲树', async () => {
+        const { executor } = makeExecutor('');
+
+        await expect(executor.executeCommand(CommandIds.CHAPTER_OUTLINE_TREE)).resolves.toBe(true);
+
+        expect(openSpies.outlineTree).not.toHaveBeenCalled();
+        expect(noticeCalls.some(c => typeof c.message === 'string' && c.message.includes('请先打开一个长篇项目'))).toBe(true);
+    });
+
+    it('有项目时用当前项目打开大纲树', async () => {
+        const { executor } = makeExecutor('长篇小说/书A');
+
+        await expect(executor.executeCommand(CommandIds.CHAPTER_OUTLINE_TREE)).resolves.toBe(true);
+
+        expect(openSpies.outlineTree).toHaveBeenCalledWith('长篇小说/书A');
     });
 });
 

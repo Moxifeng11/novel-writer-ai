@@ -10,6 +10,7 @@ import type { MessageTree } from './zh-CN';
 export const enUS: MessageTree = {
     outlineTree: {
         title: '📖 Volume outline · chapter conflict preview',
+        noProject: 'Open a long-form project first to view the chapter outline tree',
         empty: '⚠️ No volume outline found. Run "Plan the whole book" first.',
         range: {
             fromPrefix: 'Ch. [',
@@ -1287,6 +1288,8 @@ export const enUS: MessageTree = {
                 goldenOpeningDesc: "Golden-three-chapters design, hook generation and pacing analysis",
                 planBook: "AI full-book planning",
                 planBookDesc: "AI-assisted volume outline for the whole book",
+                outlineTree: "Chapter outline tree",
+                outlineTreeDesc: "Browse and edit volume outlines by volume/chapter/scene, with drag reorder and write-back",
                 continueChapters: "Continuation planning",
                 continueChaptersDesc: "Plan the direction of the next chapter/volume",
                 volumeIntro: "Book blurb",
@@ -1851,6 +1854,7 @@ export const enUS: MessageTree = {
         WorldMap: "🗺 World map (location hierarchy)",
         PendingBodies: "⏳ Pending bodies",
         SceneConfirm: "🎬 Scene-by-scene generation",
+        ChapterOutlineTree: "🌲 Chapter outline tree",
         OpeningExplore: "🧭 Opening exploration (11 steps)",
         ValidateStoryGraph: "🧭 Validate story consistency",
         BatchDeconstruct: "📚 Batch deconstruction",

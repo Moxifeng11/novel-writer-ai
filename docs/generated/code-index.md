@@ -8,16 +8,16 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 369 | 150259 | 1998 | 1563 | 78% |
 | `services/` | 67 | 19615 | 300 | 207 | 69% |
-| `shared/` | 288 | 58799 | 2484 | 1899 | 76% |
-| `core/` | 7 | 3442 | 35 | 20 | 57% |
-| `domains/` | 15 | 1588 | 88 | 58 | 66% |
-| `ui/` | 314 | 116418 | 1205 | 957 | 79% |
+| `shared/` | 288 | 58804 | 2484 | 1899 | 76% |
+| `core/` | 7 | 3445 | 35 | 20 | 57% |
+| `domains/` | 15 | 1589 | 88 | 58 | 66% |
+| `ui/` | 314 | 116428 | 1205 | 957 | 79% |
 
 ## 文件清单
 
 | 文件 | 行数 | 导出 | 有 JSDoc |
 |---|---:|---:|---:|
-| `core/command-registry.ts` | 841 | 9 | 5 |
+| `core/command-registry.ts` | 844 | 9 | 5 |
 | `core/crypto-service.ts` | 447 | 5 | 3 |
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
@@ -30,7 +30,7 @@
 | `domains/kernel/tool-catalog-aggregator.ts` | 139 | 9 | 8 |
 | `domains/kernel/tool-catalog-types.ts` | 24 | 2 | 0 |
 | `domains/long/harness-profile.ts` | 44 | 1 | 1 |
-| `domains/long/tool-catalog.ts` | 123 | 4 | 3 |
+| `domains/long/tool-catalog.ts` | 124 | 4 | 3 |
 | `domains/memory/history.ts` | 128 | 9 | 6 |
 | `domains/memory/model.ts` | 247 | 19 | 11 |
 | `domains/memory/patch.ts` | 34 | 3 | 2 |
@@ -506,8 +506,8 @@
 | `shared/character-rules.ts` | 180 | 10 | 6 |
 | `shared/clipboard.ts` | 43 | 1 | 1 |
 | `shared/co-writer-types.ts` | 113 | 0 | 0 |
-| `shared/command-ids.ts` | 154 | 2 | 2 |
-| `shared/command-mode-rules.ts` | 146 | 8 | 5 |
+| `shared/command-ids.ts` | 156 | 2 | 2 |
+| `shared/command-mode-rules.ts` | 149 | 8 | 5 |
 | `shared/command-ui-port.ts` | 48 | 4 | 2 |
 | `shared/constraint-block-model.ts` | 109 | 7 | 3 |
 | `shared/content-classifier.ts` | 248 | 11 | 11 |
@@ -820,7 +820,7 @@
 | `ui/co-writing/text-diff.ts` | 135 | 5 | 2 |
 | `ui/co-writing/word-goal.ts` | 116 | 5 | 3 |
 | `ui/co-writing/writing-advice.ts` | 185 | 3 | 3 |
-| `ui/command-ui-executor.ts` | 1030 | 2 | 2 |
+| `ui/command-ui-executor.ts` | 1040 | 2 | 2 |
 | `ui/components/ai-detection-report.ts` | 110 | 2 | 1 |
 | `ui/components/analysis-report-panel.ts` | 297 | 1 | 1 |
 | `ui/components/button-compat.ts` | 38 | 1 | 1 |

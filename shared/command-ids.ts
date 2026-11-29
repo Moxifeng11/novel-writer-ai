@@ -122,6 +122,8 @@ export const CommandIds = {
     PENDING_BODIES: 'novel-writer-pending-bodies',
     /** 逐场确认生成：基于 Scene展开 逐场生成并逐场确认 */
     SCENE_CONFIRM: 'novel-writer-scene-confirm',
+    /** 章节大纲树：按卷/章/场景查看与编辑分卷大纲（含拖拽排序与回写） */
+    CHAPTER_OUTLINE_TREE: 'novel-writer-chapter-outline-tree',
 
     // ─── 版本管理类 ───
     /** 规划画布（事件节点 + 连线） */

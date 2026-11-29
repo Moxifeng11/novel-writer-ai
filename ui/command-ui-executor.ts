@@ -45,6 +45,7 @@ import { FactStoreModal } from './fact-store-modal';
 
 import { runGraphValidation } from '@/engine/graph/graph-validation-trigger';
 import { PlanBookModal } from './plan-book-modal';
+import { ChapterOutlineTreeModal } from './chapter-outline-tree-modal';
 import { ReviewChapterModal } from './review-chapter-modal';
 import { QualityDashboardModal } from './quality-dashboard-modal';
 import { StoryLinkageModal } from './story-linkage-modal';
@@ -349,6 +350,15 @@ export class CommandUiExecutor implements CommandUiPort {
             case CommandIds.PLAN_BOOK:
                 new PlanBookModal(app, plugin).open();
                 return true;
+            case CommandIds.CHAPTER_OUTLINE_TREE: {
+                const project = resolveProject();
+                if (!project) {
+                    showWarningNotice(t('outlineTree.noProject'));
+                    return true;
+                }
+                new ChapterOutlineTreeModal(app, plugin, project).open();
+                return true;
+            }
             case CommandIds.VOLUME_INTRO:
                 new VolumeIntroModal(app, plugin, plugin.getActiveProject() || undefined).open();
                 return true;

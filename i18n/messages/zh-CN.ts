@@ -13,6 +13,7 @@ export type MessageTree = { [key: string]: string | MessageTree };
 export const zhCN: MessageTree = {
     outlineTree: {
         title: '📖 分卷大纲 · 章节冲突预览',
+        noProject: '请先打开一个长篇项目，再查看章节大纲树',
         empty: '⚠️ 未找到分卷大纲，请先执行"全书规划"步骤。',
         range: {
             fromPrefix: '【',
@@ -1290,6 +1291,8 @@ export const zhCN: MessageTree = {
                 goldenOpeningDesc: "黄金三章设计、钩子生成、节奏分析",
                 planBook: "AI 全书规划",
                 planBookDesc: "AI 辅助规划整本书的分卷大纲",
+                outlineTree: "章节大纲树",
+                outlineTreeDesc: "按卷/章/场景查看与编辑分卷大纲，支持拖拽排序与回写",
                 continueChapters: "续写规划",
                 continueChaptersDesc: "规划下一章/下一卷的内容方向",
                 volumeIntro: "全书简介",
@@ -1854,6 +1857,7 @@ export const zhCN: MessageTree = {
         WorldMap: '🗺 世界地图（地点层级）',
         PendingBodies: '⏳ 待确认正文',
         SceneConfirm: '🎬 逐场确认生成',
+        ChapterOutlineTree: '🌲 章节大纲树',
         OpeningExplore: '🧭 开书探讨（11 步）',
         ValidateStoryGraph: '🧭 校验故事一致性',
         BatchDeconstruct: '📚 批量拆解',

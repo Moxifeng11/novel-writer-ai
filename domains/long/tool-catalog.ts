@@ -25,6 +25,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
             { label: '开书探讨', labelKey: 'toolCatalog.long.tool.openingExplore', desc: '11 步问出开篇、世界观、主角与核心冲突，写入设定库', descKey: 'toolCatalog.long.tool.openingExploreDesc', icon: 'compass', commandId: CommandIds.OPENING_EXPLORE },
             { label: '黄金开篇工坊', labelKey: 'toolCatalog.long.tool.goldenOpening', desc: '黄金三章设计、钩子生成、节奏分析', descKey: 'toolCatalog.long.tool.goldenOpeningDesc', icon: '🌟', commandId: CommandIds.GOLDEN_OPENING },
             { label: 'AI 全书规划', labelKey: 'toolCatalog.long.tool.planBook', desc: 'AI 辅助规划整本书的分卷大纲', descKey: 'toolCatalog.long.tool.planBookDesc', icon: '📋', commandId: CommandIds.PLAN_BOOK },
+            { label: '章节大纲树', labelKey: 'toolCatalog.long.tool.outlineTree', desc: '按卷/章/场景查看与编辑分卷大纲，支持拖拽排序与回写', descKey: 'toolCatalog.long.tool.outlineTreeDesc', icon: '🌲', commandId: CommandIds.CHAPTER_OUTLINE_TREE },
             { label: '续写规划', labelKey: 'toolCatalog.long.tool.continueChapters', desc: '规划下一章/下一卷的内容方向', descKey: 'toolCatalog.long.tool.continueChaptersDesc', icon: '🔄', commandId: CommandIds.CONTINUE_CHAPTERS },
             { label: '全书简介', labelKey: 'toolCatalog.long.tool.volumeIntro', desc: '生成多版全书简介，挑一版设为采用', descKey: 'toolCatalog.long.tool.volumeIntroDesc', icon: '📖', commandId: CommandIds.VOLUME_INTRO },
         ],
