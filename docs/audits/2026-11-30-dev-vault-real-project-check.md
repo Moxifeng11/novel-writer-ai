@@ -29,13 +29,22 @@
 
 ## 未在本轮真机重复的路径
 
-- **空章一键完成**：会调用真实 AI（开发 vault 配置的是真实渠道），本轮不消耗额度；
-  该路径已由临时 vault + mock AI 的 `key-paths-oneshot` / `full-journey` E2E 覆盖，
-  且 `bodyConfirmMode` 使用生产默认 `overwrite`（占位空章直接写）。
 - **场景确认/操作确认弹窗**：需要先生成 sceneExpand 或触发长任务；本轮以
   `sceneConfirm`/`operationConfirm` 双语资源测试与全量 E2E 覆盖，未在真实项目里制造 AI 调用。
 
+## 追加：空章一键复核（mock AI，2026-11-30）
+
+`tests/e2e/dev-vault-placeholder-check.spec.ts`（`E2E_DEV_VAULT_MOCK` 显式开启）：
+
+1. 备份开发仓 `data.json`，临时把端点指向本地 mock AI，强制 `stepGateMode=off`、`bodyConfirmMode=overwrite`；
+2. 在开发仓创建临时项目 + 人物种子 + `status: pending / word_count: 0` 的占位正文；
+3. 一键跑完章节（infoPlan → … → settlement 全部完成）；
+4. 断言：正文文件 >50 字、原占位文本被替换、`.pending/` 目录不存在；
+5. finally 还原 `data.json`、停止 mock server、删除临时项目。
+
+结果：**通过**。说明生产默认 `overwrite` 下，占位空章不会停在待确认区。
+
 ## 结论
 
-开发仓真实项目验证了本轮最关键的 UI 修复（左栏拖拽即时生效且持久化）与侧抽屉真实打开路径；
-写作仓保持零写入。剩余两条弹窗/一键路径建议在有额度和真实场景时由人工或 DSH 再走一遍。
+开发仓真实项目验证了本轮最关键的 UI 修复（左栏拖拽即时生效且持久化）、侧抽屉真实打开路径，
+以及占位空章一键完成；写作仓保持零写入。确认弹窗的视觉/交互仍建议有 sceneExpand 数据时人工再看一遍。
