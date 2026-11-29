@@ -69,10 +69,44 @@ export interface BodySaveHost {
 }
 
 /**
+ * 保存失败的机器可读原因。
+ *
+ * 调用方/E2E 不应只拿 boolean：同一个 false 可能是没绑定章节、空正文、
+ * 外部覆盖保护或写盘异常，排查成本完全不同。
+ */
+export type BodySaveFailureReason =
+    /** 右栏正文为空（或只有空白） */
+    | 'empty-body'
+    /** 未绑定项目/卷/章号 */
+    | 'unbound-chapter'
+    /** 磁盘正文被其它入口改过，拒绝覆盖 */
+    | 'external-overwrite'
+    /** 项目目录已删除，停止写回 */
+    | 'project-missing'
+    /** 读标题/写盘/超时等异常 */
+    | 'write-failed';
+
+/** 最近一次保存失败信息 */
+export interface BodySaveFailure {
+    reason: BodySaveFailureReason;
+    message: string;
+}
+
+/** 单次保存结果（失败原因随本次调用返回，避免并发保存互相覆盖） */
+export interface BodySaveOutcome {
+    ok: boolean;
+    failure: BodySaveFailure | null;
+}
+
+/**
  * BodySaveController 类。
  */
 export class BodySaveController {
     private saving = false;
+    /** 最近一次失败原因（成功后清空） */
+    private lastFailureValue: BodySaveFailure | null = null;
+    /** 最近保存尝试轨迹（诊断/E2E 用：区分并发保存与失败分支） */
+    private trail: Array<{ event: 'start' | 'ok' | 'fail'; reason?: BodySaveFailureReason; bodyLen: number }> = [];
     /**
      * 每个正文路径「本视图最后一次成功写入的正文」。用于识别外部写入：
      * P0-6（v4.27）——协同视图按整篇编辑器内容自动保存，若工作台一键成文/续写
@@ -94,6 +128,23 @@ export class BodySaveController {
 
     get isSaving(): boolean {
         return this.saving;
+    }
+
+    /** 最近一次保存失败原因（成功后为 null） */
+    get lastFailure(): BodySaveFailure | null {
+        return this.lastFailureValue ? { ...this.lastFailureValue } : null;
+    }
+
+    private fail(reason: BodySaveFailureReason, message: string): BodySaveFailure {
+        this.lastFailureValue = { reason, message };
+        this.trail.push({ event: 'fail', reason, bodyLen: 0 });
+        if (this.trail.length > 20) this.trail.shift();
+        return { reason, message };
+    }
+
+    /** 最近 20 次保存尝试（诊断/E2E 用） */
+    get debugTrail(): ReadonlyArray<{ event: 'start' | 'ok' | 'fail'; reason?: BodySaveFailureReason; bodyLen: number }> {
+        return [...this.trail];
     }
 
     /**
@@ -125,6 +176,19 @@ export class BodySaveController {
      * @returns 是否成功
      */
     async save(showNotice: boolean): Promise<boolean> {
+        return (await this.saveDetailed(showNotice)).ok;
+    }
+
+    /**
+     * 保存并返回本次调用的详细结果。
+     *
+     * 并发保存（手动 Ctrl+S + 2s 自动保存）会排队执行；调用方要判断
+     * 「我这一次」是否成功时用本方法，避免读全局 lastFailure 被后续保存覆盖。
+     *
+     * @param showNotice - 是否提示
+     * @returns 本次保存结果
+     */
+    async saveDetailed(showNotice: boolean): Promise<BodySaveOutcome> {
         // 入口即快照：排队执行与 await 期间可能切章、也可能继续输入。
         // 正文与身份都必须在这一刻定下来，否则排队的保存会把新章正文写到旧章路径。
         const snapshot = {
@@ -140,17 +204,21 @@ export class BodySaveController {
     private async performSave(
         snapshot: { body?: string; identity: ChapterSaveIdentity },
         showNotice: boolean,
-    ): Promise<boolean> {
+    ): Promise<BodySaveOutcome> {
         const { body, identity } = snapshot;
+        this.lastFailureValue = null;
+        this.trail.push({ event: 'start', bodyLen: body?.length ?? 0 });
+        if (this.trail.length > 20) this.trail.shift();
         if (!body || !identity.project || !identity.volume || !identity.chapterNum) {
             // UX：未绑定章节或正文为空时静默返回会让用户误以为按钮失效
+            const reason: BodySaveFailureReason = body ? 'unbound-chapter' : 'empty-body';
             if (showNotice) {
                 new Notice(
                     !body ? t("cowrite.save.emptyBody") : t("cowrite.save.needChapter"),
                     3e3
                 );
             }
-            return false;
+            return { ok: false, failure: this.fail(reason, body ? '项目/卷/章号未绑定' : '正文为空') };
         }
         this.saving = true;
         this.host.updateControlState('saving');
@@ -171,7 +239,7 @@ export class BodySaveController {
                         8000,
                     );
                 }
-                return false;
+                return { ok: false, failure: this.fail('external-overwrite', '磁盘正文已被其它入口修改，拒绝覆盖') };
             }
             // 统一落盘入口：保留旧 frontmatter、统一标题与缩进、status 不降级
             const writer = new BodyWriter({ app: this.host.app });
@@ -187,13 +255,16 @@ export class BodySaveController {
             }), SAVE_TIMEOUT_MS, t('cowrite.save.labelSaveBody'));
             this.lastWritten.set(identity.bodyPath, body);
             this.conflictNotified.delete(identity.bodyPath);
+            this.lastFailureValue = null;
+            this.trail.push({ event: 'ok', bodyLen: body.length });
+            if (this.trail.length > 20) this.trail.shift();
             // 写盘期间已切章：不要把「已保存」与结算提醒写到新章界面
-            if (!this.host.isSameChapterIdentity(identity)) return true;
+            if (!this.host.isSameChapterIdentity(identity)) return { ok: true, failure: null };
             this.host.updateControlState('saved');
             this.host.onSaved();
             // 与单元写作台同一口径（审计 A-2）：同一条「已保存」提示、同一时长
             if (showNotice) new Notice(t('common.bodySaved'), SAVE_FEEDBACK_MS);
-            return true;
+            return { ok: true, failure: null };
         } catch (e) {
             log.warn("[CoWritingView] 保存失败:", e);
             const message = e instanceof Error ? e.message : String(e);
@@ -202,7 +273,7 @@ export class BodySaveController {
             if (message.includes('已不存在') || message.includes('缺少项目标志')) {
                 this.host.onProjectMissing?.();
                 if (showNotice) new Notice(t("cowrite.save.projectDeletedNotice"), 6e3);
-                return false;
+                return { ok: false, failure: this.fail('project-missing', message) };
             }
             // 状态栏不能停在「保存中...」，否则用户会以为仍在保存/已保存
             if (this.host.isSameChapterIdentity(identity)) {
@@ -210,7 +281,7 @@ export class BodySaveController {
             }
             if (showNotice)
                 new Notice(t('cowrite.save.saveFailedNotice', { msg: message || t('cowrite.save.checkPathHint') }), 6e3);
-            return false;
+            return { ok: false, failure: this.fail('write-failed', message || '写盘失败') };
         } finally {
             this.saving = false;
         }

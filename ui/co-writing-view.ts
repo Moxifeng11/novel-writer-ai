@@ -43,7 +43,7 @@ import { getCustomFontFamilies } from '@/services/font-manager';
 import { FontManagerModal } from './font-manager-modal';
 import { renderModelQuickSwitcher, type ModelQuickSwitcherHandle } from './model-quick-switcher';
 import { SuggestionHistoryStore } from './cowrite/suggestion-history-store';
-import { BodySaveController } from './cowrite/body-save-controller';
+import { BodySaveController, type BodySaveFailure, type BodySaveOutcome } from './cowrite/body-save-controller';
 import { parseQualityReport, type QualityIssue } from './co-writing/quality-report';
 import {
     buildQualityFixPrompt,
@@ -3449,6 +3449,21 @@ ${text}`;
   async saveBody(showNotice: boolean): Promise<boolean> {
     // D2：保存管线已抽到 body-save-controller，方法签名保持不变
     return this.bodySaveController.save(showNotice);
+  }
+
+  /** 保存并返回本次调用的详细结果（E2E/诊断用；并发保存互不覆盖） */
+  saveBodyDetailed(showNotice: boolean): Promise<BodySaveOutcome> {
+    return this.bodySaveController.saveDetailed(showNotice);
+  }
+
+  /** 最近一次保存失败原因（E2E/诊断用；成功后为 null） */
+  getLastSaveFailure(): BodySaveFailure | null {
+    return this.bodySaveController.lastFailure;
+  }
+
+  /** 最近保存尝试轨迹（诊断/E2E 用） */
+  getSaveDebugTrail(): ReadonlyArray<{ event: string; reason?: string; bodyLen: number }> {
+    return this.bodySaveController.debugTrail;
   }
 
   /** 排一次自动保存（输入与程序化写入共用同一入口） */

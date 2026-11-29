@@ -29,7 +29,7 @@ import {
     countWords,
     generateVersionId,
 } from '@/shared/diff-utils';
-import { withWriteLock } from '@/shared/write-lock';
+import { withWriteLock, withWriteLocks } from '@/shared/write-lock';
 import type { FileTxService } from './file-tx';
 import { trashVaultEntry } from '@/shared/file-removal';
 
@@ -136,9 +136,14 @@ export class ChapterVersionService {
             throw new Error('源路径必须是正文文件，不能是目录');
         }
         // 索引是「读—改—写」：并发保存会各自读到 latestVersion=N 都写 N+1，丢版本条目。
-        // 锁键用索引文件路径，保证同一 contentKey 的保存/删除串行。
+        // 锁键同时包含索引与版本文件：saveVersionUnlocked 内用 FileTx.runLocked，
+        // 调用方必须先持有事务写集的全部锁，否则 run() 会二次锁索引导致自锁。
         const indexPath = pjVersionIndexFile(project, contentType, contentKey);
-        return withWriteLock(indexPath, () => this.saveVersionUnlocked(project, contentType, contentKey, sourcePath, content, options));
+        const versionId = generateVersionId();
+        const versionPath = pjVersionContentFile(project, contentType, contentKey, versionId);
+        return withWriteLocks([indexPath, versionPath], () => this.saveVersionUnlocked(
+            project, contentType, contentKey, sourcePath, content, options, versionId, versionPath,
+        ));
     }
 
     private async saveVersionUnlocked(
@@ -148,8 +153,9 @@ export class ChapterVersionService {
         sourcePath: string,
         content: string,
         options: SaveVersionOptions,
+        versionId: string,
+        versionPath: string,
     ): Promise<VersionMeta> {
-        const versionId = generateVersionId();
         const now = new Date().toISOString();
         const wordCount = countWords(content);
         const lineCount = content.split('\n').length;
@@ -158,8 +164,6 @@ export class ChapterVersionService {
         const latestVersion = index.versions.length > 0 ? index.versions[0] : null;
         const versionNum = index.latestVersion + 1;
         const wordCountDelta = latestVersion ? wordCount - latestVersion.wordCount : wordCount;
-
-        const versionPath = pjVersionContentFile(project, contentType, contentKey, versionId);
 
         const meta: VersionMeta = {
             id: versionId,
@@ -187,7 +191,9 @@ export class ChapterVersionService {
         // 避免「内容写了、索引没写」产生孤儿版本（此前 fileTx 注入却未被使用）
         if (this.fileTx) {
             const indexPath = pjVersionIndexFile(project, contentType, contentKey);
-            await this.fileTx.run(project, [
+            // 调用方已在 saveVersion 持有 indexPath+versionPath 锁；这里必须用 runLocked，
+            // 否则 FileTx.run 会二次锁 indexPath（非重入锁）造成 30s 超时。
+            await this.fileTx.runLocked(project, [
                 { path: versionPath, content },
                 { path: indexPath, content: JSON.stringify(index, null, 2) },
             ]);

@@ -1594,6 +1594,9 @@ test.describe('Novel Writer AI · 真实 Electron 链路', () => {
                 autoSaveDebouncer?: { hasPending(key: string): boolean };
                 applyProgrammaticEdit(text: string, cursor: number, reason: string): void;
                 saveBody(showNotice: boolean): Promise<boolean>;
+                saveBodyDetailed(showNotice: boolean): Promise<{ ok: boolean; failure: { reason: string; message: string } | null }>;
+                getLastSaveFailure(): { reason: string; message: string } | null;
+                getSaveDebugTrail(): Array<{ event: string; reason?: string; bodyLen: number }>;
                 getBodyPath(): string;
             };
             if (!view?.rightEditor) return null;
@@ -1605,6 +1608,7 @@ test.describe('Novel Writer AI · 真实 Electron 链路', () => {
                 const vault = host.app?.vault as unknown as {
                     getAbstractFileByPath(path: string): unknown;
                     createFolder(path: string): Promise<unknown>;
+                    adapter?: { write(path: string, data: string): Promise<void> };
                 };
                 for (const path of ['长篇小说', '长篇小说/E2E协同写作项目']) {
                     if (!vault.getAbstractFileByPath(path)) {
@@ -1612,6 +1616,17 @@ test.describe('Novel Writer AI · 真实 Electron 链路', () => {
                     }
                 }
                 projectPath = '长篇小说/E2E协同写作项目';
+                // 项目身份标志：BodyWriter 会拒绝写入「没有 .project 的普通目录」，
+                // 否则单独跑本用例时保存必然 project-missing。
+                await vault.adapter?.write(
+                    `${projectPath}/.project`,
+                    '# E2E协同写作项目\n\n## 类型\noriginal\n',
+                ).catch(() => undefined);
+                // 写入身份判据不看 .project（点文件不在 vault 索引），补一个世界观文件
+                await vault.adapter?.write(
+                    `${projectPath}/世界观总览.md`,
+                    '---\n世界名称: E2E\n---\n\n# 世界观\n',
+                ).catch(() => undefined);
             }
 
             view.project = projectPath;
@@ -1623,11 +1638,14 @@ test.describe('Novel Writer AI · 真实 Electron 链路', () => {
             view.applyProgrammaticEdit(`${view.rightEditor.value}${inserted}`, 0, 'e2e-programmatic-edit');
             // P0 回归：程序化写入必须自己排自动保存（旧实现只认 input 事件）
             const pending = view.autoSaveDebouncer?.hasPending('auto-save') ?? false;
-            const saved = await view.saveBody(false);
+            const outcome = await view.saveBodyDetailed(false);
+            const saved = outcome.ok;
+            const failure = outcome.failure;
+            const trail = view.getSaveDebugTrail();
 
             const bodyPath = view.getBodyPath();
             const content = await host.app?.vault?.adapter?.read(bodyPath).catch(() => '') ?? '';
-            return { pending, saved, bodyPath, hasText: content.includes(inserted), inserted };
+            return { pending, saved, failure, trail, bodyPath, hasText: content.includes(inserted), inserted };
         });
 
         console.log('COWRITE_PROGRAMMATIC ' + JSON.stringify({ ...result, inserted: undefined }));
