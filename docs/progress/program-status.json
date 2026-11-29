@@ -5,8 +5,8 @@
   "baseline": {
     "version": "4.97.5",
     "tests": {
-      "files": 1073,
-      "cases": 11068
+      "files": 1074,
+      "cases": 11083
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-30",
+      "group": "G1",
+      "summary": "第 137 轮（继续启下）：①知识库弹窗交互补测：导入成功写源文本/回调、无 kbManager 不写盘、题材保存回调、删除确认、批量全选分类；弹窗测试 9 例，ui/views 40.19→42.36。②动态 i18n 门禁扩展到模板字面量（多占位符按片段顺序匹配）与三元字面量；31 处 t(变量) 全部评估：13 处 hasMessage 守卫、16 处常量映射/数组、30 处模板/三元 0 缺失；新增常量来源审计 7 例。③开发仓空章一键复核（mock AI）：临时备份 data.json 指向 mock、建占位空章项目、一键跑完，正文直写且无 .pending；设置还原、项目清理。验证：preflight EXIT=0（1074 文件 / 11083 通过 + 3 跳过）；全量 E2E 48 通过 / 15 跳过 / 0 失败。",
+      "evidence": "76c848f4 + 685bbb6b + ecc5655d + tests/unit/ui/views/knowledge-base-modals.test.ts + scripts/lib/i18n-dynamic-keys.mjs + scripts/check-i18n.mjs + tests/unit/scripts/i18n-dynamic-keys.test.ts + tests/unit/i18n/dynamic-usage-audit.test.ts + tests/e2e/dev-vault-placeholder-check.spec.ts + docs/audits/2026-11-30-dynamic-i18n-audit.md + docs/audits/2026-11-30-dev-vault-real-project-check.md"
+    },
     {
       "date": "2026-11-30",
       "group": "G1",
