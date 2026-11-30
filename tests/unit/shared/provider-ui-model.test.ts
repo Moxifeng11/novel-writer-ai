@@ -10,12 +10,14 @@ import {
     describeThinkingLevel,
     getOpenCodeSessionId,
     isProviderVisible,
+    mergeHeaderInputPreservingLocked,
     migrateRemovedPresets,
     parseHeaderLines,
     PRESET_PROVIDER_IDS,
     resolveProviderHeaders,
     resolveThinkingCapability,
     serializeHeaderLines,
+    serializeHeaderLinesForInput,
     thinkingBudgetFromLevel,
     toggleProviderVisibility,
 } from '@/shared/provider-ui-model';
@@ -113,6 +115,38 @@ describe('请求头解析/序列化', () => {
     it('往返序列化', () => {
         const headers = { 'HTTP-Referer': 'https://a.com', 'X-Title': 'nw' };
         expect(parseHeaderLines(serializeHeaderLines(headers))).toEqual(headers);
+    });
+
+    it('加密值显示为占位文案，明文照常显示', () => {
+        const cipher = 'aes256v2:210000:c2FsdA==:aXY=:Y3Q=';
+        expect(serializeHeaderLinesForInput({ Authorization: cipher, 'X-Trace': 'trace-1' }, '已加密')).toBe(
+            'Authorization: 已加密\nX-Trace: trace-1',
+        );
+    });
+
+    it('未修改的占位行写回原密文，被删除的锁定行也不会丢失', () => {
+        const cipher = 'aes256v2:210000:c2FsdA==:aXY=:Y3Q=';
+        const stored = { Authorization: cipher, 'X-Api-Key': cipher };
+        const merged = mergeHeaderInputPreservingLocked(
+            'Authorization: 已加密\nX-Trace: trace-1',
+            stored,
+            '已加密',
+        );
+        expect(merged.Authorization).toBe(cipher);
+        expect(merged['X-Api-Key']).toBe(cipher);
+        expect(merged['X-Trace']).toBe('trace-1');
+    });
+
+    it('用户输入新值覆盖锁定值；头名大小写不敏感', () => {
+        const cipher = 'aes256v2:210000:c2FsdA==:aXY=:Y3Q=';
+        const merged = mergeHeaderInputPreservingLocked(
+            'authorization: sk-new\nX-Api-Key: 已加密',
+            { Authorization: cipher, 'X-Api-Key': cipher },
+            '已加密',
+        );
+        expect(merged.authorization).toBe('sk-new');
+        expect(merged.Authorization).toBeUndefined();
+        expect(merged['X-Api-Key']).toBe(cipher);
     });
 });
 

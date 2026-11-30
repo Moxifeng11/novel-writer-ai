@@ -14,10 +14,10 @@ import {
     describeLimitSource,
     describeLimitSourceLabel,
     describeThinkingLevel,
-    parseHeaderLines,
+    mergeHeaderInputPreservingLocked,
     resolveProviderHeaders,
     resolveThinkingCapability,
-    serializeHeaderLines,
+    serializeHeaderLinesForInput,
     thinkingBudgetFromLevel,
 } from '@/shared/provider-ui-model';
 import { ModelEditorModal } from '@/ui/model-editor-modal';
@@ -28,7 +28,7 @@ import { API_FORMAT_OPTIONS, normalizeApiFormat, resolveEffectiveRequestUrl, typ
 import { discoverModels } from '@/services/model-discovery';
 import { ModelPickerModal } from '@/ui/model-picker-modal';
 import { PasswordModal } from '@/ui/password-modal';
-import { describeKeyEncryptionStatus, describeSecretForInput, isStoredCiphertext, SECRET_INPUT_ATTRS } from '@/shared/secret-display';
+import { describeKeyEncryptionStatus, describeSecretForInput, isStoredCiphertext, SECRET_INPUT_ATTRS, secretLockedPlaceholder } from '@/shared/secret-display';
 import { AutoSaveSnapshot, createRestoreButton } from './autosave-snapshot';
 import { getDetectedModelCapability, lookupModelCapability } from '@/shared/model-capabilities';
 import { testProviderConnectivity } from '@/services/api-connectivity-service';
@@ -998,10 +998,15 @@ export class ApiSection extends SettingsSection {
                 : t('settings.api.visionNone'));
 
         const headerDefault = defaultHeadersForProvider(raw);
-        let headerText = serializeHeaderLines(raw.headers);
+        const lockedPlaceholder = secretLockedPlaceholder();
+        const lockedHeaderCount = Object.values(raw.headers ?? {})
+            .filter(value => isStoredCiphertext(value)).length;
+        let headerText = serializeHeaderLinesForInput(raw.headers, lockedPlaceholder);
+        const headersDesc = t('settings.api.headersDesc', { note: headerDefault.note })
+            + (lockedHeaderCount > 0 ? ` ${t('settings.api.headersLockedHint')}` : '');
         new Setting(container)
             .setName(t('settings.api.headers'))
-            .setDesc(t('settings.api.headersDesc', { note: headerDefault.note }))
+            .setDesc(headersDesc)
             .addTextArea(text => {
                 text.inputEl.rows = 3;
                 text.setPlaceholder(t('settings.api.headersPlaceholder'))
@@ -1010,7 +1015,9 @@ export class ApiSection extends SettingsSection {
                         headerText = value;
                     });
                 text.inputEl.addEventListener('blur', () => { void (async () => {
-                    const headers = parseHeaderLines(headerText);
+                    // 锁定值界面上只显示占位文案；未修改/被删行都要写回原密文，避免保存即清空
+                    const latestHeaders = this.getRawProvider(raw.id)?.headers ?? raw.headers;
+                    const headers = mergeHeaderInputPreservingLocked(headerText, latestHeaders, lockedPlaceholder);
                     this.plugin.updateProvider(raw.id, { headers });
                     await this.plugin.saveSettings();
                 })(); });

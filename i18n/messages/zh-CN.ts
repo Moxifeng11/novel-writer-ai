@@ -2224,6 +2224,7 @@ export const zhCN: MessageTree = {
             visionNone: '该渠道暂未标记支持图片输入的模型（可在模型编辑里勾选「支持图片输入」）',
             headers: '自定义请求头',
             headersDesc: '{note}；每行一个 `Key: Value`，自定义值覆盖内置默认',
+            headersLockedHint: '带「已加密」的请求头已锁定：直接保存不会丢失；要修改或删除请先解锁口令。',
             headersPlaceholder: 'HTTP-Referer: https://example.com\nX-Title: novel-writer',
             modelsTitle: '模型列表',
             fetchModels: '🔄 从 URL 获取',

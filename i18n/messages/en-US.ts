@@ -2221,6 +2221,7 @@ export const enUS: MessageTree = {
             visionNone: 'No model on this channel is marked as image-capable yet (tick "Supports image input" in the model editor)',
             headers: 'Custom headers',
             headersDesc: '{note}; one `Key: Value` per line, custom values override built-in defaults',
+            headersLockedHint: 'Headers marked "Encrypted" are locked: saving keeps them; unlock your passphrase to edit or remove them.',
             headersPlaceholder: 'HTTP-Referer: https://example.com\nX-Title: novel-writer',
             modelsTitle: 'Model list',
             fetchModels: '🔄 Fetch from URL',

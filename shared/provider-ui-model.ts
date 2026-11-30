@@ -6,6 +6,8 @@
  * 这里把判定逻辑集中成纯函数，UI 与服务层共用，便于单测。
  */
 
+import { isStoredCiphertext } from './secret-display';
+
 /** 预设供应商固定顺序（只有这 4 个是内置预设） */
 export const PRESET_PROVIDER_IDS = ['ollama', 'deepseek', 'sensenova', 'opencode'] as const;
 
@@ -236,6 +238,60 @@ export function serializeHeaderLines(headers: Record<string, string> | undefined
         .filter(([key, value]) => key && value)
         .map(([key, value]) => `${key}: ${value}`)
         .join('\n');
+}
+
+/**
+ * 请求头对象 → 设置页文本；加密锁定的值显示为占位提示，避免把密文暴露给用户。
+ *
+ * @param headers - 请求头
+ * @param lockedPlaceholder - 锁定值占位文案
+ * @returns 文本
+ * @example
+ * serializeHeaderLinesForInput({ Authorization: 'aes256v2:x' }, '已加密'); // 'Authorization: 已加密'
+ */
+export function serializeHeaderLinesForInput(
+    headers: Record<string, string> | undefined,
+    lockedPlaceholder: string,
+): string {
+    if (!headers) return '';
+    return Object.entries(headers)
+        .filter(([key, value]) => key && value)
+        .map(([key, value]) => `${key}: ${isStoredCiphertext(value) ? lockedPlaceholder : value}`)
+        .join('\n');
+}
+
+/**
+ * 解析设置页请求头文本，并保留未修改/被删除的加密锁定值。
+ *
+ * 锁定值在界面上只显示占位文案：用户没动它时必须写回原密文，
+ * 否则保存会把「未修改」当成「已清空」。用户输入了新值则按新值处理。
+ *
+ * @param text - 文本
+ * @param stored - 磁盘上当前的请求头
+ * @param lockedPlaceholder - 锁定值占位文案
+ * @returns 请求头对象
+ * @example
+ * mergeHeaderInputPreservingLocked('Authorization: 已加密', { Authorization: 'aes256v2:x' }, '已加密');
+ * // { Authorization: 'aes256v2:x' }
+ */
+export function mergeHeaderInputPreservingLocked(
+    text: string,
+    stored: Record<string, string> | undefined,
+    lockedPlaceholder: string,
+): Record<string, string> {
+    const parsed = parseHeaderLines(text);
+    const byLower = new Map(Object.keys(parsed).map(key => [key.toLowerCase(), key]));
+    for (const [key, value] of Object.entries(stored ?? {})) {
+        if (!key || !value || !isStoredCiphertext(value)) continue;
+        const existing = byLower.get(key.toLowerCase());
+        if (!existing) {
+            parsed[key] = value;
+            byLower.set(key.toLowerCase(), key);
+        } else if (parsed[existing] === lockedPlaceholder) {
+            parsed[existing] = value;
+        }
+    }
+    return parsed;
 }
 
 /**

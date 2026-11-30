@@ -20,6 +20,7 @@ interface ProviderStub {
     name: string;
     endpoint: string;
     apiKey?: string;
+    headers?: Record<string, string>;
     models?: string[];
     modelMeta?: Record<string, {
         contextWindow?: number;
@@ -147,6 +148,16 @@ describe('ApiSection.render', () => {
         expect(text).toContain('Base URL');
         expect(text).toContain('API Key');
 
+    });
+
+    it('锁定态请求头：详情说明提示先解锁，不显示密文', () => {
+        const cipher = 'aes256v2:210000:c2FsdA==:aXY=:Y3Q=';
+        const providers = [{ ...PROVIDERS[0], headers: { Authorization: cipher } }];
+        const root = renderApi(makeHost({ providers, currentId: 'p1' }));
+        const text = root.allText();
+        expect(text).toContain('请求头');
+        expect(text).toContain('带「已加密」的请求头已锁定');
+        expect(text).not.toContain(cipher);
     });
 
     it('侧栏选中态落在指定供应商（记忆优先于当前）', () => {

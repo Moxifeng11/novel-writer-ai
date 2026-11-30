@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 369 | 151072 | 1999 | 1564 | 78% |
 | `services/` | 68 | 20356 | 304 | 211 | 69% |
-| `shared/` | 291 | 59506 | 2508 | 1915 | 76% |
+| `shared/` | 291 | 59562 | 2510 | 1917 | 76% |
 | `core/` | 7 | 3524 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 317 | 117789 | 1214 | 962 | 79% |
+| `ui/` | 317 | 116707 | 1214 | 962 | 79% |
 
 ## 文件清单
 
@@ -663,7 +663,7 @@
 | `shared/protagonist.ts` | 40 | 2 | 2 |
 | `shared/protocol-lines.ts` | 181 | 8 | 4 |
 | `shared/provider-settings-maintenance.ts` | 125 | 4 | 2 |
-| `shared/provider-ui-model.ts` | 420 | 24 | 17 |
+| `shared/provider-ui-model.ts` | 476 | 26 | 19 |
 | `shared/publication-profile.ts` | 330 | 17 | 17 |
 | `shared/quality-baseline.ts` | 184 | 10 | 10 |
 | `shared/quality-benchmark.ts` | 112 | 6 | 6 |
@@ -935,7 +935,7 @@
 | `ui/ideation-modal.ts` | 884 | 1 | 1 |
 | `ui/job-center-modal.ts` | 124 | 1 | 1 |
 | `ui/knowledge-detail-format.ts` | 46 | 4 | 4 |
-| `ui/knowledge-detail-modal.ts` | 1841 | 1 | 1 |
+| `ui/knowledge-detail-modal.ts` | 752 | 1 | 1 |
 | `ui/knowledge-folder-navigation.ts` | 15 | 1 | 1 |
 | `ui/knowledge-monitor-modal.ts` | 493 | 1 | 1 |
 | `ui/knowledge-rebuild-action.ts` | 48 | 1 | 1 |
@@ -1003,7 +1003,7 @@
 | `ui/settings-tab.ts` | 382 | 1 | 1 |
 | `ui/settings-utils.ts` | 64 | 2 | 2 |
 | `ui/settings/agent-section.ts` | 40 | 1 | 1 |
-| `ui/settings/api-section.ts` | 1795 | 1 | 1 |
+| `ui/settings/api-section.ts` | 1802 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
 | `ui/settings/deconstruction-section.ts` | 518 | 1 | 1 |

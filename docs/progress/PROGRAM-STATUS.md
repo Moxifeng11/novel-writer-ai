@@ -5,7 +5,7 @@
 
 - 专项版本：v5-plan-1
 - 更新时间：2026-12-01
-- 当前基线：v4.97.5；单测 1088 文件 / 11235 用例；E2E 0 条
+- 当前基线：v4.97.5；单测 1088 文件 / 11236 用例；E2E 0 条
 - 任务进度：61/61 已完成（100%），0 进行中，0 受阻
 
 ## 一、任务组总览
@@ -278,3 +278,4 @@
 - 2026-11-01｜G7｜G7-4c：KnowledgeTagManager 9 条 + 修复损坏标签文件静默回落默认树（会覆盖用户原文件）（knowledge-tags.test + engine/knowledge-tags.ts）
 - 2026-11-01｜G7｜G7-4d：知识库详情状态机抽纯模块 + 9 条回归（换书清空/错误文案/列表守卫）（knowledge-detail-state.ts + test）
 - 2026-12-01｜G7｜第155轮全插件审阅：项目级状态统一删除/迁移、自定义供应商 headers 加密、实体真实落盘路径/大小写查重/超长名、单步看门狗与切章取消、向量化/LLM 中止传播与 provider 热切换、KB 八维状态与 Refill 动态维度、AI 网络错误本地化（services/project-scoped-state-service.ts + shared/entity-persistence.ts + ui/full-writer/chapter-orchestrator.ts + engine/engine-registry.ts + tests/unit/{core,engine,services,shared,ui}）
+- 2026-12-01｜G7｜第155轮遗留清理：删除知识库详情旧维度渲染器（1041 行死代码）；设置页锁定态请求头改显示占位文案并保留原密文，避免误导与保存即清空（ui/knowledge-detail-modal.ts + shared/provider-ui-model.ts + tests/unit/{shared/provider-ui-model,ui/api-section-dom}.test.ts）
