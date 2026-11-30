@@ -36,6 +36,8 @@ import { listProjectIds, PROJECT_IDENTITY_MARKERS } from '@/shared/project-catal
 import { ProjectScopedStateService } from '@/services/project-scoped-state-service';
 import { MODE_LIBRARY_ROOT_LIST } from '@/shared/creation-mode';
 import { writeVaultText } from '@/shared/file-system-port';
+import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
+import { t } from '@/i18n';
 import { BodyWriter } from '@/engine/body-writer';
 import { isChapterBodyPath } from '@/shared/body-path';
 import { projectIdFromPath } from '@/shared/paths';
@@ -89,12 +91,58 @@ export interface AgentPortOptions {
     spillScope?: () => string;
 }
 
+/** 正文路径对应的写作身份（长篇/短篇/剧本三种布局） */
+interface AgentBodyIdentity {
+    chapterNum?: number;
+    chapterName?: string;
+    chapterLabel?: string;
+    title?: string;
+    volume?: string;
+}
+
+/**
+ * 从正文路径解析 BodyWriter 需要的章节身份。
+ * 统一走这里，避免 Agent 覆盖短篇/剧本正文时绕过 BodyWriter 的覆盖前备份。
+ *
+ * @param path - vault 相对路径
+ * @returns 章节身份；无法识别返回 null
+ */
+function resolveAgentBodyIdentity(path: string): AgentBodyIdentity | null {
+    const normalized = String(path || '').replace(/\\/g, '/');
+    const long = normalized.match(/\/03-大纲与章节\/正文\/(第\d+卷)\/第(\d+)章(?:_([^/]+))?_正文\.md$/);
+    if (long) {
+        return {
+            chapterNum: parseInt(long[2], 10),
+            chapterLabel: t('creationMode.unit.long'),
+            volume: long[1],
+            ...(long[3] ? { title: long[3] } : {}),
+        };
+    }
+    const short = normalized.match(/\/03-正文\/第(\d+)节(?:_([^/]+))?\.md$/);
+    if (short) {
+        return {
+            chapterNum: parseInt(short[1], 10),
+            chapterLabel: t('creationMode.unit.short'),
+            ...(short[2] ? { title: short[2] } : {}),
+        };
+    }
+    const script = normalized.match(/\/03-剧本\/第(\d+)集(?:_([^/]+))?\.md$/);
+    if (script) {
+        return {
+            chapterNum: parseInt(script[1], 10),
+            chapterLabel: t('creationMode.unit.script'),
+            ...(script[2] ? { title: script[2] } : {}),
+        };
+    }
+    return null;
+}
+
 /**
  * createAgentPort 函数。
  * @param app - Obsidian 应用实例
  * @param plugin - 插件实例
  * @param options - 可选配置（spill 作用域 resolver）
-  * @returns GuideAgentPort 实例
+ * @returns GuideAgentPort 实例
  */
 export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: AgentPortOptions): GuideAgentPort {
     // 只允许访问当前项目自己的 spill 溢出目录；会话存档 `.sessions/agent/*.jsonl`
@@ -576,17 +624,16 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             if (new TextEncoder().encode(content).length > MAX_WRITE_FILE_BYTES) {
                 throw new Error(`单次写入超过 ${Math.round(MAX_WRITE_FILE_BYTES / 1024)}KB，请拆分或改用命令生成`);
             }
-            // 长篇正文必须走 BodyWriter：保留 frontmatter、标题、格式契约，并阻止删除项目后复活。
-            if (isChapterBodyPath(guard.path) && guard.path.includes('/03-大纲与章节/正文/')) {
+            // 所有正文（长篇/短篇/剧本）必须走 BodyWriter：保留 frontmatter、标题、格式契约，
+            // 并在覆盖已有正文前生成版本备份；不能只限制长篇路径。
+            if (isChapterBodyPath(guard.path)) {
                 if (options?.append) throw new Error('正文不支持追加写入；请整篇提交或使用写作命令');
-                const match = guard.path.match(/\/03-大纲与章节\/正文\/(第\d+卷)\/第(\d+)章/);
-                if (!match) throw new Error(`无法识别正文章节路径：${guard.path}`);
+                const identity = resolveAgentBodyIdentity(guard.path);
+                if (!identity) throw new Error(resolveUiMessage(uiMessage('engineMsg.agent.bodyPathUnrecognized', 'Unrecognized chapter body path', { path: guard.path })));
                 await new BodyWriter({ app }).write({
                     path: guard.path,
                     raw: content,
-                    chapterNum: parseInt(match[2], 10),
-                    chapterName: `第${match[2]}章`,
-                    volume: match[1],
+                    ...identity,
                     project: projectIdFromPath(guard.path),
                     writingMode: 'manual',
                 });
@@ -691,7 +738,21 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             const chapters = getChaptersForProject(app, project);
             const target = chapters.find(entry => entry.chapter === chapterName || entry.title === chapterName);
             if (!target?.file) return { path: '', ok: false, error: '找不到该章节' };
-            await writeVaultText(app, target.file.path, content);
+            // 必须走 BodyWriter：旧实现直接 writeVaultText，覆盖前没有版本备份，
+            // 且绕过 frontmatter 保留/标题契约；确认框不能替代可回滚性。
+            const identity = resolveAgentBodyIdentity(target.file.path) ?? {
+                chapterNum: parseInt(String(target.chapter || '').match(/\d+/)?.[0] || '', 10) || undefined,
+                chapterName: target.chapter,
+                ...(target.title ? { title: target.title } : {}),
+                ...(target.volume ? { volume: target.volume } : {}),
+            };
+            await new BodyWriter({ app }).write({
+                path: target.file.path,
+                raw: content,
+                ...identity,
+                project: projectIdFromPath(target.file.path) || project,
+                writingMode: 'manual',
+            });
             return { path: target.file.path, ok: true };
         },
 

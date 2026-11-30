@@ -646,10 +646,9 @@ export class CommandUiExecutor implements CommandUiPort {
             case CommandIds.RENAME_PROJECT: {
                 const project = payload?.project
                     ?? this.deps.plugin.getWorkbenchContext()?.project
-                    ?? this.deps.plugin.getActiveProject()
-                    ?? this.deps.app.workspace.getActiveFile()?.path.split('/')[0];
+                    ?? this.deps.plugin.getActiveProject();
                 if (!project) {
-                    new Notice('请先打开项目中的文件');
+                    new Notice('请先打开一个项目（无法从当前文件定位项目目录）');
                     return true;
                 }
                 new RenameProjectModal(this.deps.app, project, undefined, {

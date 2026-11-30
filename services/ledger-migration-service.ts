@@ -28,12 +28,35 @@ export interface LedgerMigrationResult {
 /** ID 分配器 */
 export type LedgerIdAllocator = (type: 'timeline' | 'foreshadow', path: string) => Promise<string>;
 
-/**
- * 时间线/伏笔迁移服务。
- */
 /** 事务写入通道（由插件侧注入 FileTxService） */
 export interface LedgerWriteTx {
     run(project: string, writes: ReadonlyArray<{ path: string; content: string }>): Promise<unknown>;
+}
+
+/**
+ * 时间线/伏笔迁移服务。
+ */
+/** 台账卡片 ID 必须是单段安全键（会直接拼进文件名） */
+function isSafeLedgerId(id: string): boolean {
+    const value = String(id || '').trim();
+    if (!value || value.length > 80) return false;
+    if (value.includes('..') || /[:*?"<>|/]/.test(value)) return false;
+    for (const ch of value) { const code = ch.codePointAt(0) ?? 0; if (code < 32 || code === 127) return false; }
+    return true;
+}
+
+/**
+ * 把不合法的 card.id 标成临时 ID，交给统一分配器重编号，避免 ID 拼路径穿越目录。
+ *
+ * @param cards - 卡片
+ * @param prefix - 临时 ID 前缀
+ * @returns 安全卡片
+ */
+function normalizeLedgerIds<T extends { id: string }>(cards: T[], prefix: string): T[] {
+    const stamp = Date.now();
+    return cards.map((card, index) => (
+        isSafeLedgerId(card.id) ? card : { ...card, id: `${prefix}-${stamp}-${index}` }
+    ));
 }
 
 /**
@@ -71,7 +94,12 @@ export class LedgerMigrationService {
      * @returns 迁移结果
      */
     async migrate(project: string, dryRun = true): Promise<LedgerMigrationResult> {
-        const { plan, summary } = await this.plan(project);
+        const { plan: rawPlan, summary } = await this.plan(project);
+        const plan = {
+            ...rawPlan,
+            timelineCards: normalizeLedgerIds(rawPlan.timelineCards, 'EVT-TMP'),
+            foreshadowCards: normalizeLedgerIds(rawPlan.foreshadowCards, 'FSH-TMP'),
+        };
         const cards: string[] = [];
         const backups: string[] = [];
         const failures: LedgerMigrationResult['failures'] = [];

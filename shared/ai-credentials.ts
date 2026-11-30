@@ -56,6 +56,40 @@ export function resolveProviderApiKey(
 }
 
 /**
+ * 解析一次请求应使用的 API Key。
+ *
+ * 显式 `apiKey`（包括空串）优先：调用方为另一个端点传空 Key 时，绝不能回退到
+ * 当前供应商的 `settings.apiKey`，否则会把 A 的凭据发到 B 的主机。
+ * 未显式传 Key 时：目标端点与当前端点一致才允许用全局 `settings.apiKey`；
+ * 其它端点只认该供应商自己的 providerKeys，找不到就返回空串（fail-closed）。
+ *
+ * @param settings - 设置
+ * @param endpoint - 本次请求端点
+ * @param explicitApiKey - 调用方显式传入的 Key；`undefined` 表示未指定
+ * @returns 请求应使用的 Key（可能为空）
+ * @example
+ * resolveRequestApiKey(settings, providerB.endpoint, ''); // ''，绝不回退 A 的 Key
+ */
+export function resolveRequestApiKey(
+    settings: AiCredentialSettingsLike | undefined | null,
+    endpoint: string | undefined,
+    explicitApiKey?: string,
+): string {
+    const explicit = explicitApiKey !== undefined ? String(explicitApiKey).trim() : undefined;
+    const target = String(endpoint || '').trim();
+    const current = String(settings?.apiEndpoint || '').trim();
+    const providerKey = resolveProviderApiKey(settings, target);
+    const normalize = (value: string): string => value.replace(/\/+$/, '').toLowerCase();
+    const sameEndpoint = !!current && !!target && normalize(current) === normalize(target);
+    if (!sameEndpoint) {
+        // 另一端点：显式空串必须保持空（fail-closed），未指定则只认该供应商自己的 Key。
+        return explicit !== undefined ? explicit : providerKey;
+    }
+    // 当前端点：显式非空优先；显式空串/未指定时允许全局 Key 兜底（旧行为）。
+    return explicit || String(settings?.apiKey || '').trim() || providerKey;
+}
+
+/**
  * 密钥是否以密文形式存在且当前未解锁（用于给出「请先解锁口令」而不是「请先配置密钥」）。
  *
  * @param settings - 设置

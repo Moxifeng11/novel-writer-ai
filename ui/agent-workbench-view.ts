@@ -1246,7 +1246,7 @@ export class AgentWorkbenchView extends ItemView {
                 extraTools: () => [
                     ...this.mcpToolsCache,
                     ...createSkillTools(() => this.skillService.list()),
-                    ...createAttachmentTools(() => new AttachmentService(this.app)),
+                    ...createAttachmentTools(() => new AttachmentService(this.app), () => this.resolveActiveProject() || ''),
                     ...createContextTools(
                         () => this.contextSessionService(),
                         () => this.resolveActiveProject() || '',

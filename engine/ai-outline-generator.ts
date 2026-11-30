@@ -1,13 +1,10 @@
 
-import { TFile, TFolder } from 'obsidian';
-import { isVolumeOutlineFileName } from '@/shared/paths';
 import NovelWriterPlugin from '@/main';
 import { OUTLINE_TABLE_HEADER } from '@/shared/format-constants';
 import { WORLDVIEW_SLICE } from '@/shared/thresholds';
 import type { OutlineSettings, WorldElements } from './ai-types';
 import { AIApiClient } from './ai-api-client';
 import type { APIResponse } from './ai-engine';
-import { pjControlDir, pjVolumeOutlineDir } from '@/shared/paths';
 import {
     OUTLINE_VOLUME_REQUIRED_KEYS,
     buildBlueprintRepairHint,
@@ -37,7 +34,6 @@ import {
 } from './cross-volume-outline-validator';
 import { CrossVolumeIntegrator, type CrossVolumeSnapshot } from './cross-volume-integration';
 import { createLogger } from '@/shared/logger';
-import { trashVaultEntry } from '@/shared/file-removal';
 
 const log = createLogger('AiOutlineGenerator');
 
@@ -274,6 +270,7 @@ ${previousSummaries}
      * @param existingWorldElements - 已有世界要素
      * @param customPrompt - 自定义提示词
      * @param onProgress - 进度回调
+     * @param project - 目标项目（只认显式传入，不用活动项目兜底）
      * @returns 大纲文本
      */
     async generateOutline(
@@ -281,7 +278,8 @@ ${previousSummaries}
         settings: OutlineSettings,
         existingWorldElements?: WorldElements,
         customPrompt?: string,
-        onProgress?: (phase: string, current: number, total: number) => void
+        onProgress?: (phase: string, current: number, total: number) => void,
+        project?: string,
     ): Promise<APIResponse> {
         // 设置归一化：volumes / wordsPerChapter / totalChapters 全部落入合法域，
         // 从根上排除除零、每卷 0 章、章号总数与规划值脱节等边界问题。
@@ -290,60 +288,14 @@ ${previousSummaries}
         const totalChapters = norm.totalChapters;
         const storyContext = String(settings.storyContext || '').trim();
 
-        // Phase -1: 清除旧卷数据（重新生成时）——清理失败不阻断生成
-        const project = this.plugin.getActiveProject();
-        if (project) {
-            try {
-                const volumesPath = pjVolumeOutlineDir(project);
-                const volumesDir = this.plugin.app.vault.getAbstractFileByPath(volumesPath);
-                if (volumesDir instanceof TFolder) {
-                    const volumeFiles = volumesDir.children.filter(
-                        (child): child is TFile => child instanceof TFile && isVolumeOutlineFileName(child.name),
-                    );
-                    // 重新生成前先备份旧大纲；备份失败时保留旧文件，避免 AI 失败后旧规划直接消失。
-                    // writeVolumeOutlines 会在新内容成功生成后清理残留旧卷，因此保留文件不会污染最终结果。
-                    let backupOk = true;
-                    if (volumeFiles.length > 0) {
-                        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-                        const backupPath = `${pjControlDir(project)}/分卷大纲备份_${stamp}.md`;
-                        try {
-                            const parts: string[] = [];
-                            for (const file of volumeFiles) {
-                                parts.push(`# ${file.basename}
-
-${await this.plugin.app.vault.read(file)}`);
-                            }
-                            await this.plugin.app.vault.create(backupPath, parts.join('\n\n---\n\n'));
-                            this.notifier.showNotice(`已备份旧分卷大纲：${backupPath}`, 5000);
-                        } catch (backupError) {
-                            backupOk = false;
-                            log.warn('[小说工坊] 旧分卷大纲备份失败，保留旧文件不删除:', backupError);
-                        }
-                    }
-                    if (backupOk) {
-                        log.info('[小说工坊] 递进式大纲 - Phase -1: 清除旧卷数据');
-                        // v4.27 修复：只删本插件生成的 `*_分卷大纲.md`。
-                        // 旧实现删除该目录**全部** children（含用户自建笔记），
-                        // 而备份只含大纲文件——非大纲文件会被永久删除且无备份。
-                        for (const child of volumesDir.children) {
-                            if (child instanceof TFile && isVolumeOutlineFileName(child.name)) {
-                                await trashVaultEntry(this.plugin.app, child);
-                            }
-                        }
-                    }
-                }
-            } catch (e) {
-                log.warn('[小说工坊] Phase -1 清理旧卷失败，继续生成:', e);
-            }
-        }
-
-        // Phase 0: 扫描已有项目状态
+        // Phase 0: 扫描已有项目状态（只认调用方显式传入的项目，禁止用活动项目兜底）
+        const targetProject = String(project || '').trim();
         let existingSnapshot: CrossVolumeSnapshot | undefined;
-        if (project) {
+        if (targetProject) {
             log.info('[小说工坊] 递进式大纲 - Phase 0: 扫描跨卷状态');
             const integrator = new CrossVolumeIntegrator(this.plugin.app, this.notifier);
             try {
-                existingSnapshot = await integrator.getSnapshotData(project);
+                existingSnapshot = await integrator.getSnapshotData(targetProject);
                 log.info(`[小说工坊] Phase 0 完成: 人物${existingSnapshot.characters.length} 势力${existingSnapshot.factions.length} 伏笔${existingSnapshot.foreshadows.length} 时间线${existingSnapshot.timeline.length}`);
             } catch (e) {
                 log.warn('[小说工坊] Phase 0 扫描失败，继续生成:', e);

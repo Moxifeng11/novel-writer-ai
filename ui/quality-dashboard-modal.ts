@@ -31,6 +31,8 @@ import { pjStepDir } from '@/shared/paths';
 import { DEVIATION_CHARACTER_INFO_TTL_MS } from '@/shared/thresholds';
 import { stripFrontmatter } from '@/utils/helpers';
 import { createLogger } from '@/shared/logger';
+import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
+import { showErrorNotice } from '@/ui/components/notice-helpers';
 
 const log = createLogger('QualityDashboard');
 const CHAPTER_OUTLINE_MAX_CHARS = 1200;
@@ -450,19 +452,27 @@ export class QualityDashboardModal extends Modal {
             const ignoreBtn = row.createEl('button', { text: '忽略', cls: 'nw-btn nw-btn-secondary' });
 
             confirmBtn.onclick = async () => {
-                await factIndex.confirm(fact.id);
-                row.remove();
-                if (factIndex.listPending().length === 0) {
-                    panel.empty();
-                    panel.createEl('p', { text: '✅ 全部事实已处理' });
+                try {
+                    await factIndex.confirm(fact.id);
+                    row.remove();
+                    if (factIndex.listPending().length === 0) {
+                        panel.empty();
+                        panel.createEl('p', { text: '✅ 全部事实已处理' });
+                    }
+                } catch (e) {
+                    showErrorNotice(e instanceof Error ? e.message : String(e), { title: resolveUiMessage(uiMessage('engineMsg.quality.factWriteFailed', 'Failed to write fact')), timeout: 8000 });
                 }
             };
             ignoreBtn.onclick = async () => {
-                await factIndex.ignore(fact.id);
-                row.remove();
-                if (factIndex.listPending().length === 0) {
-                    panel.empty();
-                    panel.createEl('p', { text: '✅ 全部事实已处理' });
+                try {
+                    await factIndex.ignore(fact.id);
+                    row.remove();
+                    if (factIndex.listPending().length === 0) {
+                        panel.empty();
+                        panel.createEl('p', { text: '✅ 全部事实已处理' });
+                    }
+                } catch (e) {
+                    showErrorNotice(e instanceof Error ? e.message : String(e), { title: resolveUiMessage(uiMessage('engineMsg.quality.factStateSaveFailed', 'Failed to save fact state')), timeout: 8000 });
                 }
             };
         }

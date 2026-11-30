@@ -7,6 +7,7 @@
  */
 
 import type { FileSystemPort } from '@/shared/file-system-port';
+import { createLogger } from '@/shared/logger';
 import {
     pjFactIndexFile,
     pjCharFile,
@@ -20,6 +21,8 @@ import type {
     PendingFact,
     FactCategory,
 } from './fact-index-manager';
+
+const log = createLogger('VaultFactStorage');
 
 const CATEGORY_LABELS: Record<FactCategory, string> = {
     character: '人物',
@@ -39,12 +42,21 @@ export class VaultFactStorage implements FactStoragePort {
       * @returns PersistedFactIndex 或 null
      */
     async load(): Promise<PersistedFactIndex | null> {
+        if (!(await this.fs.exists(this.indexPath))) return null;
+        // 读取失败不能当「空队列」：上层据此覆盖写会把 confirmed 事实整表丢掉。
+        // 只有解析失败（明确损坏）才归档后按空队列重建；IO 失败必须抛给调用方。
+        const content = await this.fs.read(this.indexPath);
         try {
-            if (!(await this.fs.exists(this.indexPath))) return null;
-            const content = await this.fs.read(this.indexPath);
             return JSON.parse(content) as PersistedFactIndex;
-        } catch {
-            return null; // 文件缺失/损坏时回退空队列，不崩溃
+        } catch (error) { // silent-ok: JSON 解析失败已尝试归档，按空索引重建；IO 读失败在 try 外抛出
+            const backup = `${this.indexPath}.corrupt-${Date.now()}`;
+            try {
+                await this.fs.rename(this.indexPath, backup);
+            } catch (renameError) { // silent-ok: 归档失败不改写也不删除原文件，保留现场
+                log.warn('[VaultFactStorage] 损坏的事实索引归档失败:', backup, renameError);
+            }
+            log.warn('[VaultFactStorage] 事实索引损坏，已归档并重建:', backup, error);
+            return null;
         }
     }
 
@@ -75,7 +87,8 @@ export class VaultFactWriter implements FactWriter {
      */
     async writeFact(fact: PendingFact): Promise<void> {
         const path = this.targetPath(fact);
-        const existing = await this.safeRead(path);
+        // 不存在才允许从空串起步；读取失败必须抛错，不能把人物卡/世界观覆盖成只剩一条事实。
+        const existing = (await this.fs.exists(path)) ? await this.fs.read(path) : '';
         const section = [
             '',
             `## 已确认事实：${fact.name}`,
@@ -98,13 +111,6 @@ export class VaultFactWriter implements FactWriter {
         }
     }
 
-    private async safeRead(path: string): Promise<string | null> {
-        try {
-            return await this.fs.read(path);
-        } catch {
-            return null;
-        }
-    }
 }
 
 /**

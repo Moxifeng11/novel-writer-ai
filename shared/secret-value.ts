@@ -60,7 +60,7 @@ export function isSensitiveHeader(name: string, value?: string): boolean {
     const lower = String(name || '').trim().toLowerCase();
     if (!lower) return false;
     if (SENSITIVE_HEADER_NAMES.has(lower)) return true;
-    if (/(^|[-_])(token|secret|password|credential|api[-_]?key)([-_]|$)/i.test(lower)) return true;
+    if (/(^|[-_])(token|secret|password|credential|api[-_]?key|auth|key)([-_]|$)/i.test(lower)) return true;
     if (typeof value === 'string' && /^(?:bearer|basic|token)\s+\S+/i.test(value.trim())) return true;
     return false;
 }

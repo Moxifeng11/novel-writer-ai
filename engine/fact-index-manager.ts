@@ -11,10 +11,6 @@
  * - 纯逻辑队列管理，零 AI、零 Obsidian 依赖
  */
 
-import { createLogger } from '@/shared/logger';
-
-const log = createLogger('FactIndexManager');
-
 /** 事实类别 */
 export type FactCategory = 'character' | 'world' | 'plot';
 
@@ -84,14 +80,12 @@ export class FactIndexManager {
     /** 启动时从落盘恢复（幂等） */
     async load(): Promise<void> {
         if (this.loaded) return;
-        try {
-            const data = await this.storage.load();
-            if (data) {
-                this.pending = Array.isArray(data.pending) ? data.pending : [];
-                this.confirmed = Array.isArray(data.confirmed) ? data.confirmed : [];
-            }
-        } catch (e) {
-            log.warn('[FactIndexManager] 事实索引加载失败，使用空队列:', e);
+        // 读取失败必须抛给调用方：若在这里降级为空队列，下一次 persist 会把磁盘上
+        // 已确认事实整表覆盖掉。损坏文件由 storage 负责归档后返回 null。
+        const data = await this.storage.load();
+        if (data) {
+            this.pending = Array.isArray(data.pending) ? data.pending : [];
+            this.confirmed = Array.isArray(data.confirmed) ? data.confirmed : [];
         }
         this.loaded = true;
     }
@@ -202,15 +196,12 @@ export class FactIndexManager {
     }
 
     private async persist(): Promise<void> {
-        try {
-            await this.storage.save({
-                version: FACT_INDEX_VERSION,
-                pending: this.pending,
-                confirmed: this.confirmed,
-                updatedAt: Date.now(),
-            });
-        } catch (e) {
-            log.warn('[FactIndexManager] 事实索引落盘失败（内存态仍可用）:', e);
-        }
+        // 落盘失败必须上抛：静默吞掉会让 UI 显示成功、重启后事实/确认状态丢失。
+        await this.storage.save({
+            version: FACT_INDEX_VERSION,
+            pending: this.pending,
+            confirmed: this.confirmed,
+            updatedAt: Date.now(),
+        });
     }
 }

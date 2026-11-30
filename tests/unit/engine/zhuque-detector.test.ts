@@ -56,6 +56,14 @@ describe('ZhuqueDetector', () => {
         expect(mockRequestJson).not.toHaveBeenCalled();
     });
 
+    it('密文 apiKey：按锁定态返回不可用，不发请求', async () => {
+        const d = new ZhuqueDetector({ enabled: true, apiKey: 'aes256v2:1:s:i:ct' });
+        const r = await d.detect('这是一段足够长的待检测文本，用于通过最短长度检查，需要超过五十个字符才能进入检测流程。这里再补一些内容确保长度足够，比如描写天气、人物动作、环境细节等等，总之要够长才行。');
+        expect(r.available).toBe(false);
+        expect(r.reason).toContain('加密锁定');
+        expect(mockRequestJson).not.toHaveBeenCalled();
+    });
+
     it('无 apiKey 时返回不可用，不发请求', async () => {
         const d = new ZhuqueDetector({ enabled: true, apiKey: '' });
         const r = await d.detect('这是一段足够长的待检测文本，用于通过最短长度检查，需要超过五十个字符才能进入检测流程。这里再补一些内容确保长度足够，比如描写天气、人物动作、环境细节等等，总之要够长才行。');

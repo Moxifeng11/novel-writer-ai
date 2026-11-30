@@ -11,9 +11,13 @@ import type { AttachmentService } from '@/services/attachment-service';
  * 创建附件工具集。
  *
  * @param getService - 取附件服务
+ * @param getProject - 当前项目 resolver（附件只允许该项目目录）
  * @returns 工具数组
  */
-export function createAttachmentTools(getService: () => AttachmentService | null): HarnessTool[] {
+export function createAttachmentTools(
+    getService: () => AttachmentService | null,
+    getProject: () => string = () => '',
+): HarnessTool[] {
     return [
         {
             name: 'read_attachment',
@@ -28,13 +32,22 @@ export function createAttachmentTools(getService: () => AttachmentService | null
             execute: async (args) => {
                 const service = getService();
                 if (!service) return { ok: false, content: '当前环境不支持读取附件' };
+                const project = String(getProject() || '').trim();
+                if (!project) return { ok: false, content: '请先选择项目，附件读取仅限当前项目目录' };
                 const path = String(args.path || '').trim();
-                const result = await service.read(path);
+                const result = await service.read(path, { project });
                 if (!result) return { ok: false, content: `找不到附件「${path}」` };
                 if (result.kind === 'text' && typeof result.text === 'string') {
                     return {
                         ok: true,
                         content: `【${result.path}】（${result.size} 字节）\n${result.text}`,
+                        data: { path: result.path, kind: result.kind, size: result.size },
+                    };
+                }
+                if (result.truncated) {
+                    return {
+                        ok: false,
+                        content: `附件「${result.path}」为 ${result.size} 字节，超过单次读取上限（512KB），请拆分后再读取。`,
                         data: { path: result.path, kind: result.kind, size: result.size },
                     };
                 }

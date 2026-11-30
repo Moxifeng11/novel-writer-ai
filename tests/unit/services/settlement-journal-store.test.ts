@@ -50,6 +50,18 @@ describe('SettlementJournalStore', () => {
         expect(await store.listPending()).toEqual([]);
     });
 
+    it('markCommitted 后再次 save 仍保留 committed，恢复入口不会误回滚', async () => {
+        const { app, store } = make();
+        const path = `${PROJECT}/04-项目总控/事务/结算回滚-第6章.json`;
+        await store.save('第6章', [{ kind: 'append-marker', path: `${PROJECT}/a.md`, marker: 'x' }]);
+        await store.markCommitted('第6章');
+        await store.save('第6章', [{ kind: 'append-marker', path: `${PROJECT}/a.md`, marker: 'y' }]);
+
+        const raw = await app.vault.adapter.read(path);
+        expect(JSON.parse(raw).committed).toBe(true);
+        expect(await store.load('第6章')).toBeNull();
+    });
+
     it('越界路径的日志不加载，并改名 .invalid 留档', async () => {
         const { app, store } = make();
         const journalPath = `${PROJECT}/04-项目总控/事务/结算回滚-第4章.json`;

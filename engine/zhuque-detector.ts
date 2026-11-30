@@ -1,4 +1,5 @@
 import { requestJson } from '@/shared/http-transport';
+import { isStoredCiphertext, usableSecret } from '@/shared/secret-value';
 
 /**
  * zhuque-detector.ts — 朱雀 AIGC 检测（腾讯 EdgeOne Makers API）
@@ -158,7 +159,12 @@ export class ZhuqueDetector {
      */
     async detect(text: string): Promise<ZhuqueResult> {
         if (!this.options.enabled) return unavailable('朱雀检测未启用（设置 → 拆解引擎 → 朱雀检测）', text.length);
-        if (!this.options.apiKey) return unavailable('缺少 MAKERS_MODELS_KEY', text.length);
+        const rawKey = String(this.options.apiKey || '').trim();
+        if (isStoredCiphertext(rawKey)) {
+            return unavailable('MAKERS_MODELS_KEY 处于加密锁定状态，请先解锁口令', text.length);
+        }
+        const apiKey = usableSecret(rawKey);
+        if (!apiKey) return unavailable('缺少 MAKERS_MODELS_KEY', text.length);
         const trimmed = text.trim();
         if (trimmed.length < 50) return unavailable('文本过短（<50 字），检测无意义', trimmed.length);
 
@@ -176,7 +182,7 @@ export class ZhuqueDetector {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    Authorization: `Bearer ${this.options.apiKey}`,
+                    Authorization: `Bearer ${apiKey}`,
                 },
                 body: JSON.stringify({ text: input, is_merge: true }),
                 timeoutMs: this.options.timeoutMs,

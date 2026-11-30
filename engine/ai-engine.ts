@@ -236,6 +236,7 @@ export class AIEngine {
      * @param project - 项目（路径或对象）
      * @param genre - 参数
      * @param onProgress - 参数
+     * @param project - 目标项目（只认显式传入，不用活动项目兜底）
      * @returns 生成结果
      */
     async generateWorldviewForProject(app: App, project: string, genre?: string, onProgress?: (phase: string, module?: string) => void): Promise<WorldviewGenerationResult> {
@@ -293,6 +294,7 @@ export class AIEngine {
      * @param existingWorldElements - 参数
      * @param customPrompt - 参数
      * @param onProgress - 参数
+     * @param project - 目标项目（显式传入，禁止内部读活动项目）
      * @returns API 响应
      */
     async generateOutline(
@@ -300,9 +302,10 @@ export class AIEngine {
         settings: OutlineSettings,
         existingWorldElements?: WorldElements,
         customPrompt?: string,
-        onProgress?: (phase: string, current: number, total: number) => void
+        onProgress?: (phase: string, current: number, total: number) => void,
+        project?: string,
     ): Promise<APIResponse> {
-        return this.outlineGen.generateOutline(worldview, settings, existingWorldElements, customPrompt, onProgress);
+        return this.outlineGen.generateOutline(worldview, settings, existingWorldElements, customPrompt, onProgress, project);
     }
 
     /**

@@ -95,3 +95,42 @@ describe('FactIndexManager 端到端（vault 接线）', () => {
         expect(mgr2.listPending().length).toBe(1); // 剩余 world 事实仍 pending
     });
 });
+
+describe('VaultFactStorage / VaultFactWriter — 失败关闭', () => {
+    it('索引读取失败时向调用方抛错，而不是当成空队列', async () => {
+        const fs = new MockFileSystem();
+        fs.setFile(INDEX_PATH, '{"version":1,"pending":[],"confirmed":[]}');
+        const original = fs.read.bind(fs);
+        fs.read = async (path: string) => {
+            if (path === INDEX_PATH) throw new Error('EACCES');
+            return original(path);
+        };
+        const storage = new VaultFactStorage(fs, INDEX_PATH);
+        await expect(storage.load()).rejects.toThrow('EACCES');
+    });
+
+    it('人物卡读取失败时拒绝写入，原文件保持不变', async () => {
+        const fs = new MockFileSystem();
+        const path = `${PROJECT}/01-世界架构/人物/林晚.md`;
+        fs.setFile(path, '原人物卡内容');
+        const original = fs.read.bind(fs);
+        fs.read = async (p: string) => {
+            if (p === path) throw new Error('EBUSY');
+            return original(p);
+        };
+        const writer = new VaultFactWriter(fs, PROJECT);
+
+        await expect(writer.writeFact(makeFact())).rejects.toThrow('EBUSY');
+        expect(await original(path)).toBe('原人物卡内容');
+    });
+
+    it('损坏索引会归档为 .corrupt 留档', async () => {
+        const fs = new MockFileSystem();
+        fs.setFile(INDEX_PATH, 'not-json');
+        const storage = new VaultFactStorage(fs, INDEX_PATH);
+        expect(await storage.load()).toBeNull();
+        expect(await fs.exists(INDEX_PATH)).toBe(false);
+        const archived = await fs.listFiles(INDEX_PATH.slice(0, INDEX_PATH.lastIndexOf('/')));
+        expect(archived.some(file => file.path.includes('事实索引.json.corrupt-'))).toBe(true);
+    });
+});

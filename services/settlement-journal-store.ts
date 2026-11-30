@@ -42,6 +42,9 @@ export interface SettlementJournalPayload {
  * 结算日志落盘服务（单章一个文件，避免并发章节互相覆盖）。
  */
 export class SettlementJournalStore {
+    /** 已在本次会话标记 committed 的章节（后续 save 必须保留标记，不能覆盖掉） */
+    private readonly committedChapters = new Set<string>();
+
     /**
      * @param app - Obsidian 应用
      * @param project - 项目路径
@@ -64,7 +67,13 @@ export class SettlementJournalStore {
             await this.clear(chapterName);
             return;
         }
-        const payload: SettlementJournalPayload = { version: 1, chapterName, startedAt: Date.now(), entries: [...entries] };
+        const payload: SettlementJournalPayload = {
+            version: 1,
+            chapterName,
+            startedAt: Date.now(),
+            entries: [...entries],
+            ...(this.committedChapters.has(chapterName) ? { committed: true } : {}),
+        };
         const dir = path.split('/').slice(0, -1).join('/');
         if (dir && !this.app.vault.getAbstractFileByPath(dir)) {
             await this.app.vault.createFolder(dir).catch(() => undefined); // silent-ok: 已存在时忽略
@@ -81,6 +90,7 @@ export class SettlementJournalStore {
      * @returns 完成 Promise
      */
     async clear(chapterName: string): Promise<void> {
+        this.committedChapters.delete(chapterName);
         const path = this.pathOf(chapterName);
         const file = this.app.vault.getAbstractFileByPath(path);
         if (file instanceof TFile) await hardDeleteVaultPath(this.app, file.path);
@@ -96,6 +106,7 @@ export class SettlementJournalStore {
      * @returns 完成 Promise
      */
     async markCommitted(chapterName: string): Promise<void> {
+        this.committedChapters.add(chapterName);
         const path = this.pathOf(chapterName);
         const file = this.app.vault.getAbstractFileByPath(path);
         if (!(file instanceof TFile)) return;

@@ -8,6 +8,8 @@ import { App, TFolder } from 'obsidian';
 import { pjProjectMeta, pjWorldview } from '@/shared/paths';
 import { projectDisplayName } from '@/domains/kernel/project-locator';
 import { isSafeProjectFolderName } from '@/shared/project-name';
+import { MODE_LIBRARY_ROOT_LIST } from '@/shared/creation-mode';
+import { NON_PROJECT_ROOTS } from '@/shared/project-catalog';
 import { writeVaultText } from '@/shared/file-system-port';
 import { withWriteLock } from '@/shared/write-lock';
 import { ProjectScopedStateService, type ProjectScopedStateDeps, type ProjectScopedStateReport } from './project-scoped-state-service';
@@ -43,6 +45,12 @@ export class ProjectRenameService {
      */
     async rename(oldProject: string, newName: string): Promise<ProjectRenameResult> {
         const warnings: string[] = [];
+        // 防御：项目名兜底曾可能取到「长篇小说」这类库根；重命名库根会波及全部项目。
+        const oldSegments = String(oldProject || '').split('/').filter(Boolean);
+        if (oldSegments.length === 1
+            && (MODE_LIBRARY_ROOT_LIST.includes(oldSegments[0]) || NON_PROJECT_ROOTS.has(oldSegments[0]))) {
+            throw new Error(`拒绝重命名模式库/非项目根目录：${oldProject}`);
+        }
         const safeName = String(newName || '').trim();
         if (!isSafeProjectFolderName(safeName)) {
             throw new Error(`项目名称不合法：${JSON.stringify(newName)}`);

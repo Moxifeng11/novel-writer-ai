@@ -611,6 +611,17 @@ export class SettlementEngine {
         chapterName?: string,
         dryRun = false,
     ): Promise<{ chapters: Array<{ chapterName: string; entries: number; reverted: number; failed: number; cleared: boolean }> }> {
+        // 与正常结算共用项目级锁：否则恢复的旧快照会覆盖正在写入的结算，
+        // 运行中的结算也可能在恢复清日志后把日志重新写回，形成半回滚。
+        return withWriteLock(`settlement:${project}`, () =>
+            this.recoverInterruptedSettlementUnlocked(project, chapterName, dryRun));
+    }
+
+    private async recoverInterruptedSettlementUnlocked(
+        project: string,
+        chapterName?: string,
+        dryRun = false,
+    ): Promise<{ chapters: Array<{ chapterName: string; entries: number; reverted: number; failed: number; cleared: boolean }> }> {
         const store = new SettlementJournalStore(this.app, project);
         const targets = chapterName ? [chapterName] : await store.listPending();
         const results: Array<{ chapterName: string; entries: number; reverted: number; failed: number; cleared: boolean }> = [];

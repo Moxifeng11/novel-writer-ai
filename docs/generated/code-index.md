@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 369 | 151072 | 1999 | 1564 | 78% |
-| `services/` | 68 | 20356 | 304 | 211 | 69% |
-| `shared/` | 291 | 59564 | 2510 | 1917 | 76% |
+| `engine/` | 369 | 151064 | 1999 | 1564 | 78% |
+| `services/` | 68 | 20422 | 304 | 211 | 69% |
+| `shared/` | 291 | 59603 | 2511 | 1918 | 76% |
 | `core/` | 7 | 3524 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 317 | 116707 | 1214 | 962 | 79% |
+| `ui/` | 317 | 116777 | 1214 | 962 | 79% |
 
 ## 文件清单
 
@@ -43,7 +43,7 @@
 | `engine/agent/conversation-engine.ts` | 1267 | 1 | 1 |
 | `engine/agent/harness/agent-adapter.ts` | 83 | 2 | 1 |
 | `engine/agent/harness/agent-loop.ts` | 643 | 6 | 6 |
-| `engine/agent/harness/attachment-tools.ts` | 50 | 1 | 1 |
+| `engine/agent/harness/attachment-tools.ts` | 63 | 1 | 1 |
 | `engine/agent/harness/context-fit.ts` | 137 | 6 | 6 |
 | `engine/agent/harness/context-tools.ts` | 75 | 1 | 1 |
 | `engine/agent/harness/creation-plan.ts` | 73 | 6 | 6 |
@@ -70,15 +70,15 @@
 | `engine/agent/harness/tool-registry.ts` | 307 | 5 | 2 |
 | `engine/agent/harness/tool-result-pruner.ts` | 67 | 5 | 5 |
 | `engine/ai-api-client-shared.ts` | 86 | 6 | 5 |
-| `engine/ai-api-client.ts` | 1188 | 2 | 2 |
-| `engine/ai-api-stream.ts` | 1133 | 3 | 2 |
+| `engine/ai-api-client.ts` | 1187 | 2 | 2 |
+| `engine/ai-api-stream.ts` | 1131 | 3 | 2 |
 | `engine/ai-batch-entity-generator.ts` | 577 | 1 | 1 |
 | `engine/ai-chapter-helpers.ts` | 89 | 1 | 1 |
 | `engine/ai-character-generator.ts` | 426 | 1 | 1 |
-| `engine/ai-engine.ts` | 468 | 4 | 2 |
+| `engine/ai-engine.ts` | 471 | 4 | 2 |
 | `engine/ai-entity-generator.ts` | 227 | 1 | 1 |
 | `engine/ai-lexicon.ts` | 97 | 3 | 3 |
-| `engine/ai-outline-generator.ts` | 1430 | 1 | 1 |
+| `engine/ai-outline-generator.ts` | 1382 | 1 | 1 |
 | `engine/ai-scene-expander.ts` | 286 | 2 | 2 |
 | `engine/ai-scene-generator.ts` | 302 | 2 | 2 |
 | `engine/ai-types.ts` | 93 | 6 | 6 |
@@ -198,8 +198,8 @@
 | `engine/export/epub-builder.ts` | 420 | 7 | 7 |
 | `engine/export/manuscript-compiler.ts` | 288 | 12 | 12 |
 | `engine/export/zip-writer.ts` | 157 | 4 | 4 |
-| `engine/fact-index-manager.ts` | 217 | 9 | 2 |
-| `engine/fact-index-vault.ts` | 119 | 3 | 2 |
+| `engine/fact-index-manager.ts` | 208 | 9 | 2 |
+| `engine/fact-index-vault.ts` | 125 | 3 | 2 |
 | `engine/fingerprint-extractor.ts` | 599 | 5 | 5 |
 | `engine/fingerprint-stats.ts` | 127 | 4 | 4 |
 | `engine/foreshadow-config-manager.ts` | 310 | 2 | 1 |
@@ -223,10 +223,10 @@
 | `engine/harness/single-call-runner.ts` | 222 | 7 | 7 |
 | `engine/harness/structured-output.ts` | 118 | 6 | 6 |
 | `engine/harness/tool-registry.ts` | 153 | 6 | 6 |
-| `engine/harness/trend-research-service.ts` | 328 | 9 | 9 |
+| `engine/harness/trend-research-service.ts` | 335 | 9 | 9 |
 | `engine/harness/true-random.ts` | 8 | 0 | 0 |
 | `engine/heavy-task-worker-manager.ts` | 315 | 2 | 2 |
-| `engine/image-generation-service.ts` | 143 | 4 | 2 |
+| `engine/image-generation-service.ts` | 149 | 4 | 2 |
 | `engine/incremental-result-aggregator.ts` | 1707 | 3 | 3 |
 | `engine/knowledge-base-config.ts` | 524 | 5 | 5 |
 | `engine/knowledge-injector.ts` | 2261 | 13 | 7 |
@@ -351,7 +351,7 @@
 | `engine/segment-aware-breakdown.ts` | 161 | 3 | 3 |
 | `engine/semantic-analyzer.ts` | 1342 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
-| `engine/settlement-engine.ts` | 2393 | 3 | 3 |
+| `engine/settlement-engine.ts` | 2404 | 3 | 3 |
 | `engine/settlement/markdown-table-utils.ts` | 125 | 6 | 6 |
 | `engine/settlement/report-parser.ts` | 214 | 4 | 4 |
 | `engine/settlement/settle-context.ts` | 136 | 2 | 2 |
@@ -407,10 +407,10 @@
 | `engine/world-state-snapshot.ts` | 199 | 6 | 6 |
 | `engine/writing-profile.ts` | 566 | 8 | 8 |
 | `engine/writing-quality-engine.ts` | 1376 | 14 | 13 |
-| `engine/zhuque-detector.ts` | 253 | 5 | 2 |
+| `engine/zhuque-detector.ts` | 259 | 5 | 2 |
 | `services/api-connectivity-service.ts` | 454 | 9 | 9 |
 | `services/assertion-context-service.ts` | 78 | 3 | 2 |
-| `services/attachment-service.ts` | 103 | 2 | 1 |
+| `services/attachment-service.ts` | 122 | 2 | 1 |
 | `services/backup-center-service.ts` | 182 | 4 | 1 |
 | `services/baseline-probe-service.ts` | 226 | 4 | 1 |
 | `services/canon-research-service.ts` | 876 | 12 | 10 |
@@ -435,7 +435,7 @@
 | `services/knowledge-base-manager.ts` | 1762 | 6 | 4 |
 | `services/knowledge-migration-service.ts` | 222 | 4 | 1 |
 | `services/knowledge-original-chunker.ts` | 135 | 4 | 4 |
-| `services/ledger-migration-service.ts` | 267 | 4 | 1 |
+| `services/ledger-migration-service.ts` | 295 | 4 | 1 |
 | `services/local-model-probe.ts` | 185 | 6 | 5 |
 | `services/memory-graph-service.ts` | 246 | 2 | 2 |
 | `services/model-discovery.ts` | 442 | 5 | 5 |
@@ -445,7 +445,7 @@
 | `services/post-generation-check-service.ts` | 221 | 2 | 2 |
 | `services/project-health-service.ts` | 223 | 5 | 2 |
 | `services/project-index-service.ts` | 242 | 1 | 1 |
-| `services/project-rename-service.ts` | 136 | 2 | 2 |
+| `services/project-rename-service.ts` | 144 | 2 | 2 |
 | `services/project-scoped-state-service.ts` | 463 | 3 | 3 |
 | `services/project-standard-service.ts` | 68 | 3 | 1 |
 | `services/prompt-manager.ts` | 880 | 6 | 5 |
@@ -459,7 +459,7 @@
 | `services/scene-loop-body-service.ts` | 201 | 3 | 1 |
 | `services/scene-retrieval-service.ts` | 157 | 4 | 1 |
 | `services/session-preset-service.ts` | 85 | 2 | 1 |
-| `services/settlement-journal-store.ts` | 204 | 2 | 1 |
+| `services/settlement-journal-store.ts` | 215 | 2 | 1 |
 | `services/setup-readiness-service.ts` | 287 | 5 | 1 |
 | `services/skill-service.ts` | 74 | 1 | 1 |
 | `services/synopsis-store.ts` | 364 | 5 | 5 |
@@ -479,7 +479,7 @@
 | `shared/abortable.ts` | 40 | 1 | 1 |
 | `shared/action-contract.ts` | 311 | 14 | 13 |
 | `shared/adaptive-debounce-manager.ts` | 315 | 2 | 2 |
-| `shared/ai-credentials.ts` | 96 | 4 | 4 |
+| `shared/ai-credentials.ts` | 130 | 5 | 5 |
 | `shared/ai-task-profile.ts` | 133 | 5 | 3 |
 | `shared/annotation-marker.ts` | 130 | 5 | 4 |
 | `shared/api-error-display.ts` | 99 | 3 | 3 |
@@ -542,7 +542,7 @@
 | `shared/embedding-provider.ts` | 43 | 4 | 4 |
 | `shared/emotion-plan-parse.ts` | 78 | 2 | 2 |
 | `shared/endpoint-key.ts` | 30 | 1 | 1 |
-| `shared/engine-msg-codes.ts` | 154 | 2 | 1 |
+| `shared/engine-msg-codes.ts` | 159 | 2 | 1 |
 | `shared/engine-names.ts` | 57 | 1 | 1 |
 | `shared/entity-audit.ts` | 96 | 4 | 4 |
 | `shared/entity-field-mappings.ts` | 223 | 10 | 10 |
@@ -824,7 +824,7 @@
 | `ui/co-writing/text-diff.ts` | 135 | 5 | 2 |
 | `ui/co-writing/word-goal.ts` | 116 | 5 | 3 |
 | `ui/co-writing/writing-advice.ts` | 185 | 3 | 3 |
-| `ui/command-ui-executor.ts` | 1078 | 2 | 2 |
+| `ui/command-ui-executor.ts` | 1077 | 2 | 2 |
 | `ui/components/ai-detection-report.ts` | 110 | 2 | 1 |
 | `ui/components/analysis-report-panel.ts` | 297 | 1 | 1 |
 | `ui/components/button-compat.ts` | 38 | 1 | 1 |
@@ -978,7 +978,7 @@
 | `ui/prompt-manager-logic.ts` | 76 | 4 | 3 |
 | `ui/prompt-manager-settings.ts` | 1361 | 1 | 1 |
 | `ui/protect-yuan-modal.ts` | 88 | 1 | 1 |
-| `ui/quality-dashboard-modal.ts` | 506 | 2 | 2 |
+| `ui/quality-dashboard-modal.ts` | 516 | 2 | 2 |
 | `ui/quality-loop-modal.ts` | 411 | 1 | 1 |
 | `ui/rebuild-chapters-modal.ts` | 391 | 1 | 1 |
 | `ui/refill-modal.ts` | 661 | 1 | 1 |
@@ -989,7 +989,7 @@
 | `ui/rewrite-suggestion-modal.ts` | 230 | 1 | 1 |
 | `ui/scene-confirm-modal.ts` | 514 | 5 | 2 |
 | `ui/services/agent-attachment-store.ts` | 171 | 10 | 6 |
-| `ui/services/agent-port.ts` | 781 | 3 | 3 |
+| `ui/services/agent-port.ts` | 842 | 3 | 3 |
 | `ui/services/agent-session-store.ts` | 203 | 5 | 5 |
 | `ui/services/agent-spill-store.ts` | 123 | 4 | 3 |
 | `ui/services/co-write-facade.ts` | 907 | 2 | 2 |

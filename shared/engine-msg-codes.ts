@@ -10,6 +10,9 @@
  */
 export const ENGINE_MSG_CODES = [
     'engineMsg.agent.approvalTitle',
+    'engineMsg.agent.attachmentNoProject',
+    'engineMsg.agent.attachmentTooLarge',
+    'engineMsg.agent.bodyPathUnrecognized',
     'engineMsg.agent.cancelled',
     'engineMsg.agent.chipOffline',
     'engineMsg.agent.chipRetry',
@@ -85,6 +88,8 @@ export const ENGINE_MSG_CODES = [
     'engineMsg.pubLevel.draft',
     'engineMsg.pubLevel.finished',
     'engineMsg.pubLevel.submission',
+    'engineMsg.quality.factStateSaveFailed',
+    'engineMsg.quality.factWriteFailed',
     'engineMsg.qualityRule.charactersVsDensity.desc',
     'engineMsg.qualityRule.charactersVsDensity.name',
     'engineMsg.qualityRule.coolPointsVsEmotion.desc',

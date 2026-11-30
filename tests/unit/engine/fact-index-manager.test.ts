@@ -149,3 +149,24 @@ describe('FactIndexManager — TR-11.4 索引落盘后可重启恢复', () => {
         expect(Array.isArray(saved?.confirmed)).toBe(true);
     });
 });
+
+describe('FactIndexManager — 读失败/写失败不静默', () => {
+    it('load 读取失败直接抛错，不把空队列标记为已加载', async () => {
+        const storage = makeStorage();
+        vi.mocked(storage.load).mockRejectedValueOnce(new Error('EACCES'));
+        const mgr = new FactIndexManager(storage, makeWriter());
+        await expect(mgr.load()).rejects.toThrow('EACCES');
+    });
+
+    it('persist 写失败向调用方传播，confirm 不会假装成功', async () => {
+        const storage = makeStorage();
+        const writer = makeWriter();
+        const mgr = new FactIndexManager(storage, writer);
+        const facts = mgr.extractNewFacts('[[林晚]]');
+        await mgr.enqueue(facts);
+        vi.mocked(storage.save).mockRejectedValueOnce(new Error('disk full'));
+
+        await expect(mgr.confirm(facts[0].id)).rejects.toThrow('disk full');
+        expect(writer.writeFact).toHaveBeenCalledTimes(1);
+    });
+});

@@ -1243,7 +1243,14 @@ export const enUS: MessageTree = {
             noBody: 'No body text to rewrite',
             emptyRewrite: 'Rewritten content cannot be empty',
         },
+        quality: {
+            factWriteFailed: 'Failed to write fact',
+            factStateSaveFailed: 'Failed to save fact state',
+        },
         agent: {
+            attachmentNoProject: 'Select a project first; attachments can only be read from the current project',
+            attachmentTooLarge: 'Attachment "{path}" is {size} bytes, exceeding the 512KB read limit. Split it before reading.',
+            bodyPathUnrecognized: 'Unrecognized chapter body path: {path}',
             emptyInput: 'No input received. Please type again or pick an option below.',
             unavailable: '⚠️ The AI assistant is unavailable ({reason}).\nYou can switch to the offline step-by-step guide, or try again later.',
             failFallback: 'call failed',

@@ -160,6 +160,36 @@
       "path": "services/project-scoped-state-service.ts",
       "reason": "项目删除/重命名的外部状态清理告警：删除确认弹窗与成功提示直接复用同一批 warning/criticalFailure 文本，改为 {code,params} 需同时改 5 个调用方契约；文案只描述文件清理结果，不参与业务分支",
       "reclassifiedAs": "cross-layer"
+    },
+    {
+      "path": "engine/harness/trend-research-service.ts",
+      "reason": "趋势检索锁定/无 Key 提示直接进入 Notice；服务契约返回 TrendSource[]，改为结构化需同步改 AiAssistedPremiseService 调用方",
+      "reclassifiedAs": "cross-layer"
+    },
+    {
+      "path": "engine/image-generation-service.ts",
+      "reason": "生图锁定/未配置提示直接进入世界地图 Notice；函数契约是抛错文本，暂整体声明跨层",
+      "reclassifiedAs": "cross-layer"
+    },
+    {
+      "path": "engine/zhuque-detector.ts",
+      "reason": "朱雀锁定/未配置提示写入检测结果 reason 并展示在拆解进度/报告，结构化需改 ZhuqueResult 消费方",
+      "reclassifiedAs": "cross-layer"
+    },
+    {
+      "path": "engine/agent/harness/attachment-tools.ts",
+      "reason": "read_attachment 的工具失败文本直接进入 Agent 对话，属于工具结果协议的一部分",
+      "reclassifiedAs": "cross-layer"
+    },
+    {
+      "path": "services/project-rename-service.ts",
+      "reason": "重命名失败/警告文本由多个 Modal 直接 Notice 展示；服务返回 warnings 契约暂未结构化",
+      "reclassifiedAs": "cross-layer"
+    },
+    {
+      "path": "services/ledger-migration-service.ts",
+      "reason": "台账迁移失败原因写入迁移结果并显示在设置页，属于跨层报告文本",
+      "reclassifiedAs": "cross-layer"
     }
   ],
   "triage": [

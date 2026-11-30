@@ -14,7 +14,7 @@ const service = {
 };
 
 describe('read_attachment 工具', () => {
-    const tool = createAttachmentTools(() => service as never)[0];
+    const tool = createAttachmentTools(() => service as never, () => '长篇小说/书' )[0];
 
     it('是只读工具', () => {
         expect(tool.kind).toBe('read');
@@ -41,7 +41,7 @@ describe('read_attachment 工具', () => {
     });
 
     it('服务缺失时提示不支持', async () => {
-        const noService = createAttachmentTools(() => null)[0];
+        const noService = createAttachmentTools(() => null, () => '长篇小说/书')[0];
         const result = await noService.execute({ path: 'a.md' }, {} as never);
         expect(result.ok).toBe(false);
         expect(result.content).toContain('不支持');

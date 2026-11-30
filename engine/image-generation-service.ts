@@ -9,6 +9,7 @@
  */
 import { requestUrl } from 'obsidian';
 import { requestJson } from '@/shared/http-transport';
+import { isStoredCiphertext, usableSecret } from '@/shared/secret-value';
 
 /** 生图渠道配置 */
 export interface ImageGenerationConfig {
@@ -47,12 +48,17 @@ export async function generateImage(config: ImageGenerationConfig, prompt: strin
     const model = String(config.model || '').trim();
     if (!endpoint) throw new Error('未配置图片生成端点');
     if (!model) throw new Error('未配置图片生成模型');
+    const rawKey = String(config.apiKey || '').trim();
+    if (isStoredCiphertext(rawKey)) {
+        throw new Error('图片生成密钥处于加密锁定状态，请先在设置中解锁口令');
+    }
+    const apiKey = usableSecret(rawKey);
     const url = resolveImageEndpoint(endpoint);
     const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         ...(config.headers || {}),
     };
-    if (config.apiKey && !headers.Authorization) headers.Authorization = `Bearer ${config.apiKey}`;
+    if (apiKey && !headers.Authorization) headers.Authorization = `Bearer ${apiKey}`;
     const response = await requestJson(url, {
         method: 'POST',
         headers,

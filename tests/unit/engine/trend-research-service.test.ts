@@ -57,6 +57,17 @@ describe('trend-research-service — 检索通道', () => {
         expect(called).toBe(false);
     });
 
+    it('锁定态密文 Key：拒绝请求，不把密文当凭据外发', async () => {
+        let called = false;
+        const request: RequestUrlFn = async () => {
+            called = true;
+            return { status: 200, text: '{}' };
+        };
+        const service = new TrendResearchService({ provider: 'bing', apiKey: 'aes256v2:1:s:i:ct' }, request);
+        await expect(service.search('short', '玄幻')).rejects.toThrow('加密锁定');
+        expect(called).toBe(false);
+    });
+
     it('免 Key 的维基百科通道无 Key 也能检索', async () => {
         const request = responder({
             'zh.wikipedia.org': {

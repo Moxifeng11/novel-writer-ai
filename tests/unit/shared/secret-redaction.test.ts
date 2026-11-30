@@ -12,12 +12,14 @@ const SAMPLE = {
     vectorDoubaoApiKey: 'sk-doubao',
     vectorQwenApiKey: '',
     updateGithubToken: 'ghp-xxx',
+    makersModelsKey: 'makers-live-key',
     canonResearch: { provider: 'bing', apiKey: 'bing-key', maxSources: 6 },
     customProviders: [{
         id: 'relay',
         headers: {
             Authorization: 'Bearer sk-relay',
             'X-Api-Key': 'relay-key',
+            'X-Custom-Key': 'custom-key',
             'Content-Type': 'application/json',
         },
     }],
@@ -34,10 +36,12 @@ describe('redactSecrets', () => {
         expect(out.vectorOpenaiApiKey).toBe(REDACTED_VALUE);
         expect(out.vectorDoubaoApiKey).toBe(REDACTED_VALUE);
         expect(out.updateGithubToken).toBe(REDACTED_VALUE);
+        expect(out.makersModelsKey).toBe(REDACTED_VALUE);
         expect(out.canonResearch.apiKey).toBe(REDACTED_VALUE);
         // 自定义请求头里的凭据同样脱敏，普通头保留
         expect(out.customProviders[0].headers.Authorization).toBe(REDACTED_VALUE);
         expect(out.customProviders[0].headers['X-Api-Key']).toBe(REDACTED_VALUE);
+        expect(out.customProviders[0].headers['X-Custom-Key']).toBe(REDACTED_VALUE);
         expect(out.customProviders[0].headers['Content-Type']).toBe('application/json');
         // 非密钥字段保持原样，备份仍可对比配置
         expect(out.dailyWordTarget).toBe(3000);

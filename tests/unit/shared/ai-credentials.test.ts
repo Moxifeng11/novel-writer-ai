@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasUsableAiCredentials } from '../../../shared/ai-credentials';
+import { hasUsableAiCredentials, resolveRequestApiKey } from '../../../shared/ai-credentials';
 
 describe('ai-credentials — 生成前守卫（云端密钥或本地免密钥端点）', () => {
     it('配置了密钥即可用，与端点无关', () => {
@@ -67,5 +67,34 @@ describe('hasUsableAiCredentials — 供应商级密钥（2026-10-29）', () => 
             apiEndpoint: 'http://localhost:11434/v1',
             customProviders: [{ id: 'ollama', endpoint: 'http://localhost:11434/v1', sourceType: 'local' }],
         })).toBe(true);
+    });
+});
+
+describe('resolveRequestApiKey — 凭据必须跟随端点', () => {
+    const A = { id: 'a', endpoint: 'https://a.example.com/v1', sourceType: 'cloud' as const };
+    const B = { id: 'b', endpoint: 'https://b.example.com/v1', sourceType: 'cloud' as const };
+    const settings = {
+        apiKey: 'sk-a',
+        apiEndpoint: A.endpoint,
+        providerKeys: { a: 'sk-a', b: 'sk-b' },
+        customProviders: [A, B],
+    };
+
+    it('显式空 Key + 另一个端点：绝不回退当前供应商 Key', () => {
+        expect(resolveRequestApiKey(settings, B.endpoint, '')).toBe('');
+    });
+
+    it('未显式传 Key + 另一个端点：只认该供应商自己的 Key', () => {
+        expect(resolveRequestApiKey(settings, B.endpoint)).toBe('sk-b');
+        expect(resolveRequestApiKey({ ...settings, providerKeys: { a: 'sk-a' } }, B.endpoint)).toBe('');
+    });
+
+    it('未显式传 Key + 当前端点：全局 Key 优先，缺失时回落供应商 Key', () => {
+        expect(resolveRequestApiKey(settings, A.endpoint)).toBe('sk-a');
+        expect(resolveRequestApiKey({ ...settings, apiKey: '' }, A.endpoint)).toBe('sk-a');
+    });
+
+    it('显式非空 Key 始终优先', () => {
+        expect(resolveRequestApiKey(settings, B.endpoint, 'sk-explicit')).toBe('sk-explicit');
     });
 });

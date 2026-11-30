@@ -331,7 +331,7 @@ ${worldviewResult.content}`;
                 } else if (phase === 'repair') {
                     genNotice.setMessage(t('planBook.phase4Fix', { current, total }));
                 }
-            });
+            }, project);
 
             genNotice.hide();
 

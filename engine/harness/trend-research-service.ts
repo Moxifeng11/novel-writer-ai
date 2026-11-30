@@ -9,6 +9,7 @@ import { requestUrl } from 'obsidian';
 import { createLogger } from '@/shared/logger';
 import { requestWithPolicy, SEARCH_REQUEST_POLICY } from '@/shared/http-request';
 import { wrapUntrustedContent } from '@/shared/untrusted-content';
+import { isStoredCiphertext, usableSecret } from '@/shared/secret-value';
 
 const log = createLogger('TrendResearch');
 
@@ -149,11 +150,17 @@ export class TrendResearchService {
      * @returns 来源数组
      */
     async search(mode: 'short' | 'script', categoryOrGenre: string, audience?: string): Promise<TrendSource[]> {
-        const config = normalizeTrendConfig(this.config);
+        const normalized = normalizeTrendConfig(this.config);
         // 免 Key 通道（wikipedia / bangumi）不能用「有没有 Key」当开关：
         // 旧实现会在这里直接 return []，用户选了免 Key 通道也永远搜不到东西，且没有任何提示。
-        if (config.provider === 'manual') return [];
-        if (trendProviderNeedsApiKey(config.provider) && !String(config.apiKey || '').trim()) return [];
+        if (normalized.provider === 'manual') return [];
+        const rawKey = String(normalized.apiKey || '').trim();
+        if (isStoredCiphertext(rawKey)) {
+            throw new Error('趋势检索密钥处于加密锁定状态，请先在设置中解锁口令');
+        }
+        const apiKey = usableSecret(rawKey);
+        if (trendProviderNeedsApiKey(normalized.provider) && !apiKey) return [];
+        const config = { ...normalized, apiKey };
         const query = buildTrendQuery(mode, categoryOrGenre, audience);
         try {
             switch (config.provider) {

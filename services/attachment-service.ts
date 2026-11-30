@@ -9,6 +9,7 @@ import { App, TFile } from 'obsidian';
 import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
 import { createLogger } from '@/shared/logger';
 import { pjAttachmentDir } from '@/shared/paths';
+import { sanitizeVaultPath } from '@/shared/file-path-guard';
 import {
     attachmentKind,
     isSupportedAttachment,
@@ -28,7 +29,12 @@ export interface AttachmentReadResult {
     text?: string;
     /** 字节数 */
     size: number;
+    /** 文本超过读取上限，未返回正文 */
+    truncated?: boolean;
 }
+
+/** 单次返回给 Agent 的文本附件上限（避免整本大文件进入对话） */
+const MAX_ATTACHMENT_TEXT_BYTES = 512 * 1024;
 
 /**
  * 附件服务。
@@ -68,14 +74,27 @@ export class AttachmentService {
      * 读取附件（文本类返回正文）。
      *
      * @param path - 附件路径
+     * @param options - 读取选项；传入 project 时只允许该项目附件目录
      * @returns 读取结果或 null
      */
-    async read(path: string): Promise<AttachmentReadResult | null> {
-        const file = this.app.vault.getAbstractFileByPath(String(path || '').trim());
+    async read(path: string, options: { project?: string } = {}): Promise<AttachmentReadResult | null> {
+        // Agent 传入的是模型可控制的任意字符串：必须和 read_file 一样先过路径守卫，
+        // 且只允许读取当前项目的附件目录，不能借这项只读工具扫 data.json / 其他项目。
+        const guard = sanitizeVaultPath(String(path || '').trim());
+        if (!guard.ok) return null;
+        const project = String(options.project || '').trim();
+        if (project) {
+            const dir = pjAttachmentDir(project).replace(/\/+$/, '');
+            if (guard.path !== dir && !guard.path.startsWith(`${dir}/`)) return null;
+        }
+        const file = this.app.vault.getAbstractFileByPath(guard.path);
         if (!(file instanceof TFile)) return null;
         const kind = attachmentKind(file.path);
         const size = file.stat?.size ?? 0;
         if (kind !== 'text') return { path: file.path, kind, size };
+        if (size > MAX_ATTACHMENT_TEXT_BYTES) {
+            return { path: file.path, kind, size, truncated: true };
+        }
         try {
             return { path: file.path, kind, size, text: await this.app.vault.read(file) };
         } catch (error) {

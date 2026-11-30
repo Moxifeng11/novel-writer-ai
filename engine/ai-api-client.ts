@@ -31,7 +31,7 @@ import { abortableDelay } from '@/shared/abortable';
 import { formatApiErrorForDisplay } from '@/shared/api-error-display';
 import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
 import { createLogger } from '@/shared/logger';
-import { resolveProviderApiKey } from '@/shared/ai-credentials';
+import { resolveRequestApiKey } from '@/shared/ai-credentials';
 import { clearPetActivity, markPetActivity } from '@/shared/pet-activity';
 import { requestJson } from '@/shared/http-transport';
 import { errorMessage, isEncryptedSecret, type AIApiJsonResponse, resolveEndpointSource } from './ai-api-client-shared';
@@ -637,8 +637,7 @@ export class AIApiClient {
         // providerKeys 同步过来，插件重载 / 设置迁移 / 只配置了供应商密钥而没切过供应商时
         // settings.apiKey 会是空串——此时 UI 守卫 hasUsableAiCredentials 能过（它看 providerKeys），
         // 但这里只读 apiKey 就会误报「API密钥未配置」，表现为「明明配了密钥却无法生成」。
-        let apiKey = options?.apiKey || this.plugin.settings.apiKey
-            || resolveProviderApiKey(this.plugin.settings, endpoint);
+        let apiKey = resolveRequestApiKey(this.plugin.settings, endpoint, options?.apiKey);
         // 协议格式决定请求路径/头/解析；Ollama 原生端点由 normalizeOllamaEndpoint 单独改写
         const apiFormat = this.resolveApiFormat(endpoint);
         // 本地 Ollama 的 /v1 兼容层不接收 num_ctx，请求前统一改写为原生端点

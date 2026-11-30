@@ -74,3 +74,28 @@ describe('LedgerMigrationService', () => {
         expect(result.failures).toEqual([]);
     });
 });
+
+describe('LedgerMigrationService — ID 路径安全', () => {
+    it('台账表格里的恶意 ID 会被重编号，不会拼出目录穿越路径', async () => {
+        const vault = new Vault() as Vault & { _seedFile(path: string, content: string): unknown };
+        const app = new App();
+        app.vault = vault;
+        const project = '长篇小说/书A';
+        vault._seedFile(`${project}/02-时间线与伏笔/时间线看板.md`, `| ID | 时间 | 事件 | 章节 |
+|---|---|---|---|
+| ../../evil | 0012-03-05 | 入门大典 | 第3章 |
+`);
+        vault._seedFile(`${project}/02-时间线与伏笔/伏笔库.md`, FORESHADOW);
+        let n = 0;
+        const service = new LedgerMigrationService(app, async type => {
+            n += 1;
+            return type === 'timeline' ? `EVT-${n}` : `FSH-${n}`;
+        });
+
+        const result = await service.migrate(project, false);
+
+        expect(result.failures).toEqual([]);
+        expect(result.cards.some(path => path.includes('..'))).toBe(false);
+        expect(result.cards.some(path => path.includes('/时间线事件/EVT-1_'))).toBe(true);
+    });
+});

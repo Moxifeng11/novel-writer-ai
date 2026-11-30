@@ -75,3 +75,16 @@ describe('ProjectRenameService — 元数据迁移', () => {
         expect(await app.vault.adapter.exists(pluginPreferenceFile('长篇小说/书A'))).toBe(false);
     });
 });
+
+describe('ProjectRenameService — 库根防护', () => {
+    it('拒绝把模式库根当项目重命名', async () => {
+        const app = new App() as any;
+        await app.vault.createFolder('长篇小说');
+        const renameFile = vi.fn();
+        app.fileManager = { renameFile };
+
+        await expect(new ProjectRenameService(app).rename('长篇小说', '新库名'))
+            .rejects.toThrow('拒绝重命名模式库/非项目根目录');
+        expect(renameFile).not.toHaveBeenCalled();
+    });
+});

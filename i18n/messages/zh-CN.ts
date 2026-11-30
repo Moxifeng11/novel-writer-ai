@@ -1246,7 +1246,14 @@ export const zhCN: MessageTree = {
             noBody: '没有正文可改写',
             emptyRewrite: '改写内容不能为空',
         },
+        quality: {
+            factWriteFailed: '事实写入失败',
+            factStateSaveFailed: '事实状态保存失败',
+        },
         agent: {
+            attachmentNoProject: '请先选择项目，附件读取仅限当前项目目录',
+            attachmentTooLarge: '附件「{path}」为 {size} 字节，超过单次读取上限（512KB），请拆分后再读取。',
+            bodyPathUnrecognized: '无法识别正文章节路径：{path}',
             emptyInput: '没有收到内容，请再输入一次，或点下面的选项。',
             unavailable: '⚠️ AI 助手暂时不可用（{reason}）。\n可以切换到离线逐步引导，或稍后重试。',
             failFallback: '调用失败',

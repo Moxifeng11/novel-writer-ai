@@ -15,7 +15,7 @@ import { isStoredCiphertext, isSensitiveHeader } from './secret-value';
 /** 脱敏占位符：备份/日志里替代真实密钥 */
 export const REDACTED_VALUE = '***redacted***';
 
-const SECRET_KEY_PATTERN = /(api_?key|token|secret|password|cookie|credential|authorization)/i;
+const SECRET_KEY_PATTERN = /(api_?key|makers?_?models?_?key|token|secret|password|cookie|credential|authorization)/i;
 /** 「供应商 → 密钥」映射：键名是 provider id，不含 apiKey 字样，需要整表按密钥处理 */
 const SECRET_MAP_PATTERN = /provider_?keys/i;
 
