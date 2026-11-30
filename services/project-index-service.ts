@@ -14,6 +14,7 @@
 import { App, TFile, TFolder } from 'obsidian';
 import { createLogger } from '@/shared/logger';
 import { pjIndexFile } from '@/shared/paths';
+import { isProjectDirectory, projectIdFromPath } from '@/shared/project-catalog';
 import {
     buildProjectIndex,
     extractIndexFields,
@@ -115,11 +116,12 @@ export class ProjectIndexService {
      * @returns 项目路径；无法判断返回 null
      */
     projectOfPath(path: string): string | null {
-        const parts = String(path || '').replace(/\\/g, '/').split('/');
-        if (parts.length < 3) return null;
-        const root = parts[0];
-        if (root !== '长篇小说' && root !== '短篇小说' && root !== '剧本' && root !== '短剧剧本') return null;
-        return `${parts[0]}/${parts[1]}`;
+        const normalized = String(path || '').replace(/\\/g, '/');
+        const project = projectIdFromPath(normalized);
+        if (!project || !normalized.startsWith(`${project}/`)) return null;
+        // 旧实现只认四个模式库前缀，根目录项目（如官方示例项目）永远不会被标脏，
+        // 新增人物/地点后索引长期陈旧；这里用统一的项目目录判定覆盖 legacy 根项目。
+        return isProjectDirectory(this.app, project) ? project : null;
     }
 
     /**

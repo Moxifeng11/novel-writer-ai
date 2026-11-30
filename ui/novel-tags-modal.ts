@@ -6,7 +6,9 @@ import NovelWriterPlugin from '@/main';
 import { ContextManager } from '@/engine/context-manager';
 import { AIEngine } from '@/engine/ai-engine';
 import { readMergedVolumeOutline, progressHandle } from '@/utils/helpers';
-import { formatVolumePromptSummary, parseVolumeSummary } from '@/shared/volume-summary';
+import { formatVolumePromptSummary, parseVolumeSummary, buildModeOutlineVolume, type VolumeBookSummary, type VolumeEntry } from '@/shared/volume-summary';
+import { resolveProjectMode } from '@/shared/project-mode';
+import { modeDocPath } from '@/shared/mode-content';
 import { OperationConfirmModal } from '@/ui/components/progress/operation-confirm-modal';
 
 /**
@@ -68,14 +70,31 @@ export class NovelTagsModal extends Modal {
     }
 
     private async analyzeTags(project: string): Promise<void> {
-        // v4.0：合并读取 分卷大纲/第N卷_分卷大纲.md（兼容旧单文件）
-        const outlineContent = await readMergedVolumeOutline(this.app, project);
-        if (!outlineContent || outlineContent.trim().length === 0) {
-            new Notice(t('novelTags.noVolumeOutline', { path: pjVolumeOutlineDir(project) }), 5000);
-            return;
-        }
+        const mode = await resolveProjectMode(this.app, project);
+        let bookSummary: VolumeBookSummary;
+        let volumes: VolumeEntry[];
 
-        const { bookSummary, volumes } = parseVolumeSummary(outlineContent);
+        if (mode === 'long') {
+            // v4.0：合并读取 分卷大纲/第N卷_分卷大纲.md（兼容旧单文件）
+            const outlineContent = await readMergedVolumeOutline(this.app, project);
+            if (!outlineContent || outlineContent.trim().length === 0) {
+                new Notice(t('novelTags.noVolumeOutline', { path: pjVolumeOutlineDir(project) }), 5000);
+                return;
+            }
+            ({ bookSummary, volumes } = parseVolumeSummary(outlineContent));
+        } else {
+            // 短篇/剧本没有分卷大纲：用各自的分节/分集大纲作为分析源，
+            // 旧实现强行读长篇分卷大纲，按钮必然失败并把长篇文件写回短篇/剧本目录。
+            const outlinePath = modeDocPath(project, mode, 'outline');
+            const adapter = this.app.vault.adapter;
+            const raw = await adapter.exists(outlinePath) ? await adapter.read(outlinePath) : '';
+            if (!raw.trim()) {
+                new Notice(t('novelTags.noVolumeOutline', { path: outlinePath }), 5000);
+                return;
+            }
+            bookSummary = { totalChapters: '', totalWords: '', totalVolumes: '1' };
+            volumes = [buildModeOutlineVolume(mode, raw)];
+        }
 
         if (volumes.length === 0) {
             new Notice(t('novelTags.noVolumesParsed'), 5000);

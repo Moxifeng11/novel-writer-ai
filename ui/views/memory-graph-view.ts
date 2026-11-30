@@ -113,6 +113,14 @@ export class MemoryGraphView extends ItemView {
         this.contentEl.empty();
     }
 
+    /** 单例视图被再次打开时，按当前活动项目刷新，避免继续显示/写入旧项目 */
+    async refreshFromActiveProject(): Promise<void> {
+        const project = this.plugin.getActiveProject() || '';
+        if (!project) return;
+        this.project = project;
+        await this.reload();
+    }
+
     /** 重新加载卡片与关系 */
     private async reload(): Promise<void> {
         if (!this.project || !this.service) {
@@ -138,7 +146,15 @@ export class MemoryGraphView extends ItemView {
         search.value = this.query;
         search.addEventListener('input', () => {
             this.query = search.value;
+            const caret = search.selectionStart ?? this.query.length;
             this.render();
+            // render 会 empty 整页；不恢复焦点会导致输入首个字符后搜索框失焦。
+            const next = this.contentEl.querySelector<HTMLInputElement>('.nw-memory-search');
+            if (next) {
+                next.focus();
+                const pos = Math.min(caret, next.value.length);
+                next.setSelectionRange(pos, pos);
+            }
         });
         const historyButton = toolbar.createEl('button', {
             cls: 'nw-btn nw-btn-secondary',

@@ -430,6 +430,13 @@ export class ChapterVersionService {
         await withWriteLock(sourcePath, async () => {
             await this.writeFile(sourcePath, rolledBackContent);
         });
+        // 回滚是「正文被整体替换」：广播专用事件，让打开中的工作台重载正文
+        // 并失效质控/分析/结算；旧实现只写盘，后续一键/润色仍用回滚前正文。
+        if (contentType === 'chapter') {
+            (this.app.workspace as unknown as {
+                trigger(name: string, data?: unknown): void;
+            }).trigger('novel-writer:version-rolled-back', { path: sourcePath, project, contentKey });
+        }
 
         await this.addRollbackRecord({
             id: generateVersionId(),

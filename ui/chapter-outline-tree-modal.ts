@@ -12,6 +12,7 @@ import { buildNodesFromOutline, type OutlineChapterInput } from '@/ui/planning/o
 import { PlanningStore } from '@/services/planning-store';
 import { FileTxService } from '@/services/file-tx';
 import { t } from '@/i18n';
+import { ModalDirtyGuard } from './components/modal-dirty-guard';
 
 
 const log = createLogger('ChapterOutlineTreeModal');
@@ -95,6 +96,8 @@ export class ChapterOutlineTreeModal extends Modal {
     };
     /** 跨卷移动时需要删除的行：源文件索引 -> 行号集合 */
     private deletedRows: Map<number, Set<number>> = new Map();
+    /** 内联编辑/增删场景只改内存，关窗前必须提示未保存 */
+    private dirtyGuard = new ModalDirtyGuard();
 
     /**
      * @param project 项目名（v4.0 按卷归档），或旧版单文件 `.md` 路径（向后兼容）
@@ -116,6 +119,7 @@ export class ChapterOutlineTreeModal extends Modal {
      */
     async onOpen() {
     this.modalEl.addClass('nw-scope');
+        this.dirtyGuard.attach(this, this.app);
         const { contentEl } = this;
 
         // v3.4.8: 两层 CSS 规则 — 覆盖 Obsidian .modal 父容器约束
@@ -800,7 +804,11 @@ export class ChapterOutlineTreeModal extends Modal {
         const cancelBtn = footer.createEl('button', {
             text: t('outlineTree.footer.close'), cls: 'nw-ot-footer-btn',
         });
-        cancelBtn.addEventListener('click', () => this.close());
+        cancelBtn.addEventListener('click', () => {
+            // 显式取消 = 用户主动放弃本次修改，不再弹未保存确认
+            this.dirtyGuard.markClean();
+            this.close();
+        });
 
         // 大纲 → 规划画布（P-10）：把这里排好的章节一次性生成事件节点
         const toCanvasBtn = footer.createEl('button', {
@@ -894,6 +902,7 @@ export class ChapterOutlineTreeModal extends Modal {
             if (newVal) {
                 chap.conflict = newVal;
                 displaySpan.textContent = newVal.length > 70 ? newVal.substring(0, 70) + '...' : newVal;
+                this.dirtyGuard.markDirty();
                 showSuccessNotice(t('outlineTree.notice.conflictEdited'), { timeout: 2000 });
             }
             this.finishEdit(container, displaySpan);
@@ -937,6 +946,7 @@ export class ChapterOutlineTreeModal extends Modal {
             if (newVal) {
                 scene.sceneName = newVal;
                 displaySpan.textContent = newVal;
+                this.dirtyGuard.markDirty();
                 showSuccessNotice(t('outlineTree.notice.sceneRenamed'), { timeout: 2000 });
             }
             this.finishSceneEdit(container, displaySpan);
@@ -979,6 +989,7 @@ export class ChapterOutlineTreeModal extends Modal {
             extraFields: [],
         };
         chap.scenes.push(newScene);
+        this.dirtyGuard.markDirty();
         showSuccessNotice(t('outlineTree.notice.sceneAdded', { num: newSceneNum }), { timeout: 2000 });
         this.render();
     }
@@ -988,6 +999,7 @@ export class ChapterOutlineTreeModal extends Modal {
         const scene = chap.scenes[sceneIndex];
         chap.scenes.splice(sceneIndex, 1);
         this.reindexScenes(chap);
+        this.dirtyGuard.markDirty();
         showSuccessNotice(t('outlineTree.notice.sceneDeleted', { num: scene.sceneNum }), { timeout: 2000 });
         this.render();
     }
@@ -1120,6 +1132,7 @@ export class ChapterOutlineTreeModal extends Modal {
         if (!moveArrayItemToInsert(chap.scenes, draggedSceneIndex, newIndex)) return;
 
         this.reindexScenes(chap);
+        this.dirtyGuard.markDirty();
         showSuccessNotice(t('outlineTree.notice.sceneDropped'), { timeout: 2000 });
         this.render();
     }
@@ -1232,6 +1245,7 @@ export class ChapterOutlineTreeModal extends Modal {
         }
 
         this.updateAllChapterNumbers();
+        this.dirtyGuard.markDirty();
 
         const volName = this.volumes[targetVolIndex].volName || t('outlineTree.volume.unnamed');
         showSuccessNotice(t('outlineTree.notice.chapterDropped', { vol: this.volumes[targetVolIndex].volNum, name: volName, index: newIndex + 1 }), { timeout: 3000 });
@@ -1344,6 +1358,7 @@ export class ChapterOutlineTreeModal extends Modal {
                 ? t('outlineTree.notice.savedWithScenes', { edits: totalEdits, scenes: sceneSaves })
                 : t('outlineTree.notice.saved', { edits: totalEdits });
             showSuccessNotice(message, { timeout: 3000 });
+            this.dirtyGuard.markClean();
         } catch (e) {
             log.error('[OutlineTree] 保存失败:', e);
             showErrorNotice((e as Error).message, { title: t('outlineTree.notice.saveFailed'), timeout: 5000 });

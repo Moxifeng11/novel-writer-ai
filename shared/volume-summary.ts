@@ -20,6 +20,7 @@ import {
     RE_OUTLINE_TABLE_ROW,
     RE_VOLUME_HEADER,
 } from './format-constants';
+import type { CreationMode } from './creation-mode';
 
 /** 全书总览字段（`## 全书总览` 下的三行） */
 export interface VolumeBookSummary {
@@ -57,6 +58,25 @@ export interface VolumePromptSummaryOptions {
     maxChars?: number;
     /** 未命名卷的占位文案，默认「未命名」 */
     unnamedVolumeLabel?: string;
+}
+
+/**
+ * 短篇/剧本没有分卷大纲：把模式大纲原文包装成一个「单卷」摘要条目，
+ * 供 novel-tags 等按 VolumeEntry 消费的调用方复用。
+ *
+ * @param mode - 短篇或剧本模式
+ * @param raw - 模式大纲原文
+ * @returns 单卷条目
+ */
+export function buildModeOutlineVolume(mode: Exclude<CreationMode, 'long'>, raw: string): VolumeEntry {
+    return {
+        name: mode === 'short' ? '全篇' : '全剧',
+        sections: {
+            [FIELD_VOLUME_NAME]: mode === 'short' ? '短篇' : '剧本',
+            '核心剧情': String(raw || '').slice(0, 6000),
+        },
+        chapters: [],
+    };
 }
 
 /**

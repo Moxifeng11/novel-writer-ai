@@ -1108,6 +1108,14 @@ export class FullWriterView extends ItemView {
             })
         );
 
+        // 版本回滚：正文被旧版本整体替换，必须重载并失效质控/分析/结算
+        this.registerEvent((this.app.workspace as unknown as {
+            on(name: string, callback: (data?: unknown) => void): EventRef;
+        }).on('novel-writer:version-rolled-back', (data) => {
+            const payload = data as { path?: string } | undefined;
+            void this.handleBodyWritten(payload?.path || '', true);
+        }));
+
         // 大纲树保存场景卡后：当前章正文及下游全部失效，避免界面仍显示已完成
         this.registerEvent((this.app.workspace as unknown as {
             on(name: string, callback: (data?: unknown) => void): EventRef;
@@ -1149,7 +1157,7 @@ export class FullWriterView extends ItemView {
     }
 
     /** 正文被其他入口覆写后：只有「当前章节」才重新恢复状态并重渲染 */
-    private async handleBodyWritten(bodyPath: string): Promise<void> {
+    private async handleBodyWritten(bodyPath: string, invalidateDownstream = false): Promise<void> {
         if (this.isLoading || !this.project || !this.chapterNum || !this.chapDir) return;
         const activeTab = this.tabs.find(t => t.id === this.activeTabId);
         if (activeTab && (activeTab.type === 'wizard' || activeTab.type === 'flow' || activeTab.type === 'unit')) return;
@@ -1161,6 +1169,11 @@ export class FullWriterView extends ItemView {
         if (!currentBody || currentBody.path !== bodyPath) return;
 
         await this.chapterStateManager.restoreChapterState(this.chapDir);
+        if (invalidateDownstream) {
+            // 回滚后磁盘上 QC/分析/结算文件仍在，但都是针对旧正文的：
+            // restore 会按文件标记完成，必须再显式降级，强制用户重跑。
+            this.chapterStateManager.invalidateSteps([...BODY_CHANGE_INVALIDATED_STEPS], true);
+        }
         await this.renderInContainer(this.tabContent);
     }
 

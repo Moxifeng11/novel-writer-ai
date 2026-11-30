@@ -416,6 +416,11 @@ export class SettingsService {
         const encryptedDoubaoApiKey = await this.resolveSecret('vectorDoubaoApiKey', settings.vectorDoubaoApiKey || '');
         const encryptedQwenApiKey = await this.resolveSecret('vectorQwenApiKey', settings.vectorQwenApiKey || '');
         const encryptedGithubToken = await this.resolveSecret('updateGithubToken', settings.updateGithubToken || '');
+        // 朱雀 Makers Key 同样是第三方凭据：load 时解密，保存必须重新加密，
+        // 否则修改任意设置都会把它以明文写回 data.json。
+        const encryptedMakersKey = settings.makersModelsKey
+            ? await this.resolveSecret('makersModelsKey', settings.makersModelsKey)
+            : '';
         // 同人考据的搜索 Key 也是第三方凭据：与其它密钥同一套加密策略，不能明文落 data.json
         const encryptedCanonKey = settings.canonResearch?.apiKey
             ? await this.resolveSecret('canonResearch.apiKey', settings.canonResearch.apiKey)
@@ -429,6 +434,7 @@ export class SettingsService {
             vectorDoubaoApiKey: encryptedDoubaoApiKey,
             vectorQwenApiKey: encryptedQwenApiKey,
             updateGithubToken: encryptedGithubToken,
+            makersModelsKey: encryptedMakersKey,
             canonResearch: settings.canonResearch
                 ? { ...settings.canonResearch, apiKey: encryptedCanonKey }
                 : settings.canonResearch,

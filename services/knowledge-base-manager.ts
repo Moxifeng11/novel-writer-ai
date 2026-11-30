@@ -29,6 +29,7 @@ import {
     kbBookCommercialAnalysisFile,
     kbBookReadabilityAnalysisFile,
     kbVectorsDir,
+    sanitizeName,
 } from '@/shared/paths';
 import type { BreakdownDimension } from '@/shared/deconstruction-settings';
 import { SerializedWriter } from '@/shared/serialized-writer';
@@ -456,12 +457,15 @@ export class KnowledgeBaseManager {
     }
 
     private generateUniqueBookName(desiredName: string, excludeBookId?: string): string {
+        // 唯一性必须按「落盘目录名」比较：A:B 与 A?B 原始名不同，但 sanitize 后
+        // 都是 A_B，会指向同一目录并互相覆盖/删除。Windows 大小写不敏感，一并归一。
+        const dirKey = (name: string): string => sanitizeName(name).toLowerCase();
         const existingNames = new Set(
             Array.from(this.books.values())
                 .filter(b => !excludeBookId || b.id !== excludeBookId)
-                .map(b => b.name)
+                .map(b => dirKey(b.name))
         );
-        if (!existingNames.has(desiredName)) {
+        if (!existingNames.has(dirKey(desiredName))) {
             return desiredName;
         }
 
@@ -478,7 +482,7 @@ export class KnowledgeBaseManager {
 
         for (let num = startNum; num < 10000; num++) {
             const candidate = `${baseName} (${num})`;
-            if (!existingNames.has(candidate)) {
+            if (!existingNames.has(dirKey(candidate))) {
                 return candidate;
             }
         }

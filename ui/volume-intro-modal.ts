@@ -285,13 +285,15 @@ export class VolumeIntroModal extends Modal {
             this.selectedVersionId = this.snapshot.versions[0]?.id || '';
             this.draftDirty = false;
             showSuccess(`已生成 ${variants.length} 版简介；挑一版设为采用`);
-            await this.render();
         } catch (e) {
             log.error('[VolumeIntroModal] 生成失败:', e);
             showError(`生成失败：${e instanceof Error ? e.message : String(e)}`);
         } finally {
             notice.hide();
             this.generating = false;
+            // 成功/失败都要重绘：旧实现成功时在 generating=true 下标渲染，
+            // 新按钮又是 disabled+「生成中」，finally 只置 false 不重绘 → 永久卡死。
+            await this.render();
         }
     }
 

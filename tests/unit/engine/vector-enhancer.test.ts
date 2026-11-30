@@ -171,6 +171,18 @@ describe('VectorEnhancer', () => {
             expect(acquireSpy).toHaveBeenCalledWith(1);
         });
 
+        it('批量大于桶容量时分块 acquire，不抛「超过最大容量」', async () => {
+            const provider = new MockEmbeddingProvider();
+            const rateLimiter = new TokenBucketRateLimiter({
+                tokensPerSecond: 1000,
+                maxTokens: 10,
+            });
+            const enhancer = new VectorEnhancer(provider, { batchSize: 11, rateLimiter });
+            const texts = Array.from({ length: 11 }, (_, i) => `batch-${i}`);
+
+            await expect(enhancer.embedTexts(texts)).resolves.toHaveLength(11);
+        });
+
         it('limit参数可配置（不同 tokensPerSecond/maxTokens 传入 VectorEnhancer）', () => {
             const rateLimiter1 = new TokenBucketRateLimiter({
                 tokensPerSecond: 5,

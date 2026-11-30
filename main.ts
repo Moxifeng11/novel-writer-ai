@@ -1817,6 +1817,9 @@ export default class NovelWriterPlugin extends Plugin {
     public async openMemoryGraph(): Promise<void> {
         const existing = this.app.workspace.getLeavesOfType(MEMORY_GRAPH_VIEW_TYPE)[0];
         if (existing) {
+            // 视图单例复用：按当前活动项目重载，否则会继续显示/写回上一个项目
+            const view = existing.view as unknown as { refreshFromActiveProject?: () => Promise<void> };
+            if (view.refreshFromActiveProject) await view.refreshFromActiveProject();
             this.app.workspace.setActiveLeaf(existing, { focus: true });
             return;
         }
@@ -3088,7 +3091,11 @@ export default class NovelWriterPlugin extends Plugin {
         }
         // 使用内置的 Registry（函数指针）替代 Obsidian 字符串 ID 路由
         if (this.registry.has(commandId)) {
-            this.registry.execute(commandId).catch(err => log.error('[小说工坊] Registry 执行失败:', err));
+            this.registry.execute(commandId).catch(err => {
+                log.error('[小说工坊] Registry 执行失败:', err);
+                // 命令失败必须可见：旧实现只写控制台，用户表现为「点了没反应」
+                new Notice(`命令执行失败：${err instanceof Error ? err.message : String(err)}`, 8000);
+            });
             return true;
         }
         // 临时兼容桥：registry 中不存在时 fallback 到 Obsidian 命令系统

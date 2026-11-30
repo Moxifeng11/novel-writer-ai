@@ -8,7 +8,7 @@
  * 把上次中断的 staged 事务回滚掉。
  */
 
-import { App, TFile, TFolder } from 'obsidian';
+import { App, TFile } from 'obsidian';
 import { createLogger } from '@/shared/logger';
 import { pjTxDir } from '@/shared/paths';
 import {
@@ -101,17 +101,43 @@ export class FileTxService {
      * @returns 回滚的事务数
      */
     async recover(project: string): Promise<number> {
-        const folder = this.app.vault.getAbstractFileByPath(pjTxDir(project));
-        if (!(folder instanceof TFolder)) return 0;
+        const txDir = pjTxDir(project);
+        const adapter = this.app.vault.adapter;
+        // 事务日志是 .json，故意走 adapter 避免进入 vault 索引；
+        // 因此不能遍历 TFolder.children（那里只有 .md），必须用 adapter.list 看磁盘。
+        if (!(await adapter.exists(txDir))) return 0;
+        let journalPaths: string[] = [];
+        try {
+            const listing = await adapter.list(txDir);
+            journalPaths = listing.files.filter(path => path.endsWith('.json'));
+        } catch (error) {
+            log.warn('读取事务日志目录失败:', txDir, error);
+            return 0;
+        }
+
         let recovered = 0;
-        for (const child of [...folder.children]) {
-            if (!(child instanceof TFile)) continue;
-            const journal = parseJournalFile(await this.app.vault.read(child));
+        for (const journalPath of journalPaths) {
+            let content = '';
+            try {
+                content = await adapter.read(journalPath);
+            } catch (error) {
+                log.warn('读取事务日志失败，保留原文件:', journalPath, error);
+                continue;
+            }
+            const journal = parseJournalFile(content);
             if (!journal) {
                 // 无法解析的半截日志：改名留档（删除会丢掉唯一回滚线索）
-                const invalidPath = `${child.path}.invalid`;
-                await this.app.vault.adapter.rename(child.path, invalidPath).catch((error) => {
-                    log.warn('损坏事务日志改名失败，保留原文件:', child.path, error);
+                await adapter.rename(journalPath, `${journalPath}.invalid`).catch((error) => {
+                    log.warn('损坏事务日志改名失败，保留原文件:', journalPath, error);
+                });
+                continue;
+            }
+            if (!this.isJournalSafeForProject(journal, project)) {
+                // vault 可能来自下载/共享/同步：日志内容不可信。旧实现直接按 op.path
+                // 回滚，可被伪造 `../` 写到 vault 之外。非法日志只留档，绝不执行回滚。
+                log.warn('事务日志路径越界或格式非法，已改名留档，不执行回滚:', journal.id);
+                await adapter.rename(journalPath, `${journalPath}.invalid`).catch((error) => {
+                    log.warn('非法事务日志改名失败，保留原文件:', journalPath, error);
                 });
                 continue;
             }
@@ -120,9 +146,31 @@ export class FileTxService {
                 await this.rollback(journal);
                 recovered += 1;
             }
-            await hardDeleteVaultPath(this.app, child.path);
+            await hardDeleteVaultPath(this.app, journalPath);
         }
         return recovered;
+    }
+
+    /**
+     * 事务日志是否只涉及本项目内的文件。
+     *
+     * 日志来自 vault 文件，不能信任：路径必须落在 `${project}/` 下，
+     * 且 id 必须符合 createTxId 的格式（否则 removeJournal 也能拼出越界路径）。
+     */
+    private isJournalSafeForProject(journal: FileTxJournal, project: string): boolean {
+        // id 会参与 removeJournal 拼路径：只允许无分隔符/无点的文件名安全字符。
+        if (!/^[A-Za-z0-9_-]+$/.test(journal.id)) return false;
+        const prefix = `${String(project || '').replace(/\\/g, '/').replace(/\/+$/, '')}/`;
+        if (prefix === '/') return false;
+        return journal.ops.every((op) => {
+            if (!op || typeof op.path !== 'string' || typeof op.content !== 'string') return false;
+            if (op.before !== null && typeof op.before !== 'string') return false;
+            const path = op.path.replace(/\\/g, '/');
+            if (!path.startsWith(prefix) || path.length <= prefix.length) return false;
+            if (path.startsWith('/') || /^[A-Za-z]:/.test(path)) return false;
+            if (path.includes('\0') || path.split('/').some(segment => segment === '..' || segment === '.')) return false;
+            return true;
+        });
     }
 
     /** 读取文件原内容（不存在返回 null）。非 .md 走 adapter，与既有写入口径一致。 */
@@ -205,7 +253,9 @@ export class FileTxService {
 
     /** 删除事务日志（失败不阻断：下次 recover 会当 staged 回滚） */
     private async removeJournal(project: string, journal: FileTxJournal): Promise<void> {
-        const file = this.app.vault.getAbstractFileByPath(`${pjTxDir(project)}/${journal.id}.json`);
-        if (file instanceof TFile) await hardDeleteVaultPath(this.app, file.path);
+        // 日志是 adapter 写的 .json，vault 索引里没有 TFile；直接按路径删。
+        await hardDeleteVaultPath(this.app, `${pjTxDir(project)}/${journal.id}.json`).catch((error) => { // silent-ok: 清理失败不阻断本次事务
+            log.warn('删除事务日志失败，下次启动 recover 会重试:', journal.id, error); // silent-ok: 清理失败不阻断本次事务
+        });
     }
 }

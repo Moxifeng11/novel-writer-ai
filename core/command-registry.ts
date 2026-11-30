@@ -15,7 +15,7 @@ import { createLogger } from '@/shared/logger';
 import { NOOP_COMMAND_UI_PORT, type CommandUiPort } from '@/shared/command-ui-port';
 import type { CreationMode } from '@/shared/creation-mode';
 import { getProjectModeSync } from '@/shared/project-mode';
-import { LONG_ONLY, SCRIPT_ONLY, SHORT_ONLY } from '@/shared/command-mode-rules';
+import { LONG_ONLY, SCRIPT_ONLY, SHORT_ONLY, ALL_MODES, commandAllowedModes } from '@/shared/command-mode-rules';
 import { actionKind, changesProse, type ActionKind } from '@/shared/action-contract';
 import { isReadOnlyBlocked, readOnlyCommandBlockedMessage } from '@/shared/read-only-guard';
 import { t } from '@/i18n';
@@ -502,7 +502,11 @@ export class CommandRegistry {
         if (changesProse(id)) {
             log.info("[小说工坊] 写正文动作:", id);
         }
-        this.deps.registry.execute(id).catch(err => log.error('[小说工坊]', err));
+        this.deps.registry.execute(id).catch(err => {
+            log.error('[小说工坊]', err);
+            // 命令面板失败不能只进日志，否则用户只看到「没反应」
+            new Notice(`命令执行失败：${err instanceof Error ? err.message : String(err)}`, 8000);
+        });
     }
 
     /**
@@ -522,9 +526,12 @@ export class CommandRegistry {
          * 模式守卫版命令：当前项目模式不匹配时直接从命令面板隐藏。
          * 同步判断（路径前缀 + 缓存）避免 checkCallback 里做异步读盘。
          */
-        const execGuarded = (id: string, allowed: CreationMode[]) => (checking: boolean): boolean => {
+        const execGuarded = (id: string, fallback: CreationMode[] = ALL_MODES) => (checking: boolean): boolean => {
             const project = this.deps.plugin.getActiveProject();
             const mode = getProjectModeSync(project);
+            // 唯一口径：COMMAND_MODE_RULES 优先，调用点手写的 LONG_ONLY 只作未登记命令的兜底。
+            // 旧实现让命令面板与工具目录/规则表各说各话（10 个三模式命令在短篇/剧本下不可达）。
+            const allowed = commandAllowedModes(id) ?? fallback;
             if (project && !allowed.includes(mode)) return false;
             if (!checking) {
                 this.guardExecute(id);

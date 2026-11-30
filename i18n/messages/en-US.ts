@@ -93,6 +93,7 @@ export const enUS: MessageTree = {
     planBook: {
         title: '📋 Plan the whole book',
         noProject: '❌ Project not found; create a new project first',
+        longOnly: 'Full-book planning is only available for long-form projects. Use unit outlines for short stories and scripts.',
         retry: '🔄 Retry',
         retryTip: 'Reload the project list',
         preferredProjectMissing: '⚠️ "{name}" was not found in the project list; confirm the target project below before generating',
@@ -1775,6 +1776,7 @@ export const enUS: MessageTree = {
                 title: 'Rebuild chapters {start}-{end} ({total} in total)?',
                 desc: '✅ Existing body text, analysis reports and filled plans/outlines are kept; 🔄 only empty/placeholder skeletons are rebuilt.',
                 warning: '🗂 Ledger rows are backed up to _versions/rebuild before cleanup.',
+                backupFailed: 'Ledger backup failed; rebuild aborted (no ledger rows were deleted): {error}',
             },
             recoverSettlement: {
                 title: 'Recover now?',

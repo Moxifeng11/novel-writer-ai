@@ -559,6 +559,27 @@ describe('BodyWriter — 覆盖前备份（P0-3）', () => {
         expect(spy).toHaveBeenCalledTimes(1);
         expect(await fs.read(P_THROTTLE)).toContain('正文二。');
     });
+
+    it('pipeline/manual 覆盖不受 co-writer 节流影响：每次生成都留版本', async () => {
+        const path = `${DIR}/第13章_正文.md`;
+        await fs.write(path, '---\nstatus: written\n---\n\n旧正文。');
+        const spy = spySaveVersion();
+        const writer = makeWriter();
+
+        for (const raw of ['# 第13章 一稿\n\n正文一。', '# 第13章 二稿\n\n正文二。']) {
+            await writer.write({
+                path,
+                raw,
+                chapterNum: 13,
+                chapterName: '第13章',
+                project: '项目',
+                writingMode: 'pipeline',
+                contract: DEFAULT_BODY_FORMAT,
+            });
+        }
+
+        expect(spy).toHaveBeenCalledTimes(2);
+    });
 });
 
 describe('defaultBodyPath', () => {

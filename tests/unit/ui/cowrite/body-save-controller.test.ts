@@ -99,6 +99,19 @@ describe('BodySaveController 失败原因', () => {
         expect(controller.lastFailure?.reason).toBe('external-overwrite');
     });
 
+    it('载入基线后，外部新正文在首次保存时也会被拒绝覆盖', async () => {
+        const host = makeHost();
+        const controller = new BodySaveController(host);
+        controller.rememberBaseline(host.getIdentity(), '打开时的磁盘旧正文');
+        // 编辑器仍是打开时的旧内容；工作台已写入新正文
+        (host as unknown as { getBodyText: () => string }).getBodyText = () => '打开时的磁盘旧正文';
+        adapterOf(host).read.mockResolvedValue('工作台刚生成的新正文');
+
+        expect(await controller.save(false)).toBe(false);
+        expect(controller.lastFailure?.reason).toBe('external-overwrite');
+        expect(mocks.write).not.toHaveBeenCalled();
+    });
+
     it('项目删除 → project-missing', async () => {
         mocks.write.mockRejectedValue(new Error('项目已不存在：长篇小说/书A'));
         const controller = new BodySaveController(makeHost());

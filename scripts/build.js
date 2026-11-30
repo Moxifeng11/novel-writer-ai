@@ -32,8 +32,6 @@ if (!fs.existsSync(workerDir)) {
 const buildOptions = {
     entryPoints: {
         'main': 'main.ts',
-        'workers/deconstruction-worker': 'engine/deconstructors/deconstruction-worker.ts',
-        'workers/quality-worker': 'engine/quality/quality-worker.ts',
     },
     bundle: true,
     external: ['obsidian'],
@@ -52,6 +50,22 @@ const buildOptions = {
     },
 };
 
+/**
+ * Worker 是经典 Web Worker，没有 Obsidian 的自定义 require；但拆解器通过
+ * shared 模块间接引用了 `obsidian`（仅类型/保存路径使用，analyze 不调用）。
+ * 注入最小 shim 让 bundle 能加载，否则 `require("obsidian")` 在 Worker 初始化时直接抛错，
+ * worker 永远发不出 ready，所有拆解静默回退主线程。
+ */
+const WORKER_REQUIRE_SHIM = 'var require=function(name){if(name==="obsidian")return {};throw new Error("Worker cannot require: "+name)};';
+const workerBuildOptions = {
+    ...buildOptions,
+    entryPoints: {
+        'workers/deconstruction-worker': 'engine/deconstructors/deconstruction-worker.ts',
+        'workers/quality-worker': 'engine/quality/quality-worker.ts',
+    },
+    banner: { js: WORKER_REQUIRE_SHIM },
+};
+
 if (isWatch) {
     buildOptions.watch = {
         onRebuild(error) {
@@ -62,9 +76,10 @@ if (isWatch) {
             }
         },
     };
+    workerBuildOptions.watch = buildOptions.watch;
 }
 
-build(buildOptions)
+Promise.all([build(buildOptions), build(workerBuildOptions)])
     .then(() => {
         const cssDir = path.join(rootDir, 'css');
         const destDir = rootDir;

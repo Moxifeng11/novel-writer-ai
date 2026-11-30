@@ -318,7 +318,9 @@ export function findBodyFileByChapterNum(files: TFile[], bodyDir: string, chapte
     // `${chapterName}_正文.md` 就是裸文件名——不能当作更高优先级的精确匹配，
     // 否则幂等守卫会读到遗留文件的 settled，把整章结算永远跳过。
     const candidates = files.filter(f => f.path.startsWith(bodyDir)
-        && f.name.endsWith('.md')
+        // 只认标准正文文件名：草稿/待确认产物也以「第N章」开头且是 .md，
+        // 旧过滤会把 `第N章_正文_截断草稿.md` 当正文，下一次保存会写进草稿文件。
+        && f.name.endsWith('_正文.md')
         && f.name.startsWith(prefix));
     if (candidates.length === 0) return undefined;
     if (chapterName && chapterName !== `第${chapterNum}章`) {

@@ -104,4 +104,108 @@ describe('FileTxService.recover · 启动恢复中断事务', () => {
         const service = new FileTxService(app);
         expect(await service.recover('长篇小说/空项目')).toBe(0);
     });
+
+    it('事务日志只在磁盘、vault 索引无 TFile 时仍能恢复（生产真实形态）', async () => {
+        const store = new Map<string, string>();
+        const journalPath = `${pjTxDir(PROJECT)}/tx-adapter-1.json`;
+        const dataPath = `${PROJECT}/04-项目总控/数据.json`;
+        store.set(pjTxDir(PROJECT), '');
+        store.set(dataPath, '{"state":"new"}');
+        store.set(journalPath, JSON.stringify({
+            version: FILE_TX_VERSION,
+            journal: stagedJournal({
+                id: 'tx-adapter-1',
+                ops: [{ path: dataPath, content: '{"state":"new"}', before: '{"state":"old"}' }],
+            }),
+        }));
+        const adapter = {
+            exists: async (p: string) => store.has(p),
+            read: async (p: string) => {
+                const value = store.get(p);
+                if (value === undefined) throw new Error(`ENOENT: ${p}`);
+                return value;
+            },
+            write: async (p: string, c: string) => { store.set(p, c); },
+            remove: async (p: string) => { store.delete(p); },
+            rename: async (from: string, to: string) => {
+                const value = store.get(from);
+                if (value === undefined) throw new Error(`ENOENT: ${from}`);
+                store.delete(from);
+                store.set(to, value);
+            },
+            list: async (path: string) => {
+                const prefix = path.endsWith('/') ? path : `${path}/`;
+                return {
+                    files: [...store.keys()].filter(p => p.startsWith(prefix) && !p.slice(prefix.length).includes('/')),
+                    folders: [],
+                };
+            },
+        };
+        const app = {
+            vault: {
+                adapter,
+                // 模拟生产：vault 索引里的事务目录存在，但 .json 不在 children
+                getAbstractFileByPath: (path: string) => path === pjTxDir(PROJECT) ? { path, children: [] } : null,
+                createFolder: async () => undefined,
+                create: async () => undefined,
+                modify: async () => undefined,
+                read: async () => '',
+            },
+        } as never;
+
+        const service = new FileTxService(app);
+        expect(await service.recover(PROJECT)).toBe(1);
+        expect(store.get(dataPath)).toBe('{"state":"old"}');
+        expect(store.has(journalPath)).toBe(false);
+    });
+
+    it('伪造事务日志路径越界：只改名留档，不回滚/删除项目外文件', async () => {
+        const store = new Map<string, string>();
+        const journalPath = `${pjTxDir(PROJECT)}/tx-20260101-0000-abcd.json`;
+        const outsidePath = '../../../外部文件.txt';
+        store.set(pjTxDir(PROJECT), '');
+        store.set(outsidePath, 'keep me');
+        store.set(journalPath, JSON.stringify({
+            version: FILE_TX_VERSION,
+            journal: stagedJournal({
+                id: 'tx-20260101-0000-abcd',
+                ops: [{ path: outsidePath, content: 'new', before: null }],
+            }),
+        }));
+        const adapter = {
+            exists: async (p: string) => store.has(p),
+            read: async (p: string) => store.get(p) ?? '',
+            write: async (p: string, c: string) => { store.set(p, c); },
+            remove: async (p: string) => { store.delete(p); },
+            rename: async (from: string, to: string) => {
+                const value = store.get(from);
+                if (value === undefined) throw new Error(`ENOENT: ${from}`);
+                store.delete(from);
+                store.set(to, value);
+            },
+            list: async (path: string) => {
+                const prefix = path.endsWith('/') ? path : `${path}/`;
+                return {
+                    files: [...store.keys()].filter(p => p.startsWith(prefix) && !p.slice(prefix.length).includes('/')),
+                    folders: [],
+                };
+            },
+        };
+        const app = {
+            vault: {
+                adapter,
+                getAbstractFileByPath: (path: string) => path === pjTxDir(PROJECT) ? { path, children: [] } : null,
+                createFolder: async () => undefined,
+                create: async () => undefined,
+                modify: async () => undefined,
+                read: async () => '',
+            },
+        } as never;
+
+        const service = new FileTxService(app);
+        expect(await service.recover(PROJECT)).toBe(0);
+        expect(store.get(outsidePath)).toBe('keep me');
+        expect(store.has(journalPath)).toBe(false);
+        expect(store.has(`${journalPath}.invalid`)).toBe(true);
+    });
 });

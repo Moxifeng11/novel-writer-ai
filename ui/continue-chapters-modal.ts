@@ -271,6 +271,10 @@ export class ContinueChaptersModal extends Modal {
      * 自动生成续写内容：读取前一章正文和本章大纲，调用AI生成正文并写入文件
      */
     private async autoGenerateContents(project: string, startChapterInput: string): Promise<void> {
+        // 防重入：旧实现按钮从不 disabled，双击会并发跑两轮 AI 并重复写正文
+        if (this.running) return;
+        this.running = true;
+        let progress: ReturnType<typeof progressHandle> | null = null;
         try {
             if (!this.plugin.hasAiCredentials) {
                 showError('请先配置 API 密钥或本地模型端点');
@@ -343,7 +347,8 @@ export class ContinueChaptersModal extends Modal {
                 characters = charLines.join('\n').slice(0, 2000);
             }
 
-            const notice = progressHandle('continue-generate', `⏳ 正在生成续写内容：0/${targetChapters.length}`);
+            progress = progressHandle('continue-generate', `⏳ 正在生成续写内容：0/${targetChapters.length}`);
+            const notice = progress;
             this.running = true;
             let done = 0;
             // 续写输出与正文落盘共用同一份格式契约
@@ -466,6 +471,9 @@ ${describeBodyFormat({ ...bodyFormat, allowTitle: true })}`;
             this.running = false;
             log.error('[小说工坊] 自动生成续写内容失败:', e);
             showError(`生成失败：${e instanceof Error ? e.message : String(e)}`);
+        } finally {
+            this.running = false;
+            progress?.hide();
         }
     }
 

@@ -9,7 +9,7 @@ import { App } from 'obsidian';
 import { AIEngine } from './ai-engine';
 import { extractResponseText } from '@/shared/api-response-utils';
 import { FileSystemPort, ObsidianFileSystem } from '@/shared/file-system-port';
-import { pluginDataDir, pluginStylePatternsFile } from '@/shared/paths';
+import { pluginStylePatternsFile } from '@/shared/paths';
 import { SerializedWriter } from '@/shared/serialized-writer';
 import type { NovelWriterPluginAPI } from '@/plugin-api';
 import { createLogger } from '@/shared/logger';
@@ -313,7 +313,8 @@ const log = createLogger('StyleLearner');
         // 使用 enqueueAutoClean，自动在成功后清除脏标记
         await this.writer.enqueueAutoClean(async () => {
             const data = Object.fromEntries(this.patterns);
-            await this.getFS().mkdir(pluginDataDir()).catch(() => undefined);
+            // 同 PreferenceMemory：项目级路径含模式目录，必须按 dataPath 父目录递归创建
+            await this.getFS().mkdir(this.dataPath.split('/').slice(0, -1).join('/')).catch(() => undefined);
             await this.getFS().write(this.dataPath, JSON.stringify(data, null, 2));
         }).catch(e => {
             log.warn('[StyleLearner] E1: 保存失败:', e);

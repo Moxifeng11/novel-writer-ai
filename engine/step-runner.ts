@@ -1069,8 +1069,9 @@ export class StepRunner {
      * @param chapDir - 章节目录
      * @param chapterName - 章节名
      * @param volume - 卷
+     * @returns 是否真正写入正文
      */
-    async writeFixToBody(fixContent: string, chapDir: string, chapterName: string, volume: string): Promise<void> {
+    async writeFixToBody(fixContent: string, chapDir: string, chapterName: string, volume: string): Promise<boolean> {
         return this.resultSaver.writeFixToBody(fixContent, chapDir, chapterName, volume);
     }
 
@@ -1247,9 +1248,17 @@ export class StepRunner {
         if (project) {
             const backupSource = this.resolveDiskBodyPath(project, chapDir, chapterName)
                 ?? `${chapDir}/${getChapterFileName(chapterName, CHAPTER_FILE_TYPES.body)}`;
+            let backupContent = body;
+            try {
+                // body 是剥离 frontmatter 的纯正文；版本回滚会原样写回，
+                // 用它备份会把 status/tags/涉及人物等元数据清空。优先读磁盘原文。
+                backupContent = await this.plugin.app.vault.adapter.read(backupSource);
+            } catch (e) { // silent-ok: 读不到磁盘原文时退回纯正文，备份仍比没有好
+                log.warn('[StepRunner] 定向修订前读取磁盘正文失败，备份内容退回纯正文:', e);
+            }
             try {
                 await new ChapterVersionService(this.plugin.app, new FileTxService(this.plugin.app)).saveVersion(
-                    project, 'chapter', chapterName, backupSource, body,
+                    project, 'chapter', chapterName, backupSource, backupContent,
                     { type: 'manual', note: '定向修订前自动备份' },
                 );
             } catch (e) { // silent-ok: 备份失败不阻断修订

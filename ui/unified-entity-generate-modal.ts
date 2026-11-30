@@ -49,6 +49,8 @@ export class UnifiedEntityGenerateModal extends Modal {
 
     private _currentStep: GenerateStep = 'type-select';
     private _selectedCategory: ModelCategory = 'character';
+    /** 防重入：保存含 AI 补全，双击会并发两次 repair/save */
+    private _saving = false;
     private _entityNames: string = '';
     private _description: string = '';
     private _count: number = 5;
@@ -751,6 +753,8 @@ export class UnifiedEntityGenerateModal extends Modal {
     }
 
     private async _saveResults(): Promise<void> {
+        if (this._saving) return;
+        this._saving = true;
         const config = this.categoryConfig[this._selectedCategory];
         const toSave = this._pendingResults.filter((r) => !r.deleted);
 
@@ -827,6 +831,8 @@ export class UnifiedEntityGenerateModal extends Modal {
         } catch (e) {
             hideProgress();
             showError(`保存失败：${(e as { message?: string }).message || e}`);
+        } finally {
+            this._saving = false;
         }
     }
 

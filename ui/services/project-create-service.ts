@@ -476,6 +476,13 @@ ${description ? `## 描述\n${description}\n\n` : ''}${buildCreationModeMetaSect
     } catch (e) {
         notice.hide();
         log.error('[ProjectCreate] 创建项目失败:', e);
+        // 中途失败会留下模板/世界架构等身份标志，listProjectIds 会把它当成项目，
+        // 用户重试时又被「项目已存在」拦住。这里清掉半成品目录（旧项目在覆盖分支已删除）。
+        try {
+            await removeProjectDirectory(app, projectRootId);
+        } catch (cleanupError) { // silent-ok: 清理失败不掩盖原始创建错误
+            log.warn('[ProjectCreate] failed to clean partial project dir after create error:', cleanupError); // silent-ok: 清理失败不掩盖原始创建错误
+        }
         return { created: false, projectId: projectRootId, fileCount: count, reason: e instanceof Error ? e.message : String(e) };
     }
 }

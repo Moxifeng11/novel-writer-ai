@@ -1401,6 +1401,20 @@ export class DeconstructionScheduler {
                         void this.timeEstimator.saveHistory();
 
                         if (dimResult !== undefined && dimResult !== null) {
+                            // 非分段维度的 saveAnalysisToMarkdown 失败只 log.warn；
+                            // 这里按报告 mtime 兜底：缺失或仍是本次任务开始前的旧报告，
+                            // 都不能算完成（否则界面 100% 但报告为空/陈旧）。
+                            const reportPath = DIMENSION_FILE_MAP[dimension]?.(task.bookName, this.baseDir);
+                            if (reportPath) {
+                                const stat = await this.app.vault.adapter.stat(reportPath).catch(() => null);
+                                const startedAt = task.startedAt ?? task.createdAt;
+                                if (!stat || (startedAt > 0 && stat.mtime < startedAt - 5000)) {
+                                    const message = `报告未写入或未更新：${reportPath}`;
+                                    log.warn(`[DeconstructionScheduler] ${DIMENSION_LABELS[dimension]} ${message}`);
+                                    failedDimensions.push({ dimension, error: message });
+                                    return;
+                                }
+                            }
                             dimensionResults.set(dimension, dimResult);
                             // 2026-11-28 修真实缺陷（无界内存）：缓存按 bookId:dimension 累积
                             // 整份维度分析结果，几十本书后不释放。设插入序上限，
@@ -1411,6 +1425,11 @@ export class DeconstructionScheduler {
                                 if (oldest === undefined) break;
                                 this.dimensionCache.delete(oldest);
                             }
+                        } else {
+                            const message = '维度未产出结果';
+                            log.warn(`[DeconstructionScheduler] ${DIMENSION_LABELS[dimension]} ${message}`);
+                            failedDimensions.push({ dimension, error: message });
+                            return;
                         }
 
                         const isDegraded = degradedDimensions.includes(dimension);
@@ -1509,6 +1528,12 @@ export class DeconstructionScheduler {
                 // 失败早退不能把成功维度已产出的数据留在 pending 里丢掉。
                 await this.flushBatchWrites();
                 await yieldToUI();
+
+                // 收尾阶段（朱雀 API / 批量落盘）也可能被取消：取消后不得再走
+                // completed 分支，否则用户先看到「已取消」又收到「拆解完成」。
+                if (controller.signal.aborted || (task.status as TaskStatus) === 'cancelled') {
+                    throw new Error('任务已取消');
+                }
 
                 // DSH-20261113-21 ②：存在失败维度时不得以 completed/100% 收尾，也不得弹
                 // 「拆解完成」。结局由 resolveDimensionTaskOutcome 统一判定（failed 档位，
@@ -1830,18 +1855,18 @@ export class DeconstructionScheduler {
     }
 
     private async saveDimensionResult(task: BreakdownTask, dimension: BreakdownDimension, result: AnalysisResult | undefined): Promise<void> {
-        if (!result) return;
-        // 书已删除：不写维度文件，避免把已删除的书目录重新建出来。
+        if (!result) throw new Error(`${DIMENSION_LABELS[dimension]}未产出结果，无法保存报告`);
+        // 书已删除：不写维度文件，避免把已删除的书目录重新建出来；但也不能按成功计数。
         if (!(await this.knowledgeBaseManager.getBook(task.bookId))) {
             log.info(`[DeconstructionScheduler] 书籍已删除，跳过保存${DIMENSION_LABELS[dimension]}结果`);
-            return;
+            throw new Error('书籍已删除，跳过保存结果');
         }
         // 2026-11-28 修真实缺陷（取消后仍写盘）：这里只校验「书是否还存在」，
         // 不校验任务是否已取消——用户看到「已取消」后，分段聚合完成仍会把整套
         // 维度报告写到磁盘（非分段路径每次落盘前都有 checkAbort，此处漏了）。
         if (task.status === 'cancelled' || task.status === 'failed') {
             log.info(`[DeconstructionScheduler] 任务已${task.status === 'cancelled' ? '取消' : '失败'}，跳过保存${DIMENSION_LABELS[dimension]}结果`);
-            return;
+            throw new Error(`任务已${task.status === 'cancelled' ? '取消' : '失败'}，跳过保存结果`);
         }
         try {
             switch (dimension) {

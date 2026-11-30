@@ -297,7 +297,14 @@ export class LLMEnhancer {
         });
 
         if (enhanced.success && enhanced.data && typeof enhanced.data === 'object') {
-            // 浅合并：LLM 提炼的字段覆盖统计结果
+            // 伏笔维度：LLM prompt 返回的 `foreshadows` 是 {hint,type,confidence}，
+            // 与统计结果的同名数组结构不同；浅合并会用提示覆盖真实 id/name/importance，
+            // 导致报告字段变 undefined。这里改存独立字段，由消费方按需合并。
+            if (dimension === 'foreshadow' && Array.isArray((enhanced.data as { foreshadows?: unknown }).foreshadows)) {
+                const { foreshadows, ...rest } = enhanced.data as { foreshadows: unknown[] } & Record<string, unknown>;
+                return { ...result, ...rest, llmForeshadowHints: foreshadows } as T;
+            }
+            // 其余维度：LLM 提炼的字段覆盖统计结果
             return { ...result, ...enhanced.data };
         }
         // 降级：标记原始 result 使调用方可感知

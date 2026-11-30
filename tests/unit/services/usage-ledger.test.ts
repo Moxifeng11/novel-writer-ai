@@ -60,6 +60,29 @@ describe('usage-ledger — AI 用量账本', () => {
         resetUsageLedger();
     });
 
+    it('并发 record 共享同一次 load，不丢早期记录', async () => {
+        resetUsageLedger();
+        const vault = new Vault();
+        const app = { vault } as never;
+        const seedPath = '.obsidian/plugins/novel-writer-ai/data/usage-ledger.json';
+        const store = (vault.adapter as unknown as { _store: Map<string, string> })._store;
+        const existing = record() as UsageRecord;
+        store.set(seedPath, JSON.stringify({ version: 1, records: [{ ...existing, id: 'usage_1' }] }));
+        // 放大读盘窗口，复现旧实现「第二个 record 在 loaded=true 时先写空账本」的竞态
+        const adapter = vault.adapter as unknown as { read: (p: string) => Promise<string> };
+        const originalRead = adapter.read.bind(adapter);
+        adapter.read = async (path: string) => {
+            await new Promise(resolve => setTimeout(resolve, 10));
+            return originalRead(path);
+        };
+
+        const ledger = getUsageLedger(app);
+        await Promise.all([ledger.record(record()), ledger.record(record())]);
+
+        expect(ledger.list()).toHaveLength(3);
+        resetUsageLedger();
+    });
+
     it('list 新记录在前且有上限', async () => {
         resetUsageLedger();
         const ledger = getUsageLedger();

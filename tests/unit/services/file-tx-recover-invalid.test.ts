@@ -8,10 +8,8 @@ describe('FileTxService.recover — 损坏日志留档', () => {
         const vault = app.vault;
         (vault as never as { _seedFile(p: string, c: string): unknown })._seedFile('项目/04-项目总控/事务/bad.json', '{截断');
         const renamed: Array<[string, string]> = [];
-        (vault as unknown as { adapter: Record<string, unknown> }).adapter = {
-            ...(vault as unknown as { adapter: Record<string, unknown> }).adapter,
-            rename: async (from: string, to: string) => { renamed.push([from, to]); },
-        };
+        const adapter = vault.adapter as unknown as { rename: (from: string, to: string) => Promise<void> };
+        adapter.rename = async (from: string, to: string) => { renamed.push([from, to]); };
         const service = new FileTxService(app);
         const recovered = await service.recover('项目');
         expect(recovered).toBe(0);

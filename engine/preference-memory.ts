@@ -7,7 +7,7 @@
  
  import { App } from 'obsidian';
 import { FileSystemPort, ObsidianFileSystem } from '@/shared/file-system-port';
-import { pluginDataDir, pluginPreferenceFile } from '@/shared/paths';
+import { pluginPreferenceFile } from '@/shared/paths';
 import { SerializedWriter } from '@/shared/serialized-writer';
 import type { NovelWriterPluginAPI } from '@/plugin-api';
 import { createLogger } from '@/shared/logger';
@@ -234,7 +234,9 @@ const log = createLogger('PreferenceMemory');
                 this.loadFailed = false;
             }
             const data = Object.fromEntries(this.preferences);
-            await fs.mkdir(pluginDataDir()).catch(() => undefined);
+            // 项目偏好路径是 data/<模式>/<项目>-preferences.json：只建 data/ 不够，
+            // 中间的模式目录不存在时 adapter.write 直接 ENOENT，偏好永远不落盘。
+            await fs.mkdir(this.dataPath.split('/').slice(0, -1).join('/')).catch(() => undefined);
             await fs.write(this.dataPath, JSON.stringify(data, null, 2));
         }).catch(e => {
             log.warn('[PreferenceMemory] E3: 保存失败:', e);

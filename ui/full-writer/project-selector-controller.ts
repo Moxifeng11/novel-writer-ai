@@ -471,7 +471,7 @@ export class ProjectSelectorController {
             }
 
             const sortedChapters = this.getUnitsForProject(project, meta.creationMode, unitsCache);
-            const writtenChapters = sortedChapters.filter(c => c.status === 'written' || c.status === 'settled');
+            const writtenChapters = sortedChapters.filter(c => c.written);
 
             metaRow.createSpan({ text: `${sortedChapters.length}${meta.unitLabel}`, cls: 'novel-writer-fw-card-count-badge' });
             // B1：显示「最近使用」时间，让排序结果可解释（否则用户不知道为何是这个顺序）
@@ -498,7 +498,7 @@ export class ProjectSelectorController {
 
             const nextChapter = getNextChapter(sortedChapters);
             if (nextChapter) {
-                const isPending = nextChapter.status !== 'written' && nextChapter.status !== 'settled';
+                const isPending = !nextChapter.written;
                 info.createDiv({
                     text: t(isPending ? 'fullwriter.selector.cardNextPending' : 'fullwriter.selector.cardNextLatest', { unit: meta.unitLabel, chapter: nextChapter.chapter, title: nextChapter.title || t('fullwriter.selector.untitled') }),
                     cls: 'novel-writer-fw-card-latest'
@@ -940,7 +940,7 @@ export class ProjectSelectorController {
         const detail = panel.createDiv({ cls: 'novel-writer-fw-quick-detail' });
         const meta = metaArg ?? await getProjectMeta(this.app, project);
         const chapters = this.getUnitsForProject(project, meta.creationMode, unitsCache);
-        const written = chapters.filter(c => c.status === 'written' || c.status === 'settled');
+        const written = chapters.filter(c => c.written);
         const nextChapter = getNextChapter(chapters);
 
         const head = detail.createDiv({ cls: 'novel-writer-fw-quick-detail-head' });
@@ -1005,7 +1005,7 @@ export class ProjectSelectorController {
         const empty = picker.createEl('p', { text: isLong ? t('fullwriter.selector.pickerNoMatch') : t('fullwriter.selector.pickerNoMatchUnit', { unit: unitLabel }), cls: 'novel-writer-chapter-picker-empty' });
         empty.hidden = true;
 
-        const nextChapter = ordered.find(c => c.status !== 'written' && c.status !== 'settled');
+        const nextChapter = ordered.find(c => !c.written);
         const rows: Array<{ el: HTMLElement; groupEl: HTMLElement; text: string }> = [];
 
         // 按卷分组（保持章节原有顺序；无卷信息的骨架章归入「未分卷」）
@@ -1035,7 +1035,7 @@ export class ProjectSelectorController {
 
             for (const ch of volChapters) {
                 const item = list.createEl('button', { cls: 'novel-writer-chapter-select-btn' });
-                const isCompleted = ch.status === 'written' || ch.status === 'settled';
+                const isCompleted = ch.written;
                 const isNext = nextChapter && ch.chapter === nextChapter.chapter;
 
                 if (isCompleted) item.classList.add('is-completed');

@@ -691,6 +691,15 @@ export class CoWritingView extends ItemView {
     }
     const volumeNum = parseInt(volume2.replace(/[^\d]/g, '')) || 1;
     this.facade.syncChapterLoaded(project, volumeNum, chapterNum, chapterName2, bodyOnly, bodyOnly.trim().length);
+    // 把载入时的磁盘正文登记为保存基线：此后若工作台/批量先写了新正文，
+    // 本视图关闭时保存会识别为外部覆盖并拒绝，而不是用旧编辑器内容整篇盖回去。
+    this.bodySaveController.rememberBaseline({
+      project: this.project,
+      volume: this.volume,
+      chapterNum: this.chapterNum,
+      chapterName: this.chapterName,
+      bodyPath: this.getBodyPath(),
+    }, bodyOnly);
     // 切章会重建/覆写正文容器：字体设置在这里补一次，保证与下拉显示一致
     this.applyEditorFont(this.facade.settings.coWriteEditorFont || '');
     this.updateControlState('loaded');

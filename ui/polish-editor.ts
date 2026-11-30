@@ -275,8 +275,15 @@ export class PolishEditor {
                         statusSpan.setText(t('polishEditor.statusTooShort'));
                         return;
                     }
+                    const previousBody = stepResults[STEP_KEYS.BODY_GENERATION] || '';
                     stepResults[STEP_KEYS.BODY_GENERATION] = plainText;
-                    await this.stepRunner.writeFixToBody(plainText, chapDir, chapterName, volume);
+                    const saved = await this.stepRunner.writeFixToBody(plainText, chapDir, chapterName, volume);
+                    if (!saved) {
+                        // 写盘失败：内存稿回滚，不能显示“已保存”并失效下游
+                        stepResults[STEP_KEYS.BODY_GENERATION] = previousBody;
+                        statusSpan.setText(t('polishEditor.statusSaveFailed'));
+                        return;
+                    }
                     statusSpan.setText(t('polishEditor.statusSavedAt', { time: new Date().toLocaleTimeString() }));
                     // A7: 正文已实际改动 → 下游审查/分析/结算必须失效（落盘成功后再失效，失败不误伤）
                     onSaved?.();

@@ -12,6 +12,8 @@ import type NovelWriterPlugin from '@/main';
 import { CommandIds } from '@/shared/command-ids';
 
 import { getCreationModeLabel } from '@/shared/creation-mode';
+import { actionKind } from '@/shared/action-contract';
+import { readOnlyCommandDenyReason } from '@/shared/read-only-guard';
 import { COMMAND_MODE_LABELS, commandAllowedModes } from '@/shared/command-mode-rules';
 import { resolveProjectMode } from '@/shared/project-mode';
 import type { CommandUiPayload, CommandUiPort, VersionFileContext } from '@/shared/command-ui-port';
@@ -255,13 +257,31 @@ export class CommandUiExecutor implements CommandUiPort {
      */
     async executeCommand(id: string, payload?: CommandUiPayload): Promise<boolean> {
         const { app, plugin } = this.deps;
-        const resolveProject = (): string | undefined =>
-            payload?.project
-            ?? this.deps.plugin.getWorkbenchContext()?.project
-            ?? this.deps.plugin.getActiveProject()
-            ?? undefined;
+        const resolveProject = (): string | undefined => {
+            // 显式 payload 是调用方已验证的目标，原样使用。
+            if (payload?.project) return payload.project;
+            const workbench = this.deps.plugin.getWorkbenchContext()?.project;
+            if (workbench) {
+                // 工作台上下文可能在项目被删除/重命名后仍是旧路径；命令层必须校验，
+                // 否则「故事结构」等写入会把已删除项目原地复活。
+                try {
+                    return listProjectIds(this.deps.app).includes(workbench) ? workbench : undefined;
+                } catch {
+                    return workbench;
+                }
+            }
+            return this.deps.plugin.getActiveProject() ?? undefined;
+        };
 
         if (await this.isBlockedByMode(id, resolveProject())) return true;
+
+        // 直接走 UI 执行器的命令（editorCallback / 快捷工具 / 视图按钮）此前绕过
+        // core 命令注册表的只读守卫；统一在这里拒绝，避免只读模式被扩写/改写/重命名绕过。
+        const denyReason = readOnlyCommandDenyReason(plugin.settings, actionKind(id), { blockAdmin: true });
+        if (denyReason) {
+            new Notice(denyReason, 4000);
+            return true;
+        }
 
         switch (id) {
             // ── 项目管理类 ──
@@ -368,7 +388,7 @@ export class CommandUiExecutor implements CommandUiPort {
                 return true;
             }
             case CommandIds.PLAN_BOOK:
-                new PlanBookModal(app, plugin).open();
+                new PlanBookModal(app, plugin, resolveProject() || undefined).open();
                 return true;
             case CommandIds.CHAPTER_OUTLINE_TREE: {
                 const project = resolveProject();
@@ -426,6 +446,12 @@ export class CommandUiExecutor implements CommandUiPort {
                 new ReviewChapterModal(app, plugin).open();
                 return true;
             case CommandIds.TARGETED_REVISION:
+                // 监听器只注册在 FullWriterView.onOpen；视图不存在时 trigger 是空操作，
+                // 旧实现仍提示「已请求」，用户以为任务在跑。这里先确认宿主存在。
+                if (app.workspace.getLeavesOfType('novel-writer-full-writer').length === 0) {
+                    new Notice(t('fullwriter.needOpenChapter'), 6000);
+                    return true;
+                }
                 // v4.25：通过工作台事件触发当前章的定向修订（闸门+备份+复检在 StepRunner 内）
                 app.workspace.trigger('novel-writer:run-targeted-revision', {} as Record<string, never>);
                 new Notice('已请求定向修订：请在写作工作台查看进度', 4000);
@@ -684,6 +710,14 @@ export class CommandUiExecutor implements CommandUiPort {
             showWarningNotice('版本服务未就绪，请稍后重试', { title: '版本服务未就绪' });
             return;
         }
+        const readLatest = async (path: string, fallback: string): Promise<string> => {
+            const adapter = this.deps.app.vault.adapter;
+            try {
+                return (await adapter.exists(path)) ? await adapter.read(path) : fallback;
+            } catch {
+                return fallback;
+            }
+        };
         const modal = new ChapterVersionModal(this.deps.app, {
             project: ctx.project,
             contentType: ctx.contentType,
@@ -695,13 +729,14 @@ export class CommandUiExecutor implements CommandUiPort {
                 ctx.contentType,
                 ctx.contentKey,
                 ctx.sourcePath,
-                ctx.content,
+                await readLatest(ctx.sourcePath, ctx.content),
                 { type: 'manual' },
             ),
             onRollback: async (version) => {
-                const activeFile = this.deps.app.workspace.getActiveFile();
-                const currentContent = activeFile ? await this.deps.app.vault.read(activeFile) : '';
-                await service.rollbackToVersion(version, currentContent);
+                // 不能用 getActiveFile()：模态框打开后用户可能切到别的笔记，
+                // 会把 B 的内容当成 A 的回滚前备份，A 当前正文反而丢失。
+                const latest = await readLatest(version.sourcePath, ctx.content);
+                await service.rollbackToVersion(version, latest);
             },
         }, this.deps.plugin.engineRegistry);
         modal.open();

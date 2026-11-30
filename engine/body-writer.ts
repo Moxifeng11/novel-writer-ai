@@ -536,8 +536,12 @@ ${fmRaw}
         if (req.backupBeforeOverwrite === false) return { ok: true };
         const oldBody = stripFrontmatterBlock(oldRaw).body.trim();
         if (!oldBody) return { ok: true };
+        // 只有协同写作的 2s 自动保存需要节流；pipeline/manual/continue 等每次覆盖
+        // 都必须留版本。旧实现按路径全局节流，5 分钟内第二次生成会跳过备份，
+        // 刚被替换掉的正文将无版本可回滚。
+        const throttle = req.writingMode === 'co-writer';
         const previous = backupStamp.get(req.path) || 0;
-        if (Date.now() - previous < BACKUP_THROTTLE_MS) return { ok: true };
+        if (throttle && Date.now() - previous < BACKUP_THROTTLE_MS) return { ok: true };
         const project = String(req.project || '').trim();
         const chapterName = req.chapterName || (this.parseChapterNum(req.path) ? `第${this.parseChapterNum(req.path)}章` : '');
         if (!project || !chapterName) return { ok: true };
@@ -547,7 +551,7 @@ ${fmRaw}
                 type: 'manual',
                 note: `覆盖前自动备份（${req.writingMode}）`,
             });
-            backupStamp.set(req.path, Date.now());
+            if (throttle) backupStamp.set(req.path, Date.now());
             log.info(`[BodyWriter] 覆盖前已备份正文版本: ${chapterName}`);
             return { ok: true };
         } catch (e) {

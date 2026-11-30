@@ -96,6 +96,7 @@ export const zhCN: MessageTree = {
     planBook: {
         title: '📋 AI全书规划',
         noProject: '❌ 未找到项目，请先创建新项目',
+        longOnly: '全书规划仅适用于长篇小说项目；短篇/剧本请使用各自的单元大纲。',
         retry: '🔄 重试',
         retryTip: '重新加载项目列表',
         preferredProjectMissing: '⚠️ 未在项目列表中检测到「{name}」，请确认下方目标项目后再生成',
@@ -1778,6 +1779,7 @@ export const zhCN: MessageTree = {
                 title: '将重建第{start}-{end}章（共{total}章）？',
                 desc: '✅ 保留已有正文、分析报告与已填写的信息规划/大纲；🔄 只重建空/占位骨架。',
                 warning: '🗂 清理台账行前会先备份到 _versions/rebuild。',
+                backupFailed: '台账备份失败，已中止重建（未删除任何台账行）：{error}',
             },
             recoverSettlement: {
                 title: '确认恢复？',

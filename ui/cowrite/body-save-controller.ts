@@ -126,6 +126,20 @@ export class BodySaveController {
 
     constructor(private readonly host: BodySaveHost) {}
 
+    /**
+     * 章节载入时登记磁盘基线。
+     *
+     * 旧实现只在本视图成功保存后写 lastWritten；首次保存没有基线，
+     * 关闭视图时会把编辑器里的旧正文无条件覆盖外部刚生成的新正文。
+     *
+     * @param identity - 当前章节身份
+     * @param body - 磁盘正文（已剥离 frontmatter）
+     */
+    rememberBaseline(identity: ChapterSaveIdentity, body: string): void {
+        this.lastWritten.set(identity.bodyPath, body);
+        this.conflictNotified.delete(identity.bodyPath);
+    }
+
     get isSaving(): boolean {
         return this.saving;
     }

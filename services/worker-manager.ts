@@ -74,6 +74,8 @@ const generateTaskId = (): string => `task-${Date.now()}-${++taskIdCounter}`;
 export class WorkerManager {
     private options: Omit<Required<WorkerManagerOptions>, 'workerUrl'> & { workerUrl?: string };
     private workers: WorkerWrapper[] = [];
+    /** 握手中的 Worker 也计入并发上限，否则并发提交会超建 */
+    private creatingWorkers = 0;
     private taskQueue: TaskState[] = [];
     private activeTasks: Map<string, TaskState> = new Map();
     private fallbackHandlers: Map<string, FallbackHandler<never>> = new Map();
@@ -190,9 +192,11 @@ export class WorkerManager {
             return;
         }
 
-        if (this.workers.length < this.options.maxWorkers) {
+        if (this.workers.length + this.creatingWorkers < this.options.maxWorkers) {
+            this.creatingWorkers += 1;
             this.createWorker()
                 .then((workerWrapper) => {
+                    this.creatingWorkers = Math.max(0, this.creatingWorkers - 1);
                     if (this.destroyed) {
                         this.terminateWorker(workerWrapper);
                         return;
@@ -201,6 +205,7 @@ export class WorkerManager {
                     this.processQueue();
                 })
                 .catch((error) => {
+                    this.creatingWorkers = Math.max(0, this.creatingWorkers - 1);
                     log.error('创建 Worker 失败:', error);
                     if (this.options.fallbackToMain) {
                         this.workerAvailable = false;

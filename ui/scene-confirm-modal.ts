@@ -221,6 +221,10 @@ export class SceneConfirmModal extends Modal {
     private hooks: SceneConfirmHooks;
     /** 恢复模式：sceneNum → scene_done 断点（从断点继续时填充） */
     private resumeMap: Map<number, GenerationCheckpoint> | null = null;
+    /** 关闭时中止在途逐场循环，并 resolve 挂起的决策 Promise */
+    private abortController: AbortController | null = null;
+    private decisionResolve: ((value: boolean | string | void) => void) | null = null;
+    private closed = false;
 
     constructor(
         app: App,
@@ -310,8 +314,11 @@ export class SceneConfirmModal extends Modal {
                 : t('sceneConfirm.parsing'),
         });
 
+        const controller = new AbortController();
+        this.abortController = controller;
         const result = await this.loop.run({
             ...this.options,
+            signal: controller.signal,
             resumeCheckpoints: this.resumeMap ?? undefined,
             onSceneComplete: async (_index, item) => {
                 const feedback = await this.awaitDecision(contentEl, item);
@@ -331,6 +338,8 @@ export class SceneConfirmModal extends Modal {
                 return feedback;
             },
         });
+        if (this.abortController === controller) this.abortController = null;
+        if (this.closed) return;
 
         await this.renderFinal(contentEl, result);
     }
@@ -338,6 +347,12 @@ export class SceneConfirmModal extends Modal {
     /** 场景生成后停留，等待用户决策（返回 false 停止 / string 修正指令 / void 继续） */
     private awaitDecision(contentEl: HTMLElement, item: SceneLoopItem): Promise<boolean | string | void> {
         return new Promise((resolve) => {
+            const finish = (value: boolean | string | void): void => {
+                if (this.decisionResolve !== finish) return;
+                this.decisionResolve = null;
+                resolve(value);
+            };
+            this.decisionResolve = finish;
             contentEl.empty();
 
             // —— AI 生成内容区（AI 建议） ——
@@ -363,7 +378,7 @@ export class SceneConfirmModal extends Modal {
             decision.createEl('h4', { text: t('sceneConfirm.decisionTitle') });
 
             const confirmBtn = decision.createEl('button', { text: t('sceneConfirm.confirmNext'), cls: 'nw-btn nw-btn-primary novel-writer-primary-button' });
-            confirmBtn.onclick = () => resolve(undefined);
+            confirmBtn.onclick = () => finish(undefined);
 
             const fixInput = decision.createEl('input', {
                 type: 'text',
@@ -371,10 +386,10 @@ export class SceneConfirmModal extends Modal {
                 cls: 'nw-sc-input',
             });
             const fixBtn = decision.createEl('button', { text: t('sceneConfirm.fixContinue'), cls: 'nw-btn nw-btn-secondary novel-writer-button' });
-            fixBtn.onclick = () => resolve(fixInput.value.trim() || undefined);
+            fixBtn.onclick = () => finish(fixInput.value.trim() || undefined);
 
             const stopBtn = decision.createEl('button', { text: t('sceneConfirm.stop'), cls: 'nw-btn nw-btn-secondary novel-writer-button' });
-            stopBtn.onclick = () => resolve(false);
+            stopBtn.onclick = () => finish(false);
         });
     }
 
@@ -487,6 +502,12 @@ export class SceneConfirmModal extends Modal {
      * onClose 方法。
      */
     onClose(): void {
+        // 关闭必须同时中止在途生成 + resolve 挂起的决策 Promise，
+        // 否则循环继续调 AI（用户看不到、仍计费），或 await 永久挂起。
+        this.closed = true;
+        this.abortController?.abort();
+        this.abortController = null;
+        this.decisionResolve?.(false);
         this.contentEl.empty();
     }
 }

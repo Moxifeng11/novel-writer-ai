@@ -7,11 +7,11 @@ import { AIEngine } from '@/engine/ai-engine';
 import { mkdirp, progressHandle } from '@/utils/helpers';
 import '@/engine/template-service';
 import { ENGINE_NAMES } from '@/shared/engine-names';
-import { getChapterFileName, CHAPTER_FILE_TYPES, normalizeChapterFiles, getChapterFile, findChapterFile } from '@/engine/chapter-utils';
+import { getChapterFileName, CHAPTER_FILE_TYPES, normalizeChapterFiles, getChapterFile, findBodyFileByChapterNum } from '@/engine/chapter-utils';
 import { readMergedVolumeOutline } from '@/utils/helpers';
 import { pjBodyDir, pjBodyFile, pjStepDir, SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT, pjForeshadowDB, pjTimelineBoard } from '@/shared/paths';
 import { createLogger } from '@/shared/logger';
-import { showSuccessNotice, showWarningNotice } from './components/notice-helpers';
+import { showSuccessNotice, showWarningNotice, showErrorNotice } from './components/notice-helpers';
 import { OperationConfirmModal } from './components/progress/operation-confirm-modal';
 import { t } from '@/i18n';
 import { ModalRunningGuard } from './components/modal-running-guard';
@@ -201,6 +201,18 @@ export class RebuildChaptersModal extends Modal {
 
         try {
             const chapNames = Array.from({ length: total }, (_, i) => `第${startNum + i}章`);
+            // 重建前先备份伏笔库/时间线看板：下面会按章删行，失败即中止，
+            // 旧实现备份函数存在但从未调用，删掉的行不可恢复。
+            try {
+                await this.backupLedgersBeforeRebuild(project, chapNames);
+            } catch (e) {
+                mainNotice.hide();
+                this.running = false;
+                showErrorNotice(t('common.confirmTexts.rebuildChapters.backupFailed', {
+                    error: e instanceof Error ? e.message : String(e),
+                }), { timeout: 8000 });
+                return;
+            }
             // D3-3（维度② r3）：伏笔库/时间线看板与结算、分析报告是同一写域，
             // 必须在同一路径锁内「重读 → 过滤 → 写回」，否则重建期间的并发追加会被旧快照覆盖。
             await this.removeChapterRows(
@@ -245,7 +257,10 @@ export class RebuildChaptersModal extends Modal {
 
                 const row = rows?.find(r => r.num === n);
 
-                const bodyFile = findChapterFile(this.app.vault.getFiles(), bodyDir, CHAPTER_FILE_TYPES.body, this.app) || null;
+                // 按章号精确找本卷本章正文：旧实现用 findChapterFile(bodyDir)，
+                // 文件名不匹配时走 frontmatter 兜底，会返回同卷第一章，
+                // 导致后续空章被误判「正文已保留」甚至改错章的 status。
+                const bodyFile = findBodyFileByChapterNum(this.app.vault.getFiles(), `${bodyDir}/`, n, chapName) ?? null;
                 let bodyExists = false;
                 if (bodyFile) {
                     const bodyContent = await this.app.vault.read(bodyFile);

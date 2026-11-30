@@ -319,7 +319,16 @@ export class VectorEnhancer {
 
             try {
                 if (this.rateLimiter) {
-                    await this.rateLimiter.acquire(batch.length);
+                    // 批大小可能大于桶容量（默认 50 > 10）：按容量分块 acquire。
+                    // 旧实现一次 acquire(batch.length) 会直接抛「超过最大容量」，
+                    // 每个向量维度首次尝试必失败并降级为纯统计。
+                    const capacity = Math.max(1, this.rateLimiter.getCapacity());
+                    let remaining = batch.length;
+                    while (remaining > 0) {
+                        const amount = Math.min(remaining, capacity);
+                        await this.rateLimiter.acquire(amount);
+                        remaining -= amount;
+                    }
                 }
                 batchVectors = await this.doEmbedBatch(batch);
                 for (let j = 0; j < batch.length; j++) {

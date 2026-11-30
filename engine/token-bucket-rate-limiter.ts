@@ -167,6 +167,15 @@ export class TokenBucketRateLimiter {
     }
 
     /**
+     * 当前桶容量（供批量调用按容量分块 acquire，避免一次请求超过 maxTokens 直接抛错）。
+     *
+     * @returns 最大令牌数
+     */
+    getCapacity(): number {
+        return this.maxTokens;
+    }
+
+    /**
      * 暂停。
      */
     pause(): void {

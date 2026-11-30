@@ -171,44 +171,24 @@ export class SchedulerSegmentIntegration {
         options: SchedulerSegmentOptions,
         aggregator: IncrementalResultAggregator
     ): Promise<T> {
-        const statisticalHandler = this.getDimensionHandler<T>(dimension, false);
-        const vectorHandler = this.getDimensionHandler<T>(dimension, true);
-
-        if (!statisticalHandler || !vectorHandler) {
+        // analyzeWithVector 内部已经先跑 analyze；旧实现同时跑统计+向量两个 handler，
+        // 同一段统计算两遍、LLM 开启时每段调两次。按当前模式只选一个 handler。
+        const useVector = options.useVector === true;
+        const handler = this.getDimensionHandler<T>(dimension, useVector);
+        if (!handler) {
             throw new Error(`不支持的维度: ${dimension}`);
         }
 
-        const [statisticalResult, vectorResult] = await Promise.all([
-            statisticalHandler(segment, (segProg) => {
-                options.onOverallProgress?.(dimension, segProg * 0.5, `${dimension} 统计分析中...`);
-            }),
-            vectorHandler(segment, (segProg) => {
-                options.onOverallProgress?.(dimension, 50 + segProg * 0.5, `${dimension} 向量增强中...`);
-            }),
-        ]);
+        const result = await handler(segment, (segProg) => {
+            options.onOverallProgress?.(
+                dimension,
+                useVector ? 50 + segProg * 0.5 : segProg * 0.5,
+                useVector ? `${dimension} 向量增强中...` : `${dimension} 统计分析中...`,
+            );
+        });
 
-        const mergedResult = this.mergeStatisticalAndVectorResults(statisticalResult, vectorResult, dimension);
-        aggregator.addSegmentResult(dimension, mergedResult as unknown as AnalysisResult, segment.index, 1);
-
-        return mergedResult;
-    }
-
-    private mergeStatisticalAndVectorResults<T>(statistical: T, vector: T, dimension: DeconstructDimension): T {
-        if (!statistical || !vector) {
-            return vector || statistical;
-        }
-
-        const stat = statistical as unknown as Record<string, unknown>;
-        const vec = vector as unknown as Record<string, unknown>;
-        const merged: Record<string, unknown> = { ...stat };
-
-        for (const [key, value] of Object.entries(vec)) {
-            if (value !== undefined && value !== null) {
-                merged[key] = value;
-            }
-        }
-
-        return merged as unknown as T;
+        aggregator.addSegmentResult(dimension, result as unknown as AnalysisResult, segment.index, 1);
+        return result;
     }
 
     /**

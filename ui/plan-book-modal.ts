@@ -8,6 +8,7 @@ import { ContextManager } from '@/engine/context-manager';
 import { writeVolumeOutlines, progressHandle } from '@/utils/helpers';
 import { pjWorldview, pjForeshadowDB, SUBDIR_CHARS, SUBDIR_LOCS, SUBDIR_FACTIONS, SUBDIR_ITEMS, SUBDIR_WORLDVIEW_FILE, readProjectMeta } from '@/shared/paths';
 import { parseStorySettingsFromProjectMeta, buildLongStoryPromptBlock } from '@/shared/story-structure';
+import { resolveProjectMode } from '@/shared/project-mode';
 import { ChapterOutlineTreeModal } from './chapter-outline-tree-modal';
 import { createLogger } from '@/shared/logger';
 import { OperationConfirmModal } from './components/progress';
@@ -72,8 +73,16 @@ export class PlanBookModal extends Modal {
             if (projects.length === 0) {
                 projects = this.fallbackDetectProjects();
             }
+            const hadProjects = projects.length > 0;
+            // 全书规划只会写 03-大纲与章节/分卷大纲，必须只列长篇项目：
+            // 旧实现按字符串排序取第一个，剧本/短篇可能排在长篇前，直接把分卷大纲写进别的模式。
+            const longProjects: string[] = [];
+            for (const project of projects) {
+                if (await resolveProjectMode(this.app, project) === 'long') longProjects.push(project);
+            }
+            projects = longProjects;
             if (projects.length === 0) {
-                const errorEl = contentEl.createEl('p', { text: t('planBook.noProject') });
+                const errorEl = contentEl.createEl('p', { text: t(hadProjects ? 'planBook.longOnly' : 'planBook.noProject') });
                 const retryBtn = contentEl.createEl('button', { text: t('planBook.retry'), cls: 'nw-btn', attr: { title: t('planBook.retryTip') } });
                 retryBtn.onclick = () => {
                     errorEl.remove();
@@ -202,6 +211,11 @@ export class PlanBookModal extends Modal {
     private async generatePlan(project: string, totalChars: string, volumes: number, wordsPerChapter: number, customPrompt?: string): Promise<void> {
         if (!this.plugin.hasAiCredentials) {
             new Notice(t('planBook.noApiKey'), 5000);
+            return;
+        }
+        // 写盘前再校验一次模式：下拉值可能被脚本/旧状态改成长篇以外项目。
+        if (await resolveProjectMode(this.app, project) !== 'long') {
+            showErrorNotice(t('planBook.longOnly'), { timeout: 6000 });
             return;
         }
 
@@ -397,6 +411,12 @@ ${worldviewResult.content}`;
 
     private async promptForGenre(): Promise<{ genre: string; theme: string } | null> {
         return new Promise((resolve) => {
+            let settled = false;
+            const finish = (value: { genre: string; theme: string } | null): void => {
+                if (settled) return;
+                settled = true;
+                resolve(value);
+            };
             const modal = new (class extends Modal {
                 constructor(app: App) {
                     super(app);
@@ -439,8 +459,8 @@ ${worldviewResult.content}`;
                     confirmBtn.onclick = () => {
                         const genreValue = customInput.value.trim();
                         const themeValue = themeInput.value.trim();
+                        finish(genreValue ? { genre: genreValue, theme: themeValue } : null);
                         this.close();
-                        resolve(genreValue ? { genre: genreValue, theme: themeValue } : null);
                     };
 
                     const handleEnter = (e: KeyboardEvent) => {
@@ -449,8 +469,8 @@ ${worldviewResult.content}`;
                         if (e.key === 'Enter') {
                             const genreValue = customInput.value.trim();
                             const themeValue = themeInput.value.trim();
+                            finish(genreValue ? { genre: genreValue, theme: themeValue } : null);
                             this.close();
-                            resolve(genreValue ? { genre: genreValue, theme: themeValue } : null);
                         }
                     };
                     customInput.addEventListener('keydown', handleEnter);
@@ -461,6 +481,9 @@ ${worldviewResult.content}`;
                  * onClose 方法。
                  */
                 onClose(): void {
+                    // Esc/点遮罩关闭也必须 resolve：否则 withButtonBusy 的 finally
+                    // 永不执行，「生成全书规划」按钮会永久停在“生成中”。
+                    finish(null);
                     const { contentEl } = this;
                     contentEl.empty();
                 }

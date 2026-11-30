@@ -607,8 +607,9 @@ export class StepResultSaver {
      * @param chapDir - 章节目录
      * @param chapterName - 章节名
      * @param volume - 卷
+     * @returns 是否真正写入正文
      */
-    async writeFixToBody(fixContent: string, chapDir: string, chapterName: string, volume: string): Promise<void> {
+    async writeFixToBody(fixContent: string, chapDir: string, chapterName: string, volume: string): Promise<boolean> {
         try {
             const v4Match = chapDir.match(/^(.+?)\/03-大纲与章节\/步骤结果\/第(\d+)卷\/第(\d+)章$/);
             const project = v4Match ? v4Match[1] : projectIdFromPath(chapDir);
@@ -635,7 +636,7 @@ export class StepResultSaver {
                 );
                 if (!foundBody) {
                     log.warn('[StepResultSaver] writeFixToBody: 未找到正文文件，跳过覆写', chapDir);
-                    return;
+                    return false;
                 }
                 targetPath = foundBody.path;
                 chapterNum = this.parseChapterNum(chapterName);
@@ -665,9 +666,11 @@ export class StepResultSaver {
             });
 
             log.warn(`[StepResultSaver] writeFixToBody: ✅ 修正已写回正文 → ${targetPath} (${result.wordCount} 字)`);
+            return true;
         } catch (e) {
             log.error('[StepResultSaver] writeFixToBody 失败:', e);
             this.deps.showNotice?.('❌ 修正回写失败，正文未更新：' + (e instanceof Error ? e.message : String(e)), 6000);
+            return false;
         }
     }
 

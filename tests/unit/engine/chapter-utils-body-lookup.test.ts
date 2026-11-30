@@ -29,4 +29,14 @@ describe('chapter-utils — 卷目录按章号找正文', () => {
     it('目录里没有该章返回 undefined（调用方据此创建）', () => {
         expect(findBodyFileByChapterNum(files, bodyDir, 7)).toBeUndefined();
     });
+
+    it('截断草稿/待确认等派生文件不会被当成正文', () => {
+        const withDerived = [
+            file(`${bodyDir}/第4章_正文_截断草稿.md`),
+            file(`${bodyDir}/第4章_正文_协议行待确认.md`),
+            file(`${bodyDir}/第4章_正文.md`),
+        ];
+        expect(findBodyFileByChapterNum(withDerived, bodyDir, 4)?.name).toBe('第4章_正文.md');
+        expect(findBodyFileByChapterNum(withDerived.slice(0, 2), bodyDir, 4)).toBeUndefined();
+    });
 });

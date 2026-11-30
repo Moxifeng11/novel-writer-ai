@@ -12,6 +12,7 @@ import { showErrorNotice, showSuccessNotice } from './components/notice-helpers'
 import { readTitle, CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
 import { ensureWritingStyleFolder, findWritingStyleFile, getWritingStyleWritePath } from './writing-style-paths';
 import { readProjectMeta } from '@/shared/paths';
+import { isWrittenOrSettledStatus } from '@/shared/chapter-status';
 import { readMergedVolumeOutline, extractVolumeFromPath } from '@/utils/helpers';
 import { RE_VOLUME_RANGE, FIELD_TOTAL_WORDS, FIELD_TOTAL_CHAPTERS } from '@/shared/format-constants';
 import { createLogger } from '@/shared/logger';
@@ -43,10 +44,12 @@ export function sortChaptersByNumber<T extends { chapter: string }>(chapters: T[
  * @param sortedChapters - 排序后的章节
   * @returns T 或 null
  */
-export function getNextChapter<T extends { chapter: string; status: string }>(
+export function getNextChapter<T extends { chapter: string; status: string; written?: boolean }>(
     sortedChapters: T[],
 ): T | null {
-    const next = sortedChapters.find(c => c.status !== '已完稿' && c.status !== 'written' && c.status !== 'settled');
+    // 生产条目带规范化 written；旧调用/测试构造的最小对象退回 status 兼容
+    const isWritten = (c: T): boolean => c.written ?? isWrittenOrSettledStatus(c.status);
+    const next = sortedChapters.find(c => !isWritten(c));
     return next || (sortedChapters.length > 0 ? sortedChapters[sortedChapters.length - 1] : null);
 }
 

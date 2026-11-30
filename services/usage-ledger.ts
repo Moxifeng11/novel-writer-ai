@@ -354,6 +354,10 @@ export class UsageLedger {
     private records: UsageRecord[] = [];
     private listeners = new Set<() => void>();
     private loaded = false;
+    /** 并发 record 共享同一次 load，避免第二个调用在 loaded=true 时用空数组覆盖 */
+    private loadPromise: Promise<void> | null = null;
+    /** flush 串行链：并发 write 同一路径会互相覆盖旧快照 */
+    private flushChain: Promise<void> = Promise.resolve();
     private seq = 0;
 
     /**
@@ -361,22 +365,29 @@ export class UsageLedger {
      */
     constructor(private readonly app?: App) {}
 
-    /** 从磁盘加载（幂等）。 */
+    /** 从磁盘加载（幂等；并发调用共享同一个 Promise）。 */
     async load(): Promise<void> {
-        if (this.loaded || !this.app) return;
-        this.loaded = true;
+        if (!this.app || this.loaded) return;
+        if (!this.loadPromise) this.loadPromise = this.loadFromDisk();
+        return this.loadPromise;
+    }
+
+    private async loadFromDisk(): Promise<void> {
         try {
-            const adapter = this.app.vault.adapter;
+            const adapter = this.app!.vault.adapter;
             const path = ledgerPath();
-            if (!(await adapter.exists(path))) return;
-            const raw = await adapter.read(path);
-            const parsed = JSON.parse(raw) as { records?: UsageRecord[] };
-            if (Array.isArray(parsed.records)) {
-                this.records = parsed.records.slice(-MAX_RECORDS);
-                this.seq = this.records.length;
+            if (await adapter.exists(path)) {
+                const raw = await adapter.read(path);
+                const parsed = JSON.parse(raw) as { records?: UsageRecord[] };
+                if (Array.isArray(parsed.records)) {
+                    this.records = parsed.records.slice(-MAX_RECORDS);
+                    this.seq = this.records.length;
+                }
             }
         } catch (error) {
             log.warn('用量账本读取失败（忽略，按空账本继续）:', error);
+        } finally {
+            this.loaded = true;
         }
     }
 
@@ -439,11 +450,17 @@ export class UsageLedger {
         await this.flush();
     }
 
-    /** 落盘（失败只记日志）。 */
+    /** 落盘（失败只记日志；并发调用串行执行，避免旧快照覆盖新记录）。 */
     async flush(): Promise<void> {
         if (!this.app) return;
+        const run = this.flushChain.then(() => this.flushNow());
+        this.flushChain = run.catch(() => undefined);
+        return run;
+    }
+
+    private async flushNow(): Promise<void> {
         try {
-            const adapter = this.app.vault.adapter;
+            const adapter = this.app!.vault.adapter;
             const path = ledgerPath();
             const dir = path.substring(0, path.lastIndexOf('/'));
             if (!(await adapter.exists(dir))) await adapter.mkdir(dir);

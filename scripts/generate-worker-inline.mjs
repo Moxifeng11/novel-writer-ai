@@ -50,6 +50,11 @@ async function bundleWorkers() {
             outdir: tmpDir,
             minify: true,
             charset: 'utf8',
+            // 与 scripts/build.js 的 Worker 构建保持一致：经典 Worker 没有 Obsidian
+            // 的 require，bundle 里的 `require("obsidian")` 需要最小 shim 才能加载。
+            banner: {
+                js: 'var require=function(name){if(name==="obsidian")return {};throw new Error("Worker cannot require: "+name)};',
+            },
             define: {
                 PLUGIN_VERSION: `"${JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8')).version}"`,
             },

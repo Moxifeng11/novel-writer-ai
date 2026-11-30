@@ -58,6 +58,8 @@ export class PreResearchModal extends Modal {
     private readonly options: PreResearchModalOptions;
     private readonly fields: Record<string, FieldElement> = {};
     private loaded = false;
+    /** 防重入：双击创建会并发建项目，后一路回滚可能删掉前一路刚建好的目录 */
+    private submitting = false;
     private aiStatusEl: HTMLElement | null = null;
     private aiOutputEl: HTMLElement | null = null;
     private aiResult: AiPremiseResult | null = null;
@@ -667,6 +669,16 @@ export class PreResearchModal extends Modal {
     }
 
     private async submit(): Promise<void> {
+        if (this.submitting) return;
+        this.submitting = true;
+        try {
+            await this.submitInternal();
+        } finally {
+            this.submitting = false;
+        }
+    }
+
+    private async submitInternal(): Promise<void> {
         const data = this.collect();
         if (!data) return;
 
