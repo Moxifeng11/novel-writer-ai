@@ -5,7 +5,7 @@
 
 - 专项版本：v5-plan-1
 - 更新时间：2026-11-30
-- 当前基线：v4.97.5；单测 1074 文件 / 11144 用例；E2E 0 条
+- 当前基线：v4.97.5；单测 1074 文件 / 11151 用例；E2E 0 条
 - 任务进度：61/61 已完成（100%），0 进行中，0 受阻
 
 ## 一、任务组总览
@@ -174,6 +174,7 @@
 
 ## 四、进度流水
 
+- 2026-11-30｜G1｜第 149 轮（拆解 LLM 增强模型选择器）：①设置页「LLM 模型名称」由自由输入改为云端模型下拉：listCloudLlmModels 只列云端 provider 的启用模型，排除本地 provider（ollama/私网端点）、disabledModels 与 :7b 等本地模型名；无云端模型/旧本地配置给出停用提示；未选模型禁止开启，清空模型自动关闭开关。②运行时 resolveLlmCallOptions 先做本地模型名判定（即使误标为 cloud provider 也拒绝）；分段拆解本地被拒时不再创建增强器（此前会拿 localModelRejected 请求默认端点）。③looksLikeLocalModelName 下沉 shared 并保留兼容导出；向量模型 bge-m3 仍本地。验证：cloud 选项过滤 5 例、设置页提示 2 例、E2E 断言下拉无本地模型且云端选择可持久化；全量 11151 通过 + 3 跳过；preflight EXIT=0；开发仓 E2E 4/4。（212c5ff4 + shared/model-source.ts + engine/deconstruction-scheduler.ts + ui/settings/deconstruction-section.ts + i18n/messages/zh-CN.ts + i18n/messages/en-US.ts + tests/unit/shared/cloud-llm-models.test.ts + tests/unit/ui/settings-sections-dom.test.ts + tests/e2e/dev-vault-real-project.spec.ts + docs/audits/2026-11-28-settings-module-map.md + docs/releases/next.md）
 - 2026-11-30｜G1｜第 148 轮（完成启下三条）：①CI 发版说明前置检查：release workflow 最前新增 check:release:notes（next.md 已清理、CHANGELOG/发布说明齐全、tag 一致），登记进 STANDARD §三门禁表，纯函数补测试。②发版演练：临时 worktree bump 4.98.0-rehearsal 后跑 release:notes:apply → check:changelog → check:release:notes → build → check:release；发现 next.md 的 ## 小节并入 CHANGELOG 被当版本节点的真实缺陷，合并时统一降一级标题（跳过代码围栏）并补测试，复跑全绿后清理 worktree。③LLM 提示重置：识别参数区新增「恢复『启用 LLM 层』确认提示」按钮清除 rememberKey；E2E 验证清除后再开启重新弹确认框。验证：全量 11144 通过 + 3 跳过；preflight EXIT=0；开发仓 E2E 4/4。（25886e69 + scripts/check-release-notes.mjs + scripts/lib/release-notes.mjs + scripts/lib/release-notes.d.mts + scripts/release-notes.mjs + tests/unit/scripts/release-notes.test.ts + .github/workflows/release.yml + docs/STANDARD.md + ui/settings/general-sections.ts + i18n/messages/zh-CN.ts + i18n/messages/en-US.ts + tests/e2e/dev-vault-real-project.spec.ts）
 - 2026-11-30｜G1｜第 147 轮（完成启下三条）：①发版流程接入 next.md：新增 scripts/release-notes.mjs + 纯函数 lib，npm run release:notes 预演、release:notes:apply 把草案并入 CHANGELOG 顶部并生成 docs/releases/<version>.md，成功后删除 next.md；补 6 例纯函数测试并在临时目录跑通 CLI。②LLM「不再提示」：确认弹窗增加 rememberKey=recognition-enable-llm；E2E 勾选后关闭再开不再弹窗、直接生效，结束清理记忆键。③识别参数恢复点击 E2E：合并阈值改 0.6 → 点「恢复默认参数」→ 0.85/0.5 同步。验证：全量 11140 通过 + 3 跳过；preflight EXIT=0；开发仓 E2E 4/4。（c36e8e51 + scripts/release-notes.mjs + scripts/lib/release-notes.mjs + scripts/lib/release-notes.d.mts + tests/unit/scripts/release-notes.test.ts + docs/releases/next.md + package.json + ui/settings/general-sections.ts + tests/e2e/dev-vault-real-project.spec.ts）
 - 2026-11-30｜G1｜第 146 轮（完成启下三条）：①设置交互 E2E 扩展：API Key 掩码切换、改后「恢复上一次」可用并还原；外观强调色改动后 settings 持久化且 --nw-accent 注入主窗口；同时修复密钥恢复按钮 capture 后未 refresh 一直禁用的缺陷。②LLM 层确认弹窗 E2E：取消不写 settings、确认后才加入 layers；修复取消后开关视觉仍为开启（toggle.setValue(false)）。③新增 docs/releases/next.md 待发版升级说明：min/max 字数字段移除、识别层开关收敛、memoryRecentWindowDays 新增，旧 data.json 无需迁移。验证：全量 11134 通过 + 3 跳过；preflight EXIT=0；开发仓 E2E 4/4。（cc5e984a + tests/e2e/dev-vault-real-project.spec.ts + ui/settings/api-section.ts + ui/settings/general-sections.ts + docs/releases/next.md + docs/audits/dev-vault-settings-interaction.png）
