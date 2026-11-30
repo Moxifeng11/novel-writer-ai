@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ChapterVersionModal } from '../../../ui/chapter-version-modal';
+import { TitleBarController } from '../../../ui/full-writer/title-bar-controller';
 import { OperationConfirmModal } from '../../../ui/components/progress/operation-confirm-modal';
 import { setLocale, translate, hasMessage } from '../../../i18n';
 import type { DiffStats, VersionMeta } from '../../../shared/version-types';
@@ -140,6 +141,16 @@ describe('回滚确认统一到 OperationConfirmModal', () => {
 
     it('中英文案都可解析，且英文不含中文', () => {
         const keys = [
+            'versionModal.save',
+            'versionModal.saved',
+            'versionModal.saveFailed',
+            'versionModal.noContent',
+            'versionModal.listHeader',
+            'versionModal.emptyList',
+            'versionModal.loadFailed',
+            'versionModal.emptyDiffTitle',
+            'versionModal.emptyDiffDesc',
+            'versionModal.rollbackFailed',
             'versionModal.rollback.title',
             'versionModal.rollback.desc',
             'versionModal.rollback.note',
@@ -150,12 +161,40 @@ describe('回滚确认统一到 OperationConfirmModal', () => {
         ];
         for (const key of keys) {
             expect(hasMessage(key)).toBe(true);
-            expect(translate('zh-CN', key, { version: '2', type: 'AI 生成', time: '昨天', words: '10', note: 'n', added: '1', deleted: '2', modified: '3' })).not.toBe(key);
+            expect(translate('zh-CN', key, { version: '2', count: '3', type: 'AI 生成', time: '昨天', words: '10', note: 'n', added: '1', deleted: '2', modified: '3', error: 'boom' })).not.toBe(key);
         }
         for (const key of keys) {
-            const text = translate('en-US', key, { version: '2', type: 'AI', time: 'yesterday', words: '10', note: 'n', added: '1', deleted: '2', modified: '3' });
+            const text = translate('en-US', key, { version: '2', count: '3', type: 'AI', time: 'yesterday', words: '10', note: 'n', added: '1', deleted: '2', modified: '3', error: 'boom' });
             expect(text).not.toBe(key);
             expect(/[\u4e00-\u9fff]/.test(text)).toBe(false);
         }
+    });
+});
+
+describe('版本历史入口不再是假动作', () => {
+    const TITLE_SRC = fs.readFileSync(
+        path.resolve(__dirname, '../../../ui/full-writer/title-bar-controller.ts'),
+        'utf8',
+    );
+    const COMMAND_SRC = fs.readFileSync(
+        path.resolve(__dirname, '../../../core/command-registry.ts'),
+        'utf8',
+    );
+
+    it('TitleBarController 可构造（版本入口所在视图有测试引用）', () => {
+        const controller = new TitleBarController({} as never);
+        expect(controller).toBeTruthy();
+    });
+
+    it('工作台版本按钮接真实保存/回滚服务，而不是空回调', () => {
+        expect(TITLE_SRC).toContain('service.saveVersion');
+        expect(TITLE_SRC).toContain('service.rollbackToVersion');
+        expect(TITLE_SRC).not.toContain('onSaveVersion: async () => null');
+        expect(TITLE_SRC).not.toContain('onRollback: async () => {}');
+    });
+
+    it('命令面板版本键与 BodyWriter 自动备份同键（第N章）', () => {
+        expect(COMMAND_SRC).toContain('contentKey = chapterCtx.chapterName');
+        expect(COMMAND_SRC).not.toContain('`${chapterCtx.volume}_第${chapterCtx.chapterNum}章`');
     });
 });

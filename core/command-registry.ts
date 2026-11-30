@@ -728,7 +728,9 @@ export class CommandRegistry {
 
         if (chapterCtx) {
             contentType = 'chapter';
-            contentKey = `${chapterCtx.volume}_第${chapterCtx.chapterNum}章`;
+            // 版本键与 BodyWriter/StepRunner 的自动备份统一为「第N章」；
+            // 旧实现用「第N卷_第N章」，导致命令面板看不到覆盖前自动备份。
+            contentKey = chapterCtx.chapterName;
         } else if (path.includes('/03-大纲与章节/分卷大纲/')) {
             contentType = 'outline';
             contentKey = activeFile.basename;

@@ -745,4 +745,112 @@ test.describe('开发仓真实项目复核', () => {
             await session.close().catch(() => undefined);
         }
     });
+
+    test('版本历史：工作台保存版本并真实回滚正文', async () => {
+        const projectName = `E2E版本${Date.now()}`;
+        const projectId = `长篇小说/${projectName}`;
+        const bodyPath = `${projectId}/03-大纲与章节/正文/第1卷/第1章_正文.md`;
+        const versionIndexPath = path.join(DEV_VAULT, projectId, '_versions', 'chapter', '第1章', 'versions.json');
+        const session = await launchObsidian({ path: DEV_VAULT });
+        try {
+            const { page } = session;
+            await waitForPluginLoaded(page);
+
+            await page.evaluate(async ({ projectId, bodyPath }) => {
+                const app = (window as unknown as { app: any }).app;
+                const plugin = app.plugins.plugins['novel-writer-ai'];
+                const adapter = app.vault.adapter;
+                await adapter.mkdir('长篇小说').catch(() => undefined);
+                await adapter.mkdir(projectId).catch(() => undefined);
+                await adapter.write(`${projectId}/.project`, `# ${projectId.split('/').pop()}\n\n## 类型\noriginal\n`);
+                await adapter.mkdir(`${projectId}/01-世界架构`).catch(() => undefined);
+                await adapter.write(
+                    `${projectId}/01-世界架构/世界观总览.md`,
+                    '---\n世界名称: E2E 版本\n---\n\n# 世界观\n',
+                );
+                await adapter.mkdir(`${projectId}/03-大纲与章节/正文/第1卷`).catch(() => undefined);
+                await adapter.write(
+                    bodyPath,
+                    '---\nstatus: pending\nword_count: 0\n---\n\n# 第1章\n\n版本A：雨夜码头的灯灭了一次。\n',
+                );
+                await new Promise((resolve) => setTimeout(resolve, 500));
+                plugin.openChapterInFullWriter(projectId, bodyPath);
+            }, { projectId, bodyPath });
+
+            const ws = page.locator('.novel-writer-fw-workspace').first();
+            await expect(ws).toBeVisible({ timeout: 30_000 });
+
+            // 1) 在工作台点「版本」→ 保存当前版本，断言版本索引真实落盘
+            const findVersionPage = async () => {
+                for (const candidate of page.context().pages()) {
+                    if (await candidate.locator('.novel-writer-version-modal').count().catch(() => 0) > 0) {
+                        return candidate;
+                    }
+                }
+                return null;
+            };
+            const openVersions = async () => {
+                await page.locator('.novel-writer-fw-titlebar button[title*="版本历史"]').first().click();
+                let versionPage = null;
+                for (let i = 0; i < 40 && !versionPage; i += 1) {
+                    versionPage = await findVersionPage();
+                    if (!versionPage) await page.waitForTimeout(250);
+                }
+                expect(versionPage).not.toBeNull();
+                const modal = versionPage!.locator('.novel-writer-version-modal').first();
+                await expect(modal).toBeVisible({ timeout: 10_000 });
+                return { page: versionPage!, modal };
+            };
+            const opened1 = await openVersions();
+            await opened1.modal.locator('button', { hasText: '保存当前版本' }).first().click();
+            await expect.poll(() => fs.existsSync(versionIndexPath), { timeout: 10_000 }).toBe(true);
+            const firstIndex = JSON.parse(fs.readFileSync(versionIndexPath, 'utf8'));
+            expect(firstIndex.versions).toHaveLength(1);
+            expect(firstIndex.versions[0].contentKey).toBe('第1章');
+
+            // 2) 改正文为版本B，重新打开模态再存一版
+            await page.evaluate(async ({ bodyPath }) => {
+                const app = (window as unknown as { app: any }).app;
+                await app.vault.adapter.write(
+                    bodyPath,
+                    '---\nstatus: pending\nword_count: 0\n---\n\n# 第1章\n\n版本B：码头只剩雨声。\n',
+                );
+            }, { bodyPath });
+            await opened1.page.keyboard.press('Escape');
+            await page.waitForTimeout(400);
+            const opened2 = await openVersions();
+            const modal2 = opened2.modal;
+            await modal2.locator('button', { hasText: '保存当前版本' }).first().click();
+            await expect.poll(() => {
+                if (!fs.existsSync(versionIndexPath)) return 0;
+                try {
+                    return (JSON.parse(fs.readFileSync(versionIndexPath, 'utf8')).versions || []).length;
+                } catch {
+                    return 0;
+                }
+            }, { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
+
+            // 3) 选最旧版本（v1）并回滚，断言正文真实变回版本A
+            const items = modal2.locator('.nw-version-item');
+            await expect(items.first()).toBeVisible();
+            await items.last().click();
+            await opened2.page.waitForTimeout(300);
+            await modal2.locator('.nw-version-item').last().locator('button', { hasText: '回滚到此版本' }).click();
+            await opened2.page.getByRole('button', { name: '确认回滚' }).click();
+            await expect.poll(async () => page.evaluate(async ({ bodyPath }) => {
+                const app = (window as unknown as { app: any }).app;
+                return await app.vault.adapter.read(bodyPath);
+            }, { bodyPath }), { timeout: 15_000 }).toContain('版本A');
+            const rolledBack = await page.evaluate(async ({ bodyPath }) => {
+                const app = (window as unknown as { app: any }).app;
+                return await app.vault.adapter.read(bodyPath);
+            }, { bodyPath });
+            expect(rolledBack).not.toContain('版本B');
+            expect(fs.existsSync(path.join(DEV_VAULT, projectId, '_versions', 'rollback-history.json'))).toBe(true);
+        } finally {
+            await session.close().catch(() => undefined);
+            const dir = path.join(DEV_VAULT, projectId);
+            if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
 });

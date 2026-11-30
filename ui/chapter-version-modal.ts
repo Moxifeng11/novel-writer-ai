@@ -104,20 +104,9 @@ export class ChapterVersionModal extends Modal {
         new Setting(left)
             .addButton(btn => {
                 btn
-                    .setButtonText('💾 保存当前版本')
+                    .setButtonText(t('versionModal.save'))
                     .setCta()
-                    .onClick(async () => {
-                        if (this.options.onSaveVersion) {
-                            const newVersion = await this.options.onSaveVersion();
-                            if (newVersion) {
-                                new Notice('✅ 版本已保存');
-                                await this.loadVersions();
-                                this.selectedVersion = newVersion;
-                                this.renderVersionList();
-                                await this.renderDiff();
-                            }
-                        }
-                    });
+                    .onClick(() => this.saveCurrentVersion());
             });
 
         const right = container.createDiv({ cls: 'nw-version-toolbar-right' });
@@ -171,6 +160,27 @@ export class ChapterVersionModal extends Modal {
         });
     }
 
+    /**
+     * 保存当前版本：工具栏与空态共用。
+     * 保存失败必须给出可见提示——旧实现把异常吞在 click 回调里，用户只会看到按钮没反应。
+     */
+    private async saveCurrentVersion(): Promise<void> {
+        if (!this.options.onSaveVersion) return;
+        try {
+            const newVersion = await this.options.onSaveVersion();
+            if (!newVersion) return;
+            new Notice(t('versionModal.saved', { version: String(newVersion.version) }));
+            await this.loadVersions();
+            this.selectedVersion = newVersion;
+            this.renderVersionList();
+            await this.renderDiff();
+        } catch (e) {
+            new Notice(t('versionModal.saveFailed', {
+                error: e instanceof Error ? e.message : String(e),
+            }), 8000);
+        }
+    }
+
     // ============================================================
     // 版本列表
     // ============================================================
@@ -188,12 +198,12 @@ export class ChapterVersionModal extends Modal {
         this.leftPanel.empty();
 
         const header = this.leftPanel.createDiv({ cls: 'nw-version-list-header' });
-        header.createSpan({ text: `版本列表 (${this.versions.length})` });
+        header.createSpan({ text: t('versionModal.listHeader', { count: String(this.versions.length) }) });
 
         if (this.versions.length === 0) {
             this.leftPanel.createDiv({
                 cls: 'nw-version-empty',
-                text: '暂无版本记录，点击「保存当前版本」创建第一个版本。',
+                text: t('versionModal.emptyList'),
             });
             return;
         }
@@ -280,7 +290,9 @@ export class ChapterVersionModal extends Modal {
         } catch (e) {
             this.rightPanel.createDiv({
                 cls: 'nw-version-error',
-                text: `加载版本内容失败: ${e instanceof Error ? e.message : String(e)}`,
+                text: t('versionModal.loadFailed', {
+                    error: e instanceof Error ? e.message : String(e),
+                }),
             });
         }
     }
@@ -499,9 +511,15 @@ export class ChapterVersionModal extends Modal {
             cancelText: t('common.cancel'),
         });
         if (!confirmed || !this.options.onRollback) return;
-        await this.options.onRollback(version);
-        new Notice(t('versionModal.rollback.done', { version: String(version.version) }));
-        this.close();
+        try {
+            await this.options.onRollback(version);
+            new Notice(t('versionModal.rollback.done', { version: String(version.version) }));
+            this.close();
+        } catch (e) {
+            new Notice(t('versionModal.rollbackFailed', {
+                error: e instanceof Error ? e.message : String(e),
+            }), 8000);
+        }
     }
 
     // ============================================================
@@ -512,22 +530,11 @@ export class ChapterVersionModal extends Modal {
         this.rightPanel.empty();
         this.rightPanel.appendChild(createEmptyState({
             icon: 'data',
-            title: '暂无版本对比',
-            description: '选择左侧的版本查看对比，或先保存当前版本开始记录历史。',
-            actionText: this.options.onSaveVersion ? '保存当前版本' : undefined,
+            title: t('versionModal.emptyDiffTitle'),
+            description: t('versionModal.emptyDiffDesc'),
+            actionText: this.options.onSaveVersion ? t('versionModal.save') : undefined,
             onAction: this.options.onSaveVersion
-                ? () => {
-                    void (async () => {
-                        const newVersion = await this.options.onSaveVersion!();
-                        if (newVersion) {
-                            await this.loadVersions();
-                            this.selectedVersion = newVersion;
-                            this.renderVersionList();
-                            await this.renderDiff();
-                            new Notice(`✅ 已保存 v${newVersion.version}`);
-                        }
-                    })();
-                }
+                ? () => { void this.saveCurrentVersion(); }
                 : undefined,
         }));
     }

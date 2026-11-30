@@ -9,15 +9,15 @@
 | `engine/` | 369 | 150251 | 1998 | 1563 | 78% |
 | `services/` | 67 | 19615 | 300 | 207 | 69% |
 | `shared/` | 288 | 58925 | 2490 | 1903 | 76% |
-| `core/` | 7 | 3450 | 35 | 20 | 57% |
+| `core/` | 7 | 3452 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 317 | 116874 | 1213 | 961 | 79% |
+| `ui/` | 317 | 116969 | 1213 | 961 | 79% |
 
 ## 文件清单
 
 | 文件 | 行数 | 导出 | 有 JSDoc |
 |---|---:|---:|---:|
-| `core/command-registry.ts` | 850 | 9 | 5 |
+| `core/command-registry.ts` | 852 | 9 | 5 |
 | `core/crypto-service.ts` | 447 | 5 | 3 |
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
@@ -779,7 +779,7 @@
 | `ui/changelog-modal.ts` | 207 | 1 | 1 |
 | `ui/chapter-outline-tree-modal.ts` | 1397 | 1 | 1 |
 | `ui/chapter-settlement-modal.ts` | 430 | 1 | 1 |
-| `ui/chapter-version-modal.ts` | 542 | 2 | 2 |
+| `ui/chapter-version-modal.ts` | 549 | 2 | 2 |
 | `ui/character-recognition-modal.ts` | 227 | 1 | 1 |
 | `ui/co-write/logic-check-format.ts` | 92 | 6 | 4 |
 | `ui/co-writing-view.ts` | 3988 | 3 | 2 |
@@ -877,7 +877,7 @@
 | `ui/fingerprint-library-modal.ts` | 319 | 1 | 1 |
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
-| `ui/full-writer-view.ts` | 2793 | 2 | 2 |
+| `ui/full-writer-view.ts` | 2795 | 2 | 2 |
 | `ui/full-writer/batch-pipeline-runner.ts` | 503 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 26 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |
@@ -908,7 +908,7 @@
 | `ui/full-writer/streamlined-nav-presenter.ts` | 294 | 12 | 12 |
 | `ui/full-writer/tab-controller.ts` | 381 | 2 | 2 |
 | `ui/full-writer/template-vars-builder.ts` | 1319 | 7 | 7 |
-| `ui/full-writer/title-bar-controller.ts` | 196 | 2 | 2 |
+| `ui/full-writer/title-bar-controller.ts` | 217 | 2 | 2 |
 | `ui/full-writer/tool-catalog.ts` | 12 | 1 | 1 |
 | `ui/full-writer/unit-tab.ts` | 57 | 2 | 2 |
 | `ui/full-writer/unit-writer-controller.ts` | 919 | 2 | 2 |
@@ -968,7 +968,7 @@
 | `ui/polish-editor.ts` | 926 | 5 | 5 |
 | `ui/pre-research-modal.ts` | 726 | 2 | 2 |
 | `ui/project-health-modal.ts` | 304 | 1 | 1 |
-| `ui/project-side-panel-view.ts` | 474 | 5 | 5 |
+| `ui/project-side-panel-view.ts` | 539 | 5 | 5 |
 | `ui/project-utils.ts` | 366 | 11 | 10 |
 | `ui/prompt-import-preview-modal.ts` | 135 | 2 | 1 |
 | `ui/prompt-manager-logic.ts` | 76 | 4 | 3 |

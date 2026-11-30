@@ -34,6 +34,9 @@ import {
 } from '@/engine/note-properties-service';
 import { CommandIds } from '@/shared/command-ids';
 import { createLogger } from '@/shared/logger';
+import { projectIdFromPath } from '@/shared/paths';
+import { scanProjectChapters, getProjectMeta } from '@/ui/project-utils';
+import { formatWords } from '@/shared/writing-stats';
 
 import { ObsidianFrontmatter } from '@/shared/file-system-port';
 import { showErrorNotice, showSuccessNotice, showWarningNotice } from '@/ui/components/notice-helpers';
@@ -224,6 +227,11 @@ export class ProjectSidePanelView extends ItemView {
         const frontmatter = (cache?.frontmatter) || {};
         const kind = resolveFileKind(frontmatter, file.path);
 
+        const project = projectIdFromPath(file.path);
+        if (project && await this.app.vault.adapter.exists(`${project}/.project`)) {
+            await this.renderProjectOverview(container, project);
+        }
+
         const meta = container.createDiv({ cls: 'nw-side-panel-file' });
         meta.createDiv({ cls: 'nw-side-panel-file-name', text: file.basename });
         meta.createDiv({ cls: 'nw-side-panel-file-kind', text: FILE_KIND_LABELS[kind] });
@@ -232,6 +240,41 @@ export class ProjectSidePanelView extends ItemView {
         this.renderTags(container, cache?.tags?.map((tag) => tag.tag) || readTagList(frontmatter['tags']));
         this.renderAliases(container, readAliasList(frontmatter['aliases'], frontmatter['别称'], frontmatter['别名'], frontmatter['曾用名']));
         this.renderActions(this.section(container, 'actions', '快捷动作'), actionsForKind(kind), file);
+    }
+
+    /**
+     * 项目级概览：章节进度 / 目标字数 / 题材 / 模式。
+     *
+     * 「项目速览」此前只显示当前笔记属性，项目指标要跳去工作台右栏才能看到；
+     * 这里用与项目选择页同一套 scanProjectChapters/getProjectMeta 口径，避免两处数字打架。
+     */
+    private async renderProjectOverview(container: HTMLElement, project: string): Promise<void> {
+        const body = this.section(container, 'project', t('projectSidePanel.overview'));
+        try {
+            const entries = scanProjectChapters(this.app, [project]).get(project) ?? [];
+            const meta = await getProjectMeta(this.app, project);
+            const total = entries.length > 0 ? entries.length : meta.totalChapters;
+            const written = entries.filter((entry) => entry.written).length;
+            const percent = total > 0 ? Math.round((written / total) * 100) : 0;
+            const row = (label: string, value: string): void => {
+                const line = body.createDiv({ cls: 'nw-side-panel-prop' });
+                line.createSpan({ cls: 'nw-side-panel-prop-label', text: label });
+                line.createSpan({ text: value });
+            };
+            row(t('projectSidePanel.progress'), t('projectSidePanel.progressValue', {
+                written: String(written),
+                total: String(total),
+                percent: String(percent),
+            }));
+            row(t('projectSidePanel.targetWords'), meta.totalWordsTarget || formatWords(meta.modeTargetWords));
+            row(t('projectSidePanel.genre'), meta.genre || t('projectSidePanel.unset'));
+            row(t('projectSidePanel.mode'), meta.creationModeLabel);
+            const openBtn = body.createEl('button', { cls: 'nw-side-panel-link', text: t('projectSidePanel.openProject') });
+            openBtn.addEventListener('click', () => { void this.plugin.openFullWriterHome(); });
+        } catch (e) {
+            log.warn('[ProjectSidePanel] failed to load project overview:', e);
+            body.createDiv({ cls: 'nw-side-panel-empty', text: t('projectSidePanel.overviewFailed') });
+        }
     }
 
     private async renderProperties(
@@ -259,9 +302,16 @@ export class ProjectSidePanelView extends ItemView {
                 }
                 const plan = planPropertyCompletionForFile(file.path, frontmatter);
                 if (!plan) return;
-                await applyPropertyCompletion(this.app, [plan]);
-                showSuccessNotice('已补齐缺失属性', { timeout: 3000 });
-                await this.render();
+                try {
+                    await applyPropertyCompletion(this.app, [plan]);
+                    showSuccessNotice('已补齐缺失属性', { timeout: 3000 });
+                    await this.render();
+                } catch (e) {
+                    log.warn('[ProjectSidePanel] failed to complete properties:', e);
+                    showErrorNotice(t('projectSidePanel.completeFailed', {
+                        error: e instanceof Error ? e.message : String(e),
+                    }), { timeout: 6000 });
+                }
             })(); });
         }
 
@@ -433,8 +483,15 @@ export class ProjectSidePanelView extends ItemView {
                     new Notice('请先在工作台选择一个项目', 4000);
                     return;
                 }
-                const written = await writeProjectBases(this.app, project);
-                showSuccessNotice(`已生成 ${written.length} 个看板到「${project}/.看板/」`, { timeout: 6000 });
+                try {
+                    const written = await writeProjectBases(this.app, project);
+                    showSuccessNotice(`已生成 ${written.length} 个看板到「${project}/.看板/」`, { timeout: 6000 });
+                } catch (e) {
+                    log.warn('[ProjectSidePanel] failed to generate project bases:', e);
+                    showErrorNotice(t('projectSidePanel.basesFailed', {
+                        error: e instanceof Error ? e.message : String(e),
+                    }), { timeout: 6000 });
+                }
                 return;
             }
             case 'open-backlinks': {
@@ -462,7 +519,15 @@ export class ProjectSidePanelView extends ItemView {
         const path = `${project}/.看板/章节进度.base`;
         let file = this.app.vault.getAbstractFileByPath(path);
         if (!(file instanceof TFile)) {
-            await writeProjectBases(this.app, project);
+            try {
+                await writeProjectBases(this.app, project);
+            } catch (e) {
+                log.warn('[ProjectSidePanel] failed to generate project bases:', e);
+                showErrorNotice(t('projectSidePanel.basesFailed', {
+                    error: e instanceof Error ? e.message : String(e),
+                }), { timeout: 6000 });
+                return;
+            }
             file = this.app.vault.getAbstractFileByPath(path);
         }
         if (file instanceof TFile) {

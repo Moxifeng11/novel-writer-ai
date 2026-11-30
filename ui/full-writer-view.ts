@@ -500,6 +500,8 @@ export class FullWriterView extends ItemView {
                     level: 'success',
                     message: t('fullwriter.chapterDone', { aiCalls: result.aiCalls }),
                 });
+                // 成功反馈不能只落在默认收起的执行日志里：运行条随后隐藏，用户会以为没跑完
+                showSuccessNotice(t('fullwriter.chapterDone', { aiCalls: result.aiCalls }), { timeout: 6000 });
             }
         } finally {
             this.activeJobProgress = null;

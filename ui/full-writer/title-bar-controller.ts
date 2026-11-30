@@ -8,6 +8,8 @@ import { FullWriterStore } from './full-writer-store';
 import { renderQuickToolsPanel } from './quick-tools-panel';
 import type { ChapterRunMode } from '@/shared/chapter-run';
 import { CHAPTER_QUICK_TOOL_IDS, findLongToolByCommandId } from './tool-catalog';
+import { resolveBodyFilePath } from '@/engine/chapter-utils';
+import { ENGINE_NAMES } from '@/shared/engine-names';
 
 /**
  * TitleBarControllerDeps 类型定义。
@@ -180,15 +182,34 @@ export class TitleBarController {
             verBtn.setAttribute('title', t('fullwriter.tbVersionsTip'));
             verBtn.onclick = async () => {
                 const { ChapterVersionModal } = await import('@/ui/chapter-version-modal');
+                const project = this.deps.state.project;
+                const chapterName = this.deps.state.chapterName;
+                const volNum = parseInt((this.deps.state.volume || '').match(/\d+/)?.[0] || '0', 10);
+                const chapterNum = this.deps.state.chapterNum
+                    || parseInt(chapterName.match(/\d+/)?.[0] || '0', 10);
+                const sourcePath = resolveBodyFilePath(this.deps.app, project, volNum, chapterNum);
+                const service = this.deps.plugin.engineRegistry.get(ENGINE_NAMES.CHAPTER_VERSION_SERVICE);
+                const readLatest = async (): Promise<string> => {
+                    const file = this.deps.app.vault.getAbstractFileByPath(sourcePath);
+                    return file instanceof TFile ? await this.deps.app.vault.read(file) : '';
+                };
                 new ChapterVersionModal(this.deps.app, {
-                    project: this.deps.state.project,
-                    contentType: 'chapter' as const,
-                    contentKey: this.deps.state.chapterName,
-                    sourcePath: this.deps.state.chapDir || '',
-                    currentContent: '',
-                    onSaveVersion: async () => null,
-                    onRollback: async () => {},
-                }).open();
+                    project,
+                    contentType: 'chapter',
+                    contentKey: chapterName,
+                    sourcePath,
+                    currentContent: await readLatest(),
+                    onSaveVersion: async () => {
+                        const content = await readLatest();
+                        if (!content.trim()) throw new Error(t('versionModal.noContent'));
+                        return await service.saveVersion(
+                            project, 'chapter', chapterName, sourcePath, content, { type: 'manual' },
+                        );
+                    },
+                    onRollback: async (version) => {
+                        await service.rollbackToVersion(version, await readLatest());
+                    },
+                }, this.deps.plugin.engineRegistry).open();
             };
         }
     }
