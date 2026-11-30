@@ -254,10 +254,12 @@ export function serializeHeaderLinesForInput(
     lockedPlaceholder: string,
 ): string {
     if (!headers) return '';
-    return Object.entries(headers)
-        .filter(([key, value]) => key && value)
-        .map(([key, value]) => `${key}: ${isStoredCiphertext(value) ? lockedPlaceholder : value}`)
-        .join('\n');
+    const display: Record<string, string> = {};
+    for (const [key, value] of Object.entries(headers)) {
+        if (!key || !value) continue;
+        display[key] = isStoredCiphertext(value) ? lockedPlaceholder : value;
+    }
+    return serializeHeaderLines(display);
 }
 
 /**

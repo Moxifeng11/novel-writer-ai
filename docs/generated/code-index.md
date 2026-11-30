@@ -8,7 +8,7 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 369 | 151072 | 1999 | 1564 | 78% |
 | `services/` | 68 | 20356 | 304 | 211 | 69% |
-| `shared/` | 291 | 59562 | 2510 | 1917 | 76% |
+| `shared/` | 291 | 59564 | 2510 | 1917 | 76% |
 | `core/` | 7 | 3524 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 317 | 116707 | 1214 | 962 | 79% |
@@ -663,7 +663,7 @@
 | `shared/protagonist.ts` | 40 | 2 | 2 |
 | `shared/protocol-lines.ts` | 181 | 8 | 4 |
 | `shared/provider-settings-maintenance.ts` | 125 | 4 | 2 |
-| `shared/provider-ui-model.ts` | 476 | 26 | 19 |
+| `shared/provider-ui-model.ts` | 478 | 26 | 19 |
 | `shared/publication-profile.ts` | 330 | 17 | 17 |
 | `shared/quality-baseline.ts` | 184 | 10 | 10 |
 | `shared/quality-benchmark.ts` | 112 | 6 | 6 |
