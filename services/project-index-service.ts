@@ -17,7 +17,6 @@ import { pjIndexFile } from '@/shared/paths';
 import {
     buildProjectIndex,
     extractIndexFields,
-    isIndexStale,
     PROJECT_INDEX_VERSION,
     queryEntries,
     resolveEntity,
@@ -61,10 +60,9 @@ export class ProjectIndexService {
      */
     async ensure(project: string): Promise<ProjectIndex> {
         const cached = this.cache.get(project);
-        if (cached && !this.dirty.has(project)) {
-            const files = this.scan(project);
-            if (!isIndexStale(cached, files)) return cached;
-        }
+        // 命中且未脏直接返回：旧实现即使命中也要 scan 一次做“过期检查”，
+        // 使得缓存只省了 build，没省 O(项目全部 md) 的扫描；变更由 vault 事件 invalidate。
+        if (cached && !this.dirty.has(project)) return cached;
         const files = this.scan(project);
         const index = buildProjectIndex(project, files);
         this.cache.set(project, index);

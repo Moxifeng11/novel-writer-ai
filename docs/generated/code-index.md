@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 369 | 150401 | 1998 | 1563 | 78% |
-| `services/` | 67 | 19631 | 301 | 208 | 69% |
+| `engine/` | 369 | 150402 | 1998 | 1563 | 78% |
+| `services/` | 67 | 19629 | 301 | 208 | 69% |
 | `shared/` | 288 | 58963 | 2493 | 1906 | 76% |
 | `core/` | 7 | 3452 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 317 | 117066 | 1213 | 961 | 79% |
+| `ui/` | 317 | 117072 | 1213 | 961 | 79% |
 
 ## 文件清单
 
@@ -190,7 +190,7 @@
 | `engine/ending-traction-engine.ts` | 441 | 1 | 1 |
 | `engine/engine-registry.ts` | 1528 | 13 | 3 |
 | `engine/entity-context-engine.ts` | 1096 | 10 | 2 |
-| `engine/entity-graph.ts` | 198 | 6 | 6 |
+| `engine/entity-graph.ts` | 199 | 6 | 6 |
 | `engine/entity-link-migrator.ts` | 168 | 5 | 5 |
 | `engine/entity-scorer.ts` | 197 | 6 | 5 |
 | `engine/entity-state-manager.ts` | 530 | 4 | 3 |
@@ -444,7 +444,7 @@
 | `services/planning-store.ts` | 76 | 1 | 1 |
 | `services/post-generation-check-service.ts` | 221 | 2 | 2 |
 | `services/project-health-service.ts` | 223 | 5 | 2 |
-| `services/project-index-service.ts` | 232 | 1 | 1 |
+| `services/project-index-service.ts` | 230 | 1 | 1 |
 | `services/project-rename-service.ts` | 207 | 2 | 2 |
 | `services/project-standard-service.ts` | 68 | 3 | 1 |
 | `services/prompt-manager.ts` | 880 | 6 | 5 |
@@ -907,7 +907,7 @@
 | `ui/full-writer/step-render-controller.ts` | 679 | 2 | 2 |
 | `ui/full-writer/streamlined-nav-presenter.ts` | 294 | 12 | 12 |
 | `ui/full-writer/tab-controller.ts` | 381 | 2 | 2 |
-| `ui/full-writer/template-vars-builder.ts` | 1319 | 7 | 7 |
+| `ui/full-writer/template-vars-builder.ts` | 1325 | 7 | 7 |
 | `ui/full-writer/title-bar-controller.ts` | 217 | 2 | 2 |
 | `ui/full-writer/tool-catalog.ts` | 12 | 1 | 1 |
 | `ui/full-writer/unit-tab.ts` | 57 | 2 | 2 |

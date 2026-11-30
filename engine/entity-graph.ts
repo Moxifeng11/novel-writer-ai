@@ -40,8 +40,8 @@ export interface CharacterQuickState {
 
 const WORLD_ARCH = '01-世界架构';
 
-function listFilesUnder(app: App, dirPath: string): TFile[] {
-    return app.vault.getFiles().filter(
+function listFilesUnder(app: App, dirPath: string, files?: TFile[]): TFile[] {
+    return (files ?? app.vault.getFiles()).filter(
         (file) => file.path.startsWith(`${dirPath}/`) && file.path.endsWith('.md'),
     );
 }
@@ -71,12 +71,13 @@ function nameMatches(owner: string, charName: string): boolean {
  * @param app - Obsidian 应用实例
  * @param project - 项目（路径或对象）
  * @param charName - 字符名称
+ * @param files - 可选全库文件快照；传入后不再调用 vault.getFiles()
  * @returns 结果数组
  */
-export function getOwnedItems(app: App, project: string, charName: string): OwnedItemSummary[] {
+export function getOwnedItems(app: App, project: string, charName: string, files?: TFile[]): OwnedItemSummary[] {
     const dir = `${project}/${WORLD_ARCH}/物品功法`;
     const out: OwnedItemSummary[] = [];
-    for (const file of listFilesUnder(app, dir)) {
+    for (const file of listFilesUnder(app, dir, files)) {
         const fm = readFrontmatter(app, file);
         if (!fm) continue;
         const owners = parseLinkValue(fm['所属/归属']);
@@ -129,7 +130,7 @@ export async function buildEntityRelationsBlock(
     app: App,
     project: string,
     charNames: string[],
-    options: { behaviorLimit?: number; maxChars?: number } = {},
+    options: { behaviorLimit?: number; maxChars?: number; files?: TFile[] } = {},
 ): Promise<string> {
     // v4.22：速览人数跟预算走（旧值固定 8 人，群像章后面的人物整段消失 → OOC）
     const maxChars = options.maxChars ?? activeContextQuotas().entityGraphMaxChars;
@@ -137,7 +138,7 @@ export async function buildEntityRelationsBlock(
     if (names.length === 0) return '';
 
     const charDir = `${project}/${WORLD_ARCH}/人物`;
-    const charFiles = listFilesUnder(app, charDir);
+    const charFiles = listFilesUnder(app, charDir, options.files);
     const byBasename = new Map(charFiles.map((file) => [file.basename, file] as const));
 
     const lines: string[] = ['【实体状态速览（结算自动回写：境界/位置/所有权/近况，请保持一致）】'];
@@ -159,7 +160,7 @@ export async function buildEntityRelationsBlock(
         if (status) parts.push(`状态：${status}`);
         if (emotion) parts.push(`情绪：${emotion}`);
 
-        const owned = getOwnedItems(app, project, name);
+        const owned = getOwnedItems(app, project, name, options.files);
         const itemText = owned
             .map((item) => `${item.name}${item.grade ? `（${item.grade}${item.status ? ` · ${item.status}` : ''}）` : ''}`)
             .join('、');

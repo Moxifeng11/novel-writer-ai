@@ -2252,6 +2252,9 @@ export default class NovelWriterPlugin extends Plugin {
     private initProjectIndex(): void {
         this._projectIndex ??= new ProjectIndexService(this.app);
         const invalidate = (path: string): void => {
+            // 索引是派生数据且写在项目目录内：不排除会形成「写索引 → modify →
+            // 标脏 → 下次 ensure 重建 → 再写索引」的自失效循环。
+            if (path.endsWith('/索引.json')) return;
             const project = this._projectIndex?.projectOfPath(path);
             if (project) this._projectIndex?.invalidate(project);
         };

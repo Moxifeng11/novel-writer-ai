@@ -1,0 +1,83 @@
+/**
+ * perf-hotpath-snapshot.test.ts — 大项目热路径快照复用（2026-11-30 C 批）
+ *
+ * 锁三件事：
+ * 1. buildEntityRelationsBlock 传入 files 快照后不再自己 getFiles（单次 build 从 ~11 次降到 1 次）；
+ * 2. ProjectIndexService.ensure 缓存命中不再 scan（旧实现命中也要 O(项目全部 md) 扫描一次）；
+ * 3. main.ts 的 vault 事件不因写「索引.json」标脏，避免索引自失效循环。
+ */
+import { describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildEntityRelationsBlock } from '../../../engine/entity-graph';
+import { ProjectIndexService } from '../../../services/project-index-service';
+
+const read = (rel: string): string => fs.readFileSync(
+    path.resolve(__dirname, '../../../', rel),
+    'utf8',
+);
+
+describe('entity-graph：files 快照复用', () => {
+    it('传入 files 时不调用 app.vault.getFiles', async () => {
+        const getFiles = vi.fn(() => []);
+        const app = {
+            vault: {
+                getFiles,
+                adapter: { exists: async () => false, read: async () => '' },
+            },
+            metadataCache: { getFileCache: () => ({ frontmatter: {} }) },
+        } as never;
+
+        await buildEntityRelationsBlock(app, '长篇小说/书甲', ['林深'], { maxChars: 8, files: [] });
+        expect(getFiles).not.toHaveBeenCalled();
+    });
+
+    it('不传 files 时保持旧行为（回退 getFiles）', async () => {
+        const getFiles = vi.fn(() => []);
+        const app = {
+            vault: {
+                getFiles,
+                adapter: { exists: async () => false, read: async () => '' },
+            },
+            metadataCache: { getFileCache: () => ({ frontmatter: {} }) },
+        } as never;
+
+        await buildEntityRelationsBlock(app, '长篇小说/书甲', ['林深'], { maxChars: 8 });
+        expect(getFiles).toHaveBeenCalled();
+    });
+});
+
+describe('ProjectIndexService：缓存命中不再全量扫描', () => {
+    it('第二次 ensure 直接返回缓存，scan 只跑一次', async () => {
+        const app = {
+            vault: {
+                getAbstractFileByPath: () => null,
+                create: async () => undefined,
+                modify: async () => undefined,
+            },
+            metadataCache: { getFileCache: () => null, resolvedLinks: {} },
+        } as never;
+        const service = new ProjectIndexService(app);
+        const scanSpy = vi.spyOn(service as unknown as { scan(project: string): unknown[] }, 'scan')
+            .mockReturnValue([]);
+
+        await service.ensure('长篇小说/书甲');
+        await service.ensure('长篇小说/书甲');
+
+        expect(scanSpy).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('热路径源码不变量', () => {
+    it('template-vars-builder 每次 build 只取一份 vault 快照并传给大纲/实体图', () => {
+        const source = read('ui/full-writer/template-vars-builder.ts');
+        expect(source).toContain('const vaultFiles = deps.app.vault.getFiles();');
+        expect(source).toContain('readMergedVolumeOutline(deps.app, deps.project, undefined, undefined, vaultFiles)');
+        expect(source).toContain('files: vaultFiles');
+    });
+
+    it('main.ts 不把索引自身写入当作项目脏事件', () => {
+        const source = read('main.ts');
+        expect(source).toContain("path.endsWith('/索引.json')");
+    });
+});

@@ -410,6 +410,9 @@ export async function buildEntityVars(deps: TemplateVarsDeps, vars: Record<strin
  * @param d - 参与比较的值
  */
 export async function buildContextVars(deps: TemplateVarsDeps, vars: Record<string, string>, d: ContextData): Promise<void> {
+  // 同一轮上下文组装只取一份全库快照；两个 readMergedVolumeOutline 复用，
+  // 避免每次 build 都全库扫描（测试可只提供部分 App 能力，故做能力判断）。
+  const vaultFiles = typeof deps.app?.vault?.getFiles === 'function' ? deps.app.vault.getFiles() : undefined;
   const compressed = d.compressed;
   if (compressed) {
     // 压缩器可能因输入异常返回空串；空结果绝不能覆盖完整原文
@@ -566,7 +569,7 @@ ${toShow.map((f) => `- ${f.name}（${f.importance || "中"}，计划:${f.planned
       vars["foreshadowWarnings"] = "";
     }
     try {
-      const outlineRaw = await readMergedVolumeOutline(deps.app, deps.project);
+      const outlineRaw = await readMergedVolumeOutline(deps.app, deps.project, undefined, undefined, vaultFiles);
       if (outlineRaw) {
         const tableMatch = outlineRaw.match(/## 伏笔布局规划\n\n([\s\S]*?)(?=\n## |\n---|$)/);
         if (tableMatch) {
@@ -664,7 +667,7 @@ ${toShow.map((f) => `- ${f.name}（${f.importance || "中"}，计划:${f.planned
   // 不需要下一章的完整剧情（给了反而可能被模型提前写出来）。
   let nextHook = "";
   try {
-    const viContent = await readMergedVolumeOutline(deps.app, deps.project);
+    const viContent = await readMergedVolumeOutline(deps.app, deps.project, undefined, undefined, vaultFiles);
     if (viContent) {
       // v4.25：先切出当前卷段落再按章号匹配，避免同号章（残留旧卷/重编号）取到别卷规划
       const volSlice = volumeSectionSlice(viContent, deps.volume);
@@ -853,6 +856,9 @@ export const TEMPLATE_VAR_FALLBACK_KEYS = [
  */
 export async function buildTemplateVars(deps: TemplateVarsDeps): Promise<Record<string, string>> {
   const vars: Record<string, string> = {};
+  // 一次 render 只取一份全库文件快照：旧实现经 entity-graph（每个角色一次）与
+  // 两次 readMergedVolumeOutline 反复 getFiles()，单次 build 约 11 次 O(全库)。
+  const vaultFiles = deps.app.vault.getFiles();
   // v4.18：模式硬约束只追加到 system prompt；长篇 block 为空，行为不变。
   try {
     const rawMeta = await readProjectMeta(deps.app, deps.project);
@@ -992,7 +998,7 @@ export async function buildTemplateVars(deps: TemplateVarsDeps): Promise<Record<
     const charNames = ((deps.context?.data as { character_state?: Array<Record<string, unknown>> })?.character_state || [])
       .map((c) => String(c?.name ?? c?.["姓名"] ?? c?.fileName ?? "").trim())
       .filter(Boolean);
-    vars["entityRelations"] = (await buildEntityRelationsBlock(deps.app, deps.project, charNames, { maxChars: 8 })).trim();
+    vars["entityRelations"] = (await buildEntityRelationsBlock(deps.app, deps.project, charNames, { maxChars: 8, files: vaultFiles })).trim();
   } catch (e) {
     warnVarsDegraded('实体状态速览', e);
     vars["entityRelations"] = "";
