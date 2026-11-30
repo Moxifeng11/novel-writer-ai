@@ -63,6 +63,7 @@ import { listFolderFiles } from '@/shared/vault-tree';
 import { FileSystemPort, FrontmatterPort, VaultMetaPort, ObsidianFileSystem, ObsidianFrontmatter, ObsidianVaultMeta, writeVaultText } from '@/shared/file-system-port';
 import './step-runner-callbacks';
 import { validateStepResult } from './step-validator';
+import { bodyMinWordsFromTarget } from '@/shared/thresholds';
 import { createLogger } from '@/shared/logger';
 import { projectIdFromPath } from '@/shared/paths';
 import { STEP_KEYS } from '@/shared/step-keys';
@@ -103,6 +104,7 @@ export interface StepResultSaverDeps {
     getPlugin?: () => {
         settings?: {
             defaultModel?: string;
+            defaultWordCount?: number;
             naturalParagraphMode?: boolean;
             /** 结构化变更行开关（默认关）；关闭时不解析协议行，避免误摘正文。 */
             structuredChangeLines?: boolean;
@@ -343,7 +345,9 @@ export class StepResultSaver {
                         );
                         return true;
                     }
-                    if (existing !== null && validateStepResult(STEP_KEYS.BODY_GENERATION, existing).level === 'complete') {
+                    if (existing !== null && validateStepResult(STEP_KEYS.BODY_GENERATION, existing, {
+                        minWords: bodyMinWordsFromTarget(plugin?.settings?.defaultWordCount),
+                    }).level === 'complete') {
                         const draftPath = actualTargetPath.replace(/\.md$/i, '_截断草稿.md');
                         await fs.write(draftPath, content);
                         log.warn(`[StepResultSaver] 正文截断，已保留完整正文并写入草稿 → ${draftPath}`);
@@ -465,6 +469,7 @@ export class StepResultSaver {
                     writingMode: 'pipeline',
                     frontmatterPatch: patch,
                     truncated,
+                    minWords: bodyMinWordsFromTarget(plugin?.settings?.defaultWordCount),
                     naturalize: plugin?.settings?.naturalParagraphMode !== false,
                     requireConfirm: shouldConfirm,
                 });
@@ -611,6 +616,7 @@ export class StepResultSaver {
      */
     async writeFixToBody(fixContent: string, chapDir: string, chapterName: string, volume: string): Promise<boolean> {
         try {
+            const plugin = this.deps.getPlugin?.();
             const v4Match = chapDir.match(/^(.+?)\/03-大纲与章节\/步骤结果\/第(\d+)卷\/第(\d+)章$/);
             const project = v4Match ? v4Match[1] : projectIdFromPath(chapDir);
             let targetPath: string;
@@ -663,6 +669,7 @@ export class StepResultSaver {
                 project,
                 writingMode: 'pipeline',
                 frontmatterPatch: patch,
+                minWords: bodyMinWordsFromTarget(plugin?.settings?.defaultWordCount),
             });
 
             log.warn(`[StepResultSaver] writeFixToBody: ✅ 修正已写回正文 → ${targetPath} (${result.wordCount} 字)`);

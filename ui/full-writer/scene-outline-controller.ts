@@ -749,7 +749,7 @@ export class SceneOutlineController {
         const current = this.deps.getChapterNum();
         const seen = new Set<string>();
         const targets: Array<{ volNum: number; chapNum: number; label: string }> = [];
-        const stepDir = `${project}/05-步骤结果`;
+        const stepDir = `${project}/03-大纲与章节/步骤结果`;
         for (const file of this.app.vault.getFiles()) {
             if (!file.path.startsWith(stepDir)) continue;
             const match = file.path.match(/第(\d+)卷第(\d+)章/);

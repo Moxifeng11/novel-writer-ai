@@ -185,6 +185,7 @@ export class KnowledgeDetailModal extends Modal {
     private baseDir?: string;
     /** M3-4：构造注入的插件实例（替代私有 app.plugins） */
     private plugin?: NovelWriterPlugin;
+    private onDeleted?: () => void;
     private bookInfo: BookBasicInfo | null = null;
     private activeTab: TabKey = 'overview';
     private expandedItems: Record<string, boolean> = {};
@@ -209,6 +210,8 @@ export class KnowledgeDetailModal extends Modal {
             deconstructionScheduler?: DeconstructionScheduler;
             /** M3-4：由调用方注入插件实例，禁止再走私有 app.plugins */
             plugin?: NovelWriterPlugin;
+            /** 删除成功后的回调（设置页需要重拉书籍列表） */
+            onDeleted?: () => void;
         }
     ) {
         super(app);
@@ -217,6 +220,7 @@ export class KnowledgeDetailModal extends Modal {
         this.deconstructionScheduler = options?.deconstructionScheduler;
         this.baseDir = options?.baseDir;
         this.plugin = options?.plugin;
+        this.onDeleted = options?.onDeleted;
     }
 
     /**
@@ -648,6 +652,7 @@ export class KnowledgeDetailModal extends Modal {
                 await this.deconstructionScheduler?.cancelByBook(this.bookId);
                 await this.knowledgeManager.deleteBook(this.bookId);
                 showSuccessNotice(t('knowledgeDetail.delete.done'));
+                this.onDeleted?.();
                 this.close();
             } catch (e) {
                 log.error('[KnowledgeDetailModal] 删除书籍失败:', e);

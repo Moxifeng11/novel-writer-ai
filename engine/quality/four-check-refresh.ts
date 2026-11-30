@@ -88,7 +88,13 @@ export class FourCheckService {
         if (!project || !isProjectDirectory(this.app, project)) {
             throw new Error(`项目不存在或不是作品目录：${project || '(空)'}`);
         }
-        const body = String(req.body ?? (req.bodyPath ? await this.readText(req.bodyPath) ?? '' : ''));
+        const rawBody = String(req.body ?? (req.bodyPath ? await this.readText(req.bodyPath) ?? '' : ''));
+        // 重算读的是磁盘正文，含 YAML frontmatter；步骤 7 用的是内存正文（不含 frontmatter）。
+        // 不剥掉会让格式/字数口径与保存时不一致，同一章「保存通过、重算失败」。
+        // 注意不能 trim()：会吃掉正文首行的全角段首缩进，格式判定反而误报。
+        const body = rawBody
+            .replace(new RegExp('^---\\r?\\n[\\s\\S]*?\\r?\\n---[ \\t]*(?:\\r?\\n|$)'), '')
+            .replace(new RegExp('^\\n+'), '');
         if (!body.trim()) {
             throw new Error(`正文为空，无法校验：${req.chapterName || '(未命名)'}`);
         }

@@ -76,6 +76,7 @@ export class RefillModal extends Modal {
     private currentDimension = '';
     
     private progressBar?: HTMLElement;
+    private progressUnsubscribe?: (() => void) | null;
     private progressText?: HTMLElement;
     private startBtn?: HTMLElement;
     private cancelBtn?: HTMLElement;
@@ -135,6 +136,8 @@ export class RefillModal extends Modal {
      * onClose 方法。
      */
     onClose() {
+        this.progressUnsubscribe?.();
+        this.progressUnsubscribe = null;
         this.contentEl.empty();
     }
 
@@ -567,21 +570,25 @@ export class RefillModal extends Modal {
                 }
 
                 if (progress.status === 'completed') {
+                    if (this.progressUnsubscribe === unsubscribe) this.progressUnsubscribe = null;
                     unsubscribe();
                     showSuccessNotice(`《${this.bookName}》拆解完成！`);
                     this.isRunning = false;
                     void this.loadDimensionStatus().then(() => this.render());
                 } else if (progress.status === 'failed') {
+                    if (this.progressUnsubscribe === unsubscribe) this.progressUnsubscribe = null;
                     unsubscribe();
                     showErrorNotice(progress.error || '未知错误', { title: `《${this.bookName}》拆解失败` });
                     this.isRunning = false;
                     void this.loadDimensionStatus().then(() => this.render());
                 } else if (progress.status === 'cancelled') {
+                    if (this.progressUnsubscribe === unsubscribe) this.progressUnsubscribe = null;
                     unsubscribe();
                     this.isRunning = false;
                     this.render();
                 }
             });
+            this.progressUnsubscribe = unsubscribe;
 
             await this.deconstructionScheduler.addTask(this.bookId, sourceText, dimensions);
         } catch (error) {

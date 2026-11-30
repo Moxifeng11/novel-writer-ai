@@ -237,13 +237,10 @@ ${result.content}`;
                         new Notice(`已保留项目名「${project}」，可在文件浏览器中手动重命名`, 5000);
                     } else {
                         try {
-                            const result = await new ProjectRenameService(this.app, {
-                                settings: {
-                                    getProjectLastOpened: () => this.plugin.settings.projectLastOpened,
-                                    setProjectLastOpened: (map) => { this.plugin.settings.projectLastOpened = map; },
-                                    save: () => this.plugin.saveSettings(),
-                                },
-                            }).rename(project, validation.normalized);
+                            const result = await new ProjectRenameService(
+                                this.app,
+                                this.plugin.getProjectScopedStateDeps(),
+                            ).rename(project, validation.normalized);
                             if (result.warnings.length > 0) {
                                 showSuccessNotice(`项目已重命名；${result.warnings.join('；')}`, { timeout: 10000 });
                             } else {

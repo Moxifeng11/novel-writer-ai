@@ -5303,6 +5303,7 @@ export const zhCN: MessageTree = {
         },
 
         selector: {
+            deleteFailed: '删除项目失败',
             modeNavTitle: '创作分类',
             noChaptersWizard: '该项目还没有章节，请先完成初始化向导的「批量建章」。',
             noSkeleton: '该项目还没有{unit}骨架，请先在创作流程里创建。',
@@ -7401,6 +7402,9 @@ export const zhCN: MessageTree = {
         selection: '选段',
         error: '朗读出错：{message}',
     },
+    volumeIntro: {
+        projectSwitched: '项目已切换，本次生成结果已丢弃',
+    },
     worldMap: {
         title: '🗺 世界地图',
         heading: '地点层级',
@@ -7605,6 +7609,23 @@ export const zhCN: MessageTree = {
         autoDone: '🧬 正文后蒸馏完成：待确认清单已生成，可一键应用',
         autoEmpty: '蒸馏回流：模型未产出 C/EL 行，已跳过',
         autoFailed: '蒸馏回流提取失败（不影响正文）',
+    },
+    characterRecognition: {
+        sessionTitle: '{name} · 角色识别审核',
+    },
+    knowledgeMonitor: {
+        openKbFailed: '无法打开知识库视图，请从左侧功能区手动打开',
+        bookGone: '书籍不存在，可能已被删除',
+    },
+    novelAnalysis: {
+        fpSaved: '✅ 指纹已保存到项目指纹库',
+        fpSaveFailedTitle: '指纹保存失败',
+    },
+    entityGenerate: {
+        savedPartial: '保存完成 {saved} 个，{failed} 个失败',
+        savedDone: '成功生成 {saved} 个{label}',
+        savedTo: '已保存到：{project}/{subdir}',
+        failedHint: '部分条目未落盘，请回到预览步骤查看失败原因后重试。',
     },
     secret: {
         lockedPlaceholder: '已加密 · 输入口令解锁后可修改',

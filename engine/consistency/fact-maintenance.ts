@@ -14,6 +14,7 @@
 
 import type { FileSystemPort } from '@/shared/file-system-port';
 import { pjFactStoreFile } from '@/shared/paths';
+import { withWriteLock } from '@/shared/write-lock';
 import { loadFactStore, mergeFactStore, saveFactStore } from './fact-store';
 import { buildDecomposePrompt, parseDecomposeResponse } from './knowledge-decompose';
 import type { LlmCaller } from './pairing-llm';
@@ -74,7 +75,9 @@ export async function maintainChapterFacts(
     }
 
     const path = pjFactStoreFile(project);
-    const loaded = await loadFactStore(deps.fs, path);
+    // 读整库只用于快速判重；真正合并必须在同一把路径锁内重新读，避免 LLM 等待期间
+    // 另一章维护/用户弹窗保存的写入被本次旧快照覆盖。
+    const loaded = await withWriteLock(path, () => loadFactStore(deps.fs, path));
     if (loaded.status === 'read-failed') {
         return { status: 'failed', added: 0, updated: 0, reason: `事实库不可读，拒绝写入（${loaded.error ?? '未知错误'}）` };
     }
@@ -117,15 +120,20 @@ export async function maintainChapterFacts(
         };
     }
 
-    const merged = mergeFactStore(loaded.store, num, parsed.entries, deps.now ? deps.now() : new Date());
-    const saved = await saveFactStore(deps.fs, path, loaded.store, { readFailed: false });
-    if (!saved) {
+    const result = await withWriteLock(path, async () => {
+        const latest = await loadFactStore(deps.fs, path);
+        if (latest.status === 'read-failed') return null;
+        const merged = mergeFactStore(latest.store, num, parsed.entries, deps.now ? deps.now() : new Date());
+        const saved = await saveFactStore(deps.fs, path, latest.store, { readFailed: false });
+        return saved ? merged : null;
+    });
+    if (!result) {
         return { status: 'failed', added: 0, updated: 0, reason: '事实库写入失败' };
     }
     return {
         status: 'ok',
-        added: merged.added,
-        updated: merged.updated,
+        added: result.added,
+        updated: result.updated,
         reason: parsed.rejected > 0 ? `有 ${parsed.rejected} 条未通过校验被丢弃` : undefined,
     };
 }

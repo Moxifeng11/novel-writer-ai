@@ -5300,6 +5300,7 @@ export const enUS: MessageTree = {
         },
 
         selector: {
+            deleteFailed: 'Failed to delete project',
             modeNavTitle: 'Creation categories',
             noChaptersWizard: 'This project has no chapters yet; finish the "batch chapter creation" step of the setup wizard first.',
             noSkeleton: 'This project has no {unit} skeleton yet; create it in the creation flow first.',
@@ -7398,6 +7399,9 @@ export const enUS: MessageTree = {
         selection: 'Selection',
         error: 'Speech error: {message}',
     },
+    volumeIntro: {
+        projectSwitched: 'The project was switched; this generation result was discarded',
+    },
     worldMap: {
         title: "🗺 World map",
         heading: "Location hierarchy",
@@ -7602,6 +7606,23 @@ export const enUS: MessageTree = {
         autoDone: "🧬 Post-body distillation complete: the pending checklist is ready to apply",
         autoEmpty: "Distill backflow: the model produced no C/EL lines, skipped",
         autoFailed: "Distill backflow extraction failed (the body is unaffected)",
+    },
+    characterRecognition: {
+        sessionTitle: '{name} · Character recognition review',
+    },
+    knowledgeMonitor: {
+        openKbFailed: 'Could not open the knowledge base view; open it from the left ribbon',
+        bookGone: 'Book not found; it may have been deleted',
+    },
+    novelAnalysis: {
+        fpSaved: '✅ Fingerprint saved to the project library',
+        fpSaveFailedTitle: 'Failed to save fingerprint',
+    },
+    entityGenerate: {
+        savedPartial: 'Saved {saved}; {failed} failed',
+        savedDone: 'Generated {saved} {label}',
+        savedTo: 'Saved to: {project}/{subdir}',
+        failedHint: 'Some items were not written; go back to preview to inspect the failures and retry.',
     },
     secret: {
         lockedPlaceholder: 'Encrypted · unlock with your passphrase to edit',

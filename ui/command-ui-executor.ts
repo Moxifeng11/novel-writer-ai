@@ -651,16 +651,12 @@ export class CommandUiExecutor implements CommandUiPort {
                     new Notice('请先打开一个项目（无法从当前文件定位项目目录）');
                     return true;
                 }
-                new RenameProjectModal(this.deps.app, project, undefined, {
-                    settings: {
-                        getProjectLastOpened: () => this.deps.plugin.settings.projectLastOpened,
-                        setProjectLastOpened: (map) => { this.deps.plugin.settings.projectLastOpened = map; },
-                        save: () => this.deps.plugin.saveSettings(),
-                    },
-                    runtime: {
-                        migrateWritingStats: (o, n) => { void this.deps.plugin.writingStats?.migrateProjectPath(o, n); },
-                    },
-                }).open();
+                new RenameProjectModal(
+                    this.deps.app,
+                    project,
+                    undefined,
+                    this.deps.plugin.getProjectScopedStateDeps(),
+                ).open();
                 return true;
             }
             case CommandIds.VERSION_HISTORY:

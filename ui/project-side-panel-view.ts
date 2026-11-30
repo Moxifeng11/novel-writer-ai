@@ -154,7 +154,15 @@ export class ProjectSidePanelView extends ItemView {
         this.contentEl.empty();
         this.contentEl.addClass('nw-scope', 'nw-side-panel');
 
-        const refresh = (): void => { void this.render(); };
+        let refreshTimer: number | null = null;
+        const refresh = (): void => {
+            if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+            refreshTimer = window.setTimeout(() => {
+                refreshTimer = null;
+                void this.render();
+            }, 400);
+        };
+        this.register(() => { if (refreshTimer !== null) window.clearTimeout(refreshTimer); });
         this.registerEvent(this.app.workspace.on('file-open', refresh));
         this.registerEvent(this.app.metadataCache.on('changed', (file) => {
             if (file.path === this.app.workspace.getActiveFile()?.path) refresh();
@@ -251,8 +259,10 @@ export class ProjectSidePanelView extends ItemView {
     private async renderProjectOverview(container: HTMLElement, project: string): Promise<void> {
         const body = this.section(container, 'project', t('projectSidePanel.overview'));
         try {
-            const entries = scanProjectChapters(this.app, [project]).get(project) ?? [];
-            const meta = await getProjectMeta(this.app, project);
+            // 一次快照复用给章节扫描与元数据读取：避免每次自动保存都构造 2~3 次全库文件数组。
+            const files = this.app.vault.getFiles();
+            const entries = scanProjectChapters(this.app, [project], files).get(project) ?? [];
+            const meta = await getProjectMeta(this.app, project, files);
             const total = entries.length > 0 ? entries.length : meta.totalChapters;
             const written = entries.filter((entry) => entry.written).length;
             const percent = total > 0 ? Math.round((written / total) * 100) : 0;

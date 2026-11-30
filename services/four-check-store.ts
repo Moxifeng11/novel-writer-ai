@@ -17,6 +17,7 @@
 
 import { App, TFile } from 'obsidian';
 import { createLogger } from '@/shared/logger';
+import { withWriteLock } from '@/shared/write-lock';
 import { isProjectDirectory } from '@/shared/project-catalog';
 import type { FourCheckReport } from '@/shared/chapter-four-checks-model';
 
@@ -55,20 +56,23 @@ export class FourCheckStore {
         if (!normalized || !isProjectDirectory(this.app, normalized)) {
             throw new Error(`项目不存在或不是作品目录：${normalized || '(空)'}`);
         }
-        const store = await this.load(normalized);
-        store.chapters[report.chapterName] = report;
-        const keys = Object.keys(store.chapters);
-        if (keys.length > MAX_CHAPTERS) {
-            // 保留最近写入的 MAX_CHAPTERS 章（按 checkedAt 淘汰最旧的）
-            const kept = keys
-                .sort((a, b) => (store.chapters[b]?.checkedAt || 0) - (store.chapters[a]?.checkedAt || 0))
-                .slice(0, MAX_CHAPTERS);
-            const next: Record<string, FourCheckReport> = {};
-            for (const key of kept) next[key] = store.chapters[key];
-            store.chapters = next;
-        }
-        await this.writeText(this.storePath(normalized), JSON.stringify(store, null, 2));
-        return Object.keys(store.chapters).length;
+        const path = this.storePath(normalized);
+        return withWriteLock(path, async () => {
+            const store = await this.load(normalized);
+            store.chapters[report.chapterName] = report;
+            const keys = Object.keys(store.chapters);
+            if (keys.length > MAX_CHAPTERS) {
+                // 保留最近写入的 MAX_CHAPTERS 章（按 checkedAt 淘汰最旧的）
+                const kept = keys
+                    .sort((a, b) => (store.chapters[b]?.checkedAt || 0) - (store.chapters[a]?.checkedAt || 0))
+                    .slice(0, MAX_CHAPTERS);
+                const next: Record<string, FourCheckReport> = {};
+                for (const key of kept) next[key] = store.chapters[key];
+                store.chapters = next;
+            }
+            await this.writeText(path, JSON.stringify(store, null, 2));
+            return Object.keys(store.chapters).length;
+        });
     }
 
     /**

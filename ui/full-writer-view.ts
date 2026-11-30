@@ -655,7 +655,7 @@ export class FullWriterView extends ItemView {
         this.stepRunner = new StepRunner(this.app, plugin, stepRunnerCallbacks);
         this.contextPanel = new ContextPanel(this.app);
         this.polishEditor = new PolishEditor(this.stepRunner, this.plugin);
-        this.wizardChecker = new WizardChecker(this.app);
+        this.wizardChecker = new WizardChecker(this.app, this.plugin.getProjectScopedStateDeps());
         this.coverPickerController = new CoverPickerController(this.app);
         this.settingLibController = new SettingLibController(
             this.app,
@@ -958,6 +958,7 @@ export class FullWriterView extends ItemView {
 
         // 标记工作台上下文：Modal 不应在 Obsidian 主窗口打开文件
         this.plugin._isWorkbenchContext = true;
+        this.plugin.setWorkbenchOpenState(true);
 
         // v3.4.6 flex 容器 + 宽高 100%（防 Obsidian 主题约束）
         contentEl.addClass('nw-flex-column-full');
@@ -1191,6 +1192,7 @@ export class FullWriterView extends ItemView {
      * 视图关闭：释放资源。
      */
     async onClose(): Promise<void> {
+        this.plugin.setWorkbenchOpenState(false);
         // L3-1：作废本轮 onOpen 代次，await 续体不再注册监听/渲染
         this.openGuard.invalidate();
         // 一键任务不随视图关闭而停止：不取消会继续调 AI 并往已销毁的容器里渲染

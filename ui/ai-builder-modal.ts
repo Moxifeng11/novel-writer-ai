@@ -573,13 +573,10 @@ export class AiBuilderModal extends Modal {
                         showWarningNotice(t("aiBuilder.flow.renameUnavailable", { error: validation.error ?? '', old: oldProjectPath }), { timeout: 6000 });
                     } else if (validation.normalized !== oldProjectPath) {
                         try {
-                            const result = await new ProjectRenameService(this.app, {
-                                settings: {
-                                    getProjectLastOpened: () => this.plugin.settings.projectLastOpened,
-                                    setProjectLastOpened: (map) => { this.plugin.settings.projectLastOpened = map; },
-                                    save: () => this.plugin.saveSettings(),
-                                },
-                            }).rename(oldProjectPath, validation.normalized);
+                            const result = await new ProjectRenameService(
+                                this.app,
+                                this.plugin.getProjectScopedStateDeps(),
+                            ).rename(oldProjectPath, validation.normalized);
                             if (result.warnings.length > 0) {
                                 showSuccessNotice(t("aiBuilder.flow.worldviewDoneRenamed", { warnings: result.warnings.join('；') }), { timeout: 10000 });
                             } else {

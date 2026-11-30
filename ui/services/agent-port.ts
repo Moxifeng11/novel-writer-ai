@@ -40,6 +40,7 @@ import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
 import { t } from '@/i18n';
 import { BodyWriter } from '@/engine/body-writer';
 import { isChapterBodyPath } from '@/shared/body-path';
+import { bodyMinWordsFromTarget } from '@/shared/thresholds';
 import { projectIdFromPath } from '@/shared/paths';
 import { applyTextPatch } from '@/shared/text-patch';
 import { MemoryGraphService } from '@/services/memory-graph-service';
@@ -635,6 +636,7 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                     raw: content,
                     ...identity,
                     project: projectIdFromPath(guard.path),
+                    minWords: bodyMinWordsFromTarget(plugin.settings.defaultWordCount),
                     writingMode: 'manual',
                 });
                 return { path: guard.path, created: false, bytes: new TextEncoder().encode(content).length };
@@ -751,6 +753,7 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                 raw: content,
                 ...identity,
                 project: projectIdFromPath(target.file.path) || project,
+                minWords: bodyMinWordsFromTarget(plugin.settings.defaultWordCount),
                 writingMode: 'manual',
             });
             return { path: target.file.path, ok: true };
@@ -815,7 +818,7 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                     return { project: target, deleted: false, reason: '目录缺少项目身份标志，拒绝递归删除' };
                 }
             }
-            const report = await new ProjectScopedStateService(app).delete(target);
+            const report = await new ProjectScopedStateService(app, plugin.getProjectScopedStateDeps()).delete(target);
             return {
                 project: target,
                 deleted: true,

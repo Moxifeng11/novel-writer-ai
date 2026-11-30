@@ -84,6 +84,6 @@ describe('ProjectMigrationService.rollback', () => {
 
     it('空列表直接返回空结果', async () => {
         const { app } = makeApp([]);
-        await expect(service(app).rollback([])).resolves.toEqual({ restored: [], failed: [] });
+        await expect(service(app).rollback([])).resolves.toEqual({ restored: [], failed: [], warnings: [] });
     });
 });

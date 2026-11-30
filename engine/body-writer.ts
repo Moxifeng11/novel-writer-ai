@@ -67,6 +67,8 @@ export interface BodyWriteRequest {
     volume?: string;
     /** 项目名；用于读取「写作规则.md」推导格式契约 */
     project?: string;
+    /** 完成下限（字数）；缺省沿用 2100 历史兜底，AI 写入入口应传目标字数 × wordMinRatio */
+    minWords?: number;
     writingMode: BodyWritingMode;
     /** 显式指定格式契约；不传则按 project 的写作规则推导 */
     contract?: BodyFormatContract;
@@ -461,6 +463,7 @@ ${fmRaw}
                         contentForValidation: `${titleLine}${body}`,
                         truncated: req.truncated === true,
                         resetSettlement: req.resetSettlement === true,
+                        minWords: req.minWords,
                     });
                     if (req.frontmatterPatch) {
                         Object.assign(fm, req.frontmatterPatch);
@@ -496,7 +499,7 @@ ${fmRaw}
         ctx: {
             title: string; chapterName: string; volume?: string;
             writingMode: BodyWritingMode; body: string; contentForValidation: string;
-            truncated?: boolean; resetSettlement?: boolean;
+            truncated?: boolean; resetSettlement?: boolean; minWords?: number;
         },
     ): void {
         const prevStatus = typeof fm['status'] === 'string' ? fm['status'] : '';
@@ -512,7 +515,12 @@ ${fmRaw}
         fm['writing_mode'] = ctx.writingMode;
         fm['word_count'] = ctx.body.length;
 
-        const level = validateStepResult(STEP_KEYS.BODY_GENERATION, ctx.contentForValidation).level;
+        const minWords = Number.isFinite(ctx.minWords) && (ctx.minWords ?? 0) > 0 ? ctx.minWords : undefined;
+        const level = validateStepResult(
+            STEP_KEYS.BODY_GENERATION,
+            ctx.contentForValidation,
+            minWords === undefined ? undefined : { minWords },
+        ).level;
         if (ctx.truncated) {
             // 截断内容即使字数/结尾恰好过关，也不能当完整正文：
             // 保住旧 status（settled 不降级），但正文只能是 draft。

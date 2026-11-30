@@ -79,6 +79,7 @@ import { ProjectHealthModal } from './ui/project-health-modal';
 import { AssetRegistryModal } from './ui/asset-registry-modal';
 import { UsageLedgerModal } from './ui/usage-ledger-modal';
 import { ProjectIndexService } from './services/project-index-service';
+import type { ProjectScopedStateDeps } from './services/project-scoped-state-service';
 import { FileTxService } from './services/file-tx';
 import { buildUsageGuide, USAGE_GUIDE_PATH } from './shared/usage-guide-content';
 import { importExampleProject } from './core/example-project-service';
@@ -1190,6 +1191,8 @@ export default class NovelWriterPlugin extends Plugin {
             // vault rename 事件监听（从 registerCommands 迁移）
             this.registerEvent(
                 this.app.vault.on('rename', (file, oldPath) => {
+                    this.engineRegistry?.invalidateRepositoryCachesByPath(file.path);
+                    this.engineRegistry?.invalidateRepositoryCachesByPath(oldPath);
                     if (file instanceof TFolder) {
                         new Notice(`📁 项目已重命名: ${oldPath} → ${file.path}`, 4000);
                         // D3-11：项目级目录改名时迁移字数台账键。
@@ -1315,6 +1318,7 @@ export default class NovelWriterPlugin extends Plugin {
                         this.handleBodyFileModify(file);
                     }
                     this.contextManager.invalidateCacheByPath(file.path);
+                    this.engineRegistry?.invalidateRepositoryCachesByPath(file.path);
                 })
             );
 
@@ -1361,6 +1365,7 @@ export default class NovelWriterPlugin extends Plugin {
             // 审计 P2：会话落点统一保留策略 —— 启动后台修剪一次（按数量上限）
             this._scheduleSessionRetentionPrune();
         this._scheduleDeferredTabTitlesFix();
+        this._scheduleWorkbenchRestore();
 
             log.info('[小说工坊] 插件加载完成！');
         } catch (error) {
@@ -1457,6 +1462,36 @@ export default class NovelWriterPlugin extends Plugin {
      * 这样的原始 id，必须手点一次才恢复中文。这里在布局就绪后只改页签文字，
      * 不实例化视图（不触发各视图的加载与 AI 调用）。
      */
+    /** 启动时恢复上次打开的工作台（设置 panelLayout.autoRestore；视图 onOpen/onClose 维护标记） */
+    private _scheduleWorkbenchRestore(): void {
+        this.app.workspace.onLayoutReady(() => {
+            if (this._isUnloaded) return;
+            const layout = this.settings.panelLayout;
+            if (!layout || layout.autoRestore === false || layout.lastWorkspaceOpen !== true) return;
+            const timer = window.setTimeout(() => {
+                if (this._isUnloaded) return;
+                void this.openFullWriterView();
+            }, 800);
+            this.register(() => window.clearTimeout(timer));
+        });
+    }
+
+    /**
+     * 记录工作台开关状态，供下次启动 autoRestore 使用。
+     *
+     * @param open - 工作台是否打开
+     */
+    setWorkbenchOpenState(open: boolean): void {
+        if (!this.settings.panelLayout) {
+            this.settings.panelLayout = { panels: [], autoRestore: true, lastWorkspaceOpen: false };
+        }
+        if (this.settings.panelLayout.lastWorkspaceOpen === open) return;
+        this.settings.panelLayout.lastWorkspaceOpen = open;
+        void this.saveSettings().catch((e: unknown) => {
+            log.warn('[小说工坊] 保存工作台开关状态失败:', e);
+        });
+    }
+
     private _scheduleDeferredTabTitlesFix(): void {
         this.app.workspace.onLayoutReady(() => {
             if (this._isUnloaded) return;
@@ -2708,6 +2743,34 @@ export default class NovelWriterPlugin extends Plugin {
     }
 
     /**
+     * 项目级状态清理/迁移的唯一依赖装配入口。
+     *
+     * 删除/重命名/迁移入口过去各自手写 settings/runtime（Agent 删除甚至完全不传），
+     * 导致统计、最近打开、缓存残留；统一从这里取，避免再次漏接。
+     *
+     * @returns 项目级状态服务依赖
+     */
+    getProjectScopedStateDeps(): ProjectScopedStateDeps {
+        return {
+            settings: {
+                getProjectLastOpened: () => this.settings.projectLastOpened,
+                setProjectLastOpened: (map) => { this.settings.projectLastOpened = map; },
+                save: () => this.saveSettings(),
+            },
+            runtime: {
+                onDeleted: (project) => this.forgetProjectRuntime(project),
+                onMigrated: (project) => this.forgetProjectRuntime(project),
+                migrateWritingStats: async (oldProject, newProject) => {
+                    await this._writingStats?.migrateProjectPath(oldProject, newProject);
+                },
+                removeWritingStats: async (project) => {
+                    await this._writingStats?.removeProject(project);
+                },
+            },
+        };
+    }
+
+    /**
      * 保存设置并返回结果（S3-8）。设置页保存密钥时用它判断是否需要提示「未保存」。
      *
      * @returns 保存结果（含因口令未解锁而未写入的密钥字段）
@@ -2738,6 +2801,7 @@ export default class NovelWriterPlugin extends Plugin {
         this.registerEvent(this.app.vault.on('modify', onChange));
         this.registerEvent(this.app.vault.on('create', onChange));
         this.registerEvent(this.app.vault.on('delete', (file) => {
+            this.engineRegistry?.invalidateRepositoryCachesByPath(file.path);
             if (file instanceof TFile) this._writingStats?.handleFileDelete(file.path);
         }));
 

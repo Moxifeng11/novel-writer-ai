@@ -3,6 +3,8 @@ import NovelWriterPlugin from '@/main';
 import { AIEngine, BatchEntityResult } from '@/engine/ai-engine';
 import { ContextManager } from '@/engine/context-manager';
 import { mkdirp, showSuccess, showError, showProgress, hideProgress } from '@/utils/helpers';
+import { showWarningNotice } from '@/ui/components/notice-helpers';
+import { t } from '@/i18n';
 import '@/shared/entity-registry';
 import {
     SUBDIR_CHARS,
@@ -45,6 +47,9 @@ export class UnifiedEntityGenerateModal extends Modal {
 
     private _currentProject: string = '';
     private _pendingResults: ManagedEntity[] = [];
+    /** 最近一次保存实际落盘的实体数/失败数；确认页不能按生成数量报成功 */
+    private _savedCount = 0;
+    private _saveFailedCount = 0;
     private _abortController: AbortController | null = null;
 
     private _currentStep: GenerateStep = 'type-select';
@@ -146,6 +151,8 @@ export class UnifiedEntityGenerateModal extends Modal {
         contentEl.addEventListener('input', () => this.dirtyGuard.markDirty());
         contentEl.addEventListener('change', () => this.dirtyGuard.markDirty());
         this._pendingResults = [];
+        this._savedCount = 0;
+        this._saveFailedCount = 0;
 
         this._renderStepIndicator();
         this._contentAreaEl = contentEl.createDiv();
@@ -825,7 +832,13 @@ export class UnifiedEntityGenerateModal extends Modal {
                     error: `完整性校验未通过：${text}`,
                 })));
             }
-            showSuccess(`✅ ${formatSaveOutcome(outcome, kind)}`);
+            this._savedCount = outcome.saved.length + outcome.renamed.length + outcome.skipped.length;
+            this._saveFailedCount = outcome.failed.length;
+            if (outcome.failed.length > 0) {
+                showWarningNotice(`⚠️ ${formatSaveOutcome(outcome, kind)}`, { timeout: 10000 });
+            } else {
+                showSuccess(`✅ ${formatSaveOutcome(outcome, kind)}`);
+            }
             this.dirtyGuard.markClean();
             this._goToStep('confirm');
         } catch (e) {
@@ -839,20 +852,28 @@ export class UnifiedEntityGenerateModal extends Modal {
     private _renderConfirmStep(): void {
         const container = this._contentAreaEl;
         const config = this.categoryConfig[this._selectedCategory];
-        const saved = this._pendingResults.filter((r) => !r.deleted);
-
         container.createEl('h2', { text: '🎉 生成完成！', cls: 'nw-ue-heading-lg' });
 
         const resultBox = container.createDiv({ cls: 'nw-ue-confirm-box' });
         resultBox.createDiv({ text: config.icon, cls: 'nw-ue-confirm-icon' });
         resultBox.createDiv({
-            text: `成功生成 ${saved.length} 个${config.label}`,
+            text: this._saveFailedCount > 0
+                ? t('entityGenerate.savedPartial', { saved: this._savedCount, failed: this._saveFailedCount })
+                : t('entityGenerate.savedDone', { saved: this._savedCount, label: config.label }),
             cls: 'nw-ue-confirm-title',
         });
-        resultBox.createDiv({
-            text: `已保存到：${this._currentProject}/${config.subdir}`,
-            cls: 'nw-ue-confirm-desc',
-        });
+        if (this._savedCount > 0) {
+            resultBox.createDiv({
+                text: t('entityGenerate.savedTo', { project: this._currentProject, subdir: config.subdir }),
+                cls: 'nw-ue-confirm-desc',
+            });
+        }
+        if (this._saveFailedCount > 0) {
+            resultBox.createDiv({
+                text: t('entityGenerate.failedHint'),
+                cls: 'nw-ue-confirm-desc',
+            });
+        }
 
         const btnRow = container.createDiv({ cls: 'nw-ue-row-center' });
 

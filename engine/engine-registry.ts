@@ -160,7 +160,7 @@ import { UpdateChecker } from '@/services/update-checker';
 import { WritingStatsService, type StatsFileLike } from '@/services/writing-stats-service';
 import { isChapterBodyPath, listChapterBodyFiles } from '@/shared/body-path';
 import { ObsidianFileSystem, ObsidianVaultMeta } from '@/shared/file-system-port';
-import { pjFactIndexFile, pluginRootDirPath } from '@/shared/paths';
+import { pjFactIndexFile, pluginRootDirPath, projectIdFromPath } from '@/shared/paths';
 import { resolvePluginWorkerUrl } from '@/shared/plugin-worker-url';
 import { TemplateService } from './template-service';
 import { ChapterVersionService } from '@/services/chapter-version-service';
@@ -775,6 +775,24 @@ export class EngineRegistry {
         if (coWriter?.refreshEmbeddingProvider) await coWriter.refreshEmbeddingProvider(target);
         this.appliedEmbeddingSignature = signature;
         log.info('[EngineRegistry] embedding provider hot-swapped');
+    }
+
+    /**
+     * vault 文件变化后失效项目级 Repository 缓存。
+     *
+     * 结算/自动保存走 processFrontmatter 或 adapter 写入，不经过 Repository.save；
+     * 若不失效，下一章 gatherCharacterState / entity-state-manager 会用 5 分钟前的
+     * 旧实体快照生成并整篇回写，覆盖结算刚写入的人物状态。
+     *
+     * @param path - 发生变化的 vault 相对路径
+     */
+    invalidateRepositoryCachesByPath(path: string): void {
+        const project = projectIdFromPath(path);
+        if (!project) return;
+        for (const projectMap of this.repositoryInstances.values()) {
+            const repo = projectMap.get(project) as { invalidateCacheByPrefix?: (prefix: string) => void } | undefined;
+            repo?.invalidateCacheByPrefix?.(path);
+        }
     }
 
     /**

@@ -35,6 +35,7 @@ import { openSceneConfirmForChapter } from '@/ui/services/scene-confirm-entry';
 import { pjStepDir } from '@/shared/paths';
 import { volumeNumber } from '@/shared/chapter-target';
 import { OperationConfirmModal } from '@/ui/components/progress';
+import { showErrorNotice } from '@/ui/components/notice-helpers';
 import {
     getProjectCover,
     getProjectMeta,
@@ -1149,18 +1150,7 @@ export class ProjectSelectorController {
     private openRenameProject(project: string): void {
         new RenameProjectModal(this.app, project, (newProject) => {
             void this.handleProjectRenamed(project, newProject);
-        }, {
-            settings: {
-                getProjectLastOpened: () => this.plugin.settings.projectLastOpened,
-                setProjectLastOpened: (map) => { this.plugin.settings.projectLastOpened = map; },
-                save: () => this.plugin.saveSettings(),
-            },
-            runtime: {
-                migrateWritingStats: (oldProject, newProject) => {
-                    void this.plugin.writingStats?.migrateProjectPath(oldProject, newProject);
-                },
-            },
-        }).open();
+        }, this.plugin.getProjectScopedStateDeps()).open();
     }
 
     private async handleProjectRenamed(oldProject: string, newProject: string): Promise<void> {
@@ -1212,20 +1202,13 @@ export class ProjectSelectorController {
         });
         if (!second) return;
 
-        await deleteProject(this.app, projectName, {
-            settings: {
-                getProjectLastOpened: () => this.plugin.settings.projectLastOpened,
-                setProjectLastOpened: (map) => { this.plugin.settings.projectLastOpened = map; },
-                save: () => this.plugin.saveSettings(),
-            },
-            runtime: {
-                onDeleted: (project) => this.plugin.forgetProjectRuntime(project),
-                removeWritingStats: (project) => {
-                    void this.plugin.writingStats?.removeProject(project);
-                },
-            },
-        });
-        this.deps.onDeleteProject?.();
+        try {
+            await deleteProject(this.app, projectName, this.plugin.getProjectScopedStateDeps());
+            this.deps.onDeleteProject?.();
+        } catch (e) {
+            log.error('[ProjectSelector] Failed to delete project:', e);
+            showErrorNotice(e instanceof Error ? e.message : String(e), { title: t('fullwriter.selector.deleteFailed'), timeout: 10000 });
+        }
     }
 
     /**

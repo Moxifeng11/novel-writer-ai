@@ -580,6 +580,28 @@ describe('BodyWriter — 覆盖前备份（P0-3）', () => {
 
         expect(spy).toHaveBeenCalledTimes(2);
     });
+
+    it('传入 minWords 时按目标字数判定，不落 status=written', async () => {
+        const path = `${DIR}/第14章_正文.md`;
+        const fs = new MockFileSystem();
+        fs.setFile('项目/作品信息.md', '# 项目');
+        const frontmatter = new FakeFrontmatter();
+        const res = await new BodyWriter({ fs, frontmatter }).write({
+            path,
+            raw: '# 第14章 测试\n\n' + longCompleteBody(),
+
+            chapterNum: 14,
+            chapterName: '第14章',
+            project: '项目',
+            writingMode: 'pipeline',
+            minWords: 100_000,
+            contract: DEFAULT_BODY_FORMAT,
+        });
+
+        expect(res.path).toBe(path);
+        expect(frontmatter.states.get(path)?.status).not.toBe('written');
+        expect(frontmatter.states.get(path)?.step_status).toBeUndefined();
+    });
 });
 
 describe('defaultBodyPath', () => {

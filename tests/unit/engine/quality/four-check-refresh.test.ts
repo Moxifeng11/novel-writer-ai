@@ -45,6 +45,20 @@ describe('FourCheckService', () => {
         expect(saved[CHAPTER]?.checkedAt).toBe(1000);
     });
 
+    it('磁盘正文带 frontmatter 时先剥离，格式口径与保存时一致', async () => {
+        const body = [`${IND}他推门而入，屋里空着。`, `${IND}门外传来敲门声。`].join('\n');
+        const withFrontmatter = `---\ntags: [正文]\nword_count: 9999\n---\n\n${body}`;
+        const { service } = make({
+            [BODY_PATH]: withFrontmatter,
+            [pjStepFile(PROJECT, 1, 1, '信息规划')]: infoPlan('门外传来敲门声'),
+        });
+        const report = await service.refresh({
+            project: PROJECT, chapterName: CHAPTER, bodyPath: BODY_PATH, targetWords: 20,
+        });
+        expect(statusOf(report, 'format')).toBe('pass');
+        expect(statusOf(report, 'wordCount')).toBe('pass');
+    });
+
     it('章纲声明钩子但末段没有 → 钩子只给 warn，不阻断', async () => {
         const body = `${IND}他推门而入，雨声很大。\n${IND}雨声很大。`.repeat(1) + '雨声很大。'.repeat(30);
         const { service } = make({

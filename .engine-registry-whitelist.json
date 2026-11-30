@@ -404,6 +404,12 @@
       "reason": "纯内存撤销栈（章节键→历史数组），无外部依赖、无生命周期，不属于引擎；每个协同视图实例各持一份",
       "category": "context-isolated",
       "allowedInstances": -1
+    },
+    {
+      "className": "AnalysisSessionManager",
+      "reason": "分析会话按需读写插件数据目录 .sessions：步骤快照与角色识别审核各自创建实例，无跨调用可变状态，共享反而会串会话",
+      "category": "transient",
+      "allowedInstances": -1
     }
   ],
   "notes": {

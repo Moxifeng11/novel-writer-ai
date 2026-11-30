@@ -8,6 +8,7 @@
 import { isProjectDirectory } from '@/shared/project-catalog';
 import { App, TFile } from 'obsidian';
 import { createLogger } from '@/shared/logger';
+import { withWriteLock } from '@/shared/write-lock';
 import {
     renderQualityPanel,
     summarizeQualityPanel,
@@ -47,12 +48,14 @@ export class QualityPanelService {
     async record(project: string, record: QualityRecord): Promise<number> {
         this.assertProject(project);
         const path = this.historyPath(project);
-        const records = await this.load(project);
-        records.push(record);
-        const trimmed = records.slice(-MAX_RECORDS);
-        await this.writeText(path, JSON.stringify({ version: 1, records: trimmed }, null, 2));
-        log.info(`质量记录：${record.chapterName}（累计 ${trimmed.length} 条）`);
-        return trimmed.length;
+        return withWriteLock(path, async () => {
+            const records = await this.load(project);
+            records.push(record);
+            const trimmed = records.slice(-MAX_RECORDS);
+            await this.writeText(path, JSON.stringify({ version: 1, records: trimmed }, null, 2));
+            log.info(`质量记录：${record.chapterName}（累计 ${trimmed.length} 条）`);
+            return trimmed.length;
+        });
     }
 
     /**

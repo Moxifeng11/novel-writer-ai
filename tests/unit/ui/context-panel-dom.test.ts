@@ -143,11 +143,11 @@ describe('ContextPanel.render（有人物数据）', () => {
         expect(root.allText()).toContain('无人物数据');
     });
 
-    it('智能实体上下文：未初始化给「加载中」提示', () => {
+    it('智能实体上下文未接线：不渲染永久「加载中」假卡片', () => {
         const { root } = renderPanel({ context: { data: {} } });
         const text = root.allText();
-        expect(text).toContain('智能上下文加载中');
-        expect(text).toContain('打开章节后自动生成智能实体推荐');
+        expect(text).not.toContain('智能上下文加载中');
+        expect(text).not.toContain('打开章节后自动生成智能实体推荐');
     });
 
     it('加载失败模块警告条按可读文案渲染', () => {

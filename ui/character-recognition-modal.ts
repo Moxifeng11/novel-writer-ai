@@ -13,6 +13,9 @@ import type NovelWriterPlugin from '@/main';
 import { CharacterDeconstructor } from '@/engine/deconstructors/character-deconstructor';
 import { CharacterRecognitionPipeline } from '@/engine/character-recognition-pipeline';
 import { SuggestionManager } from '@/engine/suggestion-manager';
+import { AnalysisSessionManager } from '@/engine/analysis-session-manager';
+import { pluginRootDirPath } from '@/shared/paths';
+import { t } from '@/i18n';
 import '@/engine/vector-enhancer';
 import { ENGINE_NAMES } from '@/shared/engine-names';
 import type { AnalysisSuggestion } from '@/engine/types/analysis-suggestion';
@@ -29,6 +32,8 @@ const log = createLogger('CharacterRecognitionModal');
 export class CharacterRecognitionModal extends Modal {
     private plugin: NovelWriterPlugin;
     private suggestionManager: SuggestionManager = new SuggestionManager();
+    private sessionManager: AnalysisSessionManager | null = null;
+    private sessionId = '';
     private statusEl!: HTMLElement;
     private resultEl!: HTMLElement;
     private analyzeBtn!: HTMLButtonElement;
@@ -150,6 +155,7 @@ export class CharacterRecognitionModal extends Modal {
                 .join(' ');
             this.statusEl.setText(`完成：${stats.total} 条建议（${layerText}）`);
 
+            await this.persistAnalysisSession(file, text, result);
             this.renderPanels();
         } catch (e) {
             log.warn('[CharacterRecognitionModal] 识别失败:', e);
@@ -157,6 +163,47 @@ export class CharacterRecognitionModal extends Modal {
             new Notice(`❌ 角色识别失败：${(e as Error).message}`, 5000);
         } finally {
             this.analyzeBtn.disabled = false;
+        }
+    }
+
+    /** 采纳/拒绝后同步会话存档（失败只记录，不阻断审核） */
+    private async persistReviewState(): Promise<void> {
+        if (!this.sessionManager || !this.sessionId) return;
+        try {
+            this.sessionManager.syncFromSuggestionManager(this.sessionId, this.suggestionManager);
+            await this.sessionManager.saveSession(this.sessionId);
+        } catch (e) { // silent-ok: 审核结果存档失败不影响当前采纳/拒绝操作，最长只丢恢复点
+            log.warn('[CharacterRecognitionModal] Failed to save review state:', e);
+        }
+    }
+
+    /** 把本轮识别建议写入分析会话存档；采纳/拒绝后再同步，关闭弹窗不丢审核结果 */
+    private async persistAnalysisSession(file: TFile, text: string, result: { layerStatus?: Record<string, string> }): Promise<void> {
+        try {
+            this.sessionManager ??= new AnalysisSessionManager({
+                app: { vault: this.app.vault },
+                manifest: { dir: pluginRootDirPath() },
+            });
+            await this.sessionManager.loadFromDisk();
+            if (!this.sessionId) {
+                const session = this.sessionManager.createSession({
+                    file: file.path,
+                    title: t('characterRecognition.sessionTitle', { name: file.basename }),
+                    suggestions: this.suggestionManager.toJSON(),
+                    metadata: {
+                        wordCount: text.length,
+                        characterCount: this.suggestionManager.getStats().total,
+                        layersUsed: Object.keys(result.layerStatus ?? {}),
+                        durationMs: 0,
+                    },
+                });
+                this.sessionId = session.id;
+            } else {
+                this.sessionManager.syncFromSuggestionManager(this.sessionId, this.suggestionManager);
+            }
+            await this.sessionManager.saveSession(this.sessionId);
+        } catch (e) { // silent-ok: 分析会话存档是旁路保留，失败不应让识别结果不可用
+            log.warn('[CharacterRecognitionModal] Failed to save analysis session:', e);
         }
     }
 
@@ -179,18 +226,22 @@ export class CharacterRecognitionModal extends Modal {
             suggestionManager: this.suggestionManager,
             onAdopt: (suggestion: AnalysisSuggestion) => {
                 this.suggestionManager.adopt(suggestion.id);
+                void this.persistReviewState();
                 this.refreshPanels();
             },
             onReject: (suggestion: AnalysisSuggestion) => {
                 this.suggestionManager.reject(suggestion.id);
+                void this.persistReviewState();
                 this.refreshPanels();
             },
             onModify: (suggestion: AnalysisSuggestion, payload: Record<string, unknown>) => {
                 this.suggestionManager.adopt(suggestion.id, payload);
+                void this.persistReviewState();
                 this.refreshPanels();
             },
             onBatchAdopt: () => {
                 this.suggestionManager.batchAdopt({});
+                void this.persistReviewState();
                 this.refreshPanels();
             },
         });
@@ -201,18 +252,22 @@ export class CharacterRecognitionModal extends Modal {
             categoryTypes: ['protagonist', 'antagonist', 'supporting'],
             onAdopt: (suggestion: AnalysisSuggestion) => {
                 this.suggestionManager.adopt(suggestion.id);
+                void this.persistReviewState();
                 this.refreshPanels();
             },
             onReject: (suggestion: AnalysisSuggestion) => {
                 this.suggestionManager.reject(suggestion.id);
+                void this.persistReviewState();
                 this.refreshPanels();
             },
             onModify: (suggestion: AnalysisSuggestion, newCategory: string) => {
                 this.suggestionManager.adopt(suggestion.id, { category: newCategory });
+                void this.persistReviewState();
                 this.refreshPanels();
             },
             onBatchAdopt: () => {
                 this.suggestionManager.batchAdopt({ type: 'character_role' });
+                void this.persistReviewState();
                 this.refreshPanels();
             },
         });

@@ -53,6 +53,8 @@ export interface MigrationResult {
 export interface MigrationRollbackResult {
     restored: MigrationCandidate[];
     failed: Array<{ projectId: string; error: string }>;
+    /** 目录已恢复但项目级状态迁移不完整（版本索引/偏好/统计） */
+    warnings: string[];
 }
 
 /**
@@ -175,6 +177,7 @@ export class ProjectMigrationService {
     async rollback(moved: MigrationCandidate[]): Promise<MigrationRollbackResult> {
         const restored: MigrationCandidate[] = [];
         const failed: MigrationRollbackResult['failed'] = [];
+        const warnings: string[] = [];
         for (const candidate of [...moved].reverse()) {
             try {
                 const folder = this.app.vault.getAbstractFileByPath(candidate.targetPath);
@@ -188,9 +191,11 @@ export class ProjectMigrationService {
                 }
                 await this.app.fileManager.renameFile(folder, candidate.projectId);
                 try {
-                    await new ProjectScopedStateService(this.app, this.scopedDeps)
+                    const state = await new ProjectScopedStateService(this.app, this.scopedDeps)
                         .migrate(candidate.targetPath, candidate.projectId);
-                } catch { // silent-ok: 目录已恢复；状态迁移失败不阻断回滚结果，用户可重试迁移
+                    warnings.push(...state.warnings, ...state.criticalFailures);
+                } catch (stateError) {
+                    warnings.push(`目录已恢复，但项目级状态迁移失败：${stateError instanceof Error ? stateError.message : String(stateError)}`);
                 }
                 restored.push(candidate);
                 log.info('项目迁移已撤销:', candidate.targetPath, '->', candidate.projectId);
@@ -201,7 +206,7 @@ export class ProjectMigrationService {
                 });
             }
         }
-        return { restored, failed };
+        return { restored, failed, warnings };
     }
 
     /**
@@ -217,6 +222,9 @@ export class ProjectMigrationService {
         }
         if (result.failed.length > 0) {
             new Notice(`⚠️ ${result.failed.length} 个项目未能撤销，详见控制台`, 10000);
+        }
+        if (result.warnings.length > 0) {
+            new Notice(`⚠️ 撤销完成，但 ${result.warnings.length} 项项目级状态未迁移，详见设置页`, 10000);
         }
         return result;
     }

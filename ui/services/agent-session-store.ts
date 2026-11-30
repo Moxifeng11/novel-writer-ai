@@ -121,6 +121,8 @@ async function ensureFolder(app: App, folder: string): Promise<void> {
 export function createAgentSessionStore(app: App, scope: () => string): AgentSessionStore {
     let timer: number | null = null;
     let pending: HarnessSessionSnapshot | null = null;
+    /** 快照登记时的项目作用域：路径不能在 flush 时才求值，否则切项目会把旧快照写进新项目 */
+    let pendingScope = '';
     let writing: Promise<void> = Promise.resolve();
 
     const pathOf = (): string => agentSessionPathFor(scope());
@@ -128,8 +130,10 @@ export function createAgentSessionStore(app: App, scope: () => string): AgentSes
     const doFlush = async (): Promise<void> => {
         if (!pending) return;
         const snapshot = pending;
+        const snapshotScope = pendingScope || scope();
         pending = null;
-        const path = pathOf();
+        pendingScope = '';
+        const path = agentSessionPathFor(snapshotScope);
         try {
             await ensureFolder(app, SESSION_ROOT);
             let size = 0;
@@ -176,6 +180,7 @@ export function createAgentSessionStore(app: App, scope: () => string): AgentSes
         },
         save: (snapshot) => {
             pending = snapshot;
+            pendingScope = scope();
             schedule();
         },
         flush: async () => {

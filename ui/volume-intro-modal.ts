@@ -38,6 +38,8 @@ export class VolumeIntroModal extends Modal {
     private selectedStyle: SynopsisStyle = 'hook';
     private length: SynopsisLength = 'standard';
     private generating = false;
+    /** 项目切换代次：生成期间切项目，旧结果必须丢弃 */
+    private generationSeq = 0;
     private draftDirty = false;
     private draftTimer: number | null = null;
 
@@ -196,6 +198,7 @@ export class VolumeIntroModal extends Modal {
     }
 
     private async switchProject(project: string): Promise<void> {
+        this.generationSeq++;
         await this.flushDraft();
         this.currentProject = project;
         this.snapshot = null;
@@ -241,11 +244,13 @@ export class VolumeIntroModal extends Modal {
             return;
         }
         this.generating = true;
+        const projectAtStart = this.currentProject;
+        const generationSeq = ++this.generationSeq;
         button.disabled = true;
         button.textContent = '⏳ 生成中...';
         const notice = progressHandle('volume-intro-generate', '⏳ 正在生成四版全书简介...');
         try {
-            const ctx = await this.buildContext(this.currentProject);
+            const ctx = await this.buildContext(projectAtStart);
             const prompts = buildSynopsisPrompts(ctx, this.length);
             const config = resolveTaskModelConfig(
                 this.plugin.settings,
@@ -266,6 +271,10 @@ export class VolumeIntroModal extends Modal {
                     thinkingBudget: config.thinkingBudget,
                 },
             );
+            if (generationSeq !== this.generationSeq || this.currentProject !== projectAtStart) {
+                showError(t('volumeIntro.projectSwitched'));
+                return;
+            }
             if (result.error) {
                 showError(`全书简介生成失败：${result.error}`);
                 return;
@@ -275,11 +284,15 @@ export class VolumeIntroModal extends Modal {
                 showError('模型没有返回可解析的简介版本，请重试');
                 return;
             }
-            for (const variant of variants) {
-                await this.store.saveVariant(this.currentProject, variant, { model: config.model });
+            if (generationSeq !== this.generationSeq || this.currentProject !== projectAtStart) {
+                showError(t('volumeIntro.projectSwitched'));
+                return;
             }
-            await this.store.saveDraft(this.currentProject, variants[0].text);
-            this.snapshot = await this.store.load(this.currentProject);
+            for (const variant of variants) {
+                await this.store.saveVariant(projectAtStart, variant, { model: config.model });
+            }
+            await this.store.saveDraft(projectAtStart, variants[0].text);
+            this.snapshot = await this.store.load(projectAtStart);
             this.editorText = variants[0].text;
             this.selectedStyle = variants[0].style;
             this.selectedVersionId = this.snapshot.versions[0]?.id || '';

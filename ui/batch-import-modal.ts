@@ -161,8 +161,6 @@ export class BatchImportModal extends Modal {
             }
         });
 
-        // SLICE-H-CAPTURE-HOOK（截图临时钩子，提交前删除）
-        (activeWindow as unknown as Record<string, unknown>).__nwBi = this;
     }
 
     /**

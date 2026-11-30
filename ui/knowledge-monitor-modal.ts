@@ -1,6 +1,8 @@
 import { App, Modal, Notice } from 'obsidian';
 import { DeconstructionScheduler, BreakdownProgress, BreakdownTask, BreakdownDimension } from '@/engine/deconstruction-scheduler';
 import { KnowledgeBaseManager } from '@/services/knowledge-base-manager';
+import { KnowledgeDetailModal } from './knowledge-detail-modal';
+import { t } from '@/i18n';
 import { createLogger } from '@/shared/logger';
 
 
@@ -365,8 +367,15 @@ export class KnowledgeMonitorModal extends Modal {
         box.createDiv({ text: desc, cls: 'nw-qt-empty-desc' });
         const btn = box.createEl('button', { text: '📚 打开知识库开始拆解', cls: 'nw-btn nw-btn-secondary' });
         btn.onclick = () => {
-            (this.app as unknown as { commands?: { executeCommandById?: (id: string) => boolean } })
-                .commands?.executeCommandById?.('novel-writer-open-knowledge-base');
+            const commands = (this.app as unknown as {
+                commands?: { executeCommandById?: (id: string) => boolean };
+            }).commands;
+            // Obsidian 命令 id 带插件前缀；旧值永远返回 false，却仍关闭弹窗，用户没有下一步入口。
+            const ok = commands?.executeCommandById?.('novel-writer-ai:novel-writer-open-knowledge-base') === true;
+            if (!ok) {
+                new Notice(t('knowledgeMonitor.openKbFailed'), 5000);
+                return;
+            }
             this.close();
         };
     }
@@ -445,9 +454,14 @@ export class KnowledgeMonitorModal extends Modal {
     private async navigateToBook(bookId: string): Promise<void> {
         try {
             const book = await this.knowledgeManager.getBook(bookId);
-            if (book) {
-                new Notice(`跳转到《${book.name}》`);
+            if (!book) {
+                new Notice(t('knowledgeMonitor.bookGone'), 4000);
+                return;
             }
+            new KnowledgeDetailModal(this.app, bookId, this.knowledgeManager, {
+                deconstructionScheduler: this.scheduler,
+            }).open();
+            this.close();
         } catch (e) {
             log.error('[KnowledgeMonitorModal] 跳转失败:', e);
             new Notice('跳转失败');

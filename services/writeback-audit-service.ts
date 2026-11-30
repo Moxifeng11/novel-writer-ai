@@ -7,6 +7,7 @@
 
 import { App, TFile } from 'obsidian';
 import { createLogger } from '@/shared/logger';
+import { withWriteLock } from '@/shared/write-lock';
 import { pjControlDir } from '@/shared/paths';
 import type { WritebackReviewResult } from './writeback-review-service';
 
@@ -61,12 +62,14 @@ export class WritebackAuditService {
             },
         };
         try {
-            const entries = await this.load(project);
-            const next = [...entries, entry].slice(-MAX_ENTRIES);
-            const payload = `${JSON.stringify(next, null, 2)}\n`;
-            const existing = this.app.vault.getAbstractFileByPath(path);
-            if (existing instanceof TFile) await this.app.vault.modify(existing, payload);
-            else await this.app.vault.create(path, payload);
+            await withWriteLock(path, async () => {
+                const entries = await this.load(project);
+                const next = [...entries, entry].slice(-MAX_ENTRIES);
+                const payload = `${JSON.stringify(next, null, 2)}\n`;
+                const existing = this.app.vault.getAbstractFileByPath(path);
+                if (existing instanceof TFile) await this.app.vault.modify(existing, payload);
+                else await this.app.vault.create(path, payload);
+            });
         } catch (error) { // silent-ok: 审查记录是旁路观测数据，落盘失败不影响结算
             log.warn('回写审查记录写入失败:', error);
         }

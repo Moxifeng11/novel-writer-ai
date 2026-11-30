@@ -22,6 +22,7 @@ import {
 } from '@/shared/paths';
 import { projectScopedStorageKeys, agentSessionPathFor, agentSpillFolderFor } from '@/shared/project-scoped-paths';
 import { vaultClear, vaultLoad, vaultSave } from '@/shared/local-storage';
+import { withWriteLock } from '@/shared/write-lock';
 import { removeProjectDirectory } from '@/shared/project-catalog';
 /**
  * 项目级状态清理/迁移的外部端口；缺省时只处理磁盘与 localStorage。
@@ -155,9 +156,15 @@ export class ProjectScopedStateService {
         report: ProjectScopedStateReport,
     ): Promise<void> {
         const indexes: string[] = [];
-        await this.collectJsonFiles(pjVersionsDir(newProject), indexes);
+        try {
+            await this.collectJsonFiles(pjVersionsDir(newProject), indexes);
+        } catch (e) {
+            report.criticalFailures.push(`版本索引目录不可读，迁移未完成：${errorText(e)}`);
+            return;
+        }
         for (const path of indexes) {
             try {
+                await withWriteLock(path, async () => {
                 const raw = await this.app.vault.adapter.read(path);
                 const parsed = JSON.parse(raw) as Record<string, unknown> & { versions?: unknown[] };
                 let changed = false;
@@ -181,6 +188,7 @@ export class ProjectScopedStateService {
                     await this.app.vault.adapter.write(path, JSON.stringify(parsed, null, 2)); // write-entry-allow: 版本索引 JSON（_versions 点目录），非用户正文
                     report.migrated.push({ from: oldProject, to: newProject, kind: 'version-index' });
                 }
+                });
             } catch (e) {
                 report.criticalFailures.push(`版本索引迁移失败：${path}（${errorText(e)}）`);
             }
@@ -188,6 +196,7 @@ export class ProjectScopedStateService {
 
         const historyPath = pjRollbackHistoryFile(newProject);
         try {
+            await withWriteLock(historyPath, async () => {
             if (!(await this.app.vault.adapter.exists(historyPath))) return;
             const raw = await this.app.vault.adapter.read(historyPath);
             const parsed = JSON.parse(raw) as unknown;
@@ -212,6 +221,7 @@ export class ProjectScopedStateService {
                 await this.app.vault.adapter.write(historyPath, JSON.stringify(parsed, null, 2)); // write-entry-allow: 回滚历史 JSON（_versions 点目录），非用户正文
                 report.migrated.push({ from: oldProject, to: newProject, kind: 'rollback-history' });
             }
+            });
         } catch (e) {
             report.criticalFailures.push(`回滚历史迁移失败：${historyPath}（${errorText(e)}）`);
         }
@@ -389,8 +399,8 @@ export class ProjectScopedStateService {
                 if (file.endsWith('.json')) out.push(file);
             }
             for (const folder of listing.folders) await this.collectJsonFiles(folder, out);
-        } catch {
-            // silent-ok: 目录不可读时由调用方保留原状态
+        } catch (e) {
+            throw new Error(`目录不可读：${dir}（${errorText(e)}）`);
         }
     }
 
@@ -400,7 +410,8 @@ export class ProjectScopedStateService {
             const listing = await adapter.list(dir);
             out.push(...listing.files);
             for (const folder of listing.folders) await this.collectFiles(folder, out);
-        } catch { // silent-ok: 目录不可读时跳过
+        } catch (e) {
+            throw new Error(`目录不可读：${dir}（${errorText(e)}）`);
         }
     }
 

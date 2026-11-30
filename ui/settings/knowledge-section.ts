@@ -277,6 +277,7 @@ export class KnowledgeSection extends SettingsSection {
             new KnowledgeDetailModal(this.app, book.id, this.knowledgeBaseManager, {
                 deconstructionScheduler: this.deconstructionScheduler ?? undefined,
                 plugin: this.plugin,
+                onDeleted: () => { void this.loadKnowledgeBooks().then(() => this.refresh()); },
             }).open();
         });
 
@@ -321,12 +322,19 @@ export class KnowledgeSection extends SettingsSection {
             });
             if (!confirmed) return;
             if (this.knowledgeBaseManager) {
-                // 先取消在途拆解，避免任务结束后把已删除的书目录/向量重新写回来
-                await this.plugin.deconstructionScheduler?.cancelByBook(book.id);
-                await this.knowledgeBaseManager.deleteBook(book.id);
-                await this.loadKnowledgeBooks();
-                this.refresh();
-                showSuccessNotice(t('settings.knowledge.deletedNotice', { name: book.name }));
+                try {
+                    // 先取消在途拆解，避免任务结束后把已删除的书目录/向量重新写回来
+                    await this.plugin.deconstructionScheduler?.cancelByBook(book.id);
+                    await this.knowledgeBaseManager.deleteBook(book.id);
+                    await this.loadKnowledgeBooks();
+                    this.refresh();
+                    showSuccessNotice(t('settings.knowledge.deletedNotice', { name: book.name }));
+                } catch (e) {
+                    showErrorNotice(e instanceof Error ? e.message : String(e), {
+                        title: t('knowledgebase.common.deleteFailed'),
+                        timeout: 8000,
+                    });
+                }
             }
         })(); });
 

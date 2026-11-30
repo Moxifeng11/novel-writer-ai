@@ -337,6 +337,7 @@ export class AgentWorkbenchView extends ItemView {
      * onClose 方法。
      */
     async onClose(): Promise<void> {
+        this.closeMcpConnections();
         this.destroyLayoutResizers();
         if (this.projectRefreshTimer !== null) {
             window.clearTimeout(this.projectRefreshTimer);
@@ -360,8 +361,16 @@ export class AgentWorkbenchView extends ItemView {
         this.contentEl.empty();
     }
 
+    /** 关闭 MCP 子进程/管道；视图关闭或重载后不能把它们留给下一次 boot 才清理 */
+    private closeMcpConnections(): void {
+        closeMcpClients(this.mcpClients);
+        this.mcpClients = [];
+        this.mcpToolsCache = [];
+    }
+
     /** 复用已打开的叶子时重启会话（openAgentWorkbench 对已有视图调用） */
     async restart(): Promise<void> {
+        this.closeMcpConnections();
         this.sessionSeq++;
         this.turnAbort?.abort();
         this.turnAbort = null;
@@ -590,8 +599,10 @@ export class AgentWorkbenchView extends ItemView {
                 card.createSpan({ cls: 'nw-awb-project-name', text: name });
                 card.setAttr('title', t('agentWorkbench.project.cardTip', { project }));
                 card.addEventListener('click', () => {
-                    this.setActiveProject(project);
-                    void this.submit(t('agentWorkbench.project.askAgent', { project }), 'project');
+                    void (async () => {
+                        await this.setActiveProject(project);
+                        await this.submit(t('agentWorkbench.project.askAgent', { project }), 'project');
+                    })();
                 });
             }
         }
@@ -603,8 +614,10 @@ export class AgentWorkbenchView extends ItemView {
             for (const project of fallback) {
                 const card = cards.createDiv({ cls: 'nw-awb-project-card', text: project });
                 card.addEventListener('click', () => {
-                    this.setActiveProject(project);
-                    void this.submit(t('agentWorkbench.project.askAgent', { project }), 'project');
+                    void (async () => {
+                        await this.setActiveProject(project);
+                        await this.submit(t('agentWorkbench.project.askAgent', { project }), 'project');
+                    })();
                 });
             }
         }
@@ -622,18 +635,25 @@ export class AgentWorkbenchView extends ItemView {
         return mode;
     }
 
-    private setActiveProject(project: string): void {
+    private async setActiveProject(project: string): Promise<void> {
         const projects = listProjectIds(this.app);
         const next = project && projects.includes(project) ? project : '';
+        if (next === this.activeProject) return;
+        // 先把节流中的旧项目快照写完，再切换会话；否则旧对话会被追加到新项目存档。
+        await this.sessionStore?.flush();
+        this.sessionSeq++;
+        this.turnAbort?.abort();
+        this.turnAbort = null;
+        this.harnessEngine = null;
+        this.ruleEngine = null;
+        this.busy = false;
+        this.messagesEl?.empty();
+        this.chipsEl?.empty();
         this.activeProject = next;
         if (this.agentCtx) {
             this.agentCtx.projects = projects;
             this.agentCtx.activeProject = next || null;
         }
-        this.harnessEngine?.updateContext({
-            projects,
-            activeProject: next,
-        });
         // 切项目必须清掉旧预览：右栏会继续显示上一个项目的文件内容，
         // 而文件树/路径标签已经指向新项目，用户会误把 A 的内容当成 B 的。
         if (this.previewedPath && !this.previewedPath.startsWith(`${next}/`)) {
@@ -642,6 +662,7 @@ export class AgentWorkbenchView extends ItemView {
             this.previewEl?.empty();
             this.previewEl?.createDiv({ cls: 'nw-awb-preview-empty', text: t('agentWorkbench.file.fromTree') });
         }
+        await this.boot(next);
         void this.refreshProjectList();
         this.refreshProjectChip();
         this.refreshFileTree();
@@ -977,8 +998,10 @@ export class AgentWorkbenchView extends ItemView {
             });
             for (const project of list) {
                 menu.addItem(item => item.setTitle(`${project === this.activeProject ? '✓ ' : ''}${project}`).onClick(() => {
-                    this.setActiveProject(project);
-                    void this.submit(t('agentWorkbench.project.askAgent', { project }), 'project');
+                    void (async () => {
+                        await this.setActiveProject(project);
+                        await this.submit(t('agentWorkbench.project.askAgent', { project }), 'project');
+                    })();
                 }));
             }
         }
@@ -1190,13 +1213,14 @@ export class AgentWorkbenchView extends ItemView {
         }
     }
 
-    private async boot(): Promise<void> {
+    private async boot(selectedProject?: string): Promise<void> {
         const session = this.sessionSeq;
         // 清理过期 spill 存档（只动 .sessions/spill/agent 下超过 7 天的自己的文件）
         void pruneSpillArchive(this.app);
         const ctx = getAgentContext(this.app, this.plugin);
+        if (selectedProject) ctx.activeProject = selectedProject;
         this.agentCtx = ctx;
-        this.activeProject = ctx.activeProject || this.activeProject;
+        this.activeProject = selectedProject || ctx.activeProject || this.activeProject;
         this.setModeBadge(this.plugin.hasAiCredentials);
         // 会话存档按项目分文件；切换项目后重启会话会读/写各自的档
         this.sessionStore = createAgentSessionStore(this.app, () => this.resolveActiveProject());
@@ -1592,7 +1616,7 @@ export class AgentWorkbenchView extends ItemView {
         const picked = this.harnessEngine?.getSlots()?.pickedProject;
         if (typeof picked === 'string' && picked && picked !== this.activeProject
             && (this.agentCtx?.projects.includes(picked) ?? false)) {
-            this.setActiveProject(picked);
+            void this.setActiveProject(picked);
         }
         void this.refreshProjectList();
         this.refreshProjectChip();

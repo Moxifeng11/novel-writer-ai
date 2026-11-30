@@ -845,3 +845,22 @@ describe('EngineRegistry — embedding provider 热切换', () => {
         expect((registry as unknown as { currentProjectKey: string | null }).currentProjectKey).toBeNull();
     });
 });
+
+describe('EngineRegistry — Repository 缓存失效', () => {
+    it('vault 文件变化按项目失效所有项目级 Repository 缓存', () => {
+        const registry = new EngineRegistry();
+        const invalidate = vi.fn();
+        const other = vi.fn();
+        (registry as unknown as {
+            repositoryInstances: Map<string, Map<string, unknown>>;
+        }).repositoryInstances = new Map([
+            ['character', new Map<string, unknown>([['长篇小说/书A', { invalidateCacheByPrefix: invalidate }]])],
+            ['chapter', new Map<string, unknown>([['短篇小说/书B', { invalidateCacheByPrefix: other }]])],
+        ]);
+
+        registry.invalidateRepositoryCachesByPath('长篇小说/书A/01-世界架构/人物/林晚.md');
+
+        expect(invalidate).toHaveBeenCalledWith('长篇小说/书A/01-世界架构/人物/林晚.md');
+        expect(other).not.toHaveBeenCalled();
+    });
+});

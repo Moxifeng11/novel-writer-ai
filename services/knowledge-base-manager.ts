@@ -174,6 +174,8 @@ export class KnowledgeBaseManager {
     private books: Map<string, BookBasicInfo> = new Map();
     private indexWriter = new SerializedWriter({ debug: false });
     private bookWriter = new SerializedWriter({ debug: false });
+    /** 已删除书籍 ID：阻止仍在队列里的 saveBookInfo 把目录重建回来 */
+    private deletedBookIds = new Set<string>();
     private kb: WebnovelKnowledgeBase;
     private genreClassifier: GenreClassifier;
     private preferenceMemory: GenrePreferenceMemory;
@@ -564,6 +566,12 @@ export class KnowledgeBaseManager {
         const book = this.books.get(bookId);
         if (!book) return;
 
+        // 先立墓碑并等写队列清空：心跳/取消竞态可能已经入队 saveBookInfo，
+        // 删除目录后队列再执行 ensureBookDir 会把已删书目录重建回来。
+        this.deletedBookIds.add(bookId);
+        await this.bookWriter.flush().catch(() => undefined);
+        await this.indexWriter.flush().catch(() => undefined);
+
         this.mutationSeq++;
         this.books.delete(bookId);
         if (this.bookInfoCache) {
@@ -579,7 +587,14 @@ export class KnowledgeBaseManager {
         // 与向量写入共用同一把全局锁：删除发生在 embed 中段时，
         // store 的存活复核会拒绝落盘，避免已删书向量/索引复活。
         await withWriteLock(KNOWLEDGE_VECTOR_STATE_LOCK, async () => {
-            await fs.delete(bookDir).catch(() => undefined);
+            try {
+                await fs.delete(bookDir);
+            } catch (e) {
+                // 目录没删掉就不能删索引/向量：否则书从列表消失但目录仍在，
+                // 重启后要么复活要么变成无法管理的孤儿。
+                this.deletedBookIds.delete(bookId);
+                throw new Error(`删除书籍目录失败：${bookDir}（${e instanceof Error ? e.message : String(e)}）`);
+            }
             await this.removeVectorArtifacts(bookId);
             await this.saveIndex();
         });
@@ -1102,6 +1117,7 @@ export class KnowledgeBaseManager {
         // 所有「改书」的路径最终都会走到这里：先递增版本号，让下游检索缓存立即失效
         this.mutationSeq++;
         await this.bookWriter.enqueueAutoClean(async () => {
+            if (this.deletedBookIds.has(book.id)) return;
             const fs = this.getFS();
             await this.ensureBookDir(book.name);
 

@@ -7,6 +7,9 @@ import { FingerprintExtractor } from '@/engine/fingerprint-extractor';
 import { createFingerprintEmbedding } from './fingerprint-embedding';
 import NovelWriterPlugin from '@/main';
 import { createLogger } from '@/shared/logger';
+import { StyleFingerprintLibrary } from '@/engine/style-fingerprint-library';
+import { showErrorNotice, showSuccessNotice } from '@/ui/components/notice-helpers';
+import { t } from '@/i18n';
 
 
 const log = createLogger('NovelAnalysisModal');
@@ -249,7 +252,15 @@ export class NovelAnalysisModal extends Modal {
             scope: 'project',
             extractor,
             onCompleted: (fingerprint) => {
-                new Notice('✅ 指纹提取完成');
+                void (async () => {
+                    try {
+                        await StyleFingerprintLibrary.get(this.app, projectName).addProject(fingerprint);
+                        showSuccessNotice(t('novelAnalysis.fpSaved'));
+                    } catch (e) {
+                        log.error('[NovelAnalysisModal] 指纹落库失败:', e);
+                        showErrorNotice(e instanceof Error ? e.message : String(e), { title: t('novelAnalysis.fpSaveFailedTitle'), timeout: 8000 });
+                    }
+                })();
             }
         });
 
