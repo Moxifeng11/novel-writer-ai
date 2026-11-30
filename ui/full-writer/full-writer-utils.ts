@@ -3,6 +3,7 @@ import { ALL_FULL_STEPS, FullStep } from '@/engine/step-runner';
 import type { GatheredContext } from '@/engine/context-manager';
 import { parseChapterLocation, pjStepDir, projectIdFromPath } from '@/shared/paths';
 import { createLogger } from '@/shared/logger';
+import { chapterNumber } from '@/shared/chapter-ref';
 
 
 const log = createLogger('FullWriterUtils');
@@ -109,6 +110,6 @@ export function findStepByIndex(logicalIndex: number): FullStep | undefined {
  * @returns 数值结果
  */
 export function extractChapterNumber(chapterName: string): number {
-    const match = chapterName.match(/\d+/);
-    return match ? parseInt(match[0], 10) : 0;
+    // 旧实现取字符串里第一个数字：『第2卷 第12章』会得到 2。
+    return chapterNumber(chapterName) ?? 0;
 }

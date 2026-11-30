@@ -18,6 +18,7 @@ import { isChapterBodyPath } from '@/shared/body-path';
 import { listModeUnits } from '@/shared/mode-content';
 import { dedupeFrontmatterKeys } from '@/shared/frontmatter';
 import { extractFrontmatter, isChapterSettledText } from '@/shared/chapter-status';
+import { chapterNumber } from '@/shared/chapter-ref';
 
 /** 体检问题类型。 */
 export type ProjectHealthIssueKind = 'duplicate-body' | 'unsettled' | 'bad-frontmatter' | 'orphan-body';
@@ -56,10 +57,7 @@ function volumeOf(path: string): string {
 }
 
 function chapterNumberOf(name: string): number | null {
-    const match = name.match(/第(\d+)[章节集回幕]/);
-    if (!match) return null;
-    const value = parseInt(match[1], 10);
-    return Number.isFinite(value) ? value : null;
+    return chapterNumber(name);
 }
 
 function emptySummary(): Record<ProjectHealthIssueKind, number> {

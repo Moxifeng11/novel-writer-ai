@@ -10,6 +10,7 @@
 import type { App } from 'obsidian';
 import { Notice, Platform, TFile } from 'obsidian';
 import { createLogger } from './logger';
+import { sanitizeName } from './paths';
 
 const log = createLogger('ExportFile');
 
@@ -17,13 +18,13 @@ const log = createLogger('ExportFile');
 export const EXPORT_FALLBACK_DIR = '导出文件';
 
 /**
- * 与 kbBookDir 一致的非法字符净化，避免文件名破坏路径
+ * 与 vault 落盘同一套名称净化：非法字符、保留名、超长名统一处理。
  *
- * @param name - 名称
- * @returns 文本结果
+ * @param name - 名称（可含扩展名）
+ * @returns 安全文件名
  */
 function sanitizeFileName(name: string): string {
-    return name.replace(/[\\/:*?"<>|]/g, '_');
+    return sanitizeName(name);
 }
 
 /**

@@ -149,37 +149,6 @@ export class AnalysisReportPanel {
         // 4. 情绪分析卡片
         this.renderEmotionCard(grid, report);
 
-        // 操作按钮
-        const actions = this.container.createDiv({
-            attr: { style: 'margin-top: 24px; display: flex; gap: 12px; justify-content: flex-end;' }
-        });
-
-        const applyBtn = actions.createEl('button', {
-            text: '✅ 确认并应用变更',
-            cls: 'mod-cta'
-        });
-        applyBtn.addClass('nw-analysis-apply-btn');
-        applyBtn.onclick = async () => {
-            const result = await this.applyChanges();
-            if (result.success) {
-                // 触发结算流程
-                this.container?.dispatchEvent(new CustomEvent('report-applied', {
-                    detail: { report, result },
-                    bubbles: true
-                }));
-            }
-        };
-
-        const skipBtn = actions.createEl('button', {
-            text: '⏭️ 跳过（手动处理）',
-            attr: { style: 'padding: 10px 20px; background: var(--background-secondary);' }
-        });
-        skipBtn.onclick = () => {
-            this.container?.dispatchEvent(new CustomEvent('report-skipped', {
-                detail: { report },
-                bubbles: true
-            }));
-        };
     }
 
     private renderEntityCard(container: HTMLElement, report: FullAnalysisReport): void {

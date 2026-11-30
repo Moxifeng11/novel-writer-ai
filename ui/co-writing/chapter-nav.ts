@@ -7,6 +7,7 @@
  *   - 状态栏内联章节选择器 + 上/下一章按钮（不占额外空间）。
  */
 import { t } from '@/i18n';
+import { chapterNumber } from '@/shared/chapter-ref';
 
 /** 章节条目（与 project-utils.ChapterListEntry 对齐的最小子集） */
 export interface NavChapter {
@@ -41,10 +42,8 @@ export interface ChapterNeighbors {
  * parseChapterNumber('第12章'); // 12
  */
 export function parseChapterNumber(chapter: string): number {
-    const matched = String(chapter ?? '').match(/第\s*(\d+)\s*[章节集回幕]/);
-    if (!matched) return 0;
-    const value = parseInt(matched[1], 10);
-    return Number.isFinite(value) ? value : 0;
+    // 统一支持中文数字与章/节/集/回/幕；旧实现只认阿拉伯数字 + 章。
+    return chapterNumber(chapter) ?? 0;
 }
 
 /**

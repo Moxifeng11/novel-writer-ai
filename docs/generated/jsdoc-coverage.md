@@ -6,16 +6,17 @@
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `core/` | 6 | 30 | 30 | 100% | 64 | 64 | 100% | 0 |
 | `domains/` | 15 | 88 | 88 | 100% | 1 | 1 | 100% | 0 |
-| `engine/` | 349 | 1973 | 1972 | 100% | 1267 | 1267 | 100% | 0 |
-| `services/` | 68 | 303 | 303 | 100% | 319 | 319 | 100% | 0 |
-| `shared/` | 289 | 2520 | 2518 | 100% | 163 | 163 | 100% | 0 |
-| `ui/` | 315 | 1204 | 1204 | 100% | 694 | 693 | 100% | 0 |
+| `engine/` | 345 | 1953 | 1951 | 100% | 1232 | 1232 | 100% | 0 |
+| `services/` | 66 | 297 | 297 | 100% | 311 | 311 | 100% | 0 |
+| `shared/` | 288 | 2509 | 2507 | 100% | 163 | 163 | 100% | 0 |
+| `ui/` | 313 | 1197 | 1197 | 100% | 691 | 690 | 100% | 0 |
 
 ## 缺口最大的文件（按未注释导出数）
 
 | 文件 | 导出 | 未注释 | 公开方法 | 未注释 |
 |---|---:|---:|---:|---:|
 | `engine/co-writer/local-model-utils.ts` | 9 | 1 | 0 | 0 |
+| `engine/promise-ledger.ts` | 12 | 1 | 0 | 0 |
 | `shared/degradation-notifier.ts` | 11 | 1 | 7 | 0 |
 | `shared/model-source.ts` | 9 | 1 | 0 | 0 |
 | `ui/settings-tab.ts` | 1 | 0 | 4 | 1 |
@@ -44,7 +45,6 @@
 | `engine/agent/harness/repair-telemetry.ts` | 10 | 0 | 0 | 0 |
 | `engine/agent/harness/repair-tools.ts` | 11 | 0 | 0 | 0 |
 | `engine/agent/harness/session-log.ts` | 1 | 0 | 10 | 0 |
-| `engine/agent/harness/session-snapshot.ts` | 11 | 0 | 0 | 0 |
 
 ## @example 覆盖（公共入口）
 
@@ -75,8 +75,6 @@
 | `ui/components/emotion-curve-view.ts` | 1 | 1 | 100% | — |
 | `ui/components/empty-state.ts` | 3 | 3 | 100% | — |
 | `ui/components/error-state.ts` | 1 | 1 | 100% | — |
-| `ui/components/generate-confirm-format.ts` | 3 | 3 | 100% | — |
-| `ui/components/generate-confirm-modal.ts` | 1 | 1 | 100% | — |
 | `ui/components/modal-dirty-guard.ts` | 1 | 1 | 100% | — |
 | `ui/components/modal-running-guard.ts` | 1 | 1 | 100% | — |
 | `ui/components/notice-helpers.ts` | 3 | 3 | 100% | — |

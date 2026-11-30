@@ -14,10 +14,3 @@ export type {
     ProjectSizeTier,
 } from '@/shared/multi-layer-cache';
 
-export { PreloadManager, preloadManager } from './preload-manager';
-export type {
-    PreloadManagerOptions,
-    UserBehavior,
-    IdleTask,
-    PreloadStats,
-} from './preload-manager';

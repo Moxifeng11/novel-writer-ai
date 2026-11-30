@@ -32,6 +32,7 @@
  *
  * 本模块是纯函数层：解析、校验、渲染。不读盘、不调用模型。
  */
+import { chapterNumber } from '@/shared/chapter-ref';
 
 /** 蒸馏行种类 */
 export type DistillLineKind =
@@ -364,6 +365,5 @@ export function renderDistillChecklist(
 }
 
 function parseChapterNum(chapterName: string): number {
-    const m = String(chapterName ?? '').match(/第\s*(\d+)\s*章/);
-    return m ? Number(m[1]) : 0;
+    return chapterNumber(chapterName) ?? 0;
 }

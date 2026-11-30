@@ -21,7 +21,8 @@ describe('parseChapterNumber', () => {
         expect(parseChapterNumber('第12章')).toBe(12);
     });
 
-    it('支持节/集/回/幕', () => {
+    it('支持中文数字与节/集/回/幕', () => {
+        expect(parseChapterNumber('第十二章')).toBe(12);
         expect(parseChapterNumber('第3节')).toBe(3);
         expect(parseChapterNumber('第4集')).toBe(4);
         expect(parseChapterNumber('第5回')).toBe(5);

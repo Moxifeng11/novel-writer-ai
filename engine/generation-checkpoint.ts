@@ -2,7 +2,7 @@
  * generation-checkpoint.ts — 生成断点 + 局部重试存储
  * 对应 spec: story-quality-closed-loop-optimization Task 7。
  *
- * 蓝本参考 services/checkpoint-manager.ts（拆书断点）的存储模式，
+ * 存储模式沿用已下线的旧断点管理器（拆书断点）的索引 + 分片思路，
  * 但字段面向章节/场景生成语义（project+chapter+scene+promptHash 四元组隔离）。
  *
  * 口径衔接：promptHash 一律来自 p0-api-efficiency-optimization 交付的

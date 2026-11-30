@@ -42,7 +42,6 @@ import { writeSettlementArtifacts } from './settlement/settlement-coordinator';
 import { writeSettlementTableFile } from './settlement/settlement-table-writer';
 import { pjNarrativeOverview } from '@/shared/paths';
 import { parseQualityControlReport } from './revision/quality-issue-parser';
-import './revision/targeted-revision';
 import { evaluateRevision, extractCharacterNames, recheckRevision } from './revision/revision-guard';
 import { ChapterVersionService } from '@/services/chapter-version-service';
 import { LongNovelSingleCallTasks } from './harness/long-novel-tasks';
@@ -93,7 +92,6 @@ import {
 } from '@/shared/chapter-four-checks-model';
 import { parseInfoPlanFields } from '@/shared/info-plan-fields';
 import { FourCheckStore } from '@/services/four-check-store';
-import './context/state-advice-wiring';
 import { buildGateBeatsFromVars, buildGateSnapshotFromVars } from './quality/gate-snapshot';
 import { runProjectCharacterConsistency, writeConsistencyReport } from './character-consistency-service';
 import { createStepFailure, type StepFailureKind } from '@/shared/execution-events';

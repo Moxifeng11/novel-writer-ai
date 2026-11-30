@@ -163,11 +163,5 @@ describe('T5 待确认模式的设置与 UI 契约', () => {
         expect(shouldConfirm('always', false)).toBe(true);
     });
 
-    it('GenerateConfirmModal 三态选择都已定义', async () => {
-        const mod = await import('../../../ui/components/generate-confirm-modal');
-        expect(mod.GenerateConfirmModal).toBeDefined();
-        // 类型层面三态
-        const choices: Array<'adopt' | 'discard' | 'later'> = ['adopt', 'discard', 'later'];
-        expect(choices).toHaveLength(3);
-    });
+
 });

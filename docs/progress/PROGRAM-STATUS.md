@@ -5,7 +5,7 @@
 
 - 专项版本：v5-plan-1
 - 更新时间：2026-12-01
-- 当前基线：v4.97.5；单测 1091 文件 / 11261 用例；E2E 0 条
+- 当前基线：v4.97.5；单测 1083 文件 / 11136 用例；E2E 0 条
 - 任务进度：61/61 已完成（100%），0 进行中，0 受阻
 
 ## 一、任务组总览
@@ -280,3 +280,4 @@
 - 2026-12-01｜G7｜第155轮全插件审阅：项目级状态统一删除/迁移、自定义供应商 headers 加密、实体真实落盘路径/大小写查重/超长名、单步看门狗与切章取消、向量化/LLM 中止传播与 provider 热切换、KB 八维状态与 Refill 动态维度、AI 网络错误本地化（services/project-scoped-state-service.ts + shared/entity-persistence.ts + ui/full-writer/chapter-orchestrator.ts + engine/engine-registry.ts + tests/unit/{core,engine,services,shared,ui}）
 - 2026-12-01｜G7｜第155轮遗留清理：删除知识库详情旧维度渲染器（1041 行死代码）；设置页锁定态请求头改显示占位文案并保留原密文，避免误导与保存即清空（ui/knowledge-detail-modal.ts + shared/provider-ui-model.ts + tests/unit/{shared/provider-ui-model,ui/api-section-dom}.test.ts）
 - 2026-12-01｜G7｜第156轮启下执行：数据安全 Hotfix（事实写库/规划项目隔离/结算日志 committed/重命名根目录/跨端点密钥/附件作用域/密文外发/台账路径）+ P1/P2 批（仓库缓存、简介与 Agent 会话切项目、生命周期依赖统一、正文/四检口径、历史 JSON 锁、删书墓碑、UI 假动作与资源泄漏）（b535a8f8 + 94b4615c + e08e2f2b + 7c28737f + 23b04912 + d654bb56; 1091 测试文件 / 11261 用例；preflight 全绿）
+- 2026-12-01｜G7｜第156轮 P3 清理：章节号解析收口到 shared/chapter-ref、导出文件名复用 sanitizeName、下线 preload/realtime/checkpoint/旧确认弹窗/旧定向修订等约 2.3k 行死模块、书籍改名原子回滚、分析报告面板移除脱链按钮（commit TBD; 1083 测试文件 / 11136 用例；preflight 全绿）

@@ -8,7 +8,6 @@
     "DeconstructionWorkerManager": 1,
     "WorkerManager": 2,
     "QualityScoreEngine": 3,
-    "AnalysisSessionManager": 1,
     "StyleIntensityEngine": 1,
     "RewriteSuggestionEngine": 1,
     "ForeshadowConfigManager": 1,

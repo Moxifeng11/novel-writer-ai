@@ -15,6 +15,7 @@ import { NOOP_NOTIFIER } from '@/shared/types';
 import { FileSystemPort, VaultMetaPort, ObsidianFileSystem, ObsidianVaultMeta } from '@/shared/file-system-port';
 import { VectorEnhancer } from './vector-enhancer';
 import { createLogger } from '@/shared/logger';
+import { chapterNumber } from '@/shared/chapter-ref';
 import { getDegradationNotifier } from '@/shared/degradation-notifier';
 
 
@@ -1301,13 +1302,7 @@ function parseChapterNumber(plannedReveal: string): number | null {
     // 跳过卷级别的（如"第3卷"）
     if (plannedReveal.includes('卷')) return null;
 
-    // 匹配"第N章"格式
-    const match = plannedReveal.match(/第(\d+)章/);
-    if (match) {
-        return parseInt(match[1], 10);
-    }
-
-    return null;
+    return chapterNumber(plannedReveal);
 }
 
 // ==================== 增强：伏笔追踪器类型 ====================

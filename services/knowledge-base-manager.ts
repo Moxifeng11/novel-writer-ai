@@ -853,10 +853,6 @@ export class KnowledgeBaseManager {
             const newDir = kbBookDir(uniqueNewName, this.baseDir);
 
             await fs.rename(oldDir, newDir);
-            // 向量文件按 bookId 命名，不随目录改名；文件头里的 bookName 必须同步，
-            // 否则下一次启动会按旧书名拼目录、把整本向量判成孤儿。
-            await this.renameVectorArtifacts(bookId, uniqueNewName);
-
             const updated: BookBasicInfo = {
                 ...book,
                 ...updates,
@@ -864,17 +860,34 @@ export class KnowledgeBaseManager {
                 id: bookId,
                 updatedAt: Date.now(),
             };
-
-            this.books.set(bookId, updated);
-            if (this.bookInfoCache) {
-                this.bookInfoCache.set(bookId, updated);
+            try {
+                // 向量文件按 bookId 命名，不随目录改名；文件头里的 bookName 必须同步，
+                // 否则下一次启动会按旧书名拼目录、把整本向量判成孤儿。
+                await this.renameVectorArtifacts(bookId, uniqueNewName);
+                this.books.set(bookId, updated);
+                if (this.bookInfoCache) {
+                    this.bookInfoCache.set(bookId, updated);
+                }
+                if (this.breakdownCache) {
+                    this.breakdownCache.deleteByPrefix(`${bookId}:`);
+                }
+                const infoSaved = await this.saveBookInfo(updated);
+                const indexSaved = await this.saveIndex();
+                if (!infoSaved || !indexSaved) {
+                    throw new Error(`书籍改名元数据写入失败（信息=${infoSaved ? 'ok' : 'fail'}，索引=${indexSaved ? 'ok' : 'fail'}）`);
+                }
+            } catch (e) {
+                // 目录已改名但元数据没写成功：回滚目录与内存态，避免重启后名称/索引分裂。
+                this.books.set(bookId, book);
+                this.bookInfoCache?.set(bookId, book);
+                try {
+                    await fs.rename(newDir, oldDir);
+                    await this.saveBookInfo(book);
+                    await this.saveIndex();
+                } catch { // silent-ok: 回滚兜底失败时抛原始错误，由 UI 提示用户检查磁盘
+                }
+                throw e;
             }
-            if (this.breakdownCache) {
-                this.breakdownCache.deleteByPrefix(`${bookId}:`);
-            }
-
-            await this.saveBookInfo(updated);
-            await this.saveIndex();
         } else {
             const updated: BookBasicInfo = {
                 ...book,

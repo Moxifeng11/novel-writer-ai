@@ -4,6 +4,7 @@
  * 与伏笔库的区别：伏笔是作者埋设的叙事线索；承诺账本是“角色答应过什么、
  * 读者被抛出了什么问题”，用于防止支线被遗忘。
  */
+import { chapterNumber as sharedChapterNumber } from '@/shared/chapter-ref';
 export type PromiseStatus = 'open' | 'advanced' | 'resolved' | 'dropped' | 'expired';
 /**
  * 承诺类型。
@@ -178,8 +179,7 @@ export function applyPromiseInstruction(
 }
 
 function chapterNumber(chapter: string): number | null {
-    const m = chapter.match(/第?(\d+)章/);
-    return m ? parseInt(m[1], 10) : null;
+    return sharedChapterNumber(chapter);
 }
 
 /**
