@@ -247,6 +247,7 @@ L2 全部 + 以下：
 | `check:support-qr` | 生成物一致（支持二维码） | 提交前 |
 | `check:bundle` | 体积（报告模式；`--strict` 阻断） | 提交前 |
 | `check:release` | L3 发布资产一致 | 提交前 |
+| `check:release:notes` | L3 发版说明已合并（next.md 已清理，CHANGELOG/发布说明齐全） | 发布前 |
 | `check:project-standard` | 项目数据结构标准（`handbook/07-project-standard.md`） | 按需 |
 | `check:coverage` | R-T6 覆盖率门限 | 发布前 |
 | `check:release:remote` | L3 远端发布核对 | 发布前 |

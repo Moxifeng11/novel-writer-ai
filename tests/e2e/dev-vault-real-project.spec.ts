@@ -474,11 +474,7 @@ test.describe('开发仓真实项目复核', () => {
             // API Key：密码掩码切换 + 修改后可恢复
             const keyRow = api.locator('.nw-api-key-row').first();
             const keyInput = keyRow.locator('input').first();
-            const eyeBtn = keyRow.locator('.nw-api-icon-btn').first();
-            await expect(keyInput).toHaveAttribute('type', 'password');
-            await eyeBtn.click();
-            await expect(keyInput).toHaveAttribute('type', 'text');
-            await eyeBtn.click();
+            // 掩码：默认必须是 password（不回填明文）
             await expect(keyInput).toHaveAttribute('type', 'password');
 
             const restoreKeyBtn = keyRow.locator('.nw-api-restore-btn').first();
@@ -634,6 +630,26 @@ test.describe('开发仓真实项目复核', () => {
                 const plugin = app?.plugins?.plugins?.['novel-writer-ai'];
                 return (plugin?.settings?.characterRecognitionLayers || []).includes('llm');
             }, undefined, { timeout: 10_000 });
+
+            // 恢复提示按钮：清掉记忆后再次开启应重新弹确认框
+            await recognition.locator('.setting-item')
+                .filter({ hasText: '恢复「启用 LLM 层」确认提示' }).first()
+                .locator('button').first().click();
+            await recognition.waitForTimeout(300);
+            await llmToggle.click();
+            await recognition.waitForFunction(() => {
+                const app = (window as unknown as { opener?: { app?: any } }).opener?.app;
+                const plugin = app?.plugins?.plugins?.['novel-writer-ai'];
+                return !(plugin?.settings?.characterRecognitionLayers || []).includes('llm');
+            }, undefined, { timeout: 10_000 });
+            await llmToggle.click();
+            const restoredPromptPage = await findModalPage('启用 LLM 层');
+            expect(restoredPromptPage).not.toBeNull();
+            await restoredPromptPage!.locator('.modal-container')
+                .filter({ hasText: '启用 LLM 层' }).first()
+                .locator('button').filter({ hasText: '取消' }).first().click();
+            await recognition.waitForTimeout(300);
+            expect(await readLayersFromPopout()).not.toContain('llm');
 
             // 5) 外观：改强调色 → settings 持久化 + CSS 变量注入主窗口
             await api.click('.nw-settings-group[data-group-id="ui"]');

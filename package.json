@@ -9,6 +9,7 @@
     "check:templates": "node scripts/generate-template-assets.mjs --check",
     "check:template-parity": "node scripts/check-template-parity.mjs",
     "check:release": "node scripts/check-release.mjs",
+    "check:release:notes": "node scripts/check-release-notes.mjs",
     "release:notes": "node scripts/release-notes.mjs",
     "release:notes:apply": "node scripts/release-notes.mjs --apply",
     "check:release:remote": "node scripts/check-release.mjs --remote",

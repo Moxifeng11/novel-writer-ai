@@ -1056,6 +1056,15 @@ export class RecognitionSection extends SettingsSection {
                         this.refresh();
                     }));
             new Setting(section)
+                .setName(t('settings.general.recResetRememberName'))
+                .setDesc(t('settings.general.recResetRememberDesc'))
+                .addButton(btn => btn
+                    .setButtonText(t('settings.general.recResetRememberBtn'))
+                    .onClick(() => {
+                        OperationConfirmModal.resetRemember('recognition-enable-llm');
+                        showSuccessNotice(t('settings.general.recResetRememberDone'), { timeout: 3000 });
+                    }));
+            new Setting(section)
                 .setName(t('settings.general.recVerifyBatchName'))
                 .setDesc(t('settings.general.recVerifyBatchDesc'))
                 .addText(text => text

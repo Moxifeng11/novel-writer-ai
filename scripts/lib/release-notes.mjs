@@ -22,6 +22,27 @@ export function stripDraftHeader(nextBody) {
 }
 
 /**
+ * 把 Markdown 标题降一级（跳过代码围栏）。
+ *
+ * next.md 的 `## 兼容性变更` 合并进 CHANGELOG 后会被当版本节点，
+ * check:changelog 直接报「无法解析版本号」；并入时统一降为 ###。
+ *
+ * @param {string} markdown - 原文
+ * @returns {string} 降级后的文本
+ */
+export function demoteMarkdownHeadings(markdown) {
+    let inFence = false;
+    return String(markdown || '').split(/\r?\n/).map(line => {
+        if (/^\s*```/.test(line)) {
+            inFence = !inFence;
+            return line;
+        }
+        if (!inFence && /^#{1,5}\s/.test(line)) return `#${line}`;
+        return line;
+    }).join('\n');
+}
+
+/**
  * 合并下一版说明到 CHANGELOG。
  *
  * @param {string} changelog - 现有 CHANGELOG 全文
@@ -37,7 +58,7 @@ export function mergeNextIntoChangelog(changelog, version, date, nextBody) {
     if (new RegExp(`^##\\s*v?${escaped}(?:\\s|（|$)`, 'm').test(changelog)) {
         throw new Error(`CHANGELOG 已存在 ${version} 节点，拒绝重复合并`);
     }
-    const section = `## ${version}（${date}）\n\n${body}\n\n`;
+    const section = `## ${version}（${date}）\n\n${demoteMarkdownHeadings(body)}\n\n`;
     const match = changelog.match(/^## /m);
     if (!match || match.index === undefined) {
         return { changelog: `${changelog.trimEnd()}\n\n${section}`, section };
@@ -72,4 +93,35 @@ export function renderReleaseNote(version, date, nextBody) {
 export function hasVersionSection(changelog, version) {
     const escaped = String(version).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return new RegExp(`^##\\s*v?${escaped}(?:\\s|（|$)`, 'm').test(changelog);
+}
+
+/**
+ * 发版前置问题清单（供 CI 的 check:release:notes 使用）。
+ *
+ * @param {{
+ *   version: string,
+ *   pkgVersion: string,
+ *   nextExists: boolean,
+ *   changelog: string,
+ *   releaseExists: boolean,
+ * }} input - 当前状态
+ * @returns {string[]} 问题列表；空数组表示通过
+ */
+export function collectReleaseNoteProblems(input) {
+    const problems = [];
+    const version = String(input.version || '').trim();
+    if (!version) problems.push('缺少版本号');
+    if (version && version !== input.pkgVersion) {
+        problems.push(`tag/版本不一致：tag=${version} package.json=${input.pkgVersion}`);
+    }
+    if (input.nextExists) {
+        problems.push('发布时仍存在 docs/releases/next.md 草案：请先运行 npm run release:notes:apply');
+    }
+    if (version && !hasVersionSection(input.changelog, version)) {
+        problems.push(`CHANGELOG 缺少 ${version} 版本节点`);
+    }
+    if (version && !input.releaseExists) {
+        problems.push(`缺少 docs/releases/${version}.md（或 v${version}.md）`);
+    }
+    return problems;
 }

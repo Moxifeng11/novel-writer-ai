@@ -41,6 +41,7 @@
 | `npm run check:published` | — |
 | `npm run check:relationship-authority` | 关系数据权威源契约检查 |
 | `npm run check:release` | 发布资产/版本/tag/worker/模板嵌入一致性校验 |
+| `npm run check:release:notes` | — |
 | `npm run check:release:remote` | — |
 | `npm run check:review-warn` | — |
 | `npm run check:secrets` | — |

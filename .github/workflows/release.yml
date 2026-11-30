@@ -32,6 +32,11 @@ jobs:
       - name: 安装依赖
         run: npm ci
 
+      # 发版说明必须先把 docs/releases/next.md 合并进 CHANGELOG/版本说明，
+      # 否则 tag 会带着草案发布（Release notes 也可能退化为自动生成）。
+      - name: 发版说明合并检查
+        run: npm run check:release:notes -- --tag "$GITHUB_REF_NAME"
+
       - name: 生产依赖安全审计
         run: npm run audit:deps
 
