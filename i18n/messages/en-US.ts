@@ -6084,6 +6084,7 @@ export const enUS: MessageTree = {
             openFailed: '⚠️ Failed to open style/preference memory: {error}',
         },
         live: {
+            entityDetectFailed: 'Entity state detection failed; character cards may not be synced: {reason}',
             checking: '⏳ Settings check in progress, please wait…',
             emptyBody: '⚠️ Body text is empty; cannot run the settings check',
             warningsPushed: '🛡️ A1/D1 warnings pushed to the MonitorPanelA on the right',

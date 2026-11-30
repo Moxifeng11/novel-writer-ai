@@ -6087,6 +6087,7 @@ export const zhCN: MessageTree = {
             openFailed: '⚠️ 打开风格/偏好记忆失败：{error}',
         },
         live: {
+            entityDetectFailed: '实体状态检测失败，本次人物卡可能未同步：{reason}',
             checking: '⏳ 设定检查正在进行，请稍候…',
             emptyBody: '⚠️ 正文为空，无法执行设定检查',
             warningsPushed: '🛡️ A1/D1 警告已推送到右侧 MonitorPanelA',

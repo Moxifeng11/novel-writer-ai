@@ -3041,8 +3041,11 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
             this.pendingStateChanges = changes;
             return changes;
         } catch (e) {
+            // 不能把「检测失败」伪装成「没有状态变化」：上层据此不会提示用户，
+            // 人物状态/关系会静默漏同步。调用方（inspectSettingGuard）负责转成可见告警。
             log.warn('[CoWriterEngine] D1: 实体状态追踪失败:', e);
-            return [];
+            this.pendingStateChanges = [];
+            throw e instanceof Error ? e : new Error(String(e));
         }
     }
     
@@ -3109,13 +3112,19 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
             oocResult = await this.checkOOC(bodyContent.slice(-1200), this.soulData.protagonist);
         }
 
+        let entityStateError: string | undefined;
         if (bodyContent.trim()) {
-            entityChanges = await this.trackEntityStates(bodyContent);
+            try {
+                entityChanges = await this.trackEntityStates(bodyContent);
+            } catch (e) {
+                entityStateError = e instanceof Error ? e.message : String(e);
+            }
         }
 
         return {
             oocResult,
             entityChanges,
+            ...(entityStateError ? { entityStateError } : {}),
             checkedAt: Date.now()
         };
     }

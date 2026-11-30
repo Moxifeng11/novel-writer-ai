@@ -101,5 +101,7 @@ export interface ContextSnapshot {
 export interface SettingGuardReport {
     oocResult: OOCCheckResult | null;
     entityChanges: EntityStateChange[];
+    /** 实体状态检测失败原因；null/undefined 表示检测成功（含确实无变化） */
+    entityStateError?: string;
     checkedAt: number;
 }

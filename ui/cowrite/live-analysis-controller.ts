@@ -250,6 +250,13 @@ export class LiveAnalysisController {
       };
       // 守卫结果变了：右侧「设定守卫」卡片跟随刷新（旧实现只在布局时渲染过一次）
       view.refreshMonitorPanel();
+      if (report.entityStateError) {
+        view.warningContainer.empty();
+        view.warningContainer.createDiv({
+          cls: 'novel-writer-cowrite-warning',
+          text: t('cowrite.live.entityDetectFailed', { reason: report.entityStateError }),
+        });
+      }
       if (monitorPanelA) {
         if (hasOOC && report.oocResult) monitorPanelA.showOOCWarnings(report.oocResult.warnings, report.oocResult.score);
         if (hasEntityChanges) monitorPanelA.showEntityChanges(report.entityChanges);
