@@ -117,7 +117,8 @@ export function parseChapterRange(input: unknown): ChapterRange {
     if (!raw) return { start: null, end: null, nums: [], raw };
 
     const single = (text: string): number | null => chapterNumber(text);
-    const rangeMatch = /第?\s*([0-9零〇一二两三四五六七八九十百千]+)\s*[-~～至到]\s*([0-9零〇一二两三四五六七八九十百千]+)\s*[章章节集回]?/.exec(raw);
+    // 支持 `第10-20章`、`第10章-第20章`、`第10章 至 第20章`
+    const rangeMatch = /第?\s*([0-9零〇一二两三四五六七八九十百千]+)\s*[章章节集回]?\s*[-~～至到]\s*第?\s*([0-9零〇一二两三四五六七八九十百千]+)\s*[章章节集回]?/.exec(raw);
     if (rangeMatch) {
         const start = toNumber(rangeMatch[1]);
         const end = toNumber(rangeMatch[2]);

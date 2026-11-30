@@ -13,6 +13,14 @@ const SAMPLE = {
     vectorQwenApiKey: '',
     updateGithubToken: 'ghp-xxx',
     canonResearch: { provider: 'bing', apiKey: 'bing-key', maxSources: 6 },
+    customProviders: [{
+        id: 'relay',
+        headers: {
+            Authorization: 'Bearer sk-relay',
+            'X-Api-Key': 'relay-key',
+            'Content-Type': 'application/json',
+        },
+    }],
     dailyWordTarget: 3000,
     themeColors: { appBg: '#F0EBE4', accent: '#C2410C' },
     list: [{ apiKey: 'nested-key' }, { plain: 1 }],
@@ -27,6 +35,10 @@ describe('redactSecrets', () => {
         expect(out.vectorDoubaoApiKey).toBe(REDACTED_VALUE);
         expect(out.updateGithubToken).toBe(REDACTED_VALUE);
         expect(out.canonResearch.apiKey).toBe(REDACTED_VALUE);
+        // 自定义请求头里的凭据同样脱敏，普通头保留
+        expect(out.customProviders[0].headers.Authorization).toBe(REDACTED_VALUE);
+        expect(out.customProviders[0].headers['X-Api-Key']).toBe(REDACTED_VALUE);
+        expect(out.customProviders[0].headers['Content-Type']).toBe('application/json');
         // 非密钥字段保持原样，备份仍可对比配置
         expect(out.dailyWordTarget).toBe(3000);
         expect(out.canonResearch.provider).toBe('bing');

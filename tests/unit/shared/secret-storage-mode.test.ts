@@ -34,6 +34,10 @@ describe('detectSecretStorageMode', () => {
         })).toBe('plaintext');
         expect(detectSecretStorageMode({ providerKeys: { deepseek: 'sk-plain' } })).toBe('plaintext');
         expect(detectSecretStorageMode({ canonResearch: { apiKey: 'sk-plain' } })).toBe('plaintext');
+        // 自定义供应商 headers 里的 Bearer 也是明文密钥
+        expect(detectSecretStorageMode({
+            customProviders: [{ headers: { Authorization: 'Bearer sk-plain' } }],
+        })).toBe('plaintext');
     });
 
     it('非对象输入 → unknown', () => {

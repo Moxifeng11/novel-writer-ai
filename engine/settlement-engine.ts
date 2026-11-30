@@ -9,7 +9,7 @@
  * - 已满足"引擎层零 UI 依赖"约束，无需再引入额外 Callbacks 层（参见 docs/审计报告_v4.5.1_2026-06-30.md §13）
  */
 
-import { isWrittenOrSettledStatus, readFrontmatterStatus } from '@/shared/chapter-status';
+import { isWrittenOrSettledStatus, readFrontmatterStatus, SETTLED_STATUS_VALUES } from '@/shared/chapter-status';
 import { TFile, TFolder } from 'obsidian';
 import { ProjectIndexService } from '@/services/project-index-service';
 import { WritebackReviewService } from '@/services/writeback-review-service';
@@ -765,6 +765,14 @@ export class SettlementEngine {
         this.settleStep_aggregateAndMaybeRollback(ctx);
         // 异步部分（回滚 / V2 关系）放到独立方法，避免上面同步汇总后再 await
         await this.settleStep_finalizeRollback(ctx);
+        // 核心结算已提交而附加步骤尚未执行：先给日志打 committed 标记。
+        // 附加步骤失败会走到下面的“部分失败”分支并跳过 clear；没有标记时
+        // 残留日志会在下次「恢复中断结算」把已提交的整章回滚掉。
+        if (!ctx.hasPartialFailure && !ctx.rollbackFailed) {
+            await journalStore.markCommitted(chapName).catch((e) => {
+                log.warn('[SettlementEngine] failed to mark settlement journal as committed:', e);
+            });
+        }
         // D-3（2026-11-10 交叉审计）：回滚后 journal 已清空，此时再写 V2 关系/
         // 承诺账本/角色弧线，会把「已回滚」的章节状态又被部分改写且永不可回滚。
         // 部分失败的结算一律跳过这三个附加写入，用户重跑结算即可补齐（幂等）。
@@ -776,6 +784,9 @@ export class SettlementEngine {
             await this.settleStep_updateV2Relations(ctx);
             await this.settleStep_updatePromiseLedger(ctx);
             await this.settleStep_updateCharacterArcs(ctx);
+            // 附加步骤失败时正文已写过 settled，但没有回滚机会；
+            // 不降级会让下一次「重试结算」被 settled 守卫直接跳过并显示完成。
+            if (ctx.hasPartialFailure) await this.restoreBodyStatusForRetry(ctx);
         }
 
         // ─── 19: 剧情记忆摘要（派生数据；失败不影响结算）───
@@ -1694,6 +1705,7 @@ ${ni.description || '暂无描述'}
             bodyFile = bodyCandidate instanceof TFile ? bodyCandidate : null;
         }
         if (!bodyFile) return;
+        ctx.bodyFilePath = bodyFile.path;
         try {
             const allCharNames = [...new Set([...ctx.instr.uc.map(c => c.name), ...ctx.instr.nc.map(c => c.name)])];
             const allLocNames = ctx.instr.nl.map(l => l.name);
@@ -1854,6 +1866,42 @@ ${ni.description || '暂无描述'}
                 '⚠️ 结算回滚不完整！部分文件未能恢复，产物已标记 settlement_partial，请用章节版本历史手动核对',
                 10000,
             );
+        }
+    }
+
+    /**
+     * 附加步骤（V2/承诺/弧线）失败后撤销正文 settled，让下次重试真正执行。
+     *
+     * 只回退 status，不回退本次已成功的实体/关系产物；重跑结算会按幂等规则补齐。
+     *
+     * @param ctx - 结算上下文
+     */
+    private async restoreBodyStatusForRetry(ctx: SettleContext): Promise<void> {
+        const path = ctx.bodyFilePath;
+        if (!path) return;
+        const file = this.getVaultMeta().getAbstractFileByPath(path);
+        if (!(file instanceof TFile)) return;
+        const entry = ctx.journal.snapshot().find(
+            e => e.kind === 'frontmatter-field' && e.path === path && e.field === 'status',
+        );
+        const before = entry && entry.kind === 'frontmatter-field' ? entry.before : undefined;
+        const fallback = typeof before === 'string'
+            && before
+            && !/^(?:settled|已结算|已完稿)$/.test(before)
+            ? before
+            : 'written';
+        try {
+            await withWriteLock(path, async () => {
+                await this.getFrontmatter().processFrontmatter(file, (fm: FrontMatter) => {
+                    const current = String(fm['status'] ?? '');
+                    if ((SETTLED_STATUS_VALUES as readonly string[]).includes(current)) {
+                        fm['status'] = fallback;
+                    }
+                });
+            });
+            log.warn('[SettlementEngine] post-step failed; body status downgraded from settled for retry:', path, '->', fallback);
+        } catch (e) {
+            log.warn('[SettlementEngine] failed to downgrade body status; retry may be skipped:', e);
         }
     }
 

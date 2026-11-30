@@ -13,6 +13,17 @@
 import { App, TFile } from 'obsidian';
 import type { JournalEntry } from '@/engine/settlement/settlement-journal';
 import { hardDeleteVaultPath } from '@/shared/file-removal';
+import { createLogger } from '@/shared/logger';
+
+const log = createLogger('SettlementJournalStore');
+
+/** 允许回滚的日志类型白名单 */
+const JOURNAL_KINDS = new Set<string>([
+    'frontmatter-field',
+    'whole-file-before',
+    'created-file',
+    'append-marker',
+]);
 
 /** 落盘载荷 */
 export interface SettlementJournalPayload {
@@ -20,6 +31,11 @@ export interface SettlementJournalPayload {
     chapterName: string;
     startedAt: number;
     entries: JournalEntry[];
+    /**
+     * 核心结算已提交。附加步骤（V2 关系/承诺/弧线）失败时日志可能残留，
+     * 恢复入口看到该标记必须只清理、不回滚，避免把已提交结算退回。
+     */
+    committed?: boolean;
 }
 
 /**
@@ -71,6 +87,31 @@ export class SettlementJournalStore {
     }
 
     /**
+     * 标记核心结算已提交（后续附加步骤失败也不得回滚）。
+     *
+     * 优先改 JSON 内的 committed 标记；写失败时把文件改名 `.committed`，
+     * 让它退出 `listPending`，至少不会被下次恢复误回滚。
+     *
+     * @param chapterName - 章节名
+     * @returns 完成 Promise
+     */
+    async markCommitted(chapterName: string): Promise<void> {
+        const path = this.pathOf(chapterName);
+        const file = this.app.vault.getAbstractFileByPath(path);
+        if (!(file instanceof TFile)) return;
+        try {
+            const parsed = JSON.parse(await this.app.vault.read(file)) as SettlementJournalPayload;
+            const payload: SettlementJournalPayload = { ...parsed, committed: true };
+            await this.app.vault.modify(file, JSON.stringify(payload, null, 2));
+        } catch (error) {
+            log.warn('Failed to mark settlement journal committed; renaming to leave recovery set:', path, error);
+            await this.app.vault.adapter.rename(path, `${path}.committed`).catch((renameError) => {
+                log.warn('Failed to rename settlement journal; residual journal may still be rolled back:', path, renameError);
+            });
+        }
+    }
+
+    /**
      * 读取某章的残留日志。
      *
      * @param chapterName - 章节名
@@ -82,10 +123,58 @@ export class SettlementJournalStore {
         if (!(file instanceof TFile)) return null;
         try {
             const parsed = JSON.parse(await this.app.vault.read(file)) as SettlementJournalPayload;
-            return Array.isArray(parsed.entries) && parsed.entries.length > 0 ? parsed.entries : null;
+            if (parsed.committed === true) {
+                // 核心结算已提交，残留日志只清理不回滚
+                await this.clear(chapterName).catch((error) => {
+                    log.warn('Failed to clean residual journal of committed settlement:', path, error);
+                });
+                return null;
+            }
+            if (!Array.isArray(parsed.entries) || parsed.entries.length === 0) return null;
+            // 日志来自 vault 文件，可能随下载/同步被伪造。回滚会对 path 做
+            // 整文件覆盖/删除，必须和 FileTx 一样校验路径落在本项目内。
+            const invalid = parsed.entries.find(entry => !this.isSafeEntry(entry));
+            if (invalid) {
+                log.warn('Settlement journal contains unsafe entries; renamed and rollback refused:', path, invalid);
+                await this.app.vault.adapter.rename(path, `${path}.invalid`).catch((error) => {
+                    log.warn('Failed to rename unsafe settlement journal; original kept:', path, error);
+                });
+                return null;
+            }
+            return parsed.entries;
         } catch { // silent-ok: 日志损坏按无残留处理（由调用方提示手动检查）
             return null;
         }
+    }
+
+    /** 条目结构 + 路径是否合法（必须落在当前项目内且不含逃逸段）。 */
+    private isSafeEntry(entry: unknown): entry is JournalEntry {
+        if (!entry || typeof entry !== 'object') return false;
+        const e = entry as Partial<JournalEntry> & { kind?: unknown; path?: unknown };
+        if (typeof e.kind !== 'string' || !JOURNAL_KINDS.has(e.kind)) return false;
+        if (typeof e.path !== 'string') return false;
+        if (!this.isPathInProject(e.path)) return false;
+        if (e.kind === 'frontmatter-field') {
+            return typeof (e as { field?: unknown }).field === 'string';
+        }
+        if (e.kind === 'whole-file-before') {
+            return typeof (e as { before?: unknown }).before === 'string';
+        }
+        if (e.kind === 'append-marker') {
+            return typeof (e as { marker?: unknown }).marker === 'string';
+        }
+        return true;
+    }
+
+    /** 路径必须位于 `${project}/` 下，且不能含绝对路径/盘符/`..`/`.`/NUL。 */
+    private isPathInProject(path: string): boolean {
+        const normalized = path.replace(/\\/g, '/');
+        const prefix = `${String(this.project || '').replace(/\\/g, '/').replace(/\/+$/, '')}/`;
+        if (prefix === '/') return false;
+        if (!normalized.startsWith(prefix) || normalized.length <= prefix.length) return false;
+        if (normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)) return false;
+        if (normalized.includes('\0')) return false;
+        return !normalized.split('/').some(segment => segment === '..' || segment === '.');
     }
 
     /**

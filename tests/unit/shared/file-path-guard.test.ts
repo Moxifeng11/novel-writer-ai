@@ -42,6 +42,15 @@ describe('file-path-guard — Agent 读文件的路径守卫', () => {
         expect(sanitizeVaultPath('   ').ok).toBe(false);
         expect(sanitizeVaultPath('项目/\u0001.md').ok).toBe(false);
     });
+
+    it('拒绝 Windows 尾点/尾空格别名、保留名与非法字符', () => {
+        expect(sanitizeVaultPath('项目/03-大纲与章节./正文/第1章.md').ok).toBe(false);
+        expect(sanitizeVaultPath('项目/正文 /第1章.md').ok).toBe(false);
+        expect(sanitizeVaultPath('项目/NUL.md').ok).toBe(false);
+        expect(sanitizeVaultPath('项目/COM1/x.md').ok).toBe(false);
+        expect(sanitizeVaultPath('项目/a?b.md').ok).toBe(false);
+        expect(sanitizeVaultPath('项目/a:b.md').ok).toBe(false);
+    });
 });
 
 describe('file-path-guard — 行窗口', () => {

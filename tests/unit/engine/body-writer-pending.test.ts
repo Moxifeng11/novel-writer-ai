@@ -95,6 +95,34 @@ describe('BodyWriter 待确认写入', () => {
         expect(await fs.exists(PENDING)).toBe(false);
     });
 
+    it('短篇单元写入保留 `# 第N节` 标题行（此前被剥掉不补回）', async () => {
+        const unitPath = '项目/短篇创作/03-正文/第1节.md';
+        const r = await writer.write({
+            path: unitPath,
+            raw: `# 第1节 开端\n\n${body('单元')}`,
+            writingMode: 'unit',
+            project: '项目',
+            chapterNum: 1,
+            chapterName: '第1节',
+            chapterLabel: '节',
+        });
+        expect(r.path).toBe(unitPath);
+        expect(await fs.read(unitPath)).toContain('# 第1节 开端');
+    });
+
+    it('adoptPending 到已结算章节：status 从 settled 降级，下游可重跑', async () => {
+        const fm = new FakeFrontmatter();
+        const adopter = new BodyWriter({ fs, frontmatter: fm });
+        await adopter.write({ path: PATH, raw: body('原稿'), writingMode: 'batch' });
+        fm.states.set(PATH, { status: 'settled' });
+        const pending = await adopter.write({ path: PATH, raw: body('新稿'), writingMode: 'batch', requireConfirm: true });
+        expect(pending.pendingPath).toBe(PENDING);
+
+        await adopter.adoptPending(PENDING, { writingMode: 'batch' });
+
+        expect(fm.states.get(PATH)?.status).not.toBe('settled');
+    });
+
     it('discardPending：弃用后正文不变、待确认文件被删', async () => {
         await writer.write({ path: PATH, raw: body('原稿'), writingMode: 'batch' });
         const before = await fs.read(PATH);

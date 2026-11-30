@@ -76,6 +76,11 @@ export class LedgerMigrationService {
         const backups: string[] = [];
         const failures: LedgerMigrationResult['failures'] = [];
 
+        // dry-run 必须先返回：ID 分配会写 `ID登记表.json`，预览不得产生副作用
+        if (dryRun) {
+            return { dryRun: true, summary, cards: [], backups: [], failures: [] };
+        }
+
         const timelineIds: string[] = [];
         for (const card of plan.timelineCards) {
             timelineIds.push(await this.allocate('timeline', this.timelineCardPath(project, card)));
@@ -85,9 +90,6 @@ export class LedgerMigrationService {
             foreshadowIds.push(await this.allocate('foreshadow', this.foreshadowCardPath(project, card)));
         }
         const assigned = assignLedgerIds(plan, { timeline: timelineIds, foreshadow: foreshadowIds });
-        if (dryRun) {
-            return { dryRun: true, summary, cards: [], backups: [], failures: [] };
-        }
 
         const stamp = new Date().toISOString().replace(/[:.]/g, '-');
         const pending: Array<{ path: string; content: string }> = [];
@@ -117,16 +119,17 @@ export class LedgerMigrationService {
         ] as const) {
             if (!derived) continue;
             const backup = `${project}/_versions/migration/${stamp}/${original.split('/').pop() ?? 'ledger.md'}`;
-            try {
-                const text = await this.readText(original);
-                if (text) {
-                    pending.push({ path: backup, content: text });
-                    backups.push(backup);
-                }
-                pending.push({ path: original, content: derived });
-            } catch (error) {
-                failures.push({ path: original, reason: String(error) });
+            // 读失败 ≠ 文件不存在：读失败时若继续写 derived，会覆盖读不到的原看板且无备份
+            const read = await this.readTextStrict(original);
+            if (!read.ok) {
+                failures.push({ path: original, reason: read.reason || 'Failed to read source ledger; replacement skipped' });
+                continue;
             }
+            if (read.text) {
+                pending.push({ path: backup, content: read.text });
+                backups.push(backup);
+            }
+            pending.push({ path: original, content: derived });
         }
 
         // C5：多文件写入走事务（注入 FileTxService 时失败自动回滚）
@@ -157,6 +160,22 @@ export class LedgerMigrationService {
                 // silent-ok: 并发/已存在时创建失败可忽略
                 await this.app.vault.createFolder(dir).catch(() => undefined);
             }
+        }
+    }
+
+    /**
+     * 读原文件用于覆盖前备份：区分「不存在」与「存在但读失败」。
+     *
+     * @param path - 文件路径
+     * @returns ok=false 表示存在但读取失败；text 为空表示文件不存在
+     */
+    private async readTextStrict(path: string): Promise<{ ok: boolean; text: string; reason?: string }> {
+        const file = this.app.vault.getAbstractFileByPath(path);
+        if (!(file instanceof TFile)) return { ok: true, text: '' };
+        try {
+            return { ok: true, text: await this.app.vault.read(file) };
+        } catch (error) {
+            return { ok: false, text: '', reason: `Read failed: ${error instanceof Error ? error.message : String(error)}` };
         }
     }
 

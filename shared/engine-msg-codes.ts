@@ -34,6 +34,8 @@ export const ENGINE_MSG_CODES = [
     'engineMsg.agent.unavailable',
     'engineMsg.agent.unknownReason',
     'engineMsg.agent.writePath',
+    'engineMsg.api.streamInterrupted',
+    'engineMsg.api.timeoutUnknown',
     'engineMsg.attach.noProject',
     'engineMsg.attach.unsupported',
     'engineMsg.conn.emptyResponse',

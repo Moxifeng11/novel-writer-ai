@@ -2693,6 +2693,11 @@ ${userPrompt}`),
             ctx.ragSources = [];
             const failedSaves: string[] = [];
             for (const stepKey of evaluation.generated) {
+                // 合并规划一次生成多个模块；保存循环期间切章/取消后不得继续写下一章。
+                if (ctx.getAbortController?.()?.signal.aborted) {
+                    log.warn(`[PlanningCombined] cancelled; stop saving remaining modules (failed: ${failedSaves.length})`);
+                    break;
+                }
                 const stepContent = parsed[stepKey];
                 ctx.stepResults[stepKey] = stepContent;
                 if (!ctx.stepMeta) ctx.stepMeta = {};

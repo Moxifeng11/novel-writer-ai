@@ -75,6 +75,10 @@ export function validateProjectName(raw: string, existing: string[] = []): Proje
     if (WINDOWS_RESERVED.test(normalized)) {
         return { valid: false, normalized, error: t('projectName.windowsReserved', { name: normalized }) };
     }
+    // project-catalog 把 `_` 前缀目录当内部目录跳过；允许创建会让项目「建完就消失」
+    if (normalized.startsWith('_')) {
+        return { valid: false, normalized, error: t('projectName.underscorePrefix') };
+    }
     if (existing.some(name => name === normalized)) {
         return { valid: false, normalized, error: t('projectName.duplicate', { name: normalized }) };
     }

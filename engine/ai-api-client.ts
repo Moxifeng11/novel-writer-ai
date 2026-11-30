@@ -27,6 +27,7 @@ import { recordBudgetSnapshot } from '@/shared/budget-telemetry';
 import { currentUsageScope, getUsageLedger } from '@/services/usage-ledger';
 import { estimateCostYuan, lookupModelPricingWithSource } from '@/shared/model-pricing';
 import { buildAuthHeaders, buildChatRequestBody, normalizeApiFormat, parseChatResponse, resolveRequestUrl, type ApiFormat } from '@/shared/api-format';
+import { abortableDelay } from '@/shared/abortable';
 import { createLogger } from '@/shared/logger';
 import { resolveProviderApiKey } from '@/shared/ai-credentials';
 import { clearPetActivity, markPetActivity } from '@/shared/pet-activity';
@@ -349,13 +350,13 @@ export class AIApiClient {
         return null;
     }
 
-    private async handleRateLimit(currentModel: string, hasMoreModels: boolean): Promise<'break' | 'continue'> {
+    private async handleRateLimit(currentModel: string, hasMoreModels: boolean, signal?: AbortSignal): Promise<'break' | 'continue' | 'aborted'> {
         AIApiClient.onRateLimitHit();
         if (hasMoreModels) {
             log.info(`[小说工坊] ${currentModel} 被限流，跳过到下一个模型`);
             return 'break';
         }
-        await new Promise(r => window.setTimeout(r, AI_RATE_LIMIT_WAIT_MS));
+        if (!(await abortableDelay(AI_RATE_LIMIT_WAIT_MS, signal))) return 'aborted';
         return 'continue';
     }
 
@@ -730,8 +731,13 @@ export class AIApiClient {
             // 本地端点只重试 1 次，但截断扩容不应被重试上限吃掉：单独放宽 1 次
             let truncationExtraAttempts = 0;
             for (let attempt = 0; attempt < maxRetries + truncationExtraAttempts + thinkingExtraAttempts; attempt++) {
+                // 退避/限流等待期间用户可能已取消；signal 已 abort 时 addEventListener
+                // 不会补触发，必须在每次尝试入口主动检查，否则会再发一次请求。
+                if (externalSignal?.aborted) return { content: '', error: 'aborted' };
                 let ac: AbortController | null = null;
                 let timer: number | null = null;
+                /** 本次尝试是否由内部超时中止（结果未知，不能再自动重发） */
+                let attemptTimedOut = false;
                 // v6.3: 外部 abort（用户连按 Tab）联动内部 abort，真正中断 fetch。
                 // 监听必须存活到响应体读完之后（见下方 finally 解绑），否则「生成中取消」
                 // 只能中断建连阶段，无法中断正在读取的响应体。
@@ -741,7 +747,10 @@ export class AIApiClient {
                 }
                 try {
                     ac = new AbortController();
-                    timer = window.setTimeout(() => ac!.abort(), this.resolveTimeout(currentModel, endpoint));
+                    timer = window.setTimeout(() => {
+                        attemptTimedOut = true;
+                        ac!.abort();
+                    }, this.resolveTimeout(currentModel, endpoint));
 
                     const isOllamaNative = requestEndpoint.includes('/api/generate');
 
@@ -785,7 +794,8 @@ export class AIApiClient {
                     timer = null;
 
                     if (response.status === 429) {
-                        const rateLimitResult = await this.handleRateLimit(currentModel, fallbackModels.length > triedModels.length);
+                        const rateLimitResult = await this.handleRateLimit(currentModel, fallbackModels.length > triedModels.length, externalSignal);
+                        if (rateLimitResult === 'aborted') return { content: '', error: 'aborted' };
                         if (rateLimitResult === 'break') break;
                         continue;
                     }
@@ -944,6 +954,14 @@ export class AIApiClient {
                     if (externalSignal?.aborted) {
                         return { content: '', error: 'aborted' };
                     }
+                    if (attemptTimedOut) {
+                        // 内部超时只代表「不知道服务端是否已生成并计费」，自动重发/切模型
+                        // 会再打一整份 prompt；返回明确超时错误，由用户决定是否重试。
+                        return {
+                            content: '',
+                            error: `Request timed out (model ${currentModel}); result unknown and automatic retry was stopped to avoid duplicate billing`,
+                        };
+                    }
                     if (this.isUnreachableError(error)) {
                         const msg = errorMessage(error) || '网络不可达';
                         log.error(`[小说工坊] ${endpoint} 无法连接，停止重试: ${msg}`);
@@ -959,7 +977,9 @@ export class AIApiClient {
                         const base = AI_RETRY_BACKOFF_MS * Math.pow(2, attempt);
                         const backoff = Math.min(base, 30_000);
                         const jitter = Math.random() * backoff * 0.5;
-                        await new Promise(r => window.setTimeout(r, backoff + jitter));
+                        if (!(await abortableDelay(backoff + jitter, externalSignal))) {
+                            return { content: '', error: 'aborted' };
+                        }
                     } else {
                         lastError = errorMessage(error) || '网络错误';
                     }

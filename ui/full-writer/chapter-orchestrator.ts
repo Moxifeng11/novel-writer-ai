@@ -192,6 +192,8 @@ export class ChapterOrchestrator {
     private resumeTimer: number | null = null;
     private running = false;
     private _retriedThisRun = false;
+    /** 本轮中止原因：用户取消 vs 单步看门狗超时（两者都会 abort，但语义不同） */
+    private abortReason: 'user' | 'timeout' | null = null;
 
     constructor(private readonly deps: ChapterOrchestratorDeps) {}
 
@@ -224,6 +226,7 @@ export class ChapterOrchestrator {
      * 取消执行。
      */
     cancel(): void {
+        this.abortReason = 'user';
         this.abortController?.abort();
         this.resume();
     }
@@ -240,6 +243,7 @@ export class ChapterOrchestrator {
         }
         this.running = true;
         this.pauseRequested = false;
+        this.abortReason = null;
         this.abortController = new AbortController();
         const signal = this.abortController.signal;
         let aiCalls = 0;
@@ -398,8 +402,14 @@ export class ChapterOrchestrator {
             this.deps.showSuccess(t('fullwriter.co.chapterDone', { settled: state.stepCompleted.has('settlement') ? t('fullwriter.co.withSettlement') : t('fullwriter.co.bodyReviewDone'), calls: aiCalls }), 6000);
             return this.finish('completed', aiCalls);
         } catch (e) {
-            if (signal.aborted) return this.finish('cancelled', aiCalls);
             const message = e instanceof Error ? e.message : String(e);
+            // 看门狗超时也走 abort，但它是失败而不是用户取消：
+            // 旧实现先判 signal.aborted，导致 UI 显示「已取消」并丢掉超时提示。
+            if (this.abortReason === 'timeout') {
+                this.deps.showError(message, 8000);
+                return this.finish('failed', aiCalls, currentStepKey || undefined, message);
+            }
+            if (signal.aborted) return this.finish('cancelled', aiCalls);
             // P0-3（v4.27）：对可重试错误自动重试一次（网络超时/5xx/空响应）
             const retryable = /timeout|ECONNREFUSED|5\d{2}|socket hang up|network|fetch failed/i.test(message)
                 && !this._retriedThisRun;
@@ -444,6 +454,7 @@ export class ChapterOrchestrator {
         const work = this.deps.stepRunner.executeStepsSequential([stepKey], ctx);
         const timeout = new Promise<never>((_, reject) => {
             timer = window.setTimeout(() => {
+                this.abortReason = 'timeout';
                 this.abortController?.abort();
                 reject(new Error(t('fullwriter.co.stepTimeout', { step: stepKey, minutes: Math.round(timeoutMs / 60000) })));
             }, timeoutMs);

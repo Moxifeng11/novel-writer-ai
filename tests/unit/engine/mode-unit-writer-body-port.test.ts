@@ -26,6 +26,10 @@ describe('createBodyWriterUnitFilePort', () => {
         expect(requests[0].naturalize).toBe(true);
         expect(requests[0].project).toBe('短篇小说/甲');
         expect(requests[0].raw).toContain('核心冲突：开门');
+        // 单元身份用于覆盖前版本备份与标题行补回
+        expect(requests[0].chapterNum).toBe(1);
+        expect(requests[0].chapterName).toBe('第1节');
+        expect(requests[0].chapterLabel).toBe('节');
     });
 
     it('剧本：写请求不开自然段重排（避免合并对白）', async () => {
@@ -34,6 +38,9 @@ describe('createBodyWriterUnitFilePort', () => {
         await port.write('剧本/乙/剧本创作/03-剧本/第01集.md', '# 第1集\n\n### 1-1 日/内 山门\n角色：（情绪）对白\n');
         expect(requests[0].naturalize).toBe(false);
         expect(requests[0].writingMode).toBe('unit');
+        expect(requests[0].chapterNum).toBe(1);
+        expect(requests[0].chapterName).toBe('第1集');
+        expect(requests[0].chapterLabel).toBe('集');
     });
 
     it('读回原文', async () => {

@@ -1191,8 +1191,10 @@ export default class NovelWriterPlugin extends Plugin {
                 this.app.vault.on('rename', (file, oldPath) => {
                     if (file instanceof TFolder) {
                         new Notice(`📁 项目已重命名: ${oldPath} → ${file.path}`, 4000);
-                        // D3-11：项目级目录改名时迁移字数台账键（两级路径才算项目）
-                        if (oldPath.split('/').length === 2) {
+                        // D3-11：项目级目录改名时迁移字数台账键。
+                        // 旧条件只认两级路径，根目录 legacy 项目（如 `书名`）改名会漏迁移，
+                        // 新路径首次扫描把整本书算成当日新增；这里按项目身份标记判断。
+                        if (isProjectDirectory(this.app, file.path)) {
                             void this._writingStats?.migrateProjectPath(oldPath, file.path);
                         }
                     }
@@ -1929,8 +1931,13 @@ export default class NovelWriterPlugin extends Plugin {
     }
 
     public async migrateLedger(project: string, dryRun = true) {
-        const registry = new IdRegistryService(this.app, new FileTxService(this.app));
-        const service = new LedgerMigrationService(this.app, async (type, path) => registry.ensureId(project, type, path));
+        const fileTx = this._fileTx ??= new FileTxService(this.app);
+        const registry = new IdRegistryService(this.app, fileTx);
+        const service = new LedgerMigrationService(
+            this.app,
+            async (type, path) => registry.ensureId(project, type, path),
+            fileTx,
+        );
         return service.migrate(project, dryRun);
     }
 

@@ -52,6 +52,20 @@ export function sanitizeVaultPath(raw: string, options: VaultPathGuardOptions = 
     if (segments.some(segment => segment === '.' || segment === '..')) {
         return { ok: false, reason: '路径不允许包含 . 或 ..' };
     }
+    // Windows 会剥掉段尾的点/空格、把 CON/NUL 等当设备名；这些别名会让
+    // 「新文件」检查与真实落点不一致，直接拒绝而不是静默改写。
+    const WIN_RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+    for (const segment of segments) {
+        if (/[. ]$/.test(segment)) {
+            return { ok: false, reason: `Path segment must not end with a dot or space (${segment})` };
+        }
+        if (WIN_RESERVED.test(segment)) {
+            return { ok: false, reason: `Path segment is a reserved Windows name (${segment})` };
+        }
+        if (/[:*?"<>|]/.test(segment)) {
+            return { ok: false, reason: `Path segment contains invalid filename characters (${segment})` };
+        }
+    }
     const allow = (options.allowHiddenPrefixes || []).map(prefix => prefix.replace(/^\/+/, ''));
     const hidden = segments.filter(segment => segment.startsWith('.'));
     if (hidden.length > 0) {

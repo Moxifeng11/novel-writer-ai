@@ -25,6 +25,7 @@ import { buildNextStepPlan, type NextStepPlan } from './next-step';
 import { formatRecentLabel, pruneMissingProjects, recordProjectOpened, sortProjectsByRecent } from './recent-projects';
 import type { CreationFlowSnapshot } from '@/shared/creation-flow';
 import { listModeUnits, modeUnitLabel } from '@/shared/mode-content';
+import { isChapterWrittenRecord } from '@/shared/chapter-status';
 import { projectDisplayName } from '@/domains/kernel/project-locator';
 import { RenameProjectModal } from '@/ui/rename-project-modal';
 import { ChapterOutlineTreeModal } from '@/ui/chapter-outline-tree-modal';
@@ -216,6 +217,8 @@ export class ProjectSelectorController {
                 title: unit.title,
                 status: unit.status,
                 file: unit.file,
+                // 此前漏写 written：短篇/剧本项目卡与「全部节/集」把已写单元全显示为未写
+                written: isChapterWrittenRecord(unit.status, !!unit.file, unit.file?.stat?.size ?? 0),
             }));
         unitsCache?.set(project, units);
         return units;

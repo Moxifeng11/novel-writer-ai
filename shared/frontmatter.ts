@@ -22,7 +22,8 @@ export interface MarkdownSection {
  * @returns 映射结果
  */
 export function parseFrontmatter(content: string): Record<string, string> {
-    const fm = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+    // 外部编辑器/Windows 保存的 frontmatter 闭合行可能带尾随空格，也要能解析
+    const fm = content.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
     if (!fm) return {};
 
     const result: Record<string, string> = {};
@@ -92,8 +93,9 @@ export function parseMarkdownContent(content: string): MarkdownContent {
  * `Map keys must be unique`，导致结算等写操作整体失败。
  */
 
-const FM_BLOCK = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
-const TOP_LEVEL_KEY = /^([^\s#][^:]*)[ \t]*:/;
+const FM_BLOCK = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+// 顶层键：排除缩进行、注释、序列项（`- name: a` 不是键）与空行
+const TOP_LEVEL_KEY = /^(?![ \t-])([^:#][^:]*)[ \t]*:/;
 
 /**
  * 去除 frontmatter 中的重复顶层键：保留首次出现，丢弃后续重复。
@@ -106,23 +108,27 @@ export function dedupeFrontmatterKeys(content: string): string {
     const match = content.match(FM_BLOCK);
     if (!match) return content;
 
+    const eol = match[0].includes('\r\n') ? '\r\n' : '\n';
     const lines = match[1].split(/\r?\n/);
     const seen = new Set<string>();
     const kept: string[] = [];
+    let removed = 0;
     for (const line of lines) {
         const keyMatch = line.match(TOP_LEVEL_KEY);
         if (keyMatch) {
             const key = keyMatch[1].trim();
-            if (seen.has(key)) continue;
+            if (seen.has(key)) {
+                removed++;
+                continue;
+            }
             seen.add(key);
         }
         kept.push(line);
     }
 
-    const deduped = kept.join('\n');
-    if (deduped === match[1]) return content;
+    if (removed === 0) return content;
     const rest = content.slice(match[0].length);
-    return `---\n${deduped}\n---${rest.startsWith('\n') || rest === '' ? rest : `\n${rest}`}`;
+    return `---${eol}${kept.join(eol)}${eol}---${eol}${rest}`;
 }
 
 /**
@@ -139,15 +145,55 @@ export function dedupeFrontmatterKeys(content: string): string {
  * @param value - 写入值（原样序列化，不做引号处理）
  * @returns 更新后的文本
  */
+/**
+ * 把值序列化为 YAML 标量。
+ *
+ * 裸值里出现 `: `、` #`、换行或以 `# [ { * & ! | > @` 等开头时会产生
+ * 非法 YAML 或提前闭合 frontmatter；这类值统一用 JSON 双引号形式。
+ *
+ * @param value - 原始值
+ * @returns YAML 标量文本
+ */
+function yamlScalar(value: string | number | boolean): string {
+    if (typeof value !== 'string') return String(value);
+    const risky = value === ''
+        // eslint-disable-next-line no-control-regex -- YAML 标量不能含控制字符
+        || /[\r\n\u0000-\u001f]/.test(value)
+        || "#{}*&!|>@`'\"?%,[]-".includes(value.charAt(0))
+        || /:\s|:\s*$|\s#/.test(value)
+        || /^(?:---|\.\.\.)$/.test(value)
+        || /^(?:true|false|null|~)$/i.test(value)
+        || /^[-+]?\d+(?:\.\d+)?$/.test(value);
+    return risky ? JSON.stringify(value) : value;
+}
+
+/**
+ * 设置 frontmatter 顶层键的值（字符串/数字/布尔）。
+ *
+ * 与旧的字符串级 `updateFrontmatterField` 相比：
+ * - 空值行 `key:` 也能命中（旧正则要求冒号后至少 1 个字符，命中失败后会在
+ *   顶部再插一个同名键，制造重复）；
+ * - 已有重复键时会收敛成一行，而不是继续追加；
+ * - 不存在时插入到 frontmatter 开头；
+ * - 值按 YAML 标量序列化，避免 `$&`/`: `/换行破坏 frontmatter。
+ *
+ * @param content - 完整 Markdown 文本
+ * @param key - 顶层键名
+ * @param value - 写入值
+ * @returns 更新后的文本
+ */
 export function setFrontmatterValue(content: string, key: string, value: string | number | boolean): string {
     const fm = content.match(FM_BLOCK);
     if (!fm) return content;
+    // 键名来自代码常量；含冒号/换行会写出非法 YAML，直接拒绝
+    if (!key.trim() || /[\r\n:]/.test(key)) return content;
 
     const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     // 不带 g：逐行 test 时 lastIndex 会跨行推进，导致漏判重复键
     const keyLine = new RegExp(`^[ \t]*${escaped}[ \t]*:.*$`, 'm');
+    const eol = fm[0].includes('\r\n') ? '\r\n' : '\n';
     const lines = fm[1].split(/\r?\n/);
-    const newLine = `${key}: ${value}`;
+    const newLine = `${key}: ${yamlScalar(value)}`;
     let replaced = false;
     const out: string[] = [];
     for (const line of lines) {
@@ -163,5 +209,6 @@ export function setFrontmatterValue(content: string, key: string, value: string 
     }
     if (!replaced) out.unshift(newLine);
 
-    return content.replace(FM_BLOCK, `---\n${out.join('\n')}\n---\n`);
+    // 函数式替换：新值里的 `$&`/`$'` 不会被 String.replace 当替换模式展开
+    return content.replace(FM_BLOCK, () => `---${eol}${out.join(eol)}${eol}---${eol}`);
 }

@@ -159,6 +159,67 @@ describe('FileTxService.recover · 启动恢复中断事务', () => {
         expect(store.has(journalPath)).toBe(false);
     });
 
+    it('崩溃后文件被外部改过：整单跳过回滚，保留用户内容并留 .conflict 日志', async () => {
+        const store = new Map<string, string>();
+        const journalPath = `${pjTxDir(PROJECT)}/tx-conflict-1.json`;
+        const editedPath = `${PROJECT}/02-人物/甲.md`;
+        const createdPath = `${PROJECT}/04-项目总控/新建.json`;
+        store.set(pjTxDir(PROJECT), '');
+        // 模拟崩溃后用户/同步工具又改了同一文件
+        store.set(editedPath, '用户在崩溃后写的新内容');
+        store.set(createdPath, '{"user":"edited"}');
+        store.set(journalPath, JSON.stringify({
+            version: FILE_TX_VERSION,
+            journal: stagedJournal({
+                id: 'tx-conflict-1',
+                ops: [
+                    { path: editedPath, content: '事务写入的内容', before: '事务前的内容' },
+                    { path: createdPath, content: '{"new":true}', before: null },
+                ],
+            }),
+        }));
+        const adapter = {
+            exists: async (p: string) => store.has(p),
+            read: async (p: string) => {
+                const value = store.get(p);
+                if (value === undefined) throw new Error(`ENOENT: ${p}`);
+                return value;
+            },
+            write: async (p: string, c: string) => { store.set(p, c); },
+            remove: async (p: string) => { store.delete(p); },
+            rename: async (from: string, to: string) => {
+                const value = store.get(from);
+                if (value === undefined) throw new Error(`ENOENT: ${from}`);
+                store.delete(from);
+                store.set(to, value);
+            },
+            list: async (path: string) => {
+                const prefix = path.endsWith('/') ? path : `${path}/`;
+                return {
+                    files: [...store.keys()].filter(p => p.startsWith(prefix) && !p.slice(prefix.length).includes('/')),
+                    folders: [],
+                };
+            },
+        };
+        const app = {
+            vault: {
+                adapter,
+                getAbstractFileByPath: (path: string) => path === pjTxDir(PROJECT) ? { path, children: [] } : null,
+                createFolder: async () => undefined,
+                create: async () => undefined,
+                modify: async () => undefined,
+                read: async () => '',
+            },
+        } as never;
+
+        const service = new FileTxService(app);
+        expect(await service.recover(PROJECT)).toBe(0);
+        expect(store.get(editedPath)).toBe('用户在崩溃后写的新内容');
+        expect(store.get(createdPath)).toBe('{"user":"edited"}');
+        expect(store.has(journalPath)).toBe(false);
+        expect(store.has(`${journalPath}.conflict`)).toBe(true);
+    });
+
     it('伪造事务日志路径越界：只改名留档，不回滚/删除项目外文件', async () => {
         const store = new Map<string, string>();
         const journalPath = `${pjTxDir(PROJECT)}/tx-20260101-0000-abcd.json`;

@@ -5,7 +5,7 @@
  * 只做纯创建动作：模板复制、.project、创作指南、写作配置、打开工作台；
  * 交互（覆盖确认）通过回调注入，方便 Agent 以对话形式确认。
  */
-import { App, Notice, TFile } from 'obsidian';
+import { App, Notice, TFile, TFolder } from 'obsidian';
 import { WritingProfileManager } from '@/engine/writing-profile';
 import {
     SUBDIR_SETTING_LIB_FILE,
@@ -155,6 +155,8 @@ export async function createLongNovelProject(
     const fanficTargetFileName = selectedFanficFileName || fanficSettingsFileName(sourceWork);
     const projectId = newProjectPath(projectName, 'long');
     const exists = await adapter.exists(projectId);
+    /** 覆盖创建时旧项目先改名备份；新项目成功后才真正删除，失败则恢复 */
+    let overwriteBackup: string | null = null;
     if (exists) {
         if (!params.confirmOverwrite) {
             return { created: false, projectId, fileCount: 0, reason: t('createProject.service.denyExists') };
@@ -164,9 +166,22 @@ export async function createLongNovelProject(
             return { created: false, projectId, fileCount: 0, reason: t('createProject.service.denyCancelled') };
         }
 
-        // 覆盖前必须真的删干净：删不掉就中止，否则「新」项目里混着旧内容，
-        // 后续写作/统计/结算都作用在残留数据上（DSH-20261113-27 A 档）。
-        await removeProjectDirectory(app, projectId);
+        // 旧实现先永久删除再建新项目：模板扫描为空/写入失败时旧稿无法恢复。
+        // 改为原子改名为旁路备份，成功后再清理；失败时恢复原目录。
+        // 备份目录用 `_` 前缀，避免被 listProjectIds/isProjectDirectory 当成项目
+        const parentDir = projectId.includes('/') ? projectId.slice(0, projectId.lastIndexOf('/')) : '';
+        const backupPath = `${parentDir ? `${parentDir}/` : ''}_nw-overwrite-backup-${Date.now()}`;
+        const oldFolder = app.vault.getAbstractFileByPath(projectId);
+        if (!(oldFolder instanceof TFolder)) {
+            return { created: false, projectId, fileCount: 0, reason: t('createProject.service.denyExists') };
+        }
+        try {
+            await app.fileManager.renameFile(oldFolder, backupPath);
+            overwriteBackup = backupPath;
+        } catch (error) {
+            log.error('[ProjectCreate] failed to rename existing project for backup; overwrite aborted:', error);
+            return { created: false, projectId, fileCount: 0, reason: t('createProject.service.denyOverwriteBackup') };
+        }
         await new Promise(r => window.setTimeout(r, 300));
     }
 
@@ -463,7 +478,7 @@ ${description ? `## 描述\n${description}\n\n` : ''}${buildCreationModeMetaSect
             if (typeof plugin.openFullWriterView === 'function') {
                 await plugin.openFullWriterView();
             }
-        } catch (e) {
+        } catch (e) { // silent-ok: 打开工作台是可选增强，项目已创建成功
             log.warn('[ProjectCreate] 打开 FullWriterView 失败:', e);
         }
 
@@ -471,6 +486,13 @@ ${description ? `## 描述\n${description}\n\n` : ''}${buildCreationModeMetaSect
             projectName: projectRootId,
             projectType,
         });
+
+        // 新项目已完整创建，旧项目备份可以清理；删除失败就保留旁路目录，不冒险
+        if (overwriteBackup) {
+            await removeProjectDirectory(app, overwriteBackup).catch((cleanupError) => { // silent-ok: 备份保留比误删安全，失败不影响创建结果
+                log.warn('[ProjectCreate] overwrite succeeded but backup cleanup failed; keep backup dir:', overwriteBackup, cleanupError);
+            });
+        }
 
         return { created: true, projectId: projectRootId, fileCount: count, warnings };
     } catch (e) {
@@ -482,6 +504,18 @@ ${description ? `## 描述\n${description}\n\n` : ''}${buildCreationModeMetaSect
             await removeProjectDirectory(app, projectRootId);
         } catch (cleanupError) { // silent-ok: 清理失败不掩盖原始创建错误
             log.warn('[ProjectCreate] failed to clean partial project dir after create error:', cleanupError); // silent-ok: 清理失败不掩盖原始创建错误
+        }
+        // 覆盖创建失败：把旧项目从备份名改回原路径，避免用户失去整本书
+        if (overwriteBackup) {
+            const backupFolder = app.vault.getAbstractFileByPath(overwriteBackup);
+            if (backupFolder instanceof TFolder) {
+                try {
+                    await app.fileManager.renameFile(backupFolder, projectId);
+                } catch (restoreError) {
+                    log.error('[ProjectCreate] failed to restore old project from backup; backup kept:', overwriteBackup, restoreError);
+                    new Notice(t('createProject.service.overwriteRestoreFailed', { path: overwriteBackup }), 12000);
+                }
+            }
         }
         return { created: false, projectId: projectRootId, fileCount: count, reason: e instanceof Error ? e.message : String(e) };
     }

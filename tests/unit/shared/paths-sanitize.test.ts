@@ -51,6 +51,15 @@ describe('sanitizeName（F5 路径穿越防护）', () => {
         expect(sanitizeName('剑来⚔️')).toBe('剑来⚔️');
     });
 
+    it('Windows 设备保留名加后缀，避免写入失败', () => {
+        expect(sanitizeName('Nul')).toBe('Nul_');
+        expect(sanitizeName('CON')).toBe('CON_');
+        expect(sanitizeName('COM1')).toBe('COM1_');
+        // 只是包含保留名子串不误伤
+        expect(sanitizeName('Null')).toBe('Null');
+        expect(sanitizeName('Nullify')).toBe('Nullify');
+    });
+
     it('控制字符被剥离', () => {
         expect(sanitizeName('bad\u0000name\u001f')).toBe('badname');
     });

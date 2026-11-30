@@ -384,14 +384,16 @@ export async function ensureModeContentStructure(
 }
 
 function readUnitNumber(file: TFile, mode: CreationMode): number | null {
-    const pattern = mode === 'short' ? /第(\d{1,3})节/ : mode === 'script' ? /第(\d{1,3})集/ : /第(\d{1,3})章/;
+    // 不限制位数：第1000节/集也必须能识别
+    const pattern = mode === 'short' ? /第(\d+)节/ : mode === 'script' ? /第(\d+)集/ : /第(\d+)章/;
     const match = file.name.match(pattern) || file.path.match(pattern);
     return match ? parseInt(match[1], 10) : null;
 }
 
 function unitInfo(app: App, file: TFile, mode: CreationMode, legacy: boolean): ModeUnitInfo | null {
     const number = readUnitNumber(file, mode);
-    if (!number) return null;
+    // 0 是合法编号（第0节/序章），不能用 falsy 判断
+    if (number === null) return null;
     const cache = app.metadataCache.getFileCache(file);
     const title = (cache?.frontmatter?.['标题'] || cache?.frontmatter?.['title'] || '').toString().trim();
     const status = (cache?.frontmatter?.['status'] || '').toString().trim();
@@ -419,7 +421,10 @@ function unitInfo(app: App, file: TFile, mode: CreationMode, legacy: boolean): M
 export function listModeUnits(app: App, project: string, mode: CreationMode, files?: TFile[]): ModeUnitInfo[] {
     if (mode === 'long') return [];
     const dir = modeBodyDir(project, mode);
-    const pattern = mode === 'short' ? /第\d{1,3}节\.md$/ : /第\d{1,3}集\.md$/;
+    // 同时接受 `第03节.md`、`第3节 开端.md`、`第3节_开端.md`（body-path 也认这些）
+    const pattern = mode === 'short'
+        ? /^第\d+节(?:[\s_].*)?\.md$/
+        : /^第\d+集(?:[\s_].*)?\.md$/;
     // own 与 legacy 共用同一次全库扫描：own 命中时不跑 legacy，命中语义不变
     const allFiles = files ?? app.vault.getFiles();
     const own = allFiles
@@ -432,7 +437,7 @@ export function listModeUnits(app: App, project: string, mode: CreationMode, fil
     // 兼容旧短篇/剧本项目：此前写入 03-大纲与章节/正文/第N卷/第N章_正文.md
     const legacyPrefix = `${project}/03-大纲与章节/正文/`;
     const legacy = allFiles
-        .filter(file => file.path.startsWith(legacyPrefix) && /第\d+章_正文\.md$/.test(file.name))
+        .filter(file => file.path.startsWith(legacyPrefix) && /^第\d+章(?:[_\s].*)?_正文\.md$/.test(file.name))
         .map(file => {
             const numMatch = file.name.match(/第(\d+)章/);
             if (!numMatch) return null;
@@ -477,7 +482,7 @@ export async function collectModeManuscript(
     app: App,
     project: string,
     mode: CreationMode
-): Promise<Array<{ volume: string; chapter: string; chapterNum: number; title: string; content: string; path: string }>> {
+): Promise<Array<{ volume: string; chapter: string; chapterNum: number; title: string; content: string; path: string; status?: string }>> {
     const units = listModeUnits(app, project, mode);
     const result = [];
     for (const unit of units) {
@@ -489,6 +494,7 @@ export async function collectModeManuscript(
             title: unit.title,
             content,
             path: unit.file.path,
+            status: unit.status,
         });
     }
     return result;

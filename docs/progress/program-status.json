@@ -6,7 +6,7 @@
     "version": "4.97.5",
     "tests": {
       "files": 1086,
-      "cases": 11190
+      "cases": 11210
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-30",
+      "group": "G7",
+      "summary": "第 153 轮（二次审阅）：52 文件，1083+/142-。数据一致性：FileTx 恢复前逐文件比对磁盘现状，外部改动整单跳过并留 .conflict；结算 journal 增加路径越界校验与 committed 标记，附加步骤失败撤销正文 settled；切章时步骤上下文快照章身份，旧章结果不再写入新章；采用待确认正文广播 body-adopted 并降级 settled。AI 可靠性：内部超时不再自动重试/切模型，流式已交付分片后中断不重发，退避/限流等待可取消。短篇/剧本：单元写入带节/集身份，恢复覆盖前版本备份与 `# 第N节` 标题；单元识别带标题/第0/第1000；标签分析写回各自目录；导出仅已写单元且命令入口也标记导出完成；项目卡/全部单元显示已写状态。项目与工具：覆盖创建先改名备份、失败恢复；项目名拒绝下划线前缀；rename 回调传完整新路径；迁移 dry-run 不分配 ID、原文件读失败不覆盖；章节区间支持 `第10章-第20章`；frontmatter 标量序列化修复 `$&`/换行/CRLF/序列项；路径守卫拒绝 Windows 尾点与保留名；header 密钥纳入脱敏与存储形态识别；字数台账根项目改名也迁移。验证：全量 1086 文件 / 11210 用例；preflight EXIT=0；新增 FileTx 冲突/结算提交/超时不重试/单元标题/路径别名等回归。",
+      "evidence": "services/file-tx.ts + services/settlement-journal-store.ts + engine/settlement-engine.ts + engine/settlement/settle-context.ts + engine/ai-api-client.ts + engine/ai-api-stream.ts + shared/abortable.ts + engine/body-writer.ts + engine/mode-unit-writer.ts + ui/full-writer-view.ts + ui/full-writer/project-selector-controller.ts + ui/full-writer/batch-pipeline-runner.ts + ui/full-writer/batch-step-retry.ts + ui/export-manuscript-modal.ts + ui/novel-tags-modal.ts + ui/rename-project-modal.ts + ui/services/project-create-service.ts + shared/frontmatter.ts + shared/file-path-guard.ts + shared/chapter-ref.ts + shared/mode-content.ts + shared/paths.ts + shared/project-name.ts + shared/secret-redaction.ts + shared/engine-msg-codes.ts + main.ts + services/ledger-migration-service.ts + tests/unit/services/file-tx-recover-happy.test.ts + tests/unit/services/settlement-journal-store.test.ts + tests/unit/engine/ai-api-client.test.ts + tests/unit/engine/ai-api-stream-truncation.test.ts + tests/unit/engine/body-writer-pending.test.ts + tests/unit/engine/mode-unit-writer-body-port.test.ts + tests/unit/shared/frontmatter-guard.test.ts + tests/unit/shared/file-path-guard.test.ts + tests/unit/shared/chapter-ref.test.ts + tests/unit/shared/mode-content.test.ts + tests/unit/shared/paths-sanitize.test.ts"
+    },
     {
       "date": "2026-11-30",
       "group": "G7",

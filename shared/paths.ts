@@ -225,7 +225,10 @@ export function sanitizeName(name: string): string {
         .trim()
         .replace(/^\.+/, '')
         .replace(/\.+$/, '');
-    return cleaned || '未命名';
+    if (!cleaned) return '未命名';
+    // Windows 把 CON/NUL/COM1 等当设备名（带扩展名也成立），写成 `Null.md` 会失败
+    const winReserved = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
+    return winReserved.test(cleaned) ? `${cleaned}_` : cleaned;
 }
 
 /**

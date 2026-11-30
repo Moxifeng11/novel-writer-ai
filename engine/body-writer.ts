@@ -59,6 +59,8 @@ export interface BodyWriteRequest {
     chapterNum?: number;
     /** 形如 `第3章`，写入 frontmatter 的「章」 */
     chapterName?: string;
+    /** 单元标签：长篇「章」、短篇「节」、剧本「集」；缺省「章」 */
+    chapterLabel?: string;
     /** 章节标题（不含 `第N章`）；缺省时从 raw 的标题行提取 */
     title?: string;
     /** 形如 `第1卷`，写入 frontmatter 的「卷」 */
@@ -98,6 +100,11 @@ export interface BodyWriteRequest {
      * 采用 = 用 `pendingPath` 的内容再调一次 `write()`（此时不传本字段）。
      */
     requireConfirm?: boolean;
+    /**
+     * 正文整体替换（采用待确认稿/回滚）时是否撤销 settled 状态。
+     * 默认 false：普通续写/协同保存不能把已结算章节降级。
+     */
+    resetSettlement?: boolean;
 }
 
 /**
@@ -129,8 +136,8 @@ export interface BodyWriterOptions {
 }
 
 const FRONTMATTER_BLOCK = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
-const CHAPTER_TITLE_INLINE = /^#{0,6}[ \t]*第[0-9一二三四五六七八九十百千]+章[ \t：:]+《?(.+?)》?[ \t]*$/m;
-const CHAPTER_NUM_FROM_NAME = /第([0-9一二三四五六七八九十百千]+)章/;
+const CHAPTER_TITLE_INLINE = /^#{0,6}[ \t]*第[0-9一二三四五六七八九十百千]+[章章节集回][ \t：:]+《?(.+?)》?[ \t]*$/m;
+const CHAPTER_NUM_FROM_NAME = /第([0-9一二三四五六七八九十百千]+)[章章节集回]/;
 
 function stripFrontmatterBlock(content: string): { fmRaw: string; body: string } {
     const m = content.match(FRONTMATTER_BLOCK);
@@ -337,8 +344,9 @@ export class BodyWriter {
             throw new Error(`项目「${projectId}」已不存在或缺少项目标志，已阻止写入以避免重建已删除项目`);
         }
 
+        const chapterLabel = req.chapterLabel || '章';
         const chapterNum = req.chapterNum ?? this.parseChapterNum(req.chapterName);
-        const chapterName = req.chapterName || (chapterNum ? `第${chapterNum}章` : '');
+        const chapterName = req.chapterName || (chapterNum ? `第${chapterNum}${chapterLabel}` : '');
         const contract = req.contract ?? await this.resolveContract(req.project);
 
         // 1. 先取标题（normalize 会剥离标题行）
@@ -380,7 +388,7 @@ ${fmRaw}
         }
 
         if (!title && chapterName) {
-            title = chapterName.replace(/^第[0-9一二三四五六七八九十百千]+章\s*/, '').trim();
+            title = chapterName.replace(/^第[0-9一二三四五六七八九十百千]+[章章节集回]\s*/, '').trim();
         }
 
         // 3. 规整正文（先剥离模型自带的 frontmatter，避免 status/step_status 行落进正文）
@@ -401,7 +409,7 @@ ${fmRaw}
         }
 
         // 4. 拼装：旧 frontmatter 原文 + 统一标题行 + 规整正文
-        const titleLine = chapterNum ? `# 第${chapterNum}章${title ? ` ${title}` : ''}\n\n` : '';
+        const titleLine = chapterNum ? `# 第${chapterNum}${chapterLabel}${title ? ` ${title}` : ''}\n\n` : '';
         // v4.25 修复：patch（step_template_*/归因字段）改为写前合成。写后靠 vault
         // 索引 getFile 再 processFrontmatter 的旧方案，刚写入的文件常拿不到 TFile，
         // patch 与 invariants 整体静默丢失。
@@ -452,6 +460,7 @@ ${fmRaw}
                         // 校验必须带标题行：validateBodyGeneration 的「章节开头」规则要求 `^#`
                         contentForValidation: `${titleLine}${body}`,
                         truncated: req.truncated === true,
+                        resetSettlement: req.resetSettlement === true,
                     });
                     if (req.frontmatterPatch) {
                         Object.assign(fm, req.frontmatterPatch);
@@ -487,11 +496,11 @@ ${fmRaw}
         ctx: {
             title: string; chapterName: string; volume?: string;
             writingMode: BodyWritingMode; body: string; contentForValidation: string;
-            truncated?: boolean;
+            truncated?: boolean; resetSettlement?: boolean;
         },
     ): void {
         const prevStatus = typeof fm['status'] === 'string' ? fm['status'] : '';
-        const settled = prevStatus === 'settled' || prevStatus === '已结算';
+        const settled = !ctx.resetSettlement && (prevStatus === 'settled' || prevStatus === '已结算');
 
         // legacy「正文」+ 命名空间「nw/正文」双写（索引/查询用 nw/*，兼容旧逻辑用 legacy）
         fm['tags'] = Array.isArray(fm['tags'])
@@ -523,6 +532,12 @@ ${fmRaw}
         } else {
             delete fm['step_truncated'];
         }
+
+        // 采用待确认稿/整体替换：旧 settled 已失效，必须显式降级，
+        // 否则工作台会继续把 QC/分析/结算显示为完成并跳过重跑。
+        if (ctx.resetSettlement) {
+            fm['status'] = ctx.truncated ? 'draft' : level === 'complete' ? 'written' : 'draft';
+        }
     }
 
     /**
@@ -543,7 +558,7 @@ ${fmRaw}
         const previous = backupStamp.get(req.path) || 0;
         if (throttle && Date.now() - previous < BACKUP_THROTTLE_MS) return { ok: true };
         const project = String(req.project || '').trim();
-        const chapterName = req.chapterName || (this.parseChapterNum(req.path) ? `第${this.parseChapterNum(req.path)}章` : '');
+        const chapterName = req.chapterName || (this.parseChapterNum(req.path) ? `第${this.parseChapterNum(req.path)}${req.chapterLabel || '章'}` : '');
         if (!project || !chapterName) return { ok: true };
         try {
             const service = new ChapterVersionService(this.app, new FileTxService(this.app));
@@ -636,7 +651,16 @@ ${fmRaw}
             path: targetPath,
             raw,
             requireConfirm: false,
+            // 采用是整体替换：旧正文的结算结论不再成立
+            resetSettlement: true,
         });
+        // 采用路径单独广播，工作台据此失效 QC/分析/结算（body-written 仍会先触发）
+        try {
+            (this.app?.workspace as unknown as { trigger(name: string, data?: unknown): void } | undefined)
+                ?.trigger('novel-writer:body-adopted', { path: targetPath });
+        } catch (e) {
+            log.warn('[BodyWriter] failed to broadcast body-adopted event:', e);
+        }
         // 采用成功后清理待确认文件（失败不阻塞主流程）
         try {
             await fs.delete(pendingPath);

@@ -9,7 +9,7 @@
 export const BATCH_STEP_MAX_ATTEMPTS = 2;
 
 /**
- * 步骤失败后是否需要重试：取消不重试，达到上限不重试
+ * 步骤失败后是否需要重试：取消/看门狗超时不重试，达到上限不重试
  *
  * @param params - 参数集合
  * @returns 是否成功
@@ -19,7 +19,9 @@ export function shouldRetryBatchStep(params: {
     cancelled: boolean;
     attempts: number;
     maxAttempts?: number;
+    /** 看门狗超时后章节 AbortController 已 abort，重试必然命中取消守卫 */
+    timedOut?: boolean;
 }): boolean {
-    if (params.produced || params.cancelled) return false;
+    if (params.produced || params.cancelled || params.timedOut) return false;
     return params.attempts < (params.maxAttempts ?? BATCH_STEP_MAX_ATTEMPTS);
 }

@@ -78,13 +78,19 @@ export interface BatchPipelineOptions {
 /** 单步批量执行的墙钟上限（与一键流程 chapter-orchestrator 的 8 分钟一致） */
 const BATCH_STEP_TIMEOUT_MS = 8 * 60_000;
 
-async function withBatchStepTimeout<T>(promise: Promise<T>, controller?: AbortController, label = t('fullwriter.bp.defaultStepLabel')): Promise<T> {
+async function withBatchStepTimeout<T>(
+    promise: Promise<T>,
+    controller?: AbortController,
+    label = t('fullwriter.bp.defaultStepLabel'),
+    onTimeout?: () => void,
+): Promise<T> {
     let timer: number | null = null;
     try {
         return await Promise.race([
             promise,
             new Promise<T>((_, reject) => {
                 timer = window.setTimeout(() => {
+                    onTimeout?.();
                     controller?.abort();
                     reject(new Error(t('fullwriter.bp.stepTimeout', { label, minutes: Math.round(BATCH_STEP_TIMEOUT_MS / 60000) })));
                 }, BATCH_STEP_TIMEOUT_MS);
@@ -105,6 +111,8 @@ export class BatchPipelineRunner {
     private currentChapterAbort: AbortController | null = null;
     /** 本章读取失败的步骤文件（读不出来 ≠ 没有结果，不能覆盖） */
     private stepReadFailures: string[] = [];
+    /** 当前步骤是否被看门狗判超时（超时后 controller 已 abort，重试必然失败） */
+    private stepTimedOut = false;
 
     constructor(
         private readonly app: App,
@@ -204,11 +212,13 @@ export class BatchPipelineRunner {
 
             options.onStepStart?.(target, stepKey);
             let attempts = 1;
+            this.stepTimedOut = false;
             let outcome = await this.runStepOnce(ctx, stepKey);
             while (shouldRetryBatchStep({
                 produced: outcome.ok,
                 cancelled: !!options.signal?.aborted,
                 attempts,
+                timedOut: this.stepTimedOut,
             })) {
                 log.warn(
                     `[BatchPipeline] ${target.chapterName} 步骤 ${stepKey} 未产出内容，重试一次：`,
@@ -262,7 +272,12 @@ export class BatchPipelineRunner {
             const step = ALL_FULL_STEPS.find(s => s.key === stepKey);
             if (!step) throw new Error(t('fullwriter.bp.stepDefMissing', { step: stepKey }));
             ctx.currentStepIndex = step.index;
-            await withBatchStepTimeout(this.stepRunner.executeCurrentStep(ctx), ctx.getAbortController?.() ?? undefined, stepKey);
+            await withBatchStepTimeout(
+                this.stepRunner.executeCurrentStep(ctx),
+                ctx.getAbortController?.() ?? undefined,
+                stepKey,
+                () => { this.stepTimedOut = true; },
+            );
         } catch (e) {
             this.lastError = e instanceof Error ? e.message : String(e);
             return { ok: false, error: this.lastError };

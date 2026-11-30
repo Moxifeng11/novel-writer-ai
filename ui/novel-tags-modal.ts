@@ -101,7 +101,11 @@ export class NovelTagsModal extends Modal {
             return;
         }
 
-        const resultPath = `${project}/${SUBDIR_OUTLINE_ROOT}/作品标签分析.md`;
+        // 长篇用 03-大纲与章节；短篇/剧本写回各自大纲目录，不能落进长篇结构
+        const resultFileName = '作品标签分析.md';
+        const resultPath = mode === 'long'
+            ? `${project}/${SUBDIR_OUTLINE_ROOT}/${resultFileName}`
+            : modeDocPath(project, mode, 'outline').replace(/[^/]+$/, resultFileName);
         const existingFile = this.app.vault.getAbstractFileByPath(resultPath);
 
         if (existingFile) {

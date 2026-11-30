@@ -12,9 +12,32 @@
 
 export const REDACTED_VALUE = '***redacted***';
 
-const SECRET_KEY_PATTERN = /(api_?key|token|secret|password|cookie|credential)/i;
+const SECRET_KEY_PATTERN = /(api_?key|token|secret|password|cookie|credential|authorization)/i;
 /** 「供应商 → 密钥」映射：键名是 provider id，不含 apiKey 字样，需要整表按密钥处理 */
 const SECRET_MAP_PATTERN = /provider_?keys/i;
+/** 自定义请求头里承载凭据的头名 */
+const SENSITIVE_HEADER_PATTERN = /^(?:authorization|proxy-authorization|x-api-key|api-key|cookie|set-cookie)$/i;
+
+/**
+ * 自定义请求头脱敏：只替换敏感头，保留 Content-Type 等以便排查配置。
+ *
+ * @param headers - 原始请求头
+ * @returns 脱敏后的请求头
+ */
+function redactHeaders(headers: Record<string, unknown>): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(headers)) {
+        if (typeof value === 'string' && value && (
+            SENSITIVE_HEADER_PATTERN.test(name)
+            || /^(?:bearer|basic)\s+/i.test(value)
+        )) {
+            out[name] = REDACTED_VALUE;
+        } else {
+            out[name] = value;
+        }
+    }
+    return out;
+}
 
 /**
  * 整表按密钥处理：所有非空字符串叶子替换为占位符，保留键名以便排查"配了哪几个供应商"
@@ -54,6 +77,10 @@ export function redactSecrets<T>(input: T): T {
                     out[key] = redactStringMap(inner);
                     continue;
                 }
+                if (/^headers$/i.test(key) && isPlainObject(inner)) {
+                    out[key] = redactHeaders(inner);
+                    continue;
+                }
                 out[key] = walk(inner);
             }
             return out;
@@ -76,6 +103,16 @@ export function containsPlaintextSecret(input: unknown): boolean {
             for (const [key, inner] of Object.entries(value)) {
                 if (SECRET_KEY_PATTERN.test(key) && typeof inner === 'string' && inner !== REDACTED_VALUE && inner !== '') {
                     return true;
+                }
+                if (/^headers$/i.test(key) && isPlainObject(inner)) {
+                    for (const [name, headerValue] of Object.entries(inner)) {
+                        if (typeof headerValue === 'string' && headerValue !== REDACTED_VALUE && headerValue !== '' && (
+                            SENSITIVE_HEADER_PATTERN.test(name)
+                            || /^(?:bearer|basic)\s+/i.test(headerValue)
+                        )) {
+                            return true;
+                        }
+                    }
                 }
                 if (walk(inner)) return true;
             }
@@ -109,6 +146,18 @@ function collectSecretValues(input: Record<string, unknown>): string[] {
     }
     if (isPlainObject(input.canonResearch) && typeof input.canonResearch.apiKey === 'string') {
         values.push(input.canonResearch.apiKey);
+    }
+    // 自定义供应商请求头里的 Authorization / x-api-key 同样属于密钥
+    if (Array.isArray(input.customProviders)) {
+        for (const provider of input.customProviders) {
+            if (!isPlainObject(provider) || !isPlainObject(provider.headers)) continue;
+            for (const [name, value] of Object.entries(provider.headers)) {
+                if (typeof value !== 'string' || !value) continue;
+                if (SENSITIVE_HEADER_PATTERN.test(name) || /^(?:bearer|basic)\s+/i.test(value)) {
+                    values.push(value);
+                }
+            }
+        }
     }
     return values.filter((value) => value.length > 0 && value !== REDACTED_VALUE);
 }

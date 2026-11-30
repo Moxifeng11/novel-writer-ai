@@ -85,4 +85,8 @@ describe('shouldRetryBatchStep — 单步失败重试', () => {
         expect(shouldRetryBatchStep({ produced: false, cancelled: false, attempts: 1 })).toBe(true);
         expect(shouldRetryBatchStep({ produced: false, cancelled: false, attempts: BATCH_STEP_MAX_ATTEMPTS })).toBe(false);
     });
+
+    it('看门狗超时后不重试（controller 已 abort，重试只会得到「已取消」）', () => {
+        expect(shouldRetryBatchStep({ produced: false, cancelled: false, attempts: 1, timedOut: true })).toBe(false);
+    });
 });

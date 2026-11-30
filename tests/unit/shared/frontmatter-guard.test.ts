@@ -51,6 +51,16 @@ describe('dedupeFrontmatterKeys', () => {
         const single = '---\ntitle: a\n---\nbody';
         expect(dedupeFrontmatterKeys(single)).toBe(single);
     });
+
+    it('CRLF frontmatter 无重复时不得误判为有重复', () => {
+        const input = '---\r\ntitle: a\r\nstatus: draft\r\n---\r\nbody';
+        expect(dedupeFrontmatterKeys(input)).toBe(input);
+    });
+
+    it('YAML 序列项（- name: a）不是顶层键，不得被去重删除', () => {
+        const input = '---\nitems:\n- name: a\n- name: b\n---\nbody';
+        expect(dedupeFrontmatterKeys(input)).toBe(input);
+    });
 });
 
 describe('setFrontmatterValue', () => {
@@ -72,6 +82,29 @@ describe('setFrontmatterValue', () => {
         const input = '---\ntitle: a\n---\nbody';
         const output = setFrontmatterValue(input, 'entity_status', 'active');
         expect(output).toBe('---\nentity_status: active\ntitle: a\n---\nbody');
+    });
+
+    it('值里的 $&/$`/$\' 不被 String.replace 当替换模式展开', () => {
+        const input = '---\nnote: old\ntitle: a\n---\nbody';
+        const output = setFrontmatterValue(input, 'note', "$& $` $'");
+        expect(output).toContain('title: a');
+        expect(output.endsWith('body')).toBe(true);
+        expect(output.match(/^---$/gm)?.length).toBe(2);
+    });
+
+    it('含冒号/换行的值被序列化为引号标量，不破坏 frontmatter', () => {
+        const input = '---\ntitle: old\nstatus: draft\n---\nbody';
+        const output = setFrontmatterValue(input, 'title', 'a: b\nc');
+        expect(output).toContain('title: "a: b\\nc"');
+        expect(output).toContain('status: draft');
+        expect(output.endsWith('body')).toBe(true);
+    });
+
+    it('闭合行带尾随空格的 frontmatter 也能写入', () => {
+        const input = '---\ntitle: a\n--- \nbody';
+        const output = setFrontmatterValue(input, 'title', 'b');
+        expect(output).toContain('title: b');
+        expect(output.endsWith('body')).toBe(true);
     });
 });
 

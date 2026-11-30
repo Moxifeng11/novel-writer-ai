@@ -14,6 +14,7 @@ import {
     NOTICE_CRITICAL,
     NOTICE_ERROR,
 } from '@/shared/thresholds';
+import { abortableDelay } from '@/shared/abortable';
 import { calculateTokenBudget } from '@/shared/token-estimator';
 import { ensureLocalModelCapability } from '@/services/local-model-probe';
 import { recordBudgetSnapshot } from '@/shared/budget-telemetry';
@@ -70,7 +71,7 @@ export interface AIStreamHost {
     ): Record<string, unknown>;
     callAI(systemPrompt: string, userPrompt: string, model?: string, temperature?: number, maxTokens?: number, options?: AIRequestOptions): Promise<APIResponse>;
     getContinuityGuard(fromModel: string, toModel: string): string;
-    handleRateLimit(currentModel: string, hasMoreModels: boolean): Promise<'break' | 'continue'>;
+    handleRateLimit(currentModel: string, hasMoreModels: boolean, signal?: AbortSignal): Promise<'break' | 'continue' | 'aborted'>;
     isKeylessLocalEndpoint(endpoint: string): boolean;
     isLocalEndpoint(endpoint: string): boolean;
     /**
@@ -228,6 +229,14 @@ export async function callAIStream(
 
                 const maxRetries = host.resolveMaxRetries(endpoint);
             for (let attempt = 0; attempt < maxRetries; attempt++) {
+                    // 退避/限流等待期间用户可能已取消；signal 已 abort 时再注册监听
+                    // 不会补触发，必须在每次尝试入口主动检查。
+                    if (externalSignal?.aborted) return { content: '', error: 'aborted' };
+                    // 本次尝试已向调用方交付过分片：后续超时/断连禁止再发完整请求，
+                    // 否则供应商侧会重复计费，调用方也可能看到两轮内容。
+                    let attemptDelivered = false;
+                    let attemptContent = '';
+                    let attemptTimedOut = false;
                     let ac: AbortController | null = null;
                     let timer: number | null = null;
 
@@ -238,7 +247,10 @@ export async function callAIStream(
                     }
                     try {
                         ac = new AbortController();
-                        timer = window.setTimeout(() => ac!.abort(), host.resolveTimeout(currentModel, endpoint));
+                        timer = window.setTimeout(() => {
+                            attemptTimedOut = true;
+                            ac!.abort();
+                        }, host.resolveTimeout(currentModel, endpoint));
 
                         const isOllamaNative = requestEndpoint.includes('/api/generate');
 
@@ -283,12 +295,16 @@ export async function callAIStream(
                         // 同 nativeStreamIterator：头部到达后保留空闲超时看门狗，避免读流永久挂起
                         const armIdleTimer = () => {
                             if (timer) window.clearTimeout(timer);
-                            timer = window.setTimeout(() => ac?.abort(), host.resolveTimeout(currentModel, endpoint));
+                            timer = window.setTimeout(() => {
+                                attemptTimedOut = true;
+                                ac?.abort();
+                            }, host.resolveTimeout(currentModel, endpoint));
                         };
                         armIdleTimer();
 
                         if (response.status === 429) {
-                            const rateLimitResult = await host.handleRateLimit(currentModel, fallbackModels.length > triedModels.length);
+                            const rateLimitResult = await host.handleRateLimit(currentModel, fallbackModels.length > triedModels.length, externalSignal);
+                            if (rateLimitResult === 'aborted') return { content: '', error: 'aborted' };
                             if (rateLimitResult === 'break') break;
                             continue;
                         }
@@ -383,6 +399,8 @@ export async function callAIStream(
 
                                     if (update.delta) {
                                         accumulatedContent += update.delta;
+                                        attemptDelivered = true;
+                                        attemptContent = accumulatedContent;
                                         onChunk?.(accumulatedContent, false);
                                     }
                                     if (update.reasoning) {
@@ -480,6 +498,20 @@ export async function callAIStream(
                             log.error(`[小说工坊] ${endpoint} 无法连接，停止重试(流式): ${msg}`);
                             return { content: '', error: `无法连接模型服务（${endpoint}）：${msg}` };
                         }
+                        if (attemptDelivered) {
+                            const msg = errorMessage(error) || 'stream interrupted';
+                            log.warn(`[AiApiStream] ${currentModel} interrupted after partial content; no automatic retry: ${msg}`);
+                            return {
+                                content: attemptContent,
+                                error: `Stream interrupted after ${attemptContent.length} characters; automatic retry was stopped to avoid duplicate billing: ${msg}`,
+                            };
+                        }
+                        if (attemptTimedOut) {
+                            return {
+                                content: '',
+                                error: `Request timed out (model ${currentModel}); result unknown and automatic retry was stopped to avoid duplicate billing`,
+                            };
+                        }
                         if (host.shouldFallback(error, undefined, fallbackModels.length > triedModels.length)) {
                             lastError = errorMessage(error) || '网络错误(流式)';
                             log.info(`[小说工坊] ${currentModel} 网络断联(流式): ${lastError}`);
@@ -490,7 +522,9 @@ export async function callAIStream(
                             const base = AI_RETRY_BACKOFF_MS * Math.pow(2, attempt);
                             const backoff = Math.min(base, 30_000);
                             const jitter = Math.random() * backoff * 0.5;
-                            await new Promise(r => window.setTimeout(r, backoff + jitter));
+                            if (!(await abortableDelay(backoff + jitter, externalSignal))) {
+                                return { content: '', error: 'aborted' };
+                            }
                         } else {
                             lastError = errorMessage(error) || '网络错误(流式)';
                         }
@@ -744,6 +778,8 @@ async function* nativeStreamIterator(
             // 累加后出现重复正文。hasYielded 跨 attempt 存续，永不复位。
             let hasYielded = false;
             for (let attempt = 0; attempt < maxRetries; attempt++) {
+                if (externalSignal?.aborted) return { content: '', error: 'aborted' };
+                let attemptTimedOut = false;
                 let ac: AbortController | null = null;
                 let timer: number | null = null;
 
@@ -754,7 +790,10 @@ async function* nativeStreamIterator(
                 }
                 try {
                     ac = new AbortController();
-                    timer = window.setTimeout(() => ac!.abort(), host.resolveTimeout(currentModel, endpoint));
+                    timer = window.setTimeout(() => {
+                        attemptTimedOut = true;
+                        ac!.abort();
+                    }, host.resolveTimeout(currentModel, endpoint));
 
                     const isOllamaNative = requestEndpoint.includes('/api/generate');
 
@@ -790,12 +829,16 @@ async function* nativeStreamIterator(
                     // reader.read() 会永久挂起（本地 Ollama 排队/卡死时表现为一直「生成中」）。
                     const armIdleTimer = () => {
                         if (timer) window.clearTimeout(timer);
-                        timer = window.setTimeout(() => ac?.abort(), host.resolveTimeout(currentModel, endpoint));
+                        timer = window.setTimeout(() => {
+                            attemptTimedOut = true;
+                            ac?.abort();
+                        }, host.resolveTimeout(currentModel, endpoint));
                     };
                     armIdleTimer();
 
                     if (response.status === 429) {
-                        const rateLimitResult = await host.handleRateLimit(currentModel, fallbackModels.length > triedModels.length);
+                        const rateLimitResult = await host.handleRateLimit(currentModel, fallbackModels.length > triedModels.length, externalSignal);
+                        if (rateLimitResult === 'aborted') return { content: '', error: 'aborted' };
                         if (rateLimitResult === 'break') break;
                         continue;
                     }
@@ -961,6 +1004,12 @@ async function* nativeStreamIterator(
                         if (timer) { window.clearTimeout(timer); timer = null; }
                         throw error;
                     }
+                    if (attemptTimedOut) {
+                        return {
+                            content: '',
+                            error: `Request timed out (model ${currentModel}); result unknown and automatic retry was stopped to avoid duplicate billing`,
+                        };
+                    }
 
                     // 认证失败不进入重试（重试只会重复 401）
                     if (error instanceof AIAuthError) {
@@ -982,7 +1031,9 @@ async function* nativeStreamIterator(
                         const base = AI_RETRY_BACKOFF_MS * Math.pow(2, attempt);
                         const backoff = Math.min(base, 30_000);
                         const jitter = Math.random() * backoff * 0.5;
-                        await new Promise(r => window.setTimeout(r, backoff + jitter));
+                        if (!(await abortableDelay(backoff + jitter, externalSignal))) {
+                            return { content: '', error: 'aborted' };
+                        }
                     } else {
                         lastError = error instanceof Error ? error.message : String(error);
                     }

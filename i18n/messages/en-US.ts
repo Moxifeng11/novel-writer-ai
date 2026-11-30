@@ -1137,6 +1137,10 @@ export const enUS: MessageTree = {
             unsupported: 'Unsupported attachment type',
             noProject: 'Please open a project first',
         },
+        api: {
+            timeoutUnknown: 'Request timed out (model {model}); result unknown and automatic retry was stopped to avoid duplicate billing',
+            streamInterrupted: 'Stream interrupted after {chars} characters; automatic retry was stopped to avoid duplicate billing: {detail}',
+        },
         conn: {
             endpointEmpty: 'API endpoint is empty or malformed',
             endpointInvalid: 'API endpoint is not a valid URL',
@@ -4148,6 +4152,8 @@ export const enUS: MessageTree = {
             denyUnreadable: "Unable to read the selected fan fiction settings",
             denyExists: "The project already exists; confirmation is required to overwrite",
             denyCancelled: "The user cancelled overwriting the existing project",
+            denyOverwriteBackup: "Failed to back up the existing project; overwrite was aborted (the original project was not deleted)",
+            overwriteRestoreFailed: "The existing project was backed up to “{path}”, but automatic restore failed. Please rename it back manually",
             denyNoTemplates: "No template files found in the template folder",
             guideModeFailed: "Failed to write the creation mode guide (project structure is unaffected)",
             guideStructureFailed: "Failed to write the story structure guide (project structure is unaffected)",
@@ -4164,6 +4170,7 @@ export const enUS: MessageTree = {
         invalidChars: "Project name may only contain Chinese characters, letters, digits, underscores and hyphens",
         reservedDir: "“{name}” is a reserved system folder and cannot be used as a project name",
         windowsReserved: "“{name}” is a reserved Windows name and cannot be used as a project name",
+        underscorePrefix: "Project name cannot start with an underscore (reserved for internal folders)",
         duplicate: "Project “{name}” already exists, please choose another name",
     },
     story: {

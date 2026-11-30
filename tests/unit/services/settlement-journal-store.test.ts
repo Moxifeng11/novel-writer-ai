@@ -40,6 +40,30 @@ describe('SettlementJournalStore', () => {
             ._seedFile(`${PROJECT}/04-项目总控/事务/结算回滚-第3章.json`, '{坏');
         expect(await store.load('第3章')).toBeNull();
     });
+
+    it('已提交日志只清理、不回滚', async () => {
+        const { store } = make();
+        await store.save('第5章', [{ kind: 'whole-file-before', path: `${PROJECT}/a.md`, before: '旧内容' }]);
+        await store.markCommitted('第5章');
+
+        expect(await store.load('第5章')).toBeNull();
+        expect(await store.listPending()).toEqual([]);
+    });
+
+    it('越界路径的日志不加载，并改名 .invalid 留档', async () => {
+        const { app, store } = make();
+        const journalPath = `${PROJECT}/04-项目总控/事务/结算回滚-第4章.json`;
+        (app.vault as unknown as { _seedFile(p: string, c: string): unknown })._seedFile(journalPath, JSON.stringify({
+            version: 1,
+            chapterName: '第4章',
+            startedAt: Date.now(),
+            entries: [{ kind: 'whole-file-before', path: '../../../外部.md', before: '旧内容' }],
+        }));
+
+        expect(await store.load('第4章')).toBeNull();
+        expect(await app.vault.adapter.exists(`${journalPath}.invalid`)).toBe(true);
+        expect(await app.vault.adapter.exists(journalPath)).toBe(false);
+    });
 });
 
 describe('SettlementJournal 快照', () => {

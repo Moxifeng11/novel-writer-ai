@@ -6,7 +6,7 @@
  */
 
 import { App, Modal, Notice, Setting, TFile, type DropdownComponent } from 'obsidian';
-import { isChapterSettledText } from '@/shared/chapter-status';
+import { isChapterSettledText, isChapterWrittenRecord } from '@/shared/chapter-status';
 import type NovelWriterPlugin from '@/main';
 import {
     compileManuscript,
@@ -35,6 +35,7 @@ import { listProjectIds } from '@/shared/project-catalog';
 import { readPreResearchData } from '@/shared/pre-research';
 import { buildPlatformPackage, type PlatformPackageInfo } from '@/shared/platform-export';
 import { countCjkChars } from '@/shared/word-count';
+import { markFlowExported } from './full-writer/creation-flow-state';
 
 const log = createLogger('ExportManuscriptModal');
 
@@ -433,10 +434,18 @@ export class ExportManuscriptModal extends Modal {
         let skippedEmptyUnits = 0;
         if (writtenOnly) {
             const split = splitUnitsByBody(unitsForCheck);
-            exportChapters = split.nonEmptyIndexes.map(index => chapters[index]);
-            skippedEmptyUnits = split.emptyLabels.length;
+            // 短篇/剧本骨架本身有「本节目标」等文本，不能只按空正文判断；
+            // 与导出前检查统一按 status 过滤，避免把 pending 骨架导出成「已写」。
+            const indexes = this.creationMode === 'long'
+                ? split.nonEmptyIndexes
+                : split.nonEmptyIndexes.filter(index => {
+                    const chapter = chapters[index] as { status?: string; content: string };
+                    return isChapterWrittenRecord(chapter.status, true, chapter.content.length);
+                });
+            exportChapters = indexes.map(index => chapters[index]);
+            skippedEmptyUnits = chapters.length - indexes.length;
             if (exportChapters.length === 0) {
-                new Notice(`⚠️ 没有已写正文可导出（已跳过 ${skippedEmptyUnits} 个空${this.unitLabel}）`);
+                new Notice(`⚠️ 没有已写正文可导出（已跳过 ${skippedEmptyUnits} 个空/未完成${this.unitLabel}）`);
                 return;
             }
         }
@@ -617,7 +626,9 @@ export class ExportManuscriptModal extends Modal {
             label: `导出 ${this.format.toUpperCase()}`,
             detail: `${chapterCount} ${this.unitLabel} / ${wordCount} 字${emptyNote}`,
         });
-        // 流程页用它标记「导出阶段完成」；只在真正成功时回调，取消/失败不算
+        // 不只依赖调用方回调：命令面板/快捷工具直接 new 本弹窗时也必须标记导出完成，
+        // 否则流程页永远显示「未导出」并诱导重复导出。
+        markFlowExported(this.project);
         this.options.onExported?.();
         this.close();
     }

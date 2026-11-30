@@ -78,6 +78,25 @@ describe('短篇/剧本独立内容结构', () => {
         expect(listModeUnits(scriptApp as never, '剧本A', 'script')[0].unitName).toBe('第1集');
     });
 
+    it('带标题/第0/第1000的单元也能扫描，不会被另建同章文件', () => {
+        const app = fakeApp([
+            { path: '短篇A/短篇创作/03-正文/第3节 开端.md', name: '第3节 开端.md', content: 'x', title: '开端' },
+            { path: '短篇A/短篇创作/03-正文/第1000节_尾声.md', name: '第1000节_尾声.md', content: 'y' },
+            { path: '短篇A/短篇创作/03-正文/第0节.md', name: '第0节.md', content: 'z' },
+        ]);
+        expect(listModeUnits(app as never, '短篇A', 'short').map(u => u.number)).toEqual([0, 3, 1000]);
+    });
+
+    it('legacy 带标题的章节文件也能被识别', () => {
+        const app = fakeApp([
+            { path: '短篇B/03-大纲与章节/正文/第1卷/第1章_开端_正文.md', name: '第1章_开端_正文.md', content: 'x' },
+        ]);
+        const units = listModeUnits(app as never, '短篇B', 'short');
+        expect(units).toHaveLength(1);
+        expect(units[0].number).toBe(1);
+        expect(units[0].legacy).toBe(true);
+    });
+
     it('导出收集按模式正文生成章节结构', async () => {
         const app = fakeApp([
             { path: '短篇A/短篇创作/03-正文/第01节.md', name: '第01节.md', content: '# 第1节\n正文', title: '开场' },

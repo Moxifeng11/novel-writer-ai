@@ -28,6 +28,8 @@ export interface SettleContext {
     chapName: string;
     /** 章节正文（用于 V2 关系状态解析） */
     bodyText: string;
+    /** 结算回写命中的正文路径（附加步骤失败时用于撤销 settled） */
+    bodyFilePath?: string;
     /** 分析报告原文（V2 关系解析需要） */
     report: string;
     /** 调用方传入选项（强制揭示等） */

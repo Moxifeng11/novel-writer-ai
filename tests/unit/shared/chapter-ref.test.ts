@@ -32,6 +32,9 @@ describe('chapter-ref — 区间与多章', () => {
     it('区间展开为连续章号', () => {
         expect(parseChapterRange('第6-8章').nums).toEqual([6, 7, 8]);
         expect(parseChapterRange('第6至8章').nums).toEqual([6, 7, 8]);
+        // 两端都带「章」或「第」：旧正则只取到起始章
+        expect(parseChapterRange('第10章-第20章').nums).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+        expect(parseChapterRange('第10章 至 第20章').nums).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
     });
 
     it('顿号列表去重排序', () => {

@@ -99,6 +99,54 @@ describe('callAI — 外部取消语义（取消优先于断联回退）', () =>
         }
     });
 
+    it('退避等待期间取消：不再发起下一次请求', async () => {
+        let fetchCalls = 0;
+        vi.stubGlobal('fetch', () => {
+            fetchCalls++;
+            // 非断连类错误：进入同模型指数退避，而不是立刻切模型
+            return Promise.reject(new Error('socket hang up'));
+        });
+
+        try {
+            const client = makeClient();
+            const ac = new AbortController();
+            // 首次请求立即失败，退避窗口内取消
+            setTimeout(() => ac.abort(), 20);
+
+            const result = await client.callAI('sys', 'user', 'test-model', 0.7, 64, { signal: ac.signal });
+
+            expect(result.error).toBe('aborted');
+            expect(fetchCalls).toBe(1);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('内部超时后不自动重试/切模型（结果未知，避免重复计费）', async () => {
+        let fetchCalls = 0;
+        vi.stubGlobal('fetch', (_url: string, init: { signal?: AbortSignal }) => {
+            fetchCalls++;
+            return new Promise((_resolve, reject) => {
+                const rejectAsAbort = () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+                const signal = init?.signal;
+                if (signal?.aborted) return rejectAsAbort();
+                signal?.addEventListener('abort', rejectAsAbort, { once: true });
+            });
+        });
+
+        try {
+            const client = makeClient();
+            (client as unknown as { resolveTimeout: () => number }).resolveTimeout = () => 10;
+
+            const result = await client.callAI('sys', 'user', 'test-model', 0.7, 64);
+
+            expect(fetchCalls).toBe(1);
+            expect(result.error).toMatch(/timed out|请求超时/);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('未取消时 AbortError 仍按断联处理（保留超时/断联切模型语义）', async () => {
         let fetchCalls = 0;
         vi.stubGlobal('fetch', () => {

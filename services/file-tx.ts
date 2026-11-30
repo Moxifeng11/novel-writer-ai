@@ -142,6 +142,17 @@ export class FileTxService {
                 continue;
             }
             if (needsRollback(journal)) {
+                // 崩溃后、下次启动恢复前，用户/同步工具可能已经改了同一文件。
+                // 旧实现无条件用 before 覆盖，会把用户新内容吞掉；先逐文件比对
+                // 「磁盘当前内容」与日志记录的 after，任一冲突则整单不执行。
+                const conflicts = await this.findRollbackConflicts(journal);
+                if (conflicts.length > 0) {
+                    log.warn('FileTx rollback skipped: external changes detected; journal kept as .conflict:', journal.id, conflicts);
+                    await adapter.rename(journalPath, `${journalPath}.conflict`).catch((error) => {
+                        log.warn('Failed to rename conflicting FileTx journal; original kept:', journalPath, error);
+                    });
+                    continue;
+                }
                 log.warn('回滚中断事务:', describeJournal(journal));
                 await this.rollback(journal);
                 recovered += 1;
@@ -171,6 +182,41 @@ export class FileTxService {
             if (path.includes('\0') || path.split('/').some(segment => segment === '..' || segment === '.')) return false;
             return true;
         });
+    }
+
+    /**
+     * 找出「磁盘内容既不是 after 也不是 before」的文件。
+     *
+     * 这些文件在崩溃后被外部改过，回滚会覆盖用户新内容；调用方应整单放弃。
+     *
+     * @param journal - 待回滚事务
+     * @returns 冲突路径；无冲突返回空数组
+     */
+    private async findRollbackConflicts(journal: FileTxJournal): Promise<string[]> {
+        const conflicts: string[] = [];
+        for (const op of journal.ops) {
+            let current: string | null;
+            try {
+                current = await this.readCurrent(op.path);
+            } catch (error) {
+                log.warn('Failed to read FileTx target; treating as conflict:', op.path, error);
+                conflicts.push(`${op.path} (read failed)`);
+                continue;
+            }
+            // 已是 after：事务写入了该文件，回滚安全；已是 before 或两边都不存在：无需回滚。
+            if (current === op.content) continue;
+            if (current === op.before) continue;
+            if (op.before === null && current === null) continue;
+            conflicts.push(op.path);
+        }
+        return conflicts;
+    }
+
+    /** 读取磁盘当前内容（不存在返回 null）；统一走 adapter，避免 vault 缓存掩盖外部修改。 */
+    private async readCurrent(path: string): Promise<string | null> {
+        const adapter = this.app.vault.adapter;
+        if (!(await adapter.exists(path))) return null;
+        return adapter.read(path);
     }
 
     /** 读取文件原内容（不存在返回 null）。非 .md 走 adapter，与既有写入口径一致。 */

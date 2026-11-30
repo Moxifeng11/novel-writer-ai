@@ -531,12 +531,22 @@ export function createBodyWriterUnitFilePort(
             return app.vault.read(file);
         },
         write: async (path: string, content: string) => {
+            // 单元文件是 `第01节.md` / `第01集.md`：不传章身份时 BodyWriter
+            // 既不会做覆盖前版本备份，也会把骨架里的 `# 第1节` 标题剥掉不补回。
+            const unitMatch = path.match(/第(\d+)(节|集)/);
+            const chapterNum = unitMatch ? parseInt(unitMatch[1], 10) : undefined;
+            const chapterLabel = unitMatch ? unitMatch[2] : (options.mode === 'short' ? '节' : '集');
             await writer.write({
                 path,
                 raw: content,
                 writingMode: 'unit',
                 project: options.project,
                 naturalize: options.mode === 'short',
+                ...(chapterNum !== undefined ? {
+                    chapterNum,
+                    chapterName: `第${chapterNum}${chapterLabel}`,
+                    chapterLabel,
+                } : {}),
             });
         },
         updateFrontmatter: async (path: string, patch: Record<string, unknown>) => {

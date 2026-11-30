@@ -1140,6 +1140,10 @@ export const zhCN: MessageTree = {
             unsupported: '不支持的附件类型',
             noProject: '请先打开一个项目',
         },
+        api: {
+            timeoutUnknown: '请求超时（模型 {model}，结果未知；已停止自动重试以避免重复计费）',
+            streamInterrupted: '流式响应中断（已收到 {chars} 字，未自动重试以免重复计费）：{detail}',
+        },
         conn: {
             endpointEmpty: 'API 端点为空或格式无效',
             endpointInvalid: 'API 端点不是合法 URL',
@@ -4151,6 +4155,8 @@ export const zhCN: MessageTree = {
             denyUnreadable: '无法读取所选同人设定',
             denyExists: '项目已存在，需要确认是否覆盖',
             denyCancelled: '用户取消覆盖已有项目',
+            denyOverwriteBackup: '旧项目备份改名失败，已中止覆盖（原项目未删除）',
+            overwriteRestoreFailed: '旧项目已备份到「{path}」，自动恢复失败，请手动改回',
             denyNoTemplates: '未找到「元文件」下的模板文件',
             guideModeFailed: '创作模式指南写入失败（不影响项目结构）',
             guideStructureFailed: '故事结构指南写入失败（不影响项目结构）',
@@ -4167,6 +4173,7 @@ export const zhCN: MessageTree = {
         invalidChars: '项目名只能包含中文、字母、数字、下划线、连字符',
         reservedDir: '「{name}」是系统保留目录，不能作为项目名',
         windowsReserved: '「{name}」是 Windows 保留名，不能作为项目名',
+        underscorePrefix: '项目名不能以下划线开头（下划线目录保留给插件内部使用）',
         duplicate: '项目「{name}」已存在，请换一个名称',
     },
     story: {

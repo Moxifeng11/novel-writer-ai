@@ -16,6 +16,7 @@ import {
     CANON_BOOK_PREFIX,
     CANON_DIMENSION,
     canonBookIdFor,
+    canonVectorStorageId,
     isCanonBookId,
     projectPathFromCanonBookId,
     isIndexableCanonSource,
@@ -61,6 +62,14 @@ describe('canon 虚拟书 bookId 约定', () => {
         expect(isCanonBookId('长篇小说/书A')).toBe(false);
         expect(projectPathFromCanonBookId('canon:长篇小说/书A')).toBe('长篇小说/书A');
         expect(projectPathFromCanonBookId('长篇小说/书A')).toBe('');
+    });
+
+    it('向量文件名是单段 Windows 安全标识，且跨会话稳定', () => {
+        const id = canonVectorStorageId('canon:长篇小说/书A');
+        expect(id).toMatch(/^canon_[0-9a-f]{8}$/);
+        expect(id).not.toMatch(/[\\/:*?"<>|]/);
+        expect(canonVectorStorageId('canon:长篇小说/书A')).toBe(id);
+        expect(canonVectorStorageId('canon:另一本书')).not.toBe(id);
     });
 });
 

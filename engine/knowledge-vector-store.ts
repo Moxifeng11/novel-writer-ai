@@ -15,6 +15,7 @@ import { filterRetrievalResults, filterRetrievalResultsByScope, type RetrievalFi
 import { createLogger } from '@/shared/logger';
 import { withWriteLock, KNOWLEDGE_VECTOR_STATE_LOCK } from '@/shared/write-lock';
 import { reconcileVectorBooks, summarizeVectorReconcile, type VectorReconcileReport } from './knowledge-vector-reconcile';
+import { canonVectorStorageId, isCanonBookId } from './canon-vector-indexer';
 import { extractKeywordTokens, keywordOverlapRatio } from '@/shared/keyword-tokens';
 import {
     KNOWLEDGE_SEMANTIC_CANDIDATE_FACTOR,
@@ -150,7 +151,10 @@ export class KnowledgeVectorStore {
     }
 
     private getBookFilePath(bookId: string): string {
-        return `${this.getVectorsDir()}/${bookId}.json`;
+        // canon bookId 形如 `canon:项目/路径`，含 Windows 非法字符与路径分隔符；
+        // 存储层改用稳定哈希文件名，真实 bookId 仍写在文件内容里。
+        const storageId = isCanonBookId(bookId) ? canonVectorStorageId(bookId) : bookId;
+        return `${this.getVectorsDir()}/${storageId}.json`;
     }
 
     private getIndexFilePath(): string {
@@ -299,11 +303,25 @@ export class KnowledgeVectorStore {
      */
     private async listDiskVectorIds(): Promise<string[]> {
         try {
-            const files = await this.getFS().listFiles(this.getVectorsDir());
-            return files
-                .map(f => f.name)
-                .filter(name => name.endsWith('.json') && name !== 'index.json')
-                .map(name => name.slice(0, -'.json'.length));
+            const fs = this.getFS();
+            const files = await fs.listFiles(this.getVectorsDir());
+            const ids: string[] = [];
+            for (const file of files) {
+                if (!file.name.endsWith('.json') || file.name === 'index.json') continue;
+                // canon 等书的文件名是稳定哈希，不能从 basename 反推 bookId；
+                // 以文件内容里的 bookId 为准，读失败才退回文件名。
+                try {
+                    const data = JSON.parse(await fs.read(file.path)) as { bookId?: unknown };
+                    if (typeof data.bookId === 'string' && data.bookId) {
+                        ids.push(data.bookId);
+                        continue;
+                    }
+                } catch {
+                    // silent-ok: 坏文件仍需出现在对账里，由调用方决定是否清理
+                }
+                ids.push(file.name.slice(0, -'.json'.length));
+            }
+            return ids;
         } catch {
             return [];
         }
@@ -496,10 +514,16 @@ export class KnowledgeVectorStore {
                     // 这里只跳过加载，不删文件：用户可能只是临时移走了书目录。
                     // 存活判定优先按 bookId：改名只改目录名、bookId 不变，
                     // 用 bookName 拼目录会把改名后的整本向量误判为孤儿，重启后检索永久为空。
-                    const alive = data.bookId && this.isBookAlive
-                        ? await this.isBookAlive(data.bookId)
-                        : undefined;
-                    const orphanByDir = alive === undefined
+                    // canon 是虚拟书，不在知识库 books 索引里；若走 hasBook 会被判死，
+                    // 即使文件存在也永远加载不到。
+                    const canon = isCanonBookId(data.bookId);
+                    const alive = canon
+                        ? true
+                        : data.bookId && this.isBookAlive
+                            ? await this.isBookAlive(data.bookId)
+                            : undefined;
+                    const orphanByDir = !canon
+                        && alive === undefined
                         && kbRootExists
                         && !!data.bookName
                         && !(await fs.exists(kbBookDir(data.bookName, this.baseDir)));

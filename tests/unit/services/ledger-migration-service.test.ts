@@ -21,19 +21,23 @@ const make = () => {
     vault._seedFile(`${project}/02-时间线与伏笔/时间线看板.md`, TIMELINE);
     vault._seedFile(`${project}/02-时间线与伏笔/伏笔库.md`, FORESHADOW);
     let n = 0;
+    let allocations = 0;
     const service = new LedgerMigrationService(app, async type => {
+        allocations += 1;
         n += 1;
         return type === 'timeline' ? `EVT-000${n}` : `FSH-000${n}`;
     });
-    return { app, vault, project, service };
+    return { app, vault, project, service, allocations: () => allocations };
 };
 
 describe('LedgerMigrationService', () => {
-    it('dry-run 只返回计划不写盘', async () => {
-        const { service, project, vault } = make();
+    it('dry-run 只返回计划不写盘，也不分配 ID', async () => {
+        const { service, project, vault, allocations } = make();
         const result = await service.migrate(project, true);
         expect(result.dryRun).toBe(true);
         expect(result.cards).toEqual([]);
+        // ID 分配会写 ID登记表：dry-run 必须零副作用
+        expect(allocations()).toBe(0);
         // dry-run 不产生任何新文件（只应存在初始的两份台账）
         expect(vault.getFiles().filter(file => file.extension === 'md')).toHaveLength(2);
     });

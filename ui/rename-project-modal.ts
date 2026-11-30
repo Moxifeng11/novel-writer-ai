@@ -28,7 +28,8 @@ export class RenameProjectModal extends Modal {
         private onRenamed?: (newProject: string) => void,
     ) {
         super(app);
-        this.value = project;
+        // 输入框只编辑显示名；项目标识可能是 `短篇小说/旧名` 完整路径
+        this.value = projectDisplayName(project);
     }
 
     /**
@@ -93,7 +94,8 @@ export class RenameProjectModal extends Modal {
                 new Notice(`✅ 项目已重命名为「${newName}」`);
             }
             this.close();
-            this.onRenamed?.(newName);
+            // 回调消费方把它当项目 ID（引擎激活/缓存失效），必须传新完整路径
+            this.onRenamed?.(result.newProject);
         } catch (e) {
             log.error('[RenameProjectModal] 重命名失败:', e);
             new Notice(`⚠️ 重命名失败：${e instanceof Error ? e.message : String(e)}`, 8000);

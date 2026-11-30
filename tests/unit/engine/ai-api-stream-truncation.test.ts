@@ -116,6 +116,25 @@ describe('callAIStream：截断不得当成功（缺陷①）', () => {
         expect(onChunk).toHaveBeenLastCalledWith('半截', true);
     });
 
+    it('已交付分片后 socket 中断：不再自动重试，返回部分内容 + 明确错误', async () => {
+        let fetchCalls = 0;
+        vi.stubGlobal('fetch', vi.fn(async () => {
+            fetchCalls++;
+            return brokenAfterFirstChunk([
+                'data: {"choices":[{"delta":{"content":"半截正文"}}]}\n\n',
+            ]);
+        }));
+        const onChunk = vi.fn();
+
+        const result = await callAIStream(makeHost(), 'sys', 'user', 'test-model', 0.7, 4096, onChunk);
+
+        // 旧实现会以同一模型重发 3 次，供应商侧重复计费
+        expect(fetchCalls).toBe(1);
+        expect(result.content).toBe('半截正文');
+        expect(result.error).toMatch(/automatic retry was stopped|未自动重试/);
+        expect(onChunk).toHaveBeenCalledWith('半截正文', false);
+    });
+
     it('正常路径不误伤：finish_reason + [DONE] → 成功返回（回归锁）', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
             'data: {"choices":[{"delta":{"content":"晨星"}}]}\n\n',

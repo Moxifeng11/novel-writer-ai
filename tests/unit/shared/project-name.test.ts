@@ -14,6 +14,11 @@ describe('project-name', () => {
         expect(validateProjectName('CON').valid).toBe(false);
     });
 
+    it('拒绝下划线开头（目录会被当作插件内部目录隐藏）', () => {
+        expect(validateProjectName('_我的书').valid).toBe(false);
+        expect(validateProjectName('Novel_01').valid).toBe(true);
+    });
+
     it('拒绝重复项目名', () => {
         const result = validateProjectName('长夜', ['长夜']);
         expect(result.valid).toBe(false);

@@ -38,6 +38,7 @@ import { PreResearchModal } from './pre-research-modal';
 import { ModeDocumentModal } from './mode-document-modal';
 import { ExportManuscriptModal } from './export-manuscript-modal';
 import { listModeUnits, modeUnitLabel } from '@/shared/mode-content';
+import { isChapterWrittenRecord } from '@/shared/chapter-status';
 import type { CreationMode } from '@/shared/creation-mode';
 import { InterventionController } from './full-writer/intervention-controller';
 import type { WizardViewAccess } from './full-writer/wizard-view-access';
@@ -1116,6 +1117,14 @@ export class FullWriterView extends ItemView {
             void this.handleBodyWritten(payload?.path || '', true);
         }));
 
+        // 采用待确认正文同样是整体替换：旧 QC/分析/结算结论必须失效
+        this.registerEvent((this.app.workspace as unknown as {
+            on(name: string, callback: (data?: unknown) => void): EventRef;
+        }).on('novel-writer:body-adopted', (data) => {
+            const payload = data as { path?: string } | undefined;
+            void this.handleBodyWritten(payload?.path || '', true);
+        }));
+
         // 大纲树保存场景卡后：当前章正文及下游全部失效，避免界面仍显示已完成
         this.registerEvent((this.app.workspace as unknown as {
             on(name: string, callback: (data?: unknown) => void): EventRef;
@@ -1392,29 +1401,52 @@ export class FullWriterView extends ItemView {
     // 步骤运行上下文
     // ============================================================
     private _makeStepRunCtx(): StepRunCtx {
+        // 章身份在 run 开始时快照：切章只做协作式 abort，不等待在途任务；
+        // 若保存/实体回写在这里重新读 this.*，旧章结果会写进新章目录。
+        const runProject = this.project;
+        const runChapDir = this.chapDir;
+        const runChapterName = this.chapterName;
+        const runVolume = this.volume;
+        const runChapterNum = this.chapterNum;
+        const stillSameChapter = () =>
+            this.project === runProject
+            && this.chapDir === runChapDir
+            && this.chapterName === runChapterName
+            && this.volume === runVolume
+            && this.chapterNum === runChapterNum;
         return {
             stepResults: this.stepResults,
             stepCompleted: this.chapterStateManager.stepCompleted,
             stepMeta: {},
             currentStepIndex: this.chapterStateManager.currentStepIndex,
-            setCurrentStepIndex: (v: number) => { this.chapterStateManager.currentStepIndex = v; },
+            setCurrentStepIndex: (v: number) => {
+                if (stillSameChapter()) this.chapterStateManager.currentStepIndex = v;
+            },
             tabContent: this.tabContent,
             systemPromptEl: this.systemPromptEl,
             userPromptEl: this.userPromptEl,
             temperatureSlider: this.temperatureSlider,
-            chapDir: this.chapDir,
-            chapterName: this.chapterName,
-            volume: this.volume,
-            chapterNum: this.chapterNum,
-            project: this.project,
+            chapDir: runChapDir,
+            chapterName: runChapterName,
+            volume: runVolume,
+            chapterNum: runChapterNum,
+            project: runProject,
             defaultWordCount: this.plugin.settings.defaultWordCount,
             vars: this.vars,
             isLoading: this.isLoading,
-            buildTemplateVars: () => this.buildTemplateVars(),
+            buildTemplateVars: () => this.buildTemplateVars({
+                project: runProject,
+                chapterName: runChapterName,
+                chapterNum: runChapterNum,
+                volume: runVolume,
+                chapDir: runChapDir,
+            }),
             saveStepResult: (key, content, meta) =>
-                this.stepRunner.saveStepResult(key, content, this.chapDir, this.chapterName, this.volume, meta),
+                this.stepRunner.saveStepResult(key, content, runChapDir, runChapterName, runVolume, meta),
             renderInContainer: (c) => this.renderInContainer(c),
-            refreshAfterStep: () => this.refreshAfterStep(),
+            refreshAfterStep: () => {
+                if (stillSameChapter()) this.refreshAfterStep();
+            },
             setIsLoading: (v) => {
                 this.isLoading = v;
                 if (!v) this.stepAbortController = null;
@@ -1424,10 +1456,17 @@ export class FullWriterView extends ItemView {
                 return this.stepAbortController;
             },
             refreshWorkspace: () => {},
-            invalidateSteps: (keys, markStale) => this.chapterStateManager.invalidateSteps(keys, markStale),
+            invalidateSteps: (keys, markStale) => {
+                // 共享状态已切到新章时，旧章结果不得污染新章的步骤完成态
+                if (stillSameChapter()) this.chapterStateManager.invalidateSteps(keys, markStale);
+            },
 
             // ✅ v1.6.0 实体状态追踪：步骤完成后回调
             onStepComplete: async (stepKey: string, content: string) => {
+                if (!stillSameChapter()) {
+                    log.info(`[FullWriter] step ${stepKey} finished after chapter switch; skip UI state writeback (result saved with old chapter snapshot)`);
+                    return;
+                }
                 // v6.0: 统一更新步骤状态（走结构化校验，更新 stepLevels/stepMissing/stepCompleted）
                 this.chapterStateManager.updateStepState(stepKey, content);
 
@@ -1591,6 +1630,7 @@ export class FullWriterView extends ItemView {
             title: unit.title,
             status: unit.status,
             file: unit.file,
+            written: isChapterWrittenRecord(unit.status, !!unit.file, unit.file?.stat?.size ?? 0),
         }));
         this.projectSelectorController.showAllChapters(project, units, modeUnitLabel(mode));
     }
@@ -1888,16 +1928,27 @@ export class FullWriterView extends ItemView {
     // ============================================================
     // 构建模板变量
     // ============================================================
-    /** 构建模板变量：委托 full-writer/template-vars-builder（D 阶段外迁）。 */
-    private async buildTemplateVars(): Promise<Record<string, string>> {
+    /**
+     * 构建模板变量：委托 full-writer/template-vars-builder（D 阶段外迁）。
+     *
+     * @param identity - 步骤运行快照；缺省读当前界面状态（普通单步）
+     * @returns 模板变量
+     */
+    private async buildTemplateVars(identity?: {
+        project?: string;
+        chapterName?: string;
+        chapterNum?: number;
+        volume?: string;
+        chapDir?: string;
+    }): Promise<Record<string, string>> {
         return buildTemplateVarsExternal({
             app: this.app,
             plugin: this.plugin,
-            project: this.project,
-            chapterName: this.chapterName,
-            chapterNum: this.chapterNum,
-            volume: this.volume,
-            chapDir: this.chapDir,
+            project: identity?.project ?? this.project,
+            chapterName: identity?.chapterName ?? this.chapterName,
+            chapterNum: identity?.chapterNum ?? this.chapterNum,
+            volume: identity?.volume ?? this.volume,
+            chapDir: identity?.chapDir ?? this.chapDir,
             context: this.context,
             viewVars: this.vars,
             stepResults: this.stepResults,
