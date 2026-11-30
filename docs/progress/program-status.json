@@ -6,7 +6,7 @@
     "version": "4.97.5",
     "tests": {
       "files": 1074,
-      "cases": 11140
+      "cases": 11144
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-30",
+      "group": "G1",
+      "summary": "第 148 轮（完成启下三条）：①CI 发版说明前置检查：release workflow 最前新增 check:release:notes（next.md 已清理、CHANGELOG/发布说明齐全、tag 一致），登记进 STANDARD §三门禁表，纯函数补测试。②发版演练：临时 worktree bump 4.98.0-rehearsal 后跑 release:notes:apply → check:changelog → check:release:notes → build → check:release；发现 next.md 的 ## 小节并入 CHANGELOG 被当版本节点的真实缺陷，合并时统一降一级标题（跳过代码围栏）并补测试，复跑全绿后清理 worktree。③LLM 提示重置：识别参数区新增「恢复『启用 LLM 层』确认提示」按钮清除 rememberKey；E2E 验证清除后再开启重新弹确认框。验证：全量 11144 通过 + 3 跳过；preflight EXIT=0；开发仓 E2E 4/4。",
+      "evidence": "25886e69 + scripts/check-release-notes.mjs + scripts/lib/release-notes.mjs + scripts/lib/release-notes.d.mts + scripts/release-notes.mjs + tests/unit/scripts/release-notes.test.ts + .github/workflows/release.yml + docs/STANDARD.md + ui/settings/general-sections.ts + i18n/messages/zh-CN.ts + i18n/messages/en-US.ts + tests/e2e/dev-vault-real-project.spec.ts"
+    },
     {
       "date": "2026-11-30",
       "group": "G1",
