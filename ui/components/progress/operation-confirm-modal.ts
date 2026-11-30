@@ -1,5 +1,5 @@
 import { App, Modal } from 'obsidian';
-import { STORAGE_KEY_PREFIXES } from '@/shared/storage-keys';
+import { STORAGE_KEY_PREFIXES, OPERATION_CONFIRM_REMEMBER_KEYS } from '@/shared/storage-keys';
 import { vaultClear, vaultLoad, vaultSave } from '@/shared/local-storage';
 import { t } from '@/i18n';
 
@@ -78,9 +78,24 @@ export class OperationConfirmModal extends Modal {
 	/**
 	 * 重置"不再提示"偏好
 	 * @param rememberKey - 记忆键
+	 * @param app - 可选 App（测试注入；缺省用全局宿主）
 	 */
-	static resetRemember(rememberKey: string): void {
-		vaultClear(STORAGE_KEY_PREFIXES.operationConfirm + rememberKey);
+	static resetRemember(rememberKey: string, app?: App): void {
+		vaultClear(STORAGE_KEY_PREFIXES.operationConfirm + rememberKey, app);
+	}
+
+	/**
+	 * 重置全部已登记的"不再提示"偏好。
+	 *
+	 * 清单见 `shared/storage-keys.ts::OPERATION_CONFIRM_REMEMBER_KEYS`；
+	 * 新增 rememberKey 必须登记，否则这里会漏清。
+	 *
+	 * @param app - 可选 App（测试注入；缺省用全局宿主）
+	 */
+	static resetAllRemember(app?: App): void {
+		for (const key of OPERATION_CONFIRM_REMEMBER_KEYS) {
+			vaultClear(STORAGE_KEY_PREFIXES.operationConfirm + key, app);
+		}
 	}
 
 	/**

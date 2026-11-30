@@ -9,7 +9,7 @@
  * settings 与 resolveLimits，即可得到该任务真正应使用的模型和预算。
  */
 
-import { resolveProviderSourceType } from './model-source';
+import { resolveProviderSourceType, looksLikeLocalModelName } from './model-source';
 
 import { planTaskBudget, TASK_CATEGORY, type BudgetTier } from './task-budget-engine';
 import { STEP_KEYS } from '@/shared/step-keys';
@@ -237,8 +237,12 @@ export function resolveTaskModel(settings: TaskModelSettings, task: AiTask): str
         case 'quality':
         case 'fingerprint':
             return settings.proModel || settings.defaultModel;
-        case 'deconstruction':
-            return settings.deconstructionEngine?.llmModel || settings.proModel || settings.defaultModel;
+        case 'deconstruction': {
+            // 拆解 LLM 增强必须云端：本地模型回退会让预览显示一个实际不会运行的模型。
+            const llmModel = String(settings.deconstructionEngine?.llmModel || '').trim();
+            if (llmModel && !looksLikeLocalModelName(llmModel)) return llmModel;
+            return settings.proModel || settings.defaultModel;
+        }
         case 'cowrite':
         case 'default':
         default:

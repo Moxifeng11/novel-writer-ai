@@ -691,6 +691,10 @@ test.describe('开发仓真实项目复核', () => {
                 /:\d+(?:\.\d+)?b|ollama|llama|lmstudio|vllm/i.test(`${option.value} ${option.text}`)
             ));
             expect(localOptions).toEqual([]);
+            const providerGroups = await llmSelect.evaluate((el: HTMLSelectElement) => (
+                Array.from(el.querySelectorAll('optgroup')).map(group => group.label)
+            ));
+            expect(providerGroups.length).toBeGreaterThan(0);
             const cloudOption = llmOptions.find(option => option.value.trim().length > 0);
             expect(cloudOption).toBeTruthy();
             await llmSelect.selectOption(cloudOption!.value);
@@ -698,6 +702,17 @@ test.describe('开发仓真实项目复核', () => {
                 const plugin = (window as unknown as { app: any }).app.plugins.plugins['novel-writer-ai'];
                 return plugin.settings.deconstructionEngine?.llmModel === model;
             }, cloudOption!.value, { timeout: 10_000 });
+
+            // 搜索过滤：无匹配词时只剩空选项/当前选择
+            const searchInput = api.locator('.setting-item')
+                .filter({ hasText: '搜索云端模型' }).first().locator('input').first();
+            await searchInput.fill('zzz-not-exist');
+            await api.waitForTimeout(400);
+            const filteredOptions = await llmSelect.evaluate((el: HTMLSelectElement) => (
+                Array.from(el.options).map(option => option.value).filter(Boolean)
+            ));
+            expect(filteredOptions.every(value => value === cloudOption!.value)).toBe(true);
+            await searchInput.fill('');
 
             expect(pageErrors.filter(message => /novel-writer/i.test(message))).toEqual([]);
             await writing.screenshot({ path: 'docs/audits/dev-vault-settings-interaction.png' });

@@ -5,7 +5,7 @@
  * 并把改动持久化到 plugin.settings.deconstructionEngine。
  * 来源：`ui/settings-tab.ts` L2348-2653。
  */
-import { Setting, Notice } from 'obsidian';
+import { Setting, Notice, type DropdownComponent } from 'obsidian';
 import {
     DEFAULT_DECONSTRUCTION_ENGINE_SETTINGS,
     ALL_BREAKDOWN_DIMENSIONS,
@@ -13,7 +13,7 @@ import {
 } from '@/shared/deconstruction-settings';
 import type { DeconstructionEngineSettings } from '@/shared/deconstruction-settings';
 import { OperationConfirmModal } from '@/ui/components/progress';
-import { listCloudLlmModels } from '@/shared/model-source';
+import { listCloudLlmModels, filterCloudModels } from '@/shared/model-source';
 import { SettingsSection } from './section-base';
 import { t } from '@/i18n';
 
@@ -256,15 +256,61 @@ export class DeconstructionSection extends SettingsSection {
 
         const cloudModels = listCloudLlmModels(this.plugin.settings);
         const currentModelIsCloud = cloudModels.some(option => option.model === cfg.llmModel);
+        let modelKeyword = '';
+        let modelDropdown: DropdownComponent | null = null;
+        const renderModelOptions = (): void => {
+            if (!modelDropdown) return;
+            const selectEl = modelDropdown.selectEl;
+            selectEl.empty();
+            selectEl.createEl('option', { value: '', text: t('settings.deconstruction.llmModelNone') });
+            const filtered = filterCloudModels(cloudModels, modelKeyword);
+            const selected = this.getDeconstructionEngineSettings().llmModel;
+            if (selected && !filtered.some(option => option.model === selected)
+                && cloudModels.some(option => option.model === selected)) {
+                // 搜索把当前选择过滤掉时仍保留它，避免下拉视觉上「丢了选择」
+                const currentGroup = selectEl.createEl('optgroup', {
+                    attr: { label: t('settings.deconstruction.llmModelCurrentGroup') },
+                });
+                currentGroup.createEl('option', { value: selected, text: selected });
+            }
+            const byProvider = new Map<string, typeof filtered>();
+            for (const option of filtered) {
+                const list = byProvider.get(option.providerName) ?? [];
+                list.push(option);
+                byProvider.set(option.providerName, list);
+            }
+            for (const [providerName, options] of byProvider) {
+                const group = selectEl.createEl('optgroup', { attr: { label: providerName } });
+                for (const option of options) {
+                    group.createEl('option', { value: option.model, text: option.model });
+                }
+            }
+            if (filtered.length === 0 && modelKeyword) {
+                selectEl.createEl('option', {
+                    value: '',
+                    text: t('settings.deconstruction.llmModelNoMatch'),
+                    attr: { disabled: 'true' },
+                });
+            }
+            modelDropdown.setValue(currentModelIsCloud ? selected : '');
+        };
+
+        new Setting(llmCard)
+            .setName(t('settings.deconstruction.llmModelSearchName'))
+            .setDesc(t('settings.deconstruction.llmModelSearchDesc'))
+            .addText(text => text
+                .setPlaceholder(t('settings.deconstruction.llmModelSearchPlaceholder'))
+                .onChange(value => {
+                    modelKeyword = value;
+                    renderModelOptions();
+                }));
+
         new Setting(llmCard)
             .setName(t('settings.deconstruction.llmModelName'))
             .setDesc(t('settings.deconstruction.llmModelDesc'))
             .addDropdown(dropdown => {
-                dropdown.addOption('', t('settings.deconstruction.llmModelNone'));
-                for (const option of cloudModels) {
-                    dropdown.addOption(option.model, `${option.providerName} · ${option.model}`);
-                }
-                dropdown.setValue(currentModelIsCloud ? cfg.llmModel : '');
+                modelDropdown = dropdown;
+                renderModelOptions();
                 dropdown.onChange(async (value) => {
                     await this.ensureDeconstructionEngineSettingsPersists(s => {
                         s.llmModel = value;
@@ -292,6 +338,51 @@ export class DeconstructionSection extends SettingsSection {
                 text: t('settings.deconstruction.llmNoCloudModels'),
             });
         }
+
+        new Setting(llmCard)
+            .setName(t('settings.deconstruction.llmTestName'))
+            .setDesc(t('settings.deconstruction.llmTestDesc'))
+            .addButton(button => button
+                .setButtonText(t('settings.deconstruction.llmTestBtn'))
+                .onClick(async () => {
+                    const selected = this.getDeconstructionEngineSettings().llmModel;
+                    const option = listCloudLlmModels(this.plugin.settings)
+                        .find(item => item.model === selected);
+                    if (!option) {
+                        new Notice(t('settings.deconstruction.llmNeedCloudModel'), 6000);
+                        return;
+                    }
+                    button.setDisabled(true);
+                    button.setButtonText(t('settings.deconstruction.llmTesting'));
+                    try {
+                        const response = await this.plugin.aiEngine.callAI(
+                            'You are a JSON API. Reply with JSON only; no Markdown, no explanations.',
+                            'Return JSON: {"ok":true,"feature":"llm-enhance-test"}',
+                            option.model,
+                            0.1,
+                            128,
+                            {
+                                endpoint: option.endpoint,
+                                apiKey: option.apiKey,
+                                disableFallback: true,
+                                bypassCache: true,
+                            },
+                        );
+                        if (response.error) throw new Error(response.error);
+                        const text = String(response.content || '').trim();
+                        const jsonText = text.match(/\{[\s\S]*\}/)?.[0];
+                        if (!jsonText) throw new Error(t('settings.deconstruction.llmTestNotJson'));
+                        JSON.parse(jsonText);
+                        new Notice(t('settings.deconstruction.llmTestSuccess', { model: option.model }), 6000);
+                    } catch (error) {
+                        new Notice(t('settings.deconstruction.llmTestFailed', {
+                            error: error instanceof Error ? error.message : String(error),
+                        }), 10000);
+                    } finally {
+                        button.setDisabled(false);
+                        button.setButtonText(t('settings.deconstruction.llmTestBtn'));
+                    }
+                }));
 
         // ── 朱雀人味检测（2026-11-25）──
         // 为什么单独一张卡：它是唯一直接测「人味」的判据，

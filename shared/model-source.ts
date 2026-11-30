@@ -135,3 +135,18 @@ export function listCloudLlmModels(settings: CloudModelSettings): CloudModelOpti
         a.providerName.localeCompare(b.providerName) || a.model.localeCompare(b.model)
     ));
 }
+
+/**
+ * 按关键词过滤云端模型选项（供应商名 + 模型名，大小写不敏感）。
+ *
+ * @param options - 云端模型选项
+ * @param keyword - 搜索词；空串返回原数组
+ * @returns 过滤后的选项
+ */
+export function filterCloudModels(options: CloudModelOption[], keyword: string): CloudModelOption[] {
+    const kw = String(keyword || '').trim().toLowerCase();
+    if (!kw) return options;
+    return options.filter(option => (
+        `${option.providerName} ${option.model}`.toLowerCase().includes(kw)
+    ));
+}

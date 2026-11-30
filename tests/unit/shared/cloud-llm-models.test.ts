@@ -5,7 +5,7 @@
  * 只能列云端 provider 的启用模型，且要排除本地模型名与被禁用模型。
  */
 import { describe, expect, it } from 'vitest';
-import { listCloudLlmModels, looksLikeLocalModelName } from '@/shared/model-source';
+import { filterCloudModels, listCloudLlmModels, looksLikeLocalModelName } from '@/shared/model-source';
 
 const settings = {
     providerKeys: { volc: 'key-volc', openai: 'key-openai' },
@@ -79,5 +79,19 @@ describe('listCloudLlmModels', () => {
         expect(looksLikeLocalModelName('deepseek-v4.1-flash')).toBe(false);
         expect(looksLikeLocalModelName('gpt-4o')).toBe(false);
         expect(looksLikeLocalModelName('claude-sonnet-4.5')).toBe(false);
+    });
+});
+
+describe('filterCloudModels', () => {
+    const models = listCloudLlmModels(settings);
+
+    it('按供应商或模型名过滤（大小写不敏感）', () => {
+        expect(filterCloudModels(models, '火山').map(item => item.model)).toEqual(['deepseek-v4-pro']);
+        expect(filterCloudModels(models, 'GPT').map(item => item.model)).toEqual(['gpt-4o']);
+        expect(filterCloudModels(models, '')).toHaveLength(models.length);
+    });
+
+    it('无匹配返回空数组', () => {
+        expect(filterCloudModels(models, 'not-a-model')).toEqual([]);
     });
 });

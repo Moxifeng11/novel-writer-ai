@@ -266,6 +266,8 @@ describe('DeconstructionSection（拆解引擎分区 · 缺口⑦ 第二期第�
             expect(text).toContain(label);
         }
         expect(text).toContain('↩️ 恢复默认');
+        expect(text).toContain('搜索云端模型');
+        expect(text).toContain('测试 LLM 增强');
     });
 
     it('LLM 增强模型不是云端模型时给出停用提示', () => {

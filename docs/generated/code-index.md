@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 369 | 150251 | 1998 | 1563 | 78% |
 | `services/` | 67 | 19615 | 300 | 207 | 69% |
-| `shared/` | 288 | 58893 | 2488 | 1901 | 76% |
+| `shared/` | 288 | 58925 | 2490 | 1903 | 76% |
 | `core/` | 7 | 3450 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 317 | 116758 | 1213 | 961 | 79% |
+| `ui/` | 317 | 116874 | 1213 | 961 | 79% |
 
 ## 文件清单
 
@@ -612,7 +612,7 @@
 | `shared/mode-unit-outline.ts` | 87 | 2 | 2 |
 | `shared/model-capabilities.ts` | 168 | 11 | 9 |
 | `shared/model-pricing.ts` | 266 | 10 | 6 |
-| `shared/model-source.ts` | 138 | 8 | 3 |
+| `shared/model-source.ts` | 153 | 9 | 4 |
 | `shared/multi-layer-cache.ts` | 556 | 6 | 6 |
 | `shared/narrative-number.ts` | 235 | 8 | 6 |
 | `shared/novel-format.ts` | 457 | 15 | 15 |
@@ -700,7 +700,7 @@
 | `shared/step-frontmatter.ts` | 154 | 5 | 4 |
 | `shared/step-gate.ts` | 112 | 6 | 4 |
 | `shared/step-keys.ts` | 32 | 2 | 1 |
-| `shared/storage-keys.ts` | 50 | 5 | 2 |
+| `shared/storage-keys.ts` | 63 | 6 | 3 |
 | `shared/store/compose.ts` | 64 | 2 | 2 |
 | `shared/store/createStore.ts` | 144 | 2 | 2 |
 | `shared/store/index.ts` | 72 | 1 | 0 |
@@ -717,7 +717,7 @@
 | `shared/tag-taxonomy.ts` | 171 | 8 | 6 |
 | `shared/targeted-revision-model.ts` | 94 | 4 | 2 |
 | `shared/task-budget-engine.ts` | 292 | 13 | 11 |
-| `shared/task-model.ts` | 382 | 19 | 18 |
+| `shared/task-model.ts` | 386 | 19 | 18 |
 | `shared/template-scaffold.ts` | 139 | 3 | 3 |
 | `shared/template-validator.ts` | 941 | 26 | 23 |
 | `shared/text-patch.ts` | 62 | 3 | 2 |
@@ -837,7 +837,7 @@
 | `ui/components/notice-helpers.ts` | 160 | 3 | 3 |
 | `ui/components/progress/index.ts` | 28 | 4 | 0 |
 | `ui/components/progress/loading-overlay.ts` | 205 | 2 | 2 |
-| `ui/components/progress/operation-confirm-modal.ts` | 325 | 2 | 2 |
+| `ui/components/progress/operation-confirm-modal.ts` | 340 | 2 | 2 |
 | `ui/components/progress/progress-bar.ts` | 131 | 2 | 2 |
 | `ui/components/progress/step-list.ts` | 223 | 1 | 1 |
 | `ui/components/progress/task-card.ts` | 273 | 2 | 2 |
@@ -1002,10 +1002,10 @@
 | `ui/settings/api-section.ts` | 1795 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
-| `ui/settings/deconstruction-section.ts` | 427 | 1 | 1 |
+| `ui/settings/deconstruction-section.ts` | 518 | 1 | 1 |
 | `ui/settings/fingerprint-section.ts` | 447 | 1 | 1 |
 | `ui/settings/foreshadow-section.ts` | 294 | 1 | 1 |
-| `ui/settings/general-sections.ts` | 1236 | 5 | 5 |
+| `ui/settings/general-sections.ts` | 1246 | 5 | 5 |
 | `ui/settings/knowledge-section.ts` | 782 | 1 | 1 |
 | `ui/settings/locale-setting.ts` | 55 | 2 | 2 |
 | `ui/settings/mcp-section.ts` | 76 | 1 | 1 |

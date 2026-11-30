@@ -38,6 +38,19 @@ export const LEGACY_STORAGE_KEYS = [
 ] as const;
 
 /**
+ * 操作确认弹窗已使用的 rememberKey 清单。
+ *
+ * 设置页「恢复所有操作确认提示」按此清单清理；新增 rememberKey 时必须登记，
+ * 否则统一重置会漏掉。
+ */
+export const OPERATION_CONFIRM_REMEMBER_KEYS = [
+    'style-distiller-confirm',
+    'force-cancel-deconstruction',
+    'kb-start-deconstruction',
+    'recognition-enable-llm',
+] as const;
+
+/**
  * 项目分桶键：项目名为空时落到 `global`（保证切换项目后能读回）
  *
  * @param prefix - 前缀

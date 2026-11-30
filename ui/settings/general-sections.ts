@@ -691,6 +691,16 @@ export class AboutSection extends SettingsSection {
                     new Notice(t('settings.general.aboutReloadNotice'), 6000);
                 }));
 
+        new Setting(section)
+            .setName(t('settings.general.aboutResetConfirmsName'))
+            .setDesc(t('settings.general.aboutResetConfirmsDesc'))
+            .addButton(button => button
+                .setButtonText(t('settings.general.aboutResetConfirmsBtn'))
+                .onClick(() => {
+                    OperationConfirmModal.resetAllRemember(this.app);
+                    showSuccessNotice(t('settings.general.aboutResetConfirmsDone'), { timeout: 3000 });
+                }));
+
         section.createEl('h4', { text: t('settings.general.aboutUpdateTitle'), cls: 'nw-st-h4--spaced' });
 
         new Setting(section)

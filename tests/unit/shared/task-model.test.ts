@@ -46,6 +46,14 @@ describe('task-model — 任务级模型/预算', () => {
         expect(cfg.maxOutput).toBe(8192);
     });
 
+    it('拆解 llmModel 是本地模型时回退 proModel，不把本地模型当任务模型', () => {
+        const localSettings: TaskModelSettings = {
+            ...settings,
+            deconstructionEngine: { llmModel: 'qwen2.5:7b' },
+        };
+        expect(resolveTaskModel(localSettings, 'deconstruction')).toBe('pro-model');
+    });
+
     it('maxInput 为输出预留余量，且不会超过上下文减输出', () => {
         const cfg = resolveTaskModelConfig(settings, 'planning', limits);
         expect(cfg.maxInput).toBeGreaterThan(0);
