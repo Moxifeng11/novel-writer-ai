@@ -86,7 +86,7 @@ import { BatchCreateModal } from './batch-create-modal';
 import './writing-style-modal';
 import { ChapterOutlineTreeModal } from './chapter-outline-tree-modal';
 import { PolishEditor } from './polish-editor';
-import { WizardChecker } from './wizard-checker';
+import { WizardChecker, type WizardCheckResult } from './wizard-checker';
 import { pjStepDir, SUBDIR_WORLD_ARCH, SUBDIR_CHARS, SUBDIR_LOCS, SUBDIR_FACTIONS, SUBDIR_ITEMS, SUBDIR_WORLDVIEW_FILE, SUBDIR_SETTING_LIB_FILE, SUBDIR_WRITING_STYLE_FILE } from '@/shared/paths';
 import './writing-style-paths';
 import { sortChaptersByNumber, getNextChapter, getProjectCover, getChaptersForProject, deleteProject, updateWritingStyleTemplate, getProjectMeta, type ChapterListEntry } from './project-utils';
@@ -836,6 +836,7 @@ export class FullWriterView extends ItemView {
                 this._rebuildChapDir(project, chapterName, volume, chapterNum),
             cancelActiveRun: () => {
                 this.unitWriterController?.cancelActiveGeneration();
+                this.abortActiveManualStep();
                 if (this.chapterOrchestrator?.isRunning) {
                     this.chapterOrchestrator.cancel();
                     this.executionStore.addEvent({
@@ -1260,6 +1261,8 @@ export class FullWriterView extends ItemView {
                 message: t('fullwriter.switchCancelledJobs'),
             });
         }
+        // 手动单步不在 orchestrator 里，切章也要 abort，避免旧步骤继续跑
+        this.abortActiveManualStep();
 
         await this.parseActiveFile();
 
@@ -1397,6 +1400,13 @@ export class FullWriterView extends ItemView {
         await this.plugin.activateCoWritingView(project, chapter.chapter, chapter.volume || '第1卷', chapterNum);
     }
 
+    /** 取消在途的手动单步：先摘引用再 abort，旧异步步重取仍拿到已取消实例 */
+    private abortActiveManualStep(): void {
+        const ctrl = this.stepAbortController;
+        this.stepAbortController = null;
+        ctrl?.abort();
+    }
+
     // ============================================================
     // 步骤运行上下文
     // ============================================================
@@ -1414,6 +1424,16 @@ export class FullWriterView extends ItemView {
             && this.chapterName === runChapterName
             && this.volume === runVolume
             && this.chapterNum === runChapterNum;
+        // 每个手动步骤捕获自己的 controller：切章取消后旧异步步再取也拿到同一个已 abort 实例，
+        // 不会因 this.stepAbortController 被置空而新建一个未取消的 controller。
+        let manualAbort: AbortController | null = null;
+        const getManualAbort = (): AbortController => {
+            if (!manualAbort) {
+                manualAbort = new AbortController();
+                this.stepAbortController = manualAbort;
+            }
+            return manualAbort;
+        };
         return {
             stepResults: this.stepResults,
             stepCompleted: this.chapterStateManager.stepCompleted,
@@ -1449,12 +1469,12 @@ export class FullWriterView extends ItemView {
             },
             setIsLoading: (v) => {
                 this.isLoading = v;
-                if (!v) this.stepAbortController = null;
+                // 只清本 ctx 捕获的 controller，避免旧异步步清掉新步骤的 controller
+                if (!v && manualAbort && this.stepAbortController === manualAbort) {
+                    this.stepAbortController = null;
+                }
             },
-            getAbortController: () => {
-                if (!this.stepAbortController) this.stepAbortController = new AbortController();
-                return this.stepAbortController;
-            },
+            getAbortController: getManualAbort,
             refreshWorkspace: () => {},
             invalidateSteps: (keys, markStale) => {
                 // 共享状态已切到新章时，旧章结果不得污染新章的步骤完成态
@@ -2807,25 +2827,25 @@ export class FullWriterView extends ItemView {
     // v3.4.9: 向导步骤检测 → WizardChecker 模块委托
     // ============================================================
 
-    private async restoreWizardStepStatus(tab: WizardTab, skipAutoAdvance = false): Promise<void> {
+    private async restoreWizardStepStatus(tab: WizardTab, skipAutoAdvance = false): Promise<WizardCheckResult> {
         return this.wizardChecker.restoreWizardStepStatus(tab, skipAutoAdvance);
     }
 
     /**
-     * 世界观是否完整。
+     * 世界观是否完整（可能触发项目自动改名）。
      *
      * @param project - 项目（路径或对象）
-     * @returns 布尔值
+     * @returns 完整性 + 有效项目路径
      */
-    async checkWorldviewComplete(project: string): Promise<boolean> {
+    async checkWorldviewComplete(project: string): Promise<WizardCheckResult> {
         return this.wizardChecker.checkWorldviewComplete(project);
     }
 
-    private async autoFillWorldviewNames(project: string, file: TFile, content: string): Promise<void> {
+    private async autoFillWorldviewNames(project: string, file: TFile, content: string): Promise<string> {
         return this.wizardChecker.autoFillWorldviewNames(project, file, content);
     }
 
-    private async renameProjectFolder(oldPath: string, newName: string): Promise<void> {
+    private async renameProjectFolder(oldPath: string, newName: string): Promise<string | null> {
         return this.wizardChecker.renameProjectFolder(oldPath, newName);
     }
 

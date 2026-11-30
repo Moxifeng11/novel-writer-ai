@@ -429,9 +429,10 @@ export class StyleDeconstructor {
      * 分析。
      * @param text - 文本内容
      * @param genreConfig - 题材配置
+     * @param signal - 中止信号（可选）
       * @returns StyleAnalysisResult 实例
      */
-    async analyze(text: string, genreConfig?: GenreConfig): Promise<StyleAnalysisResult> {
+    async analyze(text: string, genreConfig?: GenreConfig, signal?: AbortSignal): Promise<StyleAnalysisResult> {
         if (!text || text.length === 0) {
             return this.getEmptyResult();
         }
@@ -493,7 +494,7 @@ export class StyleDeconstructor {
         if (this.llmEnhancer) {
             try {
                 const contextText = LLMEnhancer.buildContextForDimension('style', text, paragraphs);
-                return await this.llmEnhancer.enhanceResult(result, contextText, 'style', resolvedGenreConfig);
+                return await this.llmEnhancer.enhanceResult(result, contextText, 'style', resolvedGenreConfig, signal);
             } catch (e) {
                 log.warn('[StyleDeconstructor] LLM 增强失败，使用纯统计结果', e);
                 return result;
@@ -507,10 +508,11 @@ export class StyleDeconstructor {
      * analyzeWithVector 方法。
      * @param text - 文本内容
      * @param genreConfig - 题材配置
+     * @param signal - 中止信号（可选）
       * @returns StyleAnalysisResult 实例
      */
-    async analyzeWithVector(text: string, genreConfig?: GenreConfig): Promise<StyleAnalysisResult> {
-        const baseResult = await this.analyze(text, genreConfig);
+    async analyzeWithVector(text: string, genreConfig?: GenreConfig, signal?: AbortSignal): Promise<StyleAnalysisResult> {
+        const baseResult = await this.analyze(text, genreConfig, signal);
         await yieldToUI();
 
         if (!this.vectorEnhancer || !text || text.length === 0) {

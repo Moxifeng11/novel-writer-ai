@@ -68,6 +68,8 @@ export interface LLMCallOptions {
      * embedding 是轻量 HTTP 调用、不要求结构化输出。
      */
     localModelRejected?: boolean;
+    /** 取消信号：拆解任务取消时中止在途 LLM 请求 */
+    signal?: AbortSignal;
 }
 
 /**
@@ -95,6 +97,8 @@ export interface LLMEnhanceContext {
     genreConfig?: GenreConfig;
     /** 纯统计结果（可选，LLM 参考 + 降级兜底） */
     existingResult?: unknown;
+    /** 取消信号（与 callOptions.signal 合并） */
+    signal?: AbortSignal;
 }
 
 /** enhanceWithLLM 出参（泛型 T 默认 unknown，调用方可指定具体类型） */
@@ -198,7 +202,11 @@ export class LLMEnhancer {
       * @returns LLMEnhanceResult<T> 实例
      */
     async enhanceWithLLM<T = unknown>(context: LLMEnhanceContext): Promise<LLMEnhanceResult<T>> {
-        const { dimension, text, genreConfig, existingResult } = context;
+        const { dimension, text, genreConfig, existingResult, signal } = context;
+
+        if (signal?.aborted) {
+            return { dimension, success: false, fallbackUsed: true, fallbackData: existingResult, error: 'aborted' };
+        }
 
         if (!text || text.trim().length === 0) {
             return {
@@ -224,10 +232,13 @@ export class LLMEnhancer {
                 this.options.llmModel,
                 this.options.temperature ?? DEFAULT_TEMPERATURE,
                 this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
-                this.options.callOptions,
+                { ...this.options.callOptions, ...(signal ? { signal } : {}) },
             );
 
             if (response.error) {
+                if (signal?.aborted || response.error === 'aborted') {
+                    return { dimension, success: false, fallbackUsed: true, fallbackData: existingResult, error: 'aborted' };
+                }
                 log.warn(`[LLMEnhancer] ${dimension} LLM 调用返回错误: ${response.error}，降级到纯统计结果`);
                 this.notifyDegraded(dimension, `LLM 调用返回错误：${response.error}`);
                 return {
@@ -260,6 +271,9 @@ export class LLMEnhancer {
             };
         } catch (e) {
             const errMsg = e instanceof Error ? e.message : String(e);
+            if (signal?.aborted) {
+                return { dimension, success: false, fallbackUsed: true, fallbackData: existingResult, error: 'aborted' };
+            }
             log.warn(`[LLMEnhancer] ${dimension} LLM 增强异常，降级到纯统计结果:`, errMsg);
             this.notifyDegraded(dimension, `LLM 增强异常：${errMsg}`);
             return {
@@ -281,19 +295,22 @@ export class LLMEnhancer {
      * @param text - 文本内容
      * @param dimension - 维度
      * @param genreConfig - 题材配置
+     * @param signal - 取消信号
       * @returns T 实例
      */
     async enhanceResult<T extends object>(
         result: T,
         text: string,
         dimension: LLMEnhanceDimension,
-        genreConfig?: GenreConfig
+        genreConfig?: GenreConfig,
+        signal?: AbortSignal,
     ): Promise<T> {
         const enhanced = await this.enhanceWithLLM<Partial<T>>({
             dimension,
             text,
             genreConfig,
             existingResult: result,
+            signal,
         });
 
         if (enhanced.success && enhanced.data && typeof enhanced.data === 'object') {
@@ -302,7 +319,7 @@ export class LLMEnhancer {
             // 导致报告字段变 undefined。这里改存独立字段，由消费方按需合并。
             if (dimension === 'foreshadow' && Array.isArray((enhanced.data as { foreshadows?: unknown }).foreshadows)) {
                 const { foreshadows, ...rest } = enhanced.data as { foreshadows: unknown[] } & Record<string, unknown>;
-                return { ...result, ...rest, llmForeshadowHints: foreshadows } as T;
+                return { ...result, ...rest, llmForeshadowHints: foreshadows };
             }
             // 其余维度：LLM 提炼的字段覆盖统计结果
             return { ...result, ...enhanced.data };

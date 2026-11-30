@@ -11,6 +11,7 @@ import {
     type HarnessSessionSnapshot,
 } from '@/engine/agent/harness/session-snapshot';
 import { createLogger } from '@/shared/logger';
+import { agentSessionPathFor as sharedAgentSessionPathFor } from '@/shared/project-scoped-paths';
 
 const log = createLogger('AgentSession');
 
@@ -46,15 +47,6 @@ export interface AgentSessionStore {
     clear(): Promise<void>;
 }
 
-function slug(text: string): string {
-    return String(text || '')
-        .replace(/[\\/:*?"<>|#^[\]]/g, '-')
-        .replace(/\s+/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^[-.]+|[-.]+$/g, '')
-        .slice(0, 60);
-}
-
 /**
  * 计算指定作用域（项目名）的 Agent 会话存档路径。
  *
@@ -71,7 +63,7 @@ function slug(text: string): string {
  * ```
  */
 export function agentSessionPathFor(scope: string): string {
-    return `${SESSION_ROOT}/${slug(scope) || 'default'}.jsonl`;
+    return sharedAgentSessionPathFor(scope);
 }
 
 /**

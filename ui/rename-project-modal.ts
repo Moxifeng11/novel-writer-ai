@@ -9,6 +9,7 @@ import { App, Modal, Notice, Setting } from 'obsidian';
 import { createLogger } from '@/shared/logger';
 import { validateProjectName } from '@/shared/project-name';
 import { ProjectRenameService } from '@/services/project-rename-service';
+import type { ProjectScopedStateDeps } from '@/services/project-scoped-state-service';
 import { projectDisplayName } from '@/domains/kernel/project-locator';
 import { listProjectIds } from '@/shared/project-catalog';
 import { isImeComposing } from '@/shared/keyboard';
@@ -26,6 +27,7 @@ export class RenameProjectModal extends Modal {
         app: App,
         private project: string,
         private onRenamed?: (newProject: string) => void,
+        private readonly scopedDeps: ProjectScopedStateDeps = {},
     ) {
         super(app);
         // 输入框只编辑显示名；项目标识可能是 `短篇小说/旧名` 完整路径
@@ -87,7 +89,7 @@ export class RenameProjectModal extends Modal {
 
         this.submitting = true;
         try {
-            const result = await new ProjectRenameService(this.app).rename(this.project, newName);
+            const result = await new ProjectRenameService(this.app, this.scopedDeps).rename(this.project, newName);
             if (result.warnings.length > 0) {
                 new Notice(`✅ 目录已重命名；${result.warnings.join('；')}`, 12000);
             } else {

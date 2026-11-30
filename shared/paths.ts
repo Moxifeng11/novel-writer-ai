@@ -204,6 +204,35 @@ export function pjCharacterArcTable(project: string) { return `${project}/${SUBD
 // 3. 实体
 // ============================================================
 
+/** 单段文件名安全上限（UTF-8 字节）；给 `-xxxxxxxx.md` 与目录路径留余量 */
+export const SAFE_NAME_MAX_BYTES = 180;
+
+const NAME_HASH_BYTES = 9; // '-' + 8 位十六进制
+
+/** FNV-1a 32 位十六进制（稳定短哈希） */
+function nameHash8(text: string): string {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return hash.toString(16).padStart(8, '0');
+}
+
+/** 按 UTF-8 字节截断，不切断代理对/emoji；去掉 Windows 尾点/尾空格 */
+function truncateToUtf8Bytes(text: string, maxBytes: number): string {
+    const encoder = new TextEncoder();
+    let bytes = 0;
+    let out = '';
+    for (const ch of text) {
+        const size = encoder.encode(ch).length;
+        if (bytes + size > maxBytes) break;
+        out += ch;
+        bytes += size;
+    }
+    return out.replace(/[. ]+$/, '');
+}
+
 /**
  * 净化用户/AI 提供的名称段，防止路径穿越与非法文件名（技术审计 F5）。
  *
@@ -219,6 +248,7 @@ export function pjCharacterArcTable(project: string) { return `${project}/${SUBD
  */
 export function sanitizeName(name: string): string {
     const cleaned = name
+        .normalize('NFC')
         // eslint-disable-next-line no-control-regex -- 文件名清理必须移除控制字符
         .replace(/[\u0000-\u001f\u007f]/g, '')
         .replace(/[\\/:*?"<>|]/g, '_')
@@ -228,7 +258,15 @@ export function sanitizeName(name: string): string {
     if (!cleaned) return '未命名';
     // Windows 把 CON/NUL/COM1 等当设备名（带扩展名也成立），写成 `Null.md` 会失败
     const winReserved = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
-    return winReserved.test(cleaned) ? `${cleaned}_` : cleaned;
+    let safe = winReserved.test(cleaned) ? `${cleaned}_` : cleaned;
+
+    // 超长名截断 + 稳定哈希：macOS/Linux 单段 255 字节，中文长名很容易超；
+    // 哈希输入先小写，保证大小写变体得到同一规范键（配合大小写不敏感查重）。
+    if (new TextEncoder().encode(safe).length > SAFE_NAME_MAX_BYTES) {
+        const hash = nameHash8(cleaned.toLowerCase());
+        safe = `${truncateToUtf8Bytes(safe, SAFE_NAME_MAX_BYTES - NAME_HASH_BYTES)}-${hash}`;
+    }
+    return safe;
 }
 
 /**

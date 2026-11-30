@@ -1,5 +1,11 @@
-import { App, TFile } from 'obsidian';
-import { pjCharFile, pjFactionFile, pjItemFile, pjLocFile } from './paths';
+import { App, TFile, TFolder, type TAbstractFile } from 'obsidian';
+import {
+    pjCharsDir,
+    pjFactionsDir,
+    pjItemsDir,
+    pjLocsDir,
+    sanitizeName,
+} from './paths';
 import {
     validateCharacterOutput,
     validateFactionOutput,
@@ -31,7 +37,24 @@ export interface EntitySaveInput {
 }
 
 /**
- * EntitySaveOutcome 类型定义。
+ * 单个实体的落盘结果状态。
+ */
+export type EntitySaveItemStatus = 'created' | 'renamed' | 'skipped' | 'failed';
+
+/** 每个输入实体的真实落盘记录（调用方不得再自行拼路径） */
+export interface EntitySaveItem {
+    /** 输入/AI 提取的原始名称 */
+    name: string;
+    /** 实际文件名（不含 .md）；失败时为 null */
+    savedAs: string | null;
+    /** 实际 vault 相对路径；失败时为 null */
+    savedPath: string | null;
+    status: EntitySaveItemStatus;
+    error?: string;
+}
+
+/**
+ * 一次批量保存的汇总结果。
  */
 export interface EntitySaveOutcome {
     /** 新建成功的实体名 */
@@ -42,21 +65,28 @@ export interface EntitySaveOutcome {
     skipped: string[];
     /** 保存失败 */
     failed: Array<{ name: string; error: string }>;
+    /** 每个输入实体的真实路径；顺序与输入一致 */
+    items: EntitySaveItem[];
 }
 
 interface EntityKindMeta {
     label: string;
     tag: string;
     nameKey: string;
-    file: (project: string, name: string) => string;
+    dir: (project: string) => string;
 }
 
 const KIND_META: Record<EntityKind, EntityKindMeta> = {
-    characters: { label: '人物', tag: '人物', nameKey: '姓名', file: pjCharFile },
-    factions: { label: '势力', tag: '势力', nameKey: '名称', file: pjFactionFile },
-    locations: { label: '地点', tag: '地点', nameKey: '名称', file: pjLocFile },
-    items: { label: '物品功法', tag: '物品功法', nameKey: '名称', file: pjItemFile },
+    characters: { label: '人物', tag: '人物', nameKey: '姓名', dir: pjCharsDir },
+    factions: { label: '势力', tag: '势力', nameKey: '名称', dir: pjFactionsDir },
+    locations: { label: '地点', tag: '地点', nameKey: '名称', dir: pjLocsDir },
+    items: { label: '物品功法', tag: '物品功法', nameKey: '名称', dir: pjItemsDir },
 };
+
+/** 文件系统大小写不敏感近似键（NFC + 小写） */
+function canonicalFileKey(fileName: string): string {
+    return fileName.normalize('NFC').toLowerCase();
+}
 
 /** 同名副本上限，避免异常数据导致无限探测 */
 const MAX_DUPLICATE_INDEX = 100;
@@ -158,20 +188,57 @@ export async function saveEntities(
 ): Promise<EntitySaveOutcome> {
     const meta = KIND_META[kind];
     const requireComplete = options.requireComplete !== false;
-    const outcome: EntitySaveOutcome = { saved: [], renamed: [], skipped: [], failed: [] };
+    const outcome: EntitySaveOutcome = { saved: [], renamed: [], skipped: [], failed: [], items: [] };
+    const dirPath = meta.dir(project);
+
+    const fail = (name: string, error: string): void => {
+        outcome.failed.push({ name, error });
+        outcome.items.push({ name, savedAs: null, savedPath: null, status: 'failed', error });
+    };
 
     if (entities.length > MAX_SAVE_COUNT) {
-        outcome.failed.push({
-            name: `(${entities.length} 个实体)`,
-            error: `单次保存数量超过上限 ${MAX_SAVE_COUNT}`,
-        });
+        fail(`(${entities.length} 个实体)`, `单次保存数量超过上限 ${MAX_SAVE_COUNT}`);
         return outcome;
     }
+
+    // 目录索引一次建立并随本批新建更新：大小写不敏感查重，批内同名也不会互相覆盖
+    let dirIndex: Map<string, TAbstractFile> | null = null;
+    const getDirIndex = (): Map<string, TAbstractFile> => {
+        if (dirIndex) return dirIndex;
+        dirIndex = new Map();
+        const dir = app.vault.getAbstractFileByPath(dirPath);
+        if (dir instanceof TFolder) {
+            for (const child of dir.children) {
+                dirIndex.set(canonicalFileKey(child.name), child);
+            }
+        } else {
+            // 测试替身/索引未就绪：从全库文件表按目录过滤，仍能大小写不敏感查重
+            const prefix = `${dirPath}/`;
+            for (const file of app.vault.getFiles()) {
+                if (!file.path.startsWith(prefix)) continue;
+                if (file.path.slice(prefix.length).includes('/')) continue;
+                dirIndex.set(canonicalFileKey(file.name), file);
+            }
+        }
+        return dirIndex;
+    };
+    const findExisting = (baseName: string): TAbstractFile | null => {
+        const key = canonicalFileKey(`${baseName}.md`);
+        const indexed = getDirIndex().get(key);
+        if (indexed) return indexed;
+        // 目录不是 TFolder（测试替身/索引未就绪）时退回精确路径查询，并补进索引
+        const direct = app.vault.getAbstractFileByPath(`${dirPath}/${baseName}.md`);
+        if (direct) dirIndex?.set(key, direct);
+        return direct;
+    };
+    const rememberCreated = (file: TFile): void => {
+        dirIndex?.set(canonicalFileKey(file.name), file);
+    };
 
     for (const entity of entities) {
         const name = entity.name?.trim();
         if (!name) {
-            outcome.failed.push({ name: '(空名称)', error: '实体名称为空' });
+            fail('(空名称)', '实体名称为空');
             continue;
         }
 
@@ -180,50 +247,68 @@ export async function saveEntities(
         if (requireComplete) {
             const validation = VALIDATORS[kind](content);
             if (!validation.valid) {
-                outcome.failed.push({
-                    name,
-                    error: `内容不完整，缺少：${validation.missingFields.slice(0, 8).join('、')}${validation.missingFields.length > 8 ? ' 等' : ''}`,
-                });
+                fail(name, `内容不完整，缺少：${validation.missingFields.slice(0, 8).join('、')}${validation.missingFields.length > 8 ? ' 等' : ''}`);
                 continue;
             }
         }
 
         try {
-            const basePath = meta.file(project, name);
-            const existing = app.vault.getAbstractFileByPath(basePath);
+            const baseName = sanitizeName(name);
+            const existing = findExisting(baseName);
 
             if (existing instanceof TFile) {
                 const current = await app.vault.read(existing);
                 if (current.trim() === content.trim()) {
                     outcome.skipped.push(name);
+                    outcome.items.push({
+                        name,
+                        savedAs: existing.basename,
+                        savedPath: existing.path,
+                        status: 'skipped',
+                    });
                     continue;
                 }
 
                 let index = 2;
-                let targetPath = '';
+                let targetName = '';
                 for (; index < MAX_DUPLICATE_INDEX; index++) {
-                    targetPath = meta.file(project, `${name}（${index}）`);
-                    if (!app.vault.getAbstractFileByPath(targetPath)) break;
+                    // 追加「（2）」后仍可能超长，必须重新 sanitize
+                    targetName = sanitizeName(`${name}（${index}）`);
+                    if (!findExisting(targetName)) break;
                 }
                 if (index >= MAX_DUPLICATE_INDEX) {
-                    outcome.failed.push({ name, error: '同名副本数量超过上限' });
+                    fail(name, '同名副本数量超过上限');
                     continue;
                 }
 
-                await app.vault.create(targetPath, content);
-                outcome.renamed.push({ name, savedAs: `${name}（${index}）` });
+                const created = await app.vault.create(`${dirPath}/${targetName}.md`, content);
+                rememberCreated(created);
+                outcome.renamed.push({ name, savedAs: created.basename });
+                outcome.items.push({
+                    name,
+                    savedAs: created.basename,
+                    savedPath: created.path,
+                    status: 'renamed',
+                });
                 continue;
             }
 
             if (existing) {
-                outcome.failed.push({ name, error: '目标路径已被文件夹占用' });
+                fail(name, '目标路径已被文件夹占用');
                 continue;
             }
 
-            await app.vault.create(basePath, content);
+            const created = await app.vault.create(`${dirPath}/${baseName}.md`, content);
+            rememberCreated(created);
             outcome.saved.push(name);
+            outcome.items.push({
+                name,
+                savedAs: created.basename,
+                savedPath: created.path,
+                status: 'created',
+            });
         } catch (e) {
-            outcome.failed.push({ name, error: e instanceof Error ? e.message : String(e) });
+            fail(name, e instanceof Error ? e.message : String(e));
         }
     }
 

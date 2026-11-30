@@ -12,7 +12,7 @@ vi.mock('../../../main', () => ({
 }));
 
 import { ChapterVersionService } from '../../../services/chapter-version-service';
-import { ProjectRenameService } from '../../../services/project-rename-service';
+import { ProjectScopedStateService } from '../../../services/project-scoped-state-service';
 import { pjVersionIndexFile, pjContentVersionsDir, pjRollbackHistoryFile, pjVersionsDir } from '../../../shared/paths';
 
 function makeAdapter(initial: Record<string, string> = {}) {
@@ -127,10 +127,8 @@ describe('D3-6 项目改名迁移版本索引', () => {
         const { adapter, writes } = makeAdapter({
             [indexFile]: JSON.stringify({ project: '书A', contentType: 'chapter', contentKey: '第1章', latestVersion: 1, versions: [oldEntry] }),
         });
-        const service = new ProjectRenameService({ vault: { adapter, getAbstractFileByPath: () => null } } as never);
-
-        await (service as unknown as { migrateVersionIndexes: (a: string, b: string) => Promise<void> })
-            .migrateVersionIndexes('书A', '书B');
+        const app = { vault: { adapter, getAbstractFileByPath: () => null } } as never;
+        await new ProjectScopedStateService(app).migrate('书A', '书B');
 
         expect(writes).toHaveLength(1);
         const saved = JSON.parse(writes[0].content);

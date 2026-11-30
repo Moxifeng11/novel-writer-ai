@@ -486,6 +486,18 @@ export class CoWriterEngine {
     }
 
     /**
+     * 设置页切换 embedding provider 后同步协同写作持有的 store/enhancer。
+     *
+     * @param provider - 新 provider
+     */
+    async refreshEmbeddingProvider(provider: EmbeddingProvider): Promise<void> {
+        this.vectorEnhancer?.setEmbeddingProvider(provider);
+        if (this.knowledgeVectorStore) {
+            await this.knowledgeVectorStore.setEmbeddingProvider(provider);
+        }
+    }
+
+    /**
      * 初始化协同会话（项目/章节/卷/章号）。
      *
      * @param project - 项目（路径或对象）

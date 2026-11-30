@@ -1348,10 +1348,11 @@ export class RhythmDeconstructor {
      * 带向量增强的节奏分析。
      *
      * @param text - 文本内容
+     * @param signal - 中止信号（可选）
      * @returns 结果
      */
-    async analyzeWithVector(text: string): Promise<RhythmAnalysisResult> {
-        const baseResult = await this.analyze(text);
+    async analyzeWithVector(text: string, signal?: AbortSignal): Promise<RhythmAnalysisResult> {
+        const baseResult = await this.analyze(text, signal);
         await yieldToUI();
 
         if (!this.vectorEnhancer || baseResult.emotionCurve.length === 0) {
@@ -1547,9 +1548,10 @@ export class RhythmDeconstructor {
      * 节奏分析。
      *
      * @param text - 文本内容
+     * @param signal - 中止信号（可选）
      * @returns 结果
      */
-    async analyze(text: string): Promise<RhythmAnalysisResult> {
+    async analyze(text: string, signal?: AbortSignal): Promise<RhythmAnalysisResult> {
         if (!text || text.length === 0) {
             return this.getEmptyResult();
         }
@@ -1640,7 +1642,7 @@ export class RhythmDeconstructor {
         if (this.llmEnhancer) {
             try {
                 const contextText = LLMEnhancer.buildContextForDimension('rhythm', text, paragraphs);
-                const enhanced = await this.llmEnhancer.enhanceResult(result, contextText, 'rhythm');
+                const enhanced = await this.llmEnhancer.enhanceResult(result, contextText, 'rhythm', undefined, signal);
                 if ((enhanced as unknown as Record<symbol, unknown>)[LLM_DEGRADED]) {
                     log.warn('[RhythmDeconstructor] LLM 增强降级，使用纯统计结果');
                 }

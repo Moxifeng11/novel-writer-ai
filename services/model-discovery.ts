@@ -14,9 +14,10 @@
  */
 import { requestUrl } from 'obsidian';
 import { createLogger } from '@/shared/logger';
+import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
 import type { ApiFormat } from '@/shared/api-format';
 import { buildAuthHeaders, resolveModelsUrl, resolveModelsUrlCandidates } from '@/shared/api-format';
-import { isStoredCiphertext } from '@/shared/secret-value';
+import { isStoredCiphertext, isSensitiveHeader } from '@/shared/secret-value';
 
 const log = createLogger('ModelDiscovery');
 
@@ -357,6 +358,11 @@ export async function discoverModels(
     // S3-4（安全 r3）：锁定态密文不得当凭据发送
     if (isStoredCiphertext(apiKey)) {
         return { kind: 'error', message: 'API Key 处于加密锁定状态，请先在设置中解锁口令', url: resolveModelsUrl(endpoint, format) || '' };
+    }
+    const lockedHeader = Object.entries(headers ?? {})
+        .find(([name, value]) => typeof value === 'string' && isStoredCiphertext(value) && isSensitiveHeader(name, value));
+    if (lockedHeader) {
+        return { kind: 'error', message: resolveUiMessage(uiMessage('engineMsg.api.headerLocked', 'Header is locked', { name: lockedHeader[0] })), url: resolveModelsUrl(endpoint, format) || '' };
     }
     const candidates = resolveModelsUrlCandidates(endpoint, format);
     const url = candidates[0] ?? resolveModelsUrl(endpoint, format);

@@ -550,9 +550,10 @@ export class CharacterDeconstructor {
     /**
      * 分析。
      * @param text - 文本内容
+     * @param signal - 中止信号（可选）
       * @returns CharacterAnalysisResult 实例
      */
-    async analyze(text: string): Promise<CharacterAnalysisResult> {
+    async analyze(text: string, signal?: AbortSignal): Promise<CharacterAnalysisResult> {
         if (!text || text.length === 0) {
             return this.getEmptyResult();
         }
@@ -622,7 +623,7 @@ export class CharacterDeconstructor {
         // 可选 LLM 增强：仅在注入了 llmEnhancer 时调用，失败时优雅降级
         if (this.llmEnhancer) {
             try {
-                return await this.enhanceCharacterPersonalityWithLLM(text, paragraphs, result);
+                return await this.enhanceCharacterPersonalityWithLLM(text, paragraphs, result, signal);
             } catch (e) {
                 log.warn('[CharacterDeconstructor] LLM 增强失败，使用纯统计结果', e);
                 return result;
@@ -635,10 +636,11 @@ export class CharacterDeconstructor {
     /**
      * analyzeWithVector 方法。
      * @param text - 文本内容
+     * @param signal - 中止信号（可选）
       * @returns CharacterAnalysisResult 实例
      */
-    async analyzeWithVector(text: string): Promise<CharacterAnalysisResult> {
-        const baseResult = await this.analyze(text);
+    async analyzeWithVector(text: string, signal?: AbortSignal): Promise<CharacterAnalysisResult> {
+        const baseResult = await this.analyze(text, signal);
         await yieldToUI();
 
         if (!this.vectorEnhancer || !text || text.length === 0 || baseResult.characters.length === 0) {
@@ -1238,7 +1240,8 @@ export class CharacterDeconstructor {
     private async enhanceCharacterPersonalityWithLLM(
         text: string,
         paragraphs: string[],
-        result: CharacterAnalysisResult
+        result: CharacterAnalysisResult,
+        signal?: AbortSignal,
     ): Promise<CharacterAnalysisResult> {
         const target = result.mainCharacter ?? result.characters[0];
         if (!target) {
@@ -1257,7 +1260,8 @@ export class CharacterDeconstructor {
             existingResult: {
                 personality: target.personality,
                 evidence: []
-            }
+            },
+            signal,
         });
 
         if (!enhanced.success || !enhanced.data) {

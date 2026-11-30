@@ -408,7 +408,7 @@ export class DeconstructionScheduler {
         app: App,
         knowledgeBaseManager: KnowledgeBaseManager,
         options?: SchedulerOptions & { baseDir?: string },
-        private vectorStore?: { addBookSamples?(bookId: string, bookName: string, samples: unknown[]): Promise<unknown>; replaceBookSamples?(bookId: string, bookName: string, samples: unknown[], signal?: AbortSignal): Promise<unknown> },
+        private vectorStore?: { addBookSamples?(bookId: string, bookName: string, samples: unknown[], signal?: AbortSignal): Promise<unknown>; replaceBookSamples?(bookId: string, bookName: string, samples: unknown[], signal?: AbortSignal): Promise<unknown> },
         vectorEnhancer?: VectorEnhancer,
         settingsGetter?: () => DeconstructionSchedulerSettings
     ) {
@@ -1057,6 +1057,15 @@ export class DeconstructionScheduler {
     }
 
     /**
+     * 当前设置下实际启用的拆解维度（enabledDimensions + includeCommercial/Readability）。
+     *
+     * @returns 维度列表（按 ALL_BREAKDOWN_DIMENSIONS 排序）
+     */
+    getEffectiveDimensions(): BreakdownDimension[] {
+        return this.resolveDefaultDimensions(this.getDeconstructionEngineSettings());
+    }
+
+    /**
      * 读取进行中任务。
      * @returns 任务数组
      */
@@ -1514,7 +1523,7 @@ export class DeconstructionScheduler {
                 await this.runWithConcurrencyLimit(task.dimensions, dimConcurrency, processDimension);
 
                 if (aborted) {
-                    throw new Error('任务已取消');
+                    throw new Error('aborted');
                 }
 
                 // 朱雀人味检测（2026-11-25）：作为**独立后置检查**，不混进 8 个统计维度。
@@ -1799,7 +1808,7 @@ export class DeconstructionScheduler {
             ? new LLMEnhancer(llmCaller, {
                 llmModel,
                 maxTokens: 4096,
-                callOptions: llmCallOptions,
+                callOptions: { ...llmCallOptions, signal },
             })
             : undefined;
         const text = this.getEffectiveSourceText(task);
@@ -1830,10 +1839,13 @@ export class DeconstructionScheduler {
                 if (structure.stats) structure.stats.totalWordCount = countTotalChars(task.sourceText);
             }
 
+            if (signal.aborted) throw new Error('任务已取消');
             await this.saveDimensionResult(task, dimension, result.combinedResult);
             onProgress(100, `${DIMENSION_LABELS[dimension]} 全文分块拆解完成（${result.totalSegments} 块）`);
             return { usedVector: useVector, result: result.combinedResult };
         } catch (error) {
+            // 取消不是「向量失败」：不能再降级重跑纯统计
+            if (signal.aborted) throw error;
             if (error instanceof TypeError || error instanceof ReferenceError) {
                 throw error;
             }
@@ -1872,10 +1884,13 @@ export class DeconstructionScheduler {
     private async saveDimensionResult(task: BreakdownTask, dimension: BreakdownDimension, result: AnalysisResult | undefined): Promise<void> {
         if (!result) throw new Error(`${DIMENSION_LABELS[dimension]}未产出结果，无法保存报告`);
         // 书已删除：不写维度文件，避免把已删除的书目录重新建出来；但也不能按成功计数。
-        if (!(await this.knowledgeBaseManager.getBook(task.bookId))) {
+        // 书名必须实时解析：任务运行中改名后，task.bookName 快照会把旧目录重新建出来。
+        const liveBook = await this.knowledgeBaseManager.getBook(task.bookId);
+        if (!liveBook) {
             log.info(`[DeconstructionScheduler] 书籍已删除，跳过保存${DIMENSION_LABELS[dimension]}结果`);
             throw new Error('书籍已删除，跳过保存结果');
         }
+        const bookName = liveBook.name;
         // 2026-11-28 修真实缺陷（取消后仍写盘）：这里只校验「书是否还存在」，
         // 不校验任务是否已取消——用户看到「已取消」后，分段聚合完成仍会把整套
         // 维度报告写到磁盘（非分段路径每次落盘前都有 checkAbort，此处漏了）。
@@ -1886,28 +1901,28 @@ export class DeconstructionScheduler {
         try {
             switch (dimension) {
                 case 'style':
-                    await this.styleDeconstructor!.saveAnalysisToMarkdown(this.app, task.bookName, result as StyleAnalysisResult, this.baseDir);
+                    await this.styleDeconstructor!.saveAnalysisToMarkdown(this.app, bookName, result as StyleAnalysisResult, this.baseDir);
                     break;
                 case 'rhythm':
-                    await this.rhythmDeconstructor!.saveAnalysisToMarkdown(this.app, task.bookName, result as RhythmAnalysisResult, this.baseDir);
+                    await this.rhythmDeconstructor!.saveAnalysisToMarkdown(this.app, bookName, result as RhythmAnalysisResult, this.baseDir);
                     break;
                 case 'technique':
-                    await this.techniqueDeconstructor!.saveAnalysisToMarkdown(this.app, task.bookName, result as TechniqueAnalysisResult, this.baseDir);
+                    await this.techniqueDeconstructor!.saveAnalysisToMarkdown(this.app, bookName, result as TechniqueAnalysisResult, this.baseDir);
                     break;
                 case 'structure':
-                    await this.structureDeconstructor!.saveAnalysisToMarkdown(this.app, task.bookName, result as StructureAnalysisResult, this.baseDir);
+                    await this.structureDeconstructor!.saveAnalysisToMarkdown(this.app, bookName, result as StructureAnalysisResult, this.baseDir);
                     break;
                 case 'character':
-                    await this.characterDeconstructor!.saveAnalysisToMarkdown(this.app, task.bookName, result as CharacterAnalysisResult, this.baseDir);
+                    await this.characterDeconstructor!.saveAnalysisToMarkdown(this.app, bookName, result as CharacterAnalysisResult, this.baseDir);
                     break;
                 case 'foreshadow':
-                    await this.foreshadowDeconstructor!.saveAnalysisToMarkdown(this.app, task.bookName, result as ForeshadowAnalysisResult, this.baseDir);
+                    await this.foreshadowDeconstructor!.saveAnalysisToMarkdown(this.app, bookName, result as ForeshadowAnalysisResult, this.baseDir);
                     break;
                 case 'commercial':
-                    await this.commercialDeconstructor!.saveAnalysisToMarkdown(this.app, task.bookName, result as CommercialAnalysisResult, this.baseDir);
+                    await this.commercialDeconstructor!.saveAnalysisToMarkdown(this.app, bookName, result as CommercialAnalysisResult, this.baseDir);
                     break;
                 case 'readability':
-                    await this.readabilityDeconstructor!.saveAnalysisToMarkdown(this.app, task.bookName, result as ReadabilityAnalysisResult, this.baseDir);
+                    await this.readabilityDeconstructor!.saveAnalysisToMarkdown(this.app, bookName, result as ReadabilityAnalysisResult, this.baseDir);
                     break;
             }
         } catch (e) {
@@ -2279,14 +2294,14 @@ export class DeconstructionScheduler {
             degradationReasons,
             runVector: () => this.workerManager.analyzeStyleWithVector(text, (p, msg) => {
                 onProgress(Math.round(25 + p * 0.35), msg || '向量计算中...');
-            }),
+            }, signal),
             runPlain: () => this.workerManager.analyzeStyle(text, (p, msg) => {
                 onProgress(Math.round(p * 0.6), msg || '分析中...');
-            }),
+            }, signal),
             runVectorRetry: () => this.workerManager.analyzeStyleWithVector(text, (p, msg) => {
                 onProgress(Math.round(35 + p * 0.15), msg || '重试中...');
-            }),
-            runFallback: () => this.styleDeconstructor!.analyze(text),
+            }, signal),
+            runFallback: () => this.styleDeconstructor!.analyze(text, undefined, signal),
         });
 
         const elapsed = Date.now() - startTime;
@@ -2353,14 +2368,14 @@ export class DeconstructionScheduler {
             degradationReasons,
             runVector: () => this.workerManager.analyzeRhythmWithVector(text, (p, msg) => {
                 onProgress(Math.round(30 + p * 0.4), msg || '向量计算中...');
-            }),
+            }, signal),
             runPlain: () => this.workerManager.analyzeRhythm(text, (p, msg) => {
                 onProgress(Math.round(p * 0.7), msg || '分析中...');
-            }),
+            }, signal),
             runVectorRetry: () => this.workerManager.analyzeRhythmWithVector(text, (p, msg) => {
                 onProgress(Math.round(35 + p * 0.15), msg || '重试中...');
-            }),
-            runFallback: () => this.rhythmDeconstructor!.analyze(text),
+            }, signal),
+            runFallback: () => this.rhythmDeconstructor!.analyze(text, signal),
         });
 
         const elapsed = Date.now() - startTime;
@@ -2576,14 +2591,14 @@ export class DeconstructionScheduler {
             degradationReasons,
             runVector: () => this.workerManager.analyzeCharacterWithVector(text, (p, msg) => {
                 onProgress(Math.round(30 + p * 0.2), msg || '向量计算中...');
-            }),
+            }, signal),
             runPlain: () => this.workerManager.analyzeCharacter(text, (p, msg) => {
                 onProgress(Math.round(15 + p * 0.35), msg || '分析中...');
-            }),
+            }, signal),
             runVectorRetry: () => this.workerManager.analyzeCharacterWithVector(text, (p, msg) => {
                 onProgress(Math.round(35 + p * 0.15), msg || '重试中...');
-            }),
-            runFallback: () => this.characterDeconstructor!.analyze(text),
+            }, signal),
+            runFallback: () => this.characterDeconstructor!.analyze(text, signal),
         });
 
         const elapsed = Date.now() - startTime;
@@ -2650,14 +2665,14 @@ export class DeconstructionScheduler {
             degradationReasons,
             runVector: () => this.workerManager.analyzeForeshadowWithVector(text, (p, msg) => {
                 onProgress(Math.round(25 + p * 0.35), msg || '向量计算中...');
-            }),
+            }, signal),
             runPlain: () => this.workerManager.analyzeForeshadow(text, (p, msg) => {
                 onProgress(Math.round(10 + p * 0.5), msg || '分析中...');
-            }),
+            }, signal),
             runVectorRetry: () => this.workerManager.analyzeForeshadowWithVector(text, (p, msg) => {
                 onProgress(Math.round(35 + p * 0.15), msg || '重试中...');
-            }),
-            runFallback: () => this.foreshadowDeconstructor!.analyze(text),
+            }, signal),
+            runFallback: () => this.foreshadowDeconstructor!.analyze(text, signal),
         });
 
         const elapsed = Date.now() - startTime;
@@ -3209,6 +3224,8 @@ export class DeconstructionScheduler {
             log.info(`[DeconstructionScheduler] 书籍已删除，跳过向量化: ${bookId}`);
             return;
         }
+        // 改名后必须用当前书名，否则会按旧目录重建
+        bookName = alive.name;
 
         const samples: Array<{
             dimension: 'style' | 'rhythm' | 'technique' | 'structure' | 'character' | 'foreshadow' | 'original';
@@ -3286,7 +3303,7 @@ export class DeconstructionScheduler {
         if (typeof this.vectorStore.replaceBookSamples === 'function') {
             await this.vectorStore.replaceBookSamples(bookId, bookName, samples, signal);
         } else {
-            await this.vectorStore.addBookSamples(bookId, bookName, samples);
+            await this.vectorStore.addBookSamples(bookId, bookName, samples, signal);
         }
     }
 

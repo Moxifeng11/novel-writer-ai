@@ -573,7 +573,13 @@ export class AiBuilderModal extends Modal {
                         showWarningNotice(t("aiBuilder.flow.renameUnavailable", { error: validation.error ?? '', old: oldProjectPath }), { timeout: 6000 });
                     } else if (validation.normalized !== oldProjectPath) {
                         try {
-                            const result = await new ProjectRenameService(this.app).rename(oldProjectPath, validation.normalized);
+                            const result = await new ProjectRenameService(this.app, {
+                                settings: {
+                                    getProjectLastOpened: () => this.plugin.settings.projectLastOpened,
+                                    setProjectLastOpened: (map) => { this.plugin.settings.projectLastOpened = map; },
+                                    save: () => this.plugin.saveSettings(),
+                                },
+                            }).rename(oldProjectPath, validation.normalized);
                             if (result.warnings.length > 0) {
                                 showSuccessNotice(t("aiBuilder.flow.worldviewDoneRenamed", { warnings: result.warnings.join('；') }), { timeout: 10000 });
                             } else {
@@ -950,18 +956,22 @@ export class AiBuilderModal extends Modal {
         }
 
         const outcome = await saveEntities(this.app, this.selectedProject, kind, [{ name, content: integrity.content }]);
-        if (outcome.failed.length > 0) {
-            showErrorNotice(t("aiBuilder.flow.saveFailedDetail", { name, error: outcome.failed[0].error }), { timeout: 6000 });
+        const record = outcome.items[0];
+        if (!record || record.status === 'failed') {
+            showErrorNotice(t("aiBuilder.flow.saveFailedDetail", {
+                name,
+                error: record?.error ?? outcome.failed[0]?.error ?? '',
+            }), { timeout: 6000 });
             return;
         }
 
-        const savedAs = outcome.renamed[0]?.savedAs ?? name;
-        const renamedHint = outcome.renamed.length > 0 ? t("aiBuilder.flow.renamedHint", { name: savedAs }) : '';
+        const savedAs = record.savedAs ?? name;
+        const renamedHint = record.status === 'renamed' ? t("aiBuilder.flow.renamedHint", { name: savedAs }) : '';
         showSuccessNotice(t("aiBuilder.flow.savedTo", { name: savedAs, project: this.selectedProject, hint: renamedHint }));
         this.dirtyGuard.markClean();
 
-        // 自动打开文件
-        const file = this.app.vault.getAbstractFileByPath(`${this.selectedProject}/${cfg.folder}/${savedAs}.md`);
+        // 自动打开文件：只信服务返回的真实路径，不再按 cfg.folder + 显示名重拼
+        const file = record.savedPath ? this.app.vault.getAbstractFileByPath(record.savedPath) : null;
         if (file instanceof TFile) {
             await this.plugin.safeOpenFile(file);
         }

@@ -232,9 +232,10 @@ export class VectorEnhancer {
         return this.lastUnavailableReason;
     }
 
-    private async doEmbed(text: string): Promise<number[]> {
+    private async doEmbed(text: string, signal?: AbortSignal): Promise<number[]> {
+        if (signal?.aborted) throw new Error('embedding aborted');
         if (this.provider) {
-            return this.provider.embed(text);
+            return this.provider.embed(text, { signal });
         }
         if (this.legacyClient) {
             return this.legacyClient.embed(text);
@@ -242,17 +243,21 @@ export class VectorEnhancer {
         throw new Error('未设置向量模型 provider');
     }
 
-    private async doEmbedBatch(texts: string[]): Promise<number[][]> {
+    private async doEmbedBatch(texts: string[], signal?: AbortSignal): Promise<number[][]> {
+        if (signal?.aborted) throw new Error('embedding aborted');
         if (this.provider && 'embedBatch' in this.provider) {
             try {
-                return await this.provider.embedBatch(texts);
+                return await this.provider.embedBatch(texts, { signal });
             } catch (e) {
+                // 取消不能回退逐条继续计费
+                if (signal?.aborted || (e instanceof Error && e.name === 'AbortError')) throw e;
                 log.warn('[VectorEnhancer] embedBatch 失败，回退到逐个嵌入', e);
             }
         }
         const results: number[][] = [];
         for (const text of texts) {
-            results.push(await this.doEmbed(text));
+            if (signal?.aborted) throw new Error('embedding aborted');
+            results.push(await this.doEmbed(text, signal));
         }
         return results;
     }
@@ -261,9 +266,10 @@ export class VectorEnhancer {
      * 把单段文本转成向量。
      *
      * @param text - 文本内容
+     * @param signal - 中止信号（可选）
      * @returns 向量
      */
-    async embedText(text: string): Promise<number[]> {
+    async embedText(text: string, signal?: AbortSignal): Promise<number[]> {
         const cacheKey = this.getCacheKey(text);
         const cached = this.getFromCache(cacheKey);
         if (cached) {
@@ -276,7 +282,7 @@ export class VectorEnhancer {
             if (this.rateLimiter) {
                 await this.rateLimiter.acquire(1);
             }
-            const vector = await this.doEmbed(text);
+            const vector = await this.doEmbed(text, signal);
             this.setInCache(cacheKey, vector);
             return vector;
         } catch (e) {
@@ -289,9 +295,10 @@ export class VectorEnhancer {
      * 批量转向量。
      *
      * @param texts - 文本列表
+     * @param signal - 中止信号（可选）
      * @returns 向量数组
      */
-    async embedTexts(texts: string[]): Promise<number[][]> {
+    async embedTexts(texts: string[], signal?: AbortSignal): Promise<number[][]> {
         const results: number[][] = new Array(texts.length);
         const uncachedIndices: number[] = [];
         const uncachedTexts: string[] = [];
@@ -314,6 +321,7 @@ export class VectorEnhancer {
         }
 
         for (let i = 0; i < uncachedTexts.length; i += this.batchSize) {
+            if (signal?.aborted) throw new Error('embedding aborted');
             const batch = uncachedTexts.slice(i, i + this.batchSize);
             let batchVectors: number[][] = [];
 
@@ -330,7 +338,7 @@ export class VectorEnhancer {
                         remaining -= amount;
                     }
                 }
-                batchVectors = await this.doEmbedBatch(batch);
+                batchVectors = await this.doEmbedBatch(batch, signal);
                 for (let j = 0; j < batch.length; j++) {
                     const cacheKey = this.getCacheKey(batch[j]);
                     this.setInCache(cacheKey, batchVectors[j]);
@@ -578,6 +586,19 @@ export class VectorEnhancer {
             }
         }
         return hash;
+    }
+
+    /**
+     * 运行时替换 embedding provider，并清空所有模型相关缓存。
+     *
+     * @param provider - 新 provider
+     */
+    setEmbeddingProvider(provider: EmbeddingProvider): void {
+        this.provider = provider;
+        this.clearCache();
+        this.lastUnavailableReason = '';
+        this.lshHyperplanes = null;
+        this.lshDimension = 0;
     }
 
     /**

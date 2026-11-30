@@ -16,6 +16,7 @@ import { DEFAULT_PROMPT_MANAGER_CONFIG } from '@/shared/prompt-manager-types';
 import { DEFAULT_DECONSTRUCTION_ENGINE_SETTINGS } from '@/shared/deconstruction-settings';
 import { DEFAULT_FORESHADOW_CONFIG } from '@/shared/foreshadow-config';
 import { createLogger } from '@/shared/logger';
+import { isSensitiveHeader, isStoredCiphertext } from '@/shared/secret-value';
 
 const log = createLogger('SettingsService');
 /** v2 密文前缀（与 crypto-service 保持一致） */
@@ -263,6 +264,7 @@ export class SettingsService {
         if (settings.canonResearch && settings.canonResearch.apiKey) {
             settings.canonResearch.apiKey = await this.decryptSecretField('同人考据密钥', settings.canonResearch.apiKey);
         }
+        await this.decryptProviderHeaders(settings.customProviders);
 
         // 同步自定义提供商模型列表
         this.deps.providerManager.syncCustomModelsOnRestart();
@@ -328,6 +330,20 @@ export class SettingsService {
         for (const [k, v] of Object.entries(providerKeys)) {
             if (typeof v === 'string') out[`providerKeys.${k}`] = v;
         }
+        // 自定义供应商 headers：敏感头按 providerId + 小写头名快照，保存时判断是否保留旧密文
+        const providers = Array.isArray(data.customProviders) ? data.customProviders : [];
+        for (const provider of providers) {
+            if (!provider || typeof provider !== 'object') continue;
+            const p = provider as Record<string, unknown>;
+            const id = typeof p.id === 'string' ? p.id : '';
+            const headers = p.headers;
+            if (!id || !headers || typeof headers !== 'object' || Array.isArray(headers)) continue;
+            for (const [name, value] of Object.entries(headers as Record<string, unknown>)) {
+                if (typeof value === 'string' && isSensitiveHeader(name, value)) {
+                    out[`customProviders.${id}.headers.${name.toLowerCase()}`] = value;
+                }
+            }
+        }
         return out;
     }
 
@@ -348,6 +364,47 @@ export class SettingsService {
             this.mismatchSecretLabels.push(label);
         }
         return value;
+    }
+
+    /** 加载时静默解密自定义供应商 headers；未解锁保留密文由请求层 fail-fast */
+    private async decryptProviderHeaders(providers: NovelWriterSettings['customProviders'] | undefined): Promise<void> {
+        if (!Array.isArray(providers)) return;
+        for (const provider of providers) {
+            const headers = provider?.headers;
+            if (!headers || typeof headers !== 'object') continue;
+            for (const [name, value] of Object.entries(headers)) {
+                if (typeof value === 'string' && value && isStoredCiphertext(value) && isSensitiveHeader(name, value)) {
+                    headers[name] = await this.decryptSecretField(`供应商 ${provider.id || '?'} 请求头 ${name}`, value);
+                }
+            }
+        }
+    }
+
+    /** 保存时加密敏感 header；非敏感/旧明文保持明文，已是密文原样保留 */
+    private async encryptProviderHeaders(
+        providers: NovelWriterSettings['customProviders'] | undefined,
+    ): Promise<NovelWriterSettings['customProviders'] | undefined> {
+        if (!Array.isArray(providers)) return providers;
+        const out: NovelWriterSettings['customProviders'] = [];
+        for (const provider of providers) {
+            const copy = { ...provider };
+            if (provider.headers && typeof provider.headers === 'object') {
+                const headers: Record<string, string> = { ...provider.headers };
+                for (const [name, value] of Object.entries(headers)) {
+                    if (!value) continue;
+                    const field = `customProviders.${provider.id || '?'}.headers.${name.toLowerCase()}`;
+                    const previous = this.rawSecrets[field] ?? '';
+                    if (isSensitiveHeader(name, value) || isStoredCiphertext(value) || isStoredCiphertext(previous)) {
+                        const encrypted = await this.resolveSecret(field, value);
+                        if (encrypted) headers[name] = encrypted;
+                        else delete headers[name];
+                    }
+                }
+                copy.headers = headers;
+            }
+            out.push(copy);
+        }
+        return out;
     }
 
     /**
@@ -425,9 +482,11 @@ export class SettingsService {
         const encryptedCanonKey = settings.canonResearch?.apiKey
             ? await this.resolveSecret('canonResearch.apiKey', settings.canonResearch.apiKey)
             : '';
+        const encryptedProviders = await this.encryptProviderHeaders(settings.customProviders);
         // S-2（v4.27）：迁移未完成时保留磁盘上的旧 schemaVersion，不「盖章」为已完成
         const baseData = {
             ...settings,
+            customProviders: encryptedProviders,
             apiKey: encryptedApiKey,
             providerKeys: keysToSave,
             vectorOpenaiApiKey: encryptedVectorApiKey,

@@ -1149,10 +1149,23 @@ export class ProjectSelectorController {
     private openRenameProject(project: string): void {
         new RenameProjectModal(this.app, project, (newProject) => {
             void this.handleProjectRenamed(project, newProject);
+        }, {
+            settings: {
+                getProjectLastOpened: () => this.plugin.settings.projectLastOpened,
+                setProjectLastOpened: (map) => { this.plugin.settings.projectLastOpened = map; },
+                save: () => this.plugin.saveSettings(),
+            },
+            runtime: {
+                migrateWritingStats: (oldProject, newProject) => {
+                    void this.plugin.writingStats?.migrateProjectPath(oldProject, newProject);
+                },
+            },
         }).open();
     }
 
     private async handleProjectRenamed(oldProject: string, newProject: string): Promise<void> {
+        // 先释放旧项目运行时缓存（含 style learner/索引/模式/指纹库），再切到新项目
+        this.plugin.forgetProjectRuntime(oldProject);
         this.selectedProject = newProject;
         this.highlightedProject = newProject;
         this.deps.onProjectSelected?.(newProject);
@@ -1199,7 +1212,19 @@ export class ProjectSelectorController {
         });
         if (!second) return;
 
-        await deleteProject(this.app, projectName);
+        await deleteProject(this.app, projectName, {
+            settings: {
+                getProjectLastOpened: () => this.plugin.settings.projectLastOpened,
+                setProjectLastOpened: (map) => { this.plugin.settings.projectLastOpened = map; },
+                save: () => this.plugin.saveSettings(),
+            },
+            runtime: {
+                onDeleted: (project) => this.plugin.forgetProjectRuntime(project),
+                removeWritingStats: (project) => {
+                    void this.plugin.writingStats?.removeProject(project);
+                },
+            },
+        });
         this.deps.onDeleteProject?.();
     }
 

@@ -131,6 +131,8 @@ export default defineConfig({
       name: 'dev-vault-placeholder',
       testMatch: /dev-vault-placeholder-check\.spec\.ts/,
       timeout: 240_000,
+      /* 同一文件的多个用例共享开发 vault 的 data.json，并行会互相覆盖 AI 端点 */
+      fullyParallel: false,
     },
 
     /* 开发仓拆解缓存命中复核：默认 skip，需 E2E_DEV_VAULT_MOCK=<路径> 显式开启 */
@@ -138,6 +140,8 @@ export default defineConfig({
       name: 'dev-vault-deconstruction',
       testMatch: /dev-vault-deconstruction-cache\.spec\.ts/,
       timeout: 300_000,
+      /* 共享开发 vault 的 data.json 与拆解缓存，禁止并行 */
+      fullyParallel: false,
     },
 
     /* 开发仓真实项目复核：默认 skip，需 E2E_DEV_VAULT=<路径> 显式开启 */

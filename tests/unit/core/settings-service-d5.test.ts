@@ -392,3 +392,98 @@ describe('SettingsService — 已解锁但部分密文不匹配', () => {
     });
 });
 
+
+describe('SettingsService — 自定义供应商 headers 加密（2026-12 安全补口）', () => {
+    const CIPHER = 'aes256v2:210000:c2FsdA==:aXY=:Y3Q=';
+
+    function harness(
+        raw: Record<string, unknown>,
+        crypto: { decrypt?: (v: string) => Promise<string>; password?: boolean; encrypt?: (v: string) => Promise<string | null> },
+    ) {
+        const saved: Array<Record<string, unknown>> = [];
+        let current: Record<string, unknown> | undefined;
+        const service = new SettingsService({
+            crypto: {
+                decryptWithoutPrompt: crypto.decrypt ?? (async (v: string) => v),
+                hasSessionPassword: () => crypto.password ?? false,
+                encryptStrict: crypto.encrypt ?? (async (v: string) => `aes256v2:${v}`),
+                encrypt: async (v: string) => v,
+            } as never,
+            providerManager: { syncCustomModelsOnRestart: () => undefined, updateModelLimits: () => undefined } as never,
+            cacheManager: null,
+            settingsWriter: { enqueueAutoClean: (op: () => Promise<unknown>) => op() } as never,
+            getSettings: () => current as never,
+            setSettings: (v) => { current = v as unknown as Record<string, unknown>; },
+            loadData: async () => raw,
+            saveData: async (d: unknown) => { saved.push(d as Record<string, unknown>); },
+        });
+        return { service, saved, current: () => current as Record<string, unknown> };
+    }
+
+    function baseRaw(customProviders: unknown[]): Record<string, unknown> {
+        return {
+            ...(getDefaultSettings() as unknown as Record<string, unknown>),
+            schemaVersion: CURRENT_SCHEMA_VERSION,
+            customProviders,
+        };
+    }
+
+    it('加载时解密敏感 header，保留非敏感 header 明文', async () => {
+        const { service, current } = harness(
+            baseRaw([{ id: 'p1', headers: { Authorization: CIPHER, 'X-Trace': 'trace-1' } }]),
+            {
+                decrypt: async (v: string) => v === CIPHER ? 'sk-secret' : v,
+                password: true,
+            },
+        );
+
+        await service.loadSettings();
+
+        const providers = current().customProviders as Array<{ headers: Record<string, string> }>;
+        expect(providers[0].headers.Authorization).toBe('sk-secret');
+        expect(providers[0].headers['X-Trace']).toBe('trace-1');
+        expect(service.mismatchedSecretCount()).toBe(0);
+    });
+
+    it('保存时敏感 header 加密落盘，非敏感 header 保持原样', async () => {
+        const { service, saved, current } = harness(
+            baseRaw([{ id: 'p1', headers: { Authorization: 'sk-secret', 'X-Trace': 'trace-1' } }]),
+            {
+                decrypt: async (v: string) => v,
+                password: true,
+                encrypt: async (v: string) => `aes256v2:${v}`,
+            },
+        );
+
+        await service.loadSettings();
+        await service.saveSettings();
+
+        const written = saved[saved.length - 1];
+        const providers = written.customProviders as Array<{ headers: Record<string, string> }>;
+        expect(providers[0].headers.Authorization).toBe('aes256v2:sk-secret');
+        expect(providers[0].headers['X-Trace']).toBe('trace-1');
+        expect(JSON.stringify(written)).not.toContain('"Authorization":"sk-secret"');
+    });
+
+    it('锁定态改动 header：保留旧密文并上报 droppedSecrets，绝不写明文', async () => {
+        const { service, saved, current } = harness(
+            baseRaw([{ id: 'p1', headers: { Authorization: CIPHER } }]),
+            {
+                decrypt: async (v: string) => v,
+                password: false,
+                encrypt: async () => null,
+            },
+        );
+
+        await service.loadSettings();
+        const providers = current().customProviders as Array<{ headers: Record<string, string> }>;
+        providers[0].headers.Authorization = 'sk-new-plain';
+        const outcome = await service.saveSettings();
+
+        const written = saved[saved.length - 1];
+        const savedProviders = written.customProviders as Array<{ headers: Record<string, string> }>;
+        expect(savedProviders[0].headers.Authorization).toBe(CIPHER);
+        expect(outcome.droppedSecrets).toContain('customProviders.p1.headers.authorization');
+        expect(JSON.stringify(written)).not.toContain('sk-new-plain');
+    });
+});

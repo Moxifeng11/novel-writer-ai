@@ -8,6 +8,7 @@
 import type { App } from 'obsidian';
 import type { SpillSink } from '@/engine/agent/harness/spill-store';
 import { createLogger } from '@/shared/logger';
+import { agentSpillFolderFor } from '@/shared/project-scoped-paths';
 
 const log = createLogger('AgentSpill');
 
@@ -26,25 +27,6 @@ function slug(text: string): string {
 }
 
 /**
- * 稳定短哈希（FNV-1a 32 位，base36 定长）。
- *
- * 用于消解 slug 碰撞：不同 scope 必须落到不同目录。同一 scope 每次结果一致，
- * 所以会话内多次 spill 仍写同一目录。
- *
- * @param text - 原始文本
- * @returns 7 位 base36 片段
- */
-function stableScopeHash(text: string): string {
-    let hash = 0x811c9dc5;
-    const raw = String(text || '');
-    for (let i = 0; i < raw.length; i += 1) {
-        hash ^= raw.charCodeAt(i);
-        hash = Math.imul(hash, 0x01000193) >>> 0;
-    }
-    return hash.toString(36).padStart(7, '0').slice(0, 7);
-}
-
-/**
  * 当前项目 spill 目录；Agent 文件端口只允许访问自己的 spill，不碰会话存档。
  *
  * S3-18（安全 r3）：`slug` 会把 `/` 与 `-` 归一成同一个字符，导致
@@ -58,8 +40,7 @@ function stableScopeHash(text: string): string {
  * spillFolderFor('长篇小说/书A') !== spillFolderFor('长篇小说-书A') // => true
  */
 export function spillFolderFor(scope: string): string {
-    const base = slug(scope) || 'default';
-    return `${SPILL_ROOT}/${base}-${stableScopeHash(scope)}`;
+    return agentSpillFolderFor(scope);
 }
 
 async function ensureFolder(app: App, folder: string): Promise<void> {

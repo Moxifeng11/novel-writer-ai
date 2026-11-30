@@ -100,7 +100,7 @@ export class SchedulerSegmentIntegration {
                 aggregator.addSegmentResult(dimension, result as unknown as AnalysisResult, 0, 1);
             }
 
-            result = await this.enhanceWithLLMIfNeeded(dimension, sampleTextForLLM(text), result, options);
+            result = await this.enhanceWithLLMIfNeeded(dimension, sampleTextForLLM(text), result, options, signal);
 
             return {
                 segments: [result],
@@ -130,7 +130,7 @@ export class SchedulerSegmentIntegration {
                     // 2026-11-28 修真实缺陷（无界 prompt）：合并后的 LLM 增强此前拿
                     // **整本书文本**——llm-prompts 对 ${text} 无上限插值，千万字
                     // 书会生成 1000 万字 prompt（上下文必炸）。改为抽样。
-                    const enhanced = await this.enhanceWithLLMIfNeeded(dimension, sampleTextForLLM(text), combined, options);
+                    const enhanced = await this.enhanceWithLLMIfNeeded(dimension, sampleTextForLLM(text), combined, options, signal);
                     aggregator.markDimensionComplete(dimension);
                     return enhanced;
                 },
@@ -157,7 +157,7 @@ export class SchedulerSegmentIntegration {
             },
             async (results) => {
                 const combined = this.combineResults<T>(results, dimension);
-                const enhanced = await this.enhanceWithLLMIfNeeded(dimension, sampleTextForLLM(text), combined, options);
+                const enhanced = await this.enhanceWithLLMIfNeeded(dimension, sampleTextForLLM(text), combined, options, signal);
                 aggregator.markDimensionComplete(dimension);
                 return enhanced;
             },
@@ -252,13 +252,14 @@ export class SchedulerSegmentIntegration {
         dimension: DeconstructDimension,
         text: string,
         result: T,
-        options: SchedulerSegmentOptions
+        options: SchedulerSegmentOptions,
+        signal?: AbortSignal,
     ): Promise<T> {
         if (!options.llmEnabled || !options.llmEnhancer) {
             return result;
         }
 
-        const enhanced = await options.llmEnhancer.enhanceResult(result as Record<string, unknown>, text, this.mapToLLMDimension(dimension));
+        const enhanced = await options.llmEnhancer.enhanceResult(result as Record<string, unknown>, text, this.mapToLLMDimension(dimension), undefined, signal);
         return enhanced as T;
     }
 

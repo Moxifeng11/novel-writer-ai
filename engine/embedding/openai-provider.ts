@@ -28,9 +28,10 @@ async function postEmbedding(
     url: string,
     headers: Record<string, string>,
     body: string,
+    signal?: AbortSignal,
 ): Promise<TransportResponse> {
     try {
-        return await requestJson(url, { headers, body, timeoutMs: EMBED_TIMEOUT_MS });
+        return await requestJson(url, { headers, body, timeoutMs: EMBED_TIMEOUT_MS, signal });
     } catch (e) {
         if (e instanceof HttpRequestTimeoutError) {
             throw new Error(`嵌入请求超时（${EMBED_TIMEOUT_MS / 1000}s）：请检查网络或端点响应`);
@@ -70,10 +71,11 @@ export class OpenAIEmbeddingProvider implements EmbeddingProvider {
      * 生成单条向量。
      *
      * @param text - 文本内容
-     * @param _options - 参数
+     * @param options - 可选参数（含中止信号）
      * @returns 向量
      */
-    async embed(text: string, _options?: EmbeddingOptions): Promise<number[]> {
+    async embed(text: string, options?: EmbeddingOptions): Promise<number[]> {
+        if (options?.signal?.aborted) throw new Error('embedding aborted');
         const endpoint = `${this.baseUrl}/embeddings`;
 
         const response = await postEmbedding(
@@ -86,6 +88,7 @@ export class OpenAIEmbeddingProvider implements EmbeddingProvider {
                 model: this.model,
                 input: text,
             }),
+            options?.signal,
         );
 
         if (!response.ok) {
@@ -111,10 +114,11 @@ export class OpenAIEmbeddingProvider implements EmbeddingProvider {
      * 批量生成向量。
      *
      * @param texts - 文本列表
-     * @param _options - 参数
+     * @param options - 可选参数（含中止信号）
      * @returns 向量数组
      */
-    async embedBatch(texts: string[], _options?: EmbeddingOptions): Promise<number[][]> {
+    async embedBatch(texts: string[], options?: EmbeddingOptions): Promise<number[][]> {
+        if (options?.signal?.aborted) throw new Error('embedding aborted');
         const endpoint = `${this.baseUrl}/embeddings`;
 
         const response = await postEmbedding(
@@ -127,6 +131,7 @@ export class OpenAIEmbeddingProvider implements EmbeddingProvider {
                 model: this.model,
                 input: texts,
             }),
+            options?.signal,
         );
 
         if (!response.ok) {

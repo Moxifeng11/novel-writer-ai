@@ -1143,6 +1143,18 @@ export const zhCN: MessageTree = {
         api: {
             timeoutUnknown: '请求超时（模型 {model}，结果未知；已停止自动重试以避免重复计费）',
             streamInterrupted: '流式响应中断（已收到 {chars} 字，未自动重试以免重复计费）：{detail}',
+            authFailed: '鉴权失败',
+            quota: '余额/额度不足',
+            notFound: '端点或模型不存在',
+            requestTimeout: '请求超时',
+            rateLimited: '请求被限流',
+            serverError: '服务端错误',
+            requestFailed: '请求失败',
+            headerLocked: '请求头「{name}」未解锁：请在口令框中输入加密口令后重试',
+            headerMismatch: '请求头「{name}」口令不匹配：该值由旧口令加密或已损坏，请在设置中重新填写',
+        },
+        kb: {
+            bookDeleted: '书籍已删除，跳过向量写入：{bookId}',
         },
         conn: {
             endpointEmpty: 'API 端点为空或格式无效',

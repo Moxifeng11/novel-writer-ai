@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { App } from 'obsidian';
 import { saveEntities, normalizeEntityContent } from '../../../shared/entity-persistence';
-import { pjCharFile, pjFactionFile, pjLocFile } from '../../../shared/paths';
+import { pjCharFile, pjFactionFile, pjLocFile, SAFE_NAME_MAX_BYTES, sanitizeName } from '../../../shared/paths';
 
 function makeApp(): App {
     return new App();
@@ -200,6 +200,53 @@ describe('saveEntities（实体落盘统一契约）', () => {
 
         expect(outcome.saved).toEqual(['青云/宗']);
         expect(app.vault.getAbstractFileByPath(pjFactionFile('项目A', '青云/宗'))).not.toBeNull();
+    });
+
+    it('items 返回真实 savedPath/savedAs，调用方不必自行拼路径', async () => {
+        const app = makeApp();
+        const outcome = await saveEntities(app, '项目A', 'factions', [
+            { name: '青云/宗', content: completeFaction('青云/宗') },
+        ]);
+
+        expect(outcome.items).toHaveLength(1);
+        expect(outcome.items[0].savedAs).toBe('青云_宗');
+        expect(outcome.items[0].savedPath).toBe(pjFactionFile('项目A', '青云/宗'));
+        expect(app.vault.getAbstractFileByPath(outcome.items[0].savedPath!)).not.toBeNull();
+    });
+
+    it('大小写不同视为同一实体：同内容跳过、不同内容另存副本', async () => {
+        const app = makeApp();
+        const first = await saveEntities(app, '项目A', 'characters', [
+            { name: 'Alice', content: completeCharacter('Alice', '本体') },
+        ]);
+        const same = await saveEntities(app, '项目A', 'characters', [
+            // 内容与已落盘文件完全一致（姓名仍是 Alice），仅调用方名称大小写不同
+            { name: 'alice', content: completeCharacter('Alice', '本体') },
+        ]);
+        expect(first.items[0].savedAs).toBe('Alice');
+        expect(same.skipped).toEqual(['alice']);
+        expect(same.items[0].savedPath).toBe(first.items[0].savedPath);
+
+        const different = await saveEntities(app, '项目A', 'characters', [
+            { name: 'alice', content: completeCharacter('alice', '分身') },
+        ]);
+        expect(different.renamed).toHaveLength(1);
+        expect(app.vault.getAbstractFileByPath(first.items[0].savedPath!)).not.toBeNull();
+        expect(app.vault.getAbstractFileByPath(different.items[0].savedPath!)).not.toBeNull();
+    });
+
+    it('超长实体名按字节截断并加稳定哈希，仍可真实落盘', async () => {
+        const app = makeApp();
+        const longName = '很长的名字'.repeat(80);
+        const outcome = await saveEntities(app, '项目A', 'characters', [
+            { name: longName, content: completeCharacter(longName, '长名') },
+        ]);
+
+        expect(outcome.items[0].status).toBe('created');
+        expect(outcome.items[0].savedAs).toBe(sanitizeName(longName));
+        expect(new TextEncoder().encode(outcome.items[0].savedAs!).length).toBeLessThanOrEqual(SAFE_NAME_MAX_BYTES);
+        expect(outcome.items[0].savedAs!).toMatch(/-[0-9a-f]{8}$/);
+        expect(app.vault.getAbstractFileByPath(outcome.items[0].savedPath!)).not.toBeNull();
     });
 
     it('空名称进入失败明细，不写入文件', async () => {

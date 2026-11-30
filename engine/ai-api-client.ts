@@ -28,6 +28,7 @@ import { currentUsageScope, getUsageLedger } from '@/services/usage-ledger';
 import { estimateCostYuan, lookupModelPricingWithSource } from '@/shared/model-pricing';
 import { buildAuthHeaders, buildChatRequestBody, normalizeApiFormat, parseChatResponse, resolveRequestUrl, type ApiFormat } from '@/shared/api-format';
 import { abortableDelay } from '@/shared/abortable';
+import { formatApiErrorForDisplay } from '@/shared/api-error-display';
 import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
 import { createLogger } from '@/shared/logger';
 import { resolveProviderApiKey } from '@/shared/ai-credentials';
@@ -404,6 +405,48 @@ export class AIApiClient {
         return resolveProviderHeaders(provider);
     }
 
+    /**
+     * 请求用渠道头：在内置头基础上解密自定义敏感 header。
+     *
+     * 密文绝不能发给服务端；解密失败直接返回错误，由调用方中止请求。
+     *
+     * @param endpoint - 请求端点
+     * @param allowPrompt - 是否允许弹口令框
+     * @returns headers 或错误
+     */
+    async resolveProviderHeadersForRequest(
+        endpoint: string | undefined,
+        allowPrompt = true,
+    ): Promise<{ headers: Record<string, string>; error?: string }> {
+        const headers = this.resolveProviderHeaders(endpoint);
+        const provider = this.plugin.settings.customProviders?.find(p => p.endpoint === endpoint);
+        if (!provider?.headers) return { headers };
+        for (const [name, value] of Object.entries(provider.headers)) {
+            if (typeof value !== 'string' || !isEncryptedSecret(value)) continue;
+            let decrypted = value;
+            try {
+                decrypted = allowPrompt
+                    ? await this.plugin.decryptKey(value)
+                    : await this.plugin.decryptKeyWithoutPrompt(value);
+            } catch (e) {
+                log.warn('[NovelWriter] Failed to decrypt provider header:', name, e);
+            }
+            if (isEncryptedSecret(decrypted)) {
+                const hasPassword = this.plugin.hasSessionPassword?.() === true;
+                return {
+                    headers,
+                    error: resolveUiMessage(uiMessage(
+                        hasPassword ? 'engineMsg.api.headerMismatch' : 'engineMsg.api.headerLocked',
+                        hasPassword ? 'Header was encrypted with a different passphrase' : 'Header is locked',
+                        { name },
+                    )),
+                };
+            }
+            headers[name] = decrypted;
+        }
+        return { headers };
+    }
+
     /** 该端点所属渠道的思考设置（未设置回落全局） */
     private providerThinking(endpoint: string | undefined): { mode?: 'auto' | 'off' | 'on' | 'deep'; budget?: number } {
         const provider = this.plugin.settings.customProviders?.find(p => p.endpoint === endpoint);
@@ -573,7 +616,10 @@ export class AIApiClient {
             costYuan: costYuan ?? undefined,
             pricing: pricingInfo ? { ...pricingInfo.pricing, source: pricingInfo.source } : undefined,
         });
-        return result;
+        const displayError = result.error && result.error !== 'aborted'
+            ? formatApiErrorForDisplay(result.error, { endpoint: options?.endpoint || this.plugin.settings.apiEndpoint })
+            : result.error;
+        return displayError === result.error ? result : { ...result, error: displayError };
     }
 
     private async callAIInternal(
@@ -637,6 +683,7 @@ export class AIApiClient {
         }
         // 本地 Ollama 无需密钥：跳过解析，避免误报「密钥解密失败」并触发无谓的口令流程
         const keylessEndpoint = this.isKeylessLocalEndpoint(endpoint);
+        let resolvedHeaders: Record<string, string> = {};
         if (!apiKey && !keylessEndpoint) {
             this.notifier.showNotice('❌ 请先配置API密钥', NOTICE_ERROR);
             return { content: '', error: 'API密钥未配置' };
@@ -651,6 +698,12 @@ export class AIApiClient {
             }
             apiKey = resolvedKey.key;
         }
+        const headerResult = await this.resolveProviderHeadersForRequest(endpoint, options?.allowKeyPrompt !== false);
+        if (headerResult.error) {
+            this.notifier.showNotice(`🔒 ${headerResult.error}`, NOTICE_ERROR);
+            return { content: '', error: headerResult.error };
+        }
+        resolvedHeaders = headerResult.headers;
 
         let lastError: string | undefined;
         const triedModels: string[] = [];
@@ -782,7 +835,7 @@ export class AIApiClient {
                             headers: {
                                 'Content-Type': 'application/json',
                                 ...buildAuthHeaders(apiFormat, apiKey),
-                                ...this.resolveProviderHeaders(endpoint),
+                                ...resolvedHeaders,
                             },
                             body: JSON.stringify(requestBody),
                             signal: ac.signal,
@@ -1072,7 +1125,10 @@ export class AIApiClient {
             costYuan: costYuan ?? undefined,
             pricing: pricingInfo ? { ...pricingInfo.pricing, source: pricingInfo.source } : undefined,
         });
-        return result;
+        const displayError = result.error && result.error !== 'aborted'
+            ? formatApiErrorForDisplay(result.error, { endpoint: options?.endpoint || this.plugin.settings.apiEndpoint })
+            : result.error;
+        return displayError === result.error ? result : { ...result, error: displayError };
     }
 
     /**
@@ -1118,7 +1174,10 @@ export class AIApiClient {
             costYuan: costYuan ?? undefined,
             pricing: pricingInfo ? { ...pricingInfo.pricing, source: pricingInfo.source } : undefined,
         });
-        return result;
+        const displayError = result.error && result.error !== 'aborted'
+            ? formatApiErrorForDisplay(result.error, { endpoint: options?.endpoint || this.plugin.settings.apiEndpoint })
+            : result.error;
+        return displayError === result.error ? result : { ...result, error: displayError };
     }
 
     /** 流式模块的宿主视图；运行期就是本实例，私有成员在 JS 中仍是普通属性。 */

@@ -8,7 +8,7 @@
  */
 
 import { App, TFile, TFolder, Notice } from 'obsidian';
-import { showErrorNotice, showSuccessNotice } from './components/notice-helpers';
+import { showErrorNotice, showSuccessNotice, showWarningNotice } from './components/notice-helpers';
 import { readTitle, CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
 import { ensureWritingStyleFolder, findWritingStyleFile, getWritingStyleWritePath } from './writing-style-paths';
 import { readProjectMeta } from '@/shared/paths';
@@ -22,7 +22,7 @@ import { getStoryStructure } from '@/shared/story-structure';
 import { coverMediaTypeForExt, type BookCover } from '@/engine/export/epub-builder';
 
 
-import { removeProjectDirectory } from '@/shared/project-catalog';
+import { ProjectScopedStateService, type ProjectScopedStateDeps } from '@/services/project-scoped-state-service';
 const log = createLogger('ProjectUtils');
 /**
  * 按章号数字排序
@@ -167,10 +167,20 @@ export async function updateWritingStyleTemplate(app: App, projectName: string):
  *
  * @param app - Obsidian 应用实例
  * @param projectName - 项目 ID
+ * @param deps - 项目级状态清理端口（设置、运行时缓存、统计）
+ * @returns 删除完成后的 Promise
  */
-export async function deleteProject(app: App, projectName: string): Promise<void> {
+export async function deleteProject(
+    app: App,
+    projectName: string,
+    deps: ProjectScopedStateDeps = {},
+): Promise<void> {
     const target = String(projectName || '').trim().replace(/^\/+|\/+$/g, '');
-    await removeProjectDirectory(app, target);
+    const report = await new ProjectScopedStateService(app, deps).delete(target);
+    if (report.warnings.length > 0) {
+        showWarningNotice(`项目已删除，但部分关联状态未清理：${report.warnings.slice(0, 3).join('；')}`, { timeout: 12000 });
+        return;
+    }
     showSuccessNotice(`项目「${target}」已删除`);
 }
 

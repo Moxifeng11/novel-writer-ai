@@ -8,7 +8,7 @@ import { requestUrl } from 'obsidian';
 import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
 import { createLogger } from '@/shared/logger';
 import { isPrivateNetworkEndpoint } from '@/shared/model-source';
-import { isStoredCiphertext } from '@/shared/secret-value';
+import { isStoredCiphertext, isSensitiveHeader } from '@/shared/secret-value';
 import {
     buildAuthHeaders,
     buildChatRequestBody,
@@ -306,6 +306,17 @@ export async function testProviderConnectivity(
     // 服务端返回 401 "Invalid credential / Forbidden"，把「没解锁」伪装成「密钥错误」，
     // 用户只能瞎猜（实测 OpenCode / SenseNova 都栽在这）。
     if (key && isStoredCiphertext(key)) {
+        return {
+            ...base,
+            level: 'error',
+            status: 'auth_failed',
+            message: resolveUiMessage(CONN_MSG.keyLocked),
+            latencyMs: 0,
+        };
+    }
+    const lockedHeader = Object.entries(config.headers ?? {})
+        .find(([name, value]) => typeof value === 'string' && isStoredCiphertext(value) && isSensitiveHeader(name, value));
+    if (lockedHeader) {
         return {
             ...base,
             level: 'error',

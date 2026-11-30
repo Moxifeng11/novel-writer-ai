@@ -1,15 +1,15 @@
 {
   "program": "全系统业务板块优化专项",
   "rev": "v5-plan-1",
-  "updatedAt": "2026-11-30",
+  "updatedAt": "2026-12-01",
   "baseline": {
     "version": "4.97.5",
     "tests": {
-      "files": 1086,
-      "cases": 11214
+      "files": 1088,
+      "cases": 11235
     },
     "e2e": 0,
-    "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
+    "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑；2026-12-01 第155轮复跑 dev-vault-placeholder 3 条串行通过（并行会争用同一 data.json）",
     "gates": [
       "typecheck",
       "lint",
@@ -1187,6 +1187,12 @@
       "group": "G7",
       "summary": "G7-4d：知识库详情状态机抽纯模块 + 9 条回归（换书清空/错误文案/列表守卫）",
       "evidence": "knowledge-detail-state.ts + test"
+    },
+    {
+      "date": "2026-12-01",
+      "group": "G7",
+      "summary": "第155轮全插件审阅：项目级状态统一删除/迁移、自定义供应商 headers 加密、实体真实落盘路径/大小写查重/超长名、单步看门狗与切章取消、向量化/LLM 中止传播与 provider 热切换、KB 八维状态与 Refill 动态维度、AI 网络错误本地化",
+      "evidence": "services/project-scoped-state-service.ts + shared/entity-persistence.ts + ui/full-writer/chapter-orchestrator.ts + engine/engine-registry.ts + tests/unit/{core,engine,services,shared,ui}"
     }
   ],
   "version": "4.97.5"

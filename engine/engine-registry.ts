@@ -129,6 +129,8 @@ import { KnowledgeVectorStore } from './knowledge-vector-store';
 import { VectorEnhancer } from './vector-enhancer';
 import { TokenBucketRateLimiter } from './token-bucket-rate-limiter';
 import { EmbeddingProviderFactory } from './embedding/provider-factory';
+import type { EmbeddingProvider } from './embedding/embedding-provider';
+import { StyleFingerprintLibrary } from './style-fingerprint-library';
 import { setSharedEmbeddingProvider, getSharedEmbeddingProvider } from './embedding/embedding-service';
 import { GITHUB_REPO_SLUG } from '@/shared/github-repo';
 
@@ -285,6 +287,8 @@ export class EngineRegistry {
     private repositoryInstances = new Map<string, Map<string, unknown>>();
     private factIndexManagers = new Map<string, FactIndexManager>();
     private plugin: NovelWriterPlugin | null = null;
+    /** 已应用的向量配置签名；设置保存防抖后相同配置不重复重建 */
+    private appliedEmbeddingSignature: string | null = null;
 
     // ─── 增强字段（Task 2） ───
     /** 引擎元数据表（与 instances / lazyFactories 一一对应） */
@@ -723,18 +727,78 @@ export class EngineRegistry {
         return true;
     }
 
-    /** 释放指定项目的所有项目级实例
+    /** 当前 embedding 配置的指纹；签名不变时跳过重复热切换 */
+    private embeddingSignature(): string {
+        const s = this.plugin?.settings;
+        if (!s) return '';
+        return JSON.stringify([
+            s.vectorProviderType,
+            s.vectorOllamaBaseUrl, s.vectorOllamaModel,
+            s.vectorOpenaiBaseUrl, s.vectorOpenaiModel, s.vectorOpenaiApiKey,
+            s.vectorDoubaoBaseUrl, s.vectorDoubaoModel, s.vectorDoubaoApiKey,
+            s.vectorQwenBaseUrl, s.vectorQwenModel, s.vectorQwenApiKey,
+            s.embeddingEndpoint, s.embeddingModel, s.embeddingFallbackPolicy,
+        ]);
+    }
+
+    /**
+     * 运行时刷新 embedding provider（设置页保存 / 启动探测完成）。
+     *
+     * 共享单例、知识向量库、VectorEnhancer、知识库题材分类与协同引擎一起切换；
+     * 旧模型向量由 store 的模型治理跳过，提示用户重向量化。
+     *
+     * @param provider - 新 provider；缺省按当前设置创建
+     */
+    async refreshEmbeddingProvider(provider?: EmbeddingProvider): Promise<void> {
+        if (!this.plugin) return;
+        const signature = this.embeddingSignature();
+        if (!provider && this.appliedEmbeddingSignature === signature) return;
+        const target = provider ?? EmbeddingProviderFactory.create(this.plugin.settings);
+        setSharedEmbeddingProvider(target);
+
+        const manager = this.getOrNull(ENGINE_NAMES.KNOWLEDGE_BASE_MANAGER) as
+            { setEmbeddingProvider?(p: EmbeddingProvider): void } | null;
+        manager?.setEmbeddingProvider?.(target);
+
+        const enhancer = this.getOrNull(ENGINE_NAMES.VECTOR_ENHANCER) as
+            { setEmbeddingProvider?(p: EmbeddingProvider): void } | null;
+        enhancer?.setEmbeddingProvider?.(target);
+
+        const store = this.getOrNull(ENGINE_NAMES.KNOWLEDGE_VECTOR_STORE) as
+            { setEmbeddingProvider?(p: EmbeddingProvider): Promise<void> } | null;
+        if (store?.setEmbeddingProvider) await store.setEmbeddingProvider(target);
+
+        StyleFingerprintLibrary.refreshEmbeddingClientForAll(target);
+
+        const coWriter = this.getOrNull(ENGINE_NAMES.CO_WRITER_ENGINE) as
+            { refreshEmbeddingProvider?(p: EmbeddingProvider): Promise<void> } | null;
+        if (coWriter?.refreshEmbeddingProvider) await coWriter.refreshEmbeddingProvider(target);
+        this.appliedEmbeddingSignature = signature;
+        log.info('[EngineRegistry] embedding provider hot-swapped');
+    }
+
+    /**
+     * 项目删除/重命名：清掉项目级 StyleLearner/FactIndex 缓存（disposeProject 不含这些）。
+     *
+     * @param projectKey - 项目键（通常是项目路径）
+     */
+    forgetProjectCaches(projectKey: string): void {
+        const key = projectKey || '__default__';
+        this.styleLearnerInstances.delete(key);
+        this.factIndexManagers.delete(key);
+        this.repositoryInstances.delete(key);
+        if (this.currentProjectKey === key) this.currentProjectKey = null;
+    }
+
+    /**
+     * 销毁某个项目作用域下的全部引擎。
      *
      * - 释放 projectInstances 中该 projectKey 下的所有实例
      * - 单个 dispose 失败不影响其他
      * - 不影响单例和瞬态实例
-     * @returns 释放的实例数量
-     */
-    /**
-     * 销毁某个项目作用域下的全部引擎。
      *
      * @param projectKey - 项目键（通常是项目路径）
-     * @returns 销毁的实例数
+     * @returns 释放的实例数量
      */
     async disposeProject(projectKey: string): Promise<number> {
         const key = projectKey || '__default__';
@@ -765,14 +829,11 @@ export class EngineRegistry {
         return count;
     }
 
-    /** 释放所有实例（按依赖逆序）
+    /**
+     * 销毁全部引擎（插件卸载时调用），按依赖逆序释放。
      *
      * - 单个 dispose 失败不影响其他
      * - 释放后所有引擎标记为 destroyed
-     * @returns 释放的实例数量
-     */
-    /**
-     * 销毁全部引擎（插件卸载时调用）。
      *
      * @returns 销毁的实例数
      */
@@ -1301,7 +1362,7 @@ export class EngineRegistry {
         // 现改为：立即注册 Ollama 默认 provider（不探测），后台异步探测并按需替换。
         // 首次实际 embed 调用时若探测未完成，会走 Ollama 的自然超时路径。
         const defaultEmbeddingProvider = EmbeddingProviderFactory.create({
-            vectorProviderType: 'ollama',
+            vectorProviderType: plugin.settings.vectorProviderType,
             vectorOllamaBaseUrl: plugin.settings.vectorOllamaBaseUrl,
             vectorOllamaModel: plugin.settings.vectorOllamaModel,
             vectorOpenaiBaseUrl: plugin.settings.vectorOpenaiBaseUrl,
@@ -1319,6 +1380,8 @@ export class EngineRegistry {
         });
         // 全插件共享同一 embedding provider：指纹库/协同/知识库必须同模型同维度
         setSharedEmbeddingProvider(defaultEmbeddingProvider);
+        knowledgeBaseManager.setEmbeddingProvider(defaultEmbeddingProvider);
+        this.appliedEmbeddingSignature = this.embeddingSignature();
 
         // 后台探测：完成后如果主 provider 可用则替换（Ollama → 云端优先）
         void (async () => {
@@ -1340,9 +1403,9 @@ export class EngineRegistry {
                     embeddingModel: plugin.settings.embeddingModel,
                     embeddingFallbackPolicy: plugin.settings.embeddingFallbackPolicy,
                 });
-                // 只在与当前不同时替换（避免无意义覆盖）
+                // 只在与当前不同时替换（避免无意义覆盖），并同步 store/enhancer/manager
                 if (best !== defaultEmbeddingProvider) {
-                    setSharedEmbeddingProvider(best);
+                    await this.refreshEmbeddingProvider(best);
                     log.info('[EngineRegistry] embedding provider 已在后台探测后替换');
                 }
             } catch {
@@ -1364,6 +1427,14 @@ export class EngineRegistry {
         });
         const vectorEnhancer = new VectorEnhancer(defaultEmbeddingProvider, { rateLimiter });
         this.register(ENGINE_NAMES.VECTOR_ENHANCER, vectorEnhancer);
+
+        // 后台探测可能早于 store/enhancer 创建完成：把已切换的 shared provider 补同步一次
+        const sharedAfterProbe = getSharedEmbeddingProvider();
+        if (sharedAfterProbe && sharedAfterProbe !== defaultEmbeddingProvider) {
+            knowledgeVectorStore.setEmbeddingProvider(sharedAfterProbe).catch(() => undefined);
+            vectorEnhancer.setEmbeddingProvider(sharedAfterProbe);
+            knowledgeBaseManager.setEmbeddingProvider(sharedAfterProbe);
+        }
 
         foreshadowManager.vectorEnhancer = vectorEnhancer;
 

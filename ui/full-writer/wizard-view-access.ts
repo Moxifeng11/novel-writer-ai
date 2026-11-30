@@ -4,6 +4,7 @@
  */
 import type { App } from 'obsidian';
 import type { WizardStep } from './wizard-types';
+import type { WizardCheckResult } from '@/ui/wizard-checker';
 
 /**
  * WizardTabData 类型定义。
@@ -35,7 +36,7 @@ export interface WizardViewAccess {
     closeTab(tabId: string): void;
     openFirstUnwrittenChapter(project: string): Promise<void>;
 
-    checkWorldviewComplete(project: string): Promise<boolean>;
+    checkWorldviewComplete(project: string): Promise<WizardCheckResult>;
     checkSettingLibComplete(project: string): Promise<boolean>;
     checkWritingStyleComplete(project: string): Promise<boolean>;
     checkEntitiesComplete(project: string): Promise<boolean>;

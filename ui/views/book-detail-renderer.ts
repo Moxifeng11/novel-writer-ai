@@ -1894,11 +1894,13 @@ export class BookDetailRenderer {
                     emotionUniformity: t('bookDetail.readability.emotionUniformity')
                 };
                 const barData = Object.entries(ai.dimensions)
-                    .filter(([, v]) => v && v.score !== undefined)
-                    .map(([k, v]) => ({
-                        label: dimLabels[k] || k,
-                        value: v.score * 100
-                    }));
+                    .map(([k, v]) => {
+                        // 新版 frontmatter 写数字（0-1 或 0-100），旧版写 {score}
+                        const raw = typeof v === 'number' ? v : (v && typeof v === 'object' ? (v as { score?: number }).score : undefined);
+                        if (typeof raw !== 'number') return null;
+                        return { label: dimLabels[k] || k, value: raw <= 1 ? raw * 100 : raw };
+                    })
+                    .filter((item): item is { label: string; value: number } => item !== null);
                 if (barData.length > 0) {
                     const barDiv = section.createDiv({
                         cls: 'nw-kb-detail-chart'

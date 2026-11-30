@@ -49,7 +49,11 @@ export class OllamaEmbeddingProvider implements EmbeddingProvider {
 
         // 创建超时 AbortController
         const timeoutController = new AbortController();
-        const timeoutId = window.setTimeout(() => timeoutController.abort(), 30000); // 30秒超时
+        let timedOut = false;
+        const timeoutId = window.setTimeout(() => {
+            timedOut = true;
+            timeoutController.abort();
+        }, 30000); // 30秒超时
 
         // 如果有外部 signal，监听它并转发到 timeoutController
         // 2026-11-28 修真实缺陷（监听器累积）：此处闭包从不解除——外部 signal
@@ -60,7 +64,7 @@ export class OllamaEmbeddingProvider implements EmbeddingProvider {
         if (options?.signal) {
             if (options.signal.aborted) {
                 window.clearTimeout(timeoutId);
-                throw new Error('Embedding 已取消');
+                throw new Error('embedding aborted');
             }
             forwardAbort = () => timeoutController.abort();
             options.signal.addEventListener('abort', forwardAbort, { once: true });
@@ -97,7 +101,8 @@ export class OllamaEmbeddingProvider implements EmbeddingProvider {
 
             return embedding;
         } catch (error) {
-            if (error instanceof Error && error.name === 'AbortError') {
+            if (options?.signal?.aborted) throw new Error('Embedding 已取消');
+            if (timedOut && error instanceof Error && error.name === 'AbortError') {
                 throw new Error('Ollama embedding 请求超时（30秒），请检查 Ollama 服务是否正常');
             }
             throw error;

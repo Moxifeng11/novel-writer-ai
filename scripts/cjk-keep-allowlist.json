@@ -2,7 +2,7 @@
   "$schema": "internal",
   "description": "CJK 保留声明（closed set）。audit-cjk.mjs --check 时：ui-copy-in-engine 类的条目若未在此声明，一律算待迁并要求 --check 非零退出。每条必须写 reason，且 reason 会被 review 看见——这就是『不允许口头豁免』的机制。",
   "version": 1,
-  "updatedAt": "2026-11-28",
+  "updatedAt": "2026-12-01",
   "note": "按文件声明，不按字面量逐条声明：逐条声明会让文件膨胀到无法 review，且中文文案本来就会随迭代变动。粒度为『这个文件为什么整体保留』。",
   "policy": "ui-copy-in-engine 是唯一必须声明的类别（漏到下层的界面文案）。其余类别（corpus/ai-prompt/on-disk-template/enum-value/parse-key/sink-contract/long-text/log-message/disk-path）由机检分类直接判定，不需声明。",
   "keep": [
@@ -155,6 +155,11 @@
       "path": "engine/distill-batch-service.ts",
       "reason": "批量蒸馏写进状态文件的失败原因（用户可见的 蒸馏状态.json 内容），属于落盘数据",
       "reclassifiedAs": "structured"
+    },
+    {
+      "path": "services/project-scoped-state-service.ts",
+      "reason": "项目删除/重命名的外部状态清理告警：删除确认弹窗与成功提示直接复用同一批 warning/criticalFailure 文本，改为 {code,params} 需同时改 5 个调用方契约；文案只描述文件清理结果，不参与业务分支",
+      "reclassifiedAs": "cross-layer"
     }
   ],
   "triage": [

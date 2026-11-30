@@ -66,12 +66,12 @@ export class SegmentAwareBreakdown {
      */
     async run<T>(
         text: string,
-        analyzeSegment: (segment: TextSegment) => Promise<T>,
-        combine: (results: T[], totalWordCount: number) => T | Promise<T>,
+        analyzeSegment: (segment: TextSegment, signal?: AbortSignal) => Promise<T>,
+        combine: (results: T[], totalWordCount: number, signal?: AbortSignal) => T | Promise<T>,
         signal?: AbortSignal
     ): Promise<SegmentBreakdownResult<T>> {
         if (this.isAborted(signal)) {
-            throw new Error('任务已取消');
+            throw new Error('aborted');
         }
 
         const totalWords = countCjkAndWords(text);
@@ -85,7 +85,8 @@ export class SegmentAwareBreakdown {
                 wordCount: totalWords,
             };
 
-            const result = await analyzeSegment(segment);
+            const result = await analyzeSegment(segment, signal);
+            if (this.isAborted(signal)) throw new Error('任务已取消');
             return {
                 segments: [result],
                 combinedResult: result,
@@ -112,7 +113,7 @@ export class SegmentAwareBreakdown {
             }
 
             this.options.onSegmentProgress?.(produced, estimatedTotal, 0);
-            const result = await analyzeSegment(seg);
+            const result = await analyzeSegment(seg, signal);
             segmentResults.push(result);
             produced++;
             this.options.onSegmentProgress?.(produced - 1, estimatedTotal, 1);
@@ -120,7 +121,9 @@ export class SegmentAwareBreakdown {
             await yieldToUI();
         }
 
-        const combined = await combine(segmentResults, totalWords);
+        if (this.isAborted(signal)) throw new Error('任务已取消');
+        const combined = await combine(segmentResults, totalWords, signal);
+        if (this.isAborted(signal)) throw new Error('任务已取消');
 
         return {
             segments: segmentResults,

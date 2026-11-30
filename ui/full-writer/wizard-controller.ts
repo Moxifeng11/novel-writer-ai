@@ -95,26 +95,29 @@ export class WizardController {
             }
         }
 
-        // 统一使用 check*Complete 做内容完整性判定
+        // 统一使用 check*Complete 做内容完整性判定。
+        // 世界观校验可能触发项目自动改名，之后所有读写都必须用有效路径。
+        let effectiveProject = project;
         const chkWorldview = await this.view.checkWorldviewComplete(project);
-        if (chkWorldview) {
+        if (chkWorldview.project !== project) effectiveProject = chkWorldview.project;
+        if (chkWorldview.complete) {
             const ws = steps.find(s => s.id === 'worldview');
             if (ws) ws.status = 'done';
         }
 
-        const chkSettingLib = await this.view.checkSettingLibComplete(project);
+        const chkSettingLib = await this.view.checkSettingLibComplete(effectiveProject);
         if (chkSettingLib) {
             const sl = steps.find(s => s.id === 'setting_lib');
             if (sl) sl.status = 'done';
         }
 
-        const chkWritingStyle = await this.view.checkWritingStyleComplete(project);
+        const chkWritingStyle = await this.view.checkWritingStyleComplete(effectiveProject);
         if (chkWritingStyle) {
             const ws = steps.find(s => s.id === 'writing_style');
             if (ws) ws.status = 'done';
         }
 
-        const chkEntities = await this.view.checkEntitiesComplete(project);
+        const chkEntities = await this.view.checkEntitiesComplete(effectiveProject);
         const es = steps.find(s => s.id === 'entities');
         if (es && chkEntities) {
             if (es.subSteps) {
@@ -123,7 +126,7 @@ export class WizardController {
             es.status = 'done';
         }
 
-        const chkOutline = await this.view.checkOutlineComplete(project);
+        const chkOutline = await this.view.checkOutlineComplete(effectiveProject);
         if (chkOutline) {
             const os = steps.find(s => s.id === 'outline');
             if (os) os.status = 'done';
@@ -146,9 +149,9 @@ export class WizardController {
         const wizardId = `wizard-${Date.now()}`;
         this.view.tabs.push({
             id: wizardId,
-            label: t('cowrite.wiz.wizardTabLabel', { project }),
+            label: t('cowrite.wiz.wizardTabLabel', { project: effectiveProject }),
             type: 'wizard',
-            project,
+            project: effectiveProject,
             projectType,
             currentStepIdx: Math.min(startIdx, steps.length - 1),
             steps,

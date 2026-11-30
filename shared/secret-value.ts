@@ -28,3 +28,39 @@ export function usableSecret(value: unknown): string {
     if (!text || isStoredCiphertext(text)) return '';
     return text;
 }
+
+/** 明确承载凭据的 header 名（大小写不敏感） */
+const SENSITIVE_HEADER_NAMES = new Set([
+    'authorization',
+    'proxy-authorization',
+    'cookie',
+    'set-cookie',
+    'x-api-key',
+    'api-key',
+    'apikey',
+    'x-auth-token',
+    'x-access-token',
+    'x-refresh-token',
+    'x-goog-api-key',
+    'x-amz-security-token',
+    'x-dashscope-api-key',
+    'openai-api-key',
+    'anthropic-api-key',
+    'x-opencode-api-key',
+]);
+
+/**
+ * header 是否属于「需要加密/脱敏」的凭据。
+ *
+ * @param name - header 名
+ * @param value - header 值（可选；用于识别 Bearer/Basic 等值形态）
+ * @returns 是否需要保护
+ */
+export function isSensitiveHeader(name: string, value?: string): boolean {
+    const lower = String(name || '').trim().toLowerCase();
+    if (!lower) return false;
+    if (SENSITIVE_HEADER_NAMES.has(lower)) return true;
+    if (/(^|[-_])(token|secret|password|credential|api[-_]?key)([-_]|$)/i.test(lower)) return true;
+    if (typeof value === 'string' && /^(?:bearer|basic|token)\s+\S+/i.test(value.trim())) return true;
+    return false;
+}

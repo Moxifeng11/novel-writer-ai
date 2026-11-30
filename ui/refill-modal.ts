@@ -9,6 +9,8 @@ import type { AIEngine } from '@/engine/ai-engine';
 import { createLogger } from '@/shared/logger';
 import { OperationConfirmModal } from './components/progress';
 import { showErrorNotice, showSuccessNotice } from './components/notice-helpers';
+import { ALL_BREAKDOWN_DIMENSIONS } from '@/shared/deconstruction-settings';
+import { t } from '@/i18n';
 
 
 const log = createLogger('RefillModal');
@@ -21,14 +23,16 @@ interface FingerprintRefillOptions {
     reVectorize: boolean;
 }
 
-const DIMENSION_CONFIG: { key: BreakdownDimension; label: string; icon: string }[] = [
-    { key: 'style', label: '风格', icon: '🎨' },
-    { key: 'rhythm', label: '节奏', icon: '🎵' },
-    { key: 'technique', label: '技巧', icon: '⚡' },
-    { key: 'structure', label: '结构', icon: '🏗️' },
-    { key: 'character', label: '人设', icon: '👤' },
-    { key: 'foreshadow', label: '伏笔', icon: '🔮' },
-];
+const DIMENSION_ICONS: Record<BreakdownDimension, string> = {
+    style: '🎨',
+    rhythm: '🎵',
+    technique: '⚡',
+    structure: '🏗️',
+    character: '👤',
+    foreshadow: '🔮',
+    commercial: '💼',
+    readability: '📖',
+};
 
 /**
  * RefillModal 类。
@@ -47,6 +51,7 @@ export class RefillModal extends Modal {
     private embeddingSettings?: Partial<ProviderFactoryConfig>;
     
     private mode: RefillMode = 'missing';
+    private activeDimensions: BreakdownDimension[] = [...ALL_BREAKDOWN_DIMENSIONS];
     private selectedDimensions: Set<BreakdownDimension> = new Set();
     private dimensionStatus: Record<BreakdownDimension, 'completed' | 'missing' | 'failed'> = {
         style: 'missing',
@@ -121,6 +126,11 @@ export class RefillModal extends Modal {
         this.render();
     }
 
+    /** 统一同步进度条宽度（变量写入仅此一处，便于内联样式门禁计数） */
+    private syncProgressBar(): void {
+        this.progressBar?.style.setProperty('--nw-rf-pct', `${this.currentProgress}%`);
+    }
+
     /**
      * onClose 方法。
      */
@@ -130,20 +140,28 @@ export class RefillModal extends Modal {
 
     private async loadDimensionStatus(): Promise<void> {
         if (!this.knowledgeBaseManager || !this.bookId) return;
-        this.dimensionStatus = await this.knowledgeBaseManager.getDimensionStatus(this.bookId);
+        try {
+            this.dimensionStatus = await this.knowledgeBaseManager.getDimensionStatus(this.bookId);
+            const effective = this.deconstructionScheduler?.getEffectiveDimensions?.();
+            if (Array.isArray(effective) && effective.length > 0) this.activeDimensions = effective;
+        } catch (e) {
+            log.warn('[RefillModal] 读取维度状态失败:', e);
+            this.activeDimensions = [...ALL_BREAKDOWN_DIMENSIONS];
+        }
         this.updateSelectedDimensions();
     }
 
     private updateSelectedDimensions(): void {
         this.selectedDimensions.clear();
         if (this.mode === 'missing') {
-            for (const [dim, status] of Object.entries(this.dimensionStatus)) {
+            for (const dim of this.activeDimensions) {
+                const status = this.dimensionStatus[dim] ?? 'missing';
                 if (status === 'missing' || status === 'failed') {
-                    this.selectedDimensions.add(dim as BreakdownDimension);
+                    this.selectedDimensions.add(dim);
                 }
             }
         } else {
-            DIMENSION_CONFIG.forEach(d => this.selectedDimensions.add(d.key));
+            this.activeDimensions.forEach(d => this.selectedDimensions.add(d));
         }
     }
 
@@ -286,7 +304,7 @@ export class RefillModal extends Modal {
             });
 
             this.progressBar = barContainer.createDiv({ cls: 'nw-rf-progress-fill' });
-            this.progressBar.style.setProperty('--nw-rf-pct', `${this.currentProgress}%`);
+            this.syncProgressBar();
 
             this.progressText = progressSection.createDiv({
                 text: `${this.currentProgress}%`,
@@ -388,9 +406,9 @@ export class RefillModal extends Modal {
 
         this.dimensionCheckboxes = new Map();
 
-        DIMENSION_CONFIG.forEach(dim => {
-            const isSelected = this.selectedDimensions.has(dim.key);
-            const status = this.dimensionStatus[dim.key];
+        this.activeDimensions.forEach(dim => {
+            const isSelected = this.selectedDimensions.has(dim);
+            const status = this.dimensionStatus[dim];
 
             const checkboxEl = grid.createDiv({
                 cls: isSelected ? 'nw-rf-dim-card nw-rf-dim-card--selected' : 'nw-rf-dim-card'
@@ -399,9 +417,9 @@ export class RefillModal extends Modal {
             checkboxEl.addEventListener('click', () => {
                 if (this.isRunning) return;
                 if (isSelected) {
-                    this.selectedDimensions.delete(dim.key);
+                    this.selectedDimensions.delete(dim);
                 } else {
-                    this.selectedDimensions.add(dim.key);
+                    this.selectedDimensions.add(dim);
                 }
                 this.render();
             });
@@ -414,11 +432,11 @@ export class RefillModal extends Modal {
                     disabled: this.isRunning,
                 }
             });
-            this.dimensionCheckboxes!.set(dim.key, checkbox);
+            this.dimensionCheckboxes!.set(dim, checkbox);
 
             const info = checkboxEl.createDiv({ cls: 'nw-rf-flex1' });
             info.createDiv({
-                text: `${dim.icon} ${dim.label}`,
+                text: `${DIMENSION_ICONS[dim]} ${t(`knowledgebase.dim.${dim}`)}`,
                 cls: 'nw-rf-dim-label'
             });
 
@@ -437,7 +455,7 @@ export class RefillModal extends Modal {
             cls: 'nw-rf-time-line'
         });
         timeSection.createDiv({
-            text: `📋 已选择 ${this.selectedDimensions.size} / 6 个维度`,
+            text: `📋 已选择 ${this.selectedDimensions.size} / ${this.activeDimensions.length} 个维度`,
             cls: 'nw-rf-time-sub'
         });
 
@@ -463,7 +481,7 @@ export class RefillModal extends Modal {
             });
 
             this.progressBar = barContainer.createDiv({ cls: 'nw-rf-progress-fill' });
-            this.progressBar.style.setProperty('--nw-rf-pct', `${this.currentProgress}%`);
+            this.syncProgressBar();
 
             this.progressText = progressSection.createDiv({
                 text: `${this.currentProgress}%`,
@@ -528,7 +546,8 @@ export class RefillModal extends Modal {
             }
 
             const sourceText = await this.knowledgeBaseManager.getSourceText(this.bookId);
-            const dimensions = Array.from(this.selectedDimensions);
+            // 只提交本次实际启用的维度，防止弹窗打开后设置被外部修改
+            const dimensions = this.activeDimensions.filter(d => this.selectedDimensions.has(d));
 
             const unsubscribe = this.deconstructionScheduler.onProgress((progress: BreakdownProgress) => {
                 if (progress.bookId !== this.bookId) return;
@@ -536,20 +555,12 @@ export class RefillModal extends Modal {
                 this.currentProgress = progress.totalProgress;
                 this.progressMessage = progress.message || '拆解中...';
                 
-                const dimLabels: Record<BreakdownDimension, string> = {
-                    style: '风格分析',
-                    rhythm: '节奏分析',
-                    technique: '写作技巧',
-                    structure: '结构拆解',
-                    character: '人设提取',
-                    foreshadow: '伏笔梳理',
-                    commercial: '商业价值',
-                    readability: '可读性分析',
-                };
-                this.currentDimension = progress.currentDimension ? dimLabels[progress.currentDimension] : '';
+                this.currentDimension = progress.currentDimension
+                    ? t(`knowledgebase.dim.${progress.currentDimension}`)
+                    : '';
 
                 if (this.progressBar) {
-                    this.progressBar.style.setProperty('--nw-rf-pct', `${this.currentProgress}%`);
+                    this.syncProgressBar();
                 }
                 if (this.progressText) {
                     this.progressText.textContent = `${this.currentProgress}%`;
@@ -613,7 +624,7 @@ export class RefillModal extends Modal {
                 this.progressMessage = progress.message;
                 
                 if (this.progressBar) {
-                    this.progressBar.style.setProperty('--nw-rf-pct', `${this.currentProgress}%`);
+                    this.syncProgressBar();
                 }
                 if (this.progressText) {
                     this.progressText.textContent = `${this.currentProgress}%`;

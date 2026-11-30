@@ -812,3 +812,36 @@ describe('EngineRegistry - 边界场景', () => {
         expect(registry.getMetadata('dup')?.tags).toEqual(['orig']);
     });
 });
+
+describe('EngineRegistry — embedding provider 热切换', () => {
+    it('显式 provider 会同步到知识库管理器/向量库/增强器/协同引擎', async () => {
+        const registry = new EngineRegistry();
+        const manager = { setEmbeddingProvider: vi.fn() };
+        const enhancer = { setEmbeddingProvider: vi.fn() };
+        const store = { setEmbeddingProvider: vi.fn(async () => undefined) };
+        const coWriter = { refreshEmbeddingProvider: vi.fn(async () => undefined) };
+        registry.register(ENGINE_NAMES.KNOWLEDGE_BASE_MANAGER, manager as never);
+        registry.register(ENGINE_NAMES.VECTOR_ENHANCER, enhancer as never);
+        registry.register(ENGINE_NAMES.KNOWLEDGE_VECTOR_STORE, store as never);
+        registry.register(ENGINE_NAMES.CO_WRITER_ENGINE, coWriter as never);
+        (registry as unknown as { plugin: unknown }).plugin = {
+            settings: { vectorProviderType: 'ollama' },
+        };
+
+        const provider = { embed: vi.fn() } as never;
+        await registry.refreshEmbeddingProvider(provider);
+
+        expect(manager.setEmbeddingProvider).toHaveBeenCalledWith(provider);
+        expect(enhancer.setEmbeddingProvider).toHaveBeenCalledWith(provider);
+        expect(store.setEmbeddingProvider).toHaveBeenCalledWith(provider);
+        expect(coWriter.refreshEmbeddingProvider).toHaveBeenCalledWith(provider);
+    });
+
+    it('forgetProjectCaches 清掉项目缓存并解除活跃项目标记', async () => {
+        const registry = new EngineRegistry();
+        registry.register('p1', { dispose: vi.fn() }, { scope: EngineScope.ProjectScoped });
+        await registry.setActiveProject('p1');
+        registry.forgetProjectCaches('p1');
+        expect((registry as unknown as { currentProjectKey: string | null }).currentProjectKey).toBeNull();
+    });
+});

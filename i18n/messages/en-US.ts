@@ -1140,6 +1140,18 @@ export const enUS: MessageTree = {
         api: {
             timeoutUnknown: 'Request timed out (model {model}); result unknown and automatic retry was stopped to avoid duplicate billing',
             streamInterrupted: 'Stream interrupted after {chars} characters; automatic retry was stopped to avoid duplicate billing: {detail}',
+            authFailed: 'Authentication failed',
+            quota: 'Insufficient quota',
+            notFound: 'Endpoint or model not found',
+            requestTimeout: 'Request timed out',
+            rateLimited: 'Rate limited',
+            serverError: 'Server error',
+            requestFailed: 'Request failed',
+            headerLocked: 'Request header "{name}" is locked: enter your passphrase and try again',
+            headerMismatch: 'Request header "{name}" was encrypted with a different passphrase or is corrupted; please re-enter it in settings',
+        },
+        kb: {
+            bookDeleted: 'Book was deleted; skipping vector write: {bookId}',
         },
         conn: {
             endpointEmpty: 'API endpoint is empty or malformed',

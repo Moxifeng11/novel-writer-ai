@@ -13,6 +13,7 @@ import {
     projectDisplayName,
 } from '@/domains/kernel/project-locator';
 import { createLogger } from '@/shared/logger';
+import { ProjectScopedStateService, type ProjectScopedStateDeps } from '@/services/project-scoped-state-service';
 
 const log = createLogger('ProjectMigration');
 
@@ -58,7 +59,10 @@ export interface MigrationRollbackResult {
  * 项目迁移服务。
  */
 export class ProjectMigrationService {
-    constructor(private readonly app: import('obsidian').App) {}
+    constructor(
+        private readonly app: import('obsidian').App,
+        private readonly scopedDeps: ProjectScopedStateDeps = {},
+    ) {}
 
     /**
      * 生成迁移计划。
@@ -140,6 +144,13 @@ export class ProjectMigrationService {
             }
             try {
                 await this.app.fileManager.renameFile(folder, candidate.targetPath);
+                try {
+                    const state = await new ProjectScopedStateService(this.app, this.scopedDeps)
+                        .migrate(candidate.projectId, candidate.targetPath);
+                    warnings.push(...state.warnings, ...state.criticalFailures);
+                } catch (stateError) {
+                    warnings.push(`项目已移动，但关联状态迁移失败：${stateError instanceof Error ? stateError.message : String(stateError)}`);
+                }
                 moved.push(candidate);
                 log.info('项目已迁移:', candidate.projectId, '->', candidate.targetPath);
             } catch (e) {
@@ -176,6 +187,11 @@ export class ProjectMigrationService {
                     continue;
                 }
                 await this.app.fileManager.renameFile(folder, candidate.projectId);
+                try {
+                    await new ProjectScopedStateService(this.app, this.scopedDeps)
+                        .migrate(candidate.targetPath, candidate.projectId);
+                } catch { // silent-ok: 目录已恢复；状态迁移失败不阻断回滚结果，用户可重试迁移
+                }
                 restored.push(candidate);
                 log.info('项目迁移已撤销:', candidate.targetPath, '->', candidate.projectId);
             } catch (e) {

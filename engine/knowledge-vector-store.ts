@@ -13,6 +13,7 @@ import {
 import { performanceMonitor } from '@/services/performance-monitor';
 import { filterRetrievalResults, filterRetrievalResultsByScope, type RetrievalFilterScope } from '@/shared/retrieval-filter';
 import { createLogger } from '@/shared/logger';
+import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
 import { withWriteLock, KNOWLEDGE_VECTOR_STATE_LOCK } from '@/shared/write-lock';
 import { reconcileVectorBooks, summarizeVectorReconcile, type VectorReconcileReport } from './knowledge-vector-reconcile';
 import { canonVectorStorageId, isCanonBookId } from './canon-vector-indexer';
@@ -220,6 +221,50 @@ export class KnowledgeVectorStore {
         this.queryVectorCache.clear();
         this.queryCacheHits = 0;
         this.queryCacheMisses = 0;
+    }
+
+    /**
+     * 落盘前复核书籍仍存活：embed 可能持续很久，开始时 alive 不代表结束时 alive。
+     *
+     * @param bookId - 书籍 ID
+     */
+    private async assertBookAliveLocked(bookId: string): Promise<void> {
+        if (isCanonBookId(bookId) || !this.isBookAlive) return;
+        let alive: boolean | undefined;
+        try {
+            alive = await this.isBookAlive(bookId);
+        } catch {
+            return;
+        }
+        if (alive === false) {
+            this.samples.delete(bookId);
+            throw new Error(resolveUiMessage(uiMessage('engineMsg.kb.bookDeleted', 'Book was deleted; skipping vector write', { bookId })));
+        }
+    }
+
+    /**
+     * 运行时切换 embedding provider（设置页保存后热生效）。
+     *
+     * 在状态锁内替换，避免写到一半切换模型产生混合维度向量；
+     * 指纹/维度变化时清空内存样本并按新模型重新加载。
+     *
+     * @param provider - 新 provider
+     */
+    async setEmbeddingProvider(provider: EmbeddingProvider): Promise<void> {
+        await withWriteLock(KnowledgeVectorStore.STATE_LOCK, async () => {
+            const oldFingerprint = this.getCurrentModelId();
+            const oldDimension = getEmbeddingDimensionHint(this.embeddingProvider);
+            this.embeddingProvider = provider;
+            this.clearQueryCache();
+            const newFingerprint = this.getCurrentModelId();
+            const newDimension = getEmbeddingDimensionHint(provider);
+            if (oldFingerprint === newFingerprint && oldDimension === newDimension) return;
+            this.samples.clear();
+            this.modelMismatches = [];
+            this.loaded = false;
+            this.loadedSignature = null;
+            await this.reloadIfChanged();
+        });
     }
 
     private async embedQuery(query: string): Promise<number[]> {
@@ -648,17 +693,21 @@ export class KnowledgeVectorStore {
      * @param bookId - 书籍 ID
      * @param bookName - 书名
      * @param samples - 样本列表
+     * @param signal - 中止信号（可选）
      */
     async addBookSamples(
         bookId: string,
         bookName: string,
-        samples: Array<Omit<KnowledgeVectorSample, 'id' | 'bookId' | 'bookName' | 'vector'> & { vector?: number[] }>
+        samples: Array<Omit<KnowledgeVectorSample, 'id' | 'bookId' | 'bookName' | 'vector'> & { vector?: number[] }>,
+        signal?: AbortSignal,
     ): Promise<void> {
         await withWriteLock(KnowledgeVectorStore.STATE_LOCK, async () => {
             await this.reloadIfChanged();
+            await this.assertBookAliveLocked(bookId);
 
             const existingSamples = this.samples.get(bookId) || [];
-            const newSamples = await this.materializeSamples(bookId, bookName, samples);
+            const newSamples = await this.materializeSamples(bookId, bookName, samples, signal);
+            await this.assertBookAliveLocked(bookId);
 
             const allSamples = [...existingSamples, ...newSamples];
             this.samples.set(bookId, allSamples);
@@ -688,8 +737,10 @@ export class KnowledgeVectorStore {
     ): Promise<void> {
         await withWriteLock(KnowledgeVectorStore.STATE_LOCK, async () => {
             await this.reloadIfChanged();
+            await this.assertBookAliveLocked(bookId);
 
             const nextSamples = await this.materializeSamples(bookId, bookName, samples, signal);
+            await this.assertBookAliveLocked(bookId);
             this.samples.set(bookId, nextSamples);
 
             // 落盘失败必须抛给调用方：saveBook 返回 false 时若静默吞掉，
@@ -711,7 +762,7 @@ export class KnowledgeVectorStore {
         for (const sample of samples) {
             // 每条 embed 之间检查取消：无法中断在途请求，但不再继续后续计费
             if (signal?.aborted) throw new Error('向量化已取消');
-            const vector = sample.vector || await this.embeddingProvider.embed(sample.sample);
+            const vector = sample.vector || await this.embeddingProvider.embed(sample.sample, { signal });
             result.push({
                 id: this.generateId(),
                 bookId,
@@ -763,6 +814,7 @@ export class KnowledgeVectorStore {
     async updateBookSamples(bookId: string, samples: KnowledgeVectorSample[]): Promise<void> {
         await withWriteLock(KnowledgeVectorStore.STATE_LOCK, async () => {
             await this.reloadIfChanged();
+            await this.assertBookAliveLocked(bookId);
 
             this.samples.set(bookId, samples);
             // 落盘失败必须抛给调用方：saveBook 返回 false 时若静默吞掉，

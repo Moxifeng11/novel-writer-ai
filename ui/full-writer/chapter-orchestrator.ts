@@ -182,11 +182,24 @@ export function countRemainingChapterActions(
     return plan.plannedActions;
 }
 
+/** 单步看门狗超时（与用户取消区分） */
+class ChapterStepTimeoutError extends Error {
+    constructor(readonly stepKey: string, message: string) {
+        super(message);
+        this.name = 'ChapterStepTimeoutError';
+    }
+}
+
 /**
  * 单章执行编排器。
  */
 export class ChapterOrchestrator {
+    /** run 级取消器：用户取消/切章，abort 后整轮停止 */
     private abortController: AbortController | null = null;
+    /** 当前步骤级取消器：看门狗只 abort 这一步，不污染后续可选步骤 */
+    private stepAbortController: AbortController | null = null;
+    /** 本轮已超时的步骤（可选步骤继续跑完后仍以 failed 收尾） */
+    private timedOutSteps: Array<{ stepKey: string; message: string }> = [];
     private pauseRequested = false;
     private resumeResolver: (() => void) | null = null;
     private resumeTimer: number | null = null;
@@ -228,6 +241,7 @@ export class ChapterOrchestrator {
     cancel(): void {
         this.abortReason = 'user';
         this.abortController?.abort();
+        this.stepAbortController?.abort();
         this.resume();
     }
 
@@ -244,6 +258,8 @@ export class ChapterOrchestrator {
         this.running = true;
         this.pauseRequested = false;
         this.abortReason = null;
+        this.timedOutSteps = [];
+        this.stepAbortController = null;
         this.abortController = new AbortController();
         const signal = this.abortController.signal;
         let aiCalls = 0;
@@ -251,7 +267,8 @@ export class ChapterOrchestrator {
 
         const state = this.deps.state;
         const ctx = this.deps.makeCtx();
-        ctx.getAbortController = () => this.abortController;
+        // 步骤优先用步骤级 controller；没有步骤时回退 run 级（上下文加载等）
+        ctx.getAbortController = () => this.stepAbortController ?? this.abortController;
         const tabContent = this.deps.getTabContent();
 
         const report = (phase: string, current: number, total: number, message: string) => {
@@ -399,19 +416,23 @@ export class ChapterOrchestrator {
                 await this.afterAction();
             }
 
+            // 可选步骤超时后虽然继续跑完了后续步骤，但本轮仍必须如实报 failed
+            if (this.timedOutSteps.length > 0) {
+                const first = this.timedOutSteps[0];
+                this.deps.showError(first.message, 8000);
+                return this.finish('failed', aiCalls, first.stepKey, first.message);
+            }
             this.deps.showSuccess(t('fullwriter.co.chapterDone', { settled: state.stepCompleted.has('settlement') ? t('fullwriter.co.withSettlement') : t('fullwriter.co.bodyReviewDone'), calls: aiCalls }), 6000);
             return this.finish('completed', aiCalls);
         } catch (e) {
             const message = e instanceof Error ? e.message : String(e);
-            // 看门狗超时也走 abort，但它是失败而不是用户取消：
-            // 旧实现先判 signal.aborted，导致 UI 显示「已取消」并丢掉超时提示。
-            if (this.abortReason === 'timeout') {
+            if (e instanceof ChapterStepTimeoutError) {
                 this.deps.showError(message, 8000);
-                return this.finish('failed', aiCalls, currentStepKey || undefined, message);
+                return this.finish('failed', aiCalls, e.stepKey || currentStepKey || undefined, message);
             }
             if (signal.aborted) return this.finish('cancelled', aiCalls);
             // P0-3（v4.27）：对可重试错误自动重试一次（网络超时/5xx/空响应）
-            const retryable = /timeout|ECONNREFUSED|5\d{2}|socket hang up|network|fetch failed/i.test(message)
+            const retryable = /timeout|ECONNREFUSED|5\d{2}|socket hang up|network|fetch failed|网络|服务端错误|请求失败|连接/i.test(message)
                 && !this._retriedThisRun;
             if (retryable) {
                 this._retriedThisRun = true;
@@ -422,6 +443,7 @@ export class ChapterOrchestrator {
                 // 不释放会让 run() 命中「已有任务在运行」守卫，重试必然瞬时失败。
                 this.running = false;
                 this.abortController = null;
+                this.stepAbortController = null;
                 try {
                     return await this.run(options);
                 } catch (retryError) {
@@ -434,8 +456,16 @@ export class ChapterOrchestrator {
             return this.finish('failed', aiCalls, currentStepKey || undefined, message);
         } finally {
             this.running = false;
+            this.abortStepController();
             this.abortController = null;
         }
+    }
+
+    /** 中止并清空当前步骤 controller（避免 TS 对字段赋 null 后的流分析误判） */
+    private abortStepController(): void {
+        const ctrl = this.stepAbortController;
+        this.stepAbortController = null;
+        if (ctrl) ctrl.abort();
     }
 
     private async activateStep(stepKey: string, ctx: StepRunCtx): Promise<void> {
@@ -448,21 +478,46 @@ export class ChapterOrchestrator {
 
     private async runOneStep(stepKey: string, ctx: StepRunCtx, tabContent: HTMLElement): Promise<void> {
         await this.activateStep(stepKey, ctx);
-        // 单步看门狗：网络/模型无响应时不再无限停留，超时主动取消并抛可重试错误。
+        if (this.abortController?.signal.aborted) throw new Error('cancelled');
+
+        // 步骤级 controller：看门狗只中止当前步骤，不 abort 整轮；
+        // 用户取消（run 级）仍会联动当前步骤。
+        const stepCtrl = new AbortController();
+        this.stepAbortController = stepCtrl;
+        const runSignal = this.abortController?.signal;
+        const onRunAbort = () => stepCtrl.abort();
+        runSignal?.addEventListener('abort', onRunAbort, { once: true });
+
         const timeoutMs = this.deps.stepTimeoutMs ?? 8 * 60_000;
         let timer: number | null = null;
         const work = this.deps.stepRunner.executeStepsSequential([stepKey], ctx);
         const timeout = new Promise<never>((_, reject) => {
             timer = window.setTimeout(() => {
-                this.abortReason = 'timeout';
-                this.abortController?.abort();
-                reject(new Error(t('fullwriter.co.stepTimeout', { step: stepKey, minutes: Math.round(timeoutMs / 60000) })));
+                stepCtrl.abort();
+                reject(new ChapterStepTimeoutError(
+                    stepKey,
+                    t('fullwriter.co.stepTimeout', { step: stepKey, minutes: Math.round(timeoutMs / 60000) }),
+                ));
             }, timeoutMs);
         });
         try {
             await Promise.race([work, timeout]);
+        } catch (e) {
+            if (e instanceof ChapterStepTimeoutError) {
+                // 用户取消与超时同时发生：取消优先
+                if (runSignal?.aborted) throw new Error('cancelled');
+                const stepDef = ALL_FULL_STEPS.find(s => s.key === stepKey);
+                if (stepDef?.required) throw e;
+                // 可选步骤超时：记录并继续后续步骤（结算仍可跑），最终以 failed 收尾
+                this.timedOutSteps.push({ stepKey, message: e.message });
+                this.deps.showError(e.message, 8000);
+                return;
+            }
+            throw e;
         } finally {
             if (timer) window.clearTimeout(timer);
+            runSignal?.removeEventListener('abort', onRunAbort);
+            if (this.stepAbortController === stepCtrl) this.stepAbortController = null;
         }
         await this.deps.render(tabContent);
         if (!this.deps.state.stepCompleted.has(stepKey)) {

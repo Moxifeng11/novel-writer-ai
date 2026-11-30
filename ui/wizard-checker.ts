@@ -17,6 +17,7 @@
 
 import { App, TFile, Notice } from 'obsidian';
 import { findChapterFile, findBodyFileV4, CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
+import { ProjectRenameService } from '@/services/project-rename-service';
 import './utils/worldview-utils';
 import { findWritingStyleFile } from './writing-style-paths';
 import { pjWorldview, pjSettingLib, pjOutlineDir, pjVolumeOutlineFile } from '@/shared/paths';
@@ -35,35 +36,61 @@ const log = createLogger('WizardChecker');
 export type { WizardTab, WizardStep };
 
 /**
- * WizardChecker 类。
+ * 一次向导完整性检测的结果。
+ */
+export interface WizardCheckResult {
+    complete: boolean;
+    /** 自动改名后的有效项目路径；未改名时等于入参 */
+    project: string;
+    renamed: boolean;
+}
+
+/**
+ * 向导完整性检查器：检测各步骤文件并把自动改名后的有效项目路径回传给调用方。
  */
 export class WizardChecker {
     private app: App;
+    private readonly renamer: ProjectRenameService;
 
-    constructor(app: App) {
+    constructor(app: App, scopedDeps: import('@/services/project-scoped-state-service').ProjectScopedStateDeps = {}) {
         this.app = app;
+        this.renamer = new ProjectRenameService(app, scopedDeps);
     }
 
     /**
      * 恢复向导步骤状态——逐步骤检测文件完整性，更新 status 字段
      * @param tab 向导标签页
      * @param skipAutoAdvance 是否跳过自动前进（用户显式操作时）
+     * @returns 完整性结果与有效项目路径
      */
-    async restoreWizardStepStatus(tab: WizardTab, skipAutoAdvance = false): Promise<void> {
-        const checks: Record<string, () => Promise<boolean>> = {
-            'worldview': () => this.checkWorldviewComplete(tab.project),
-            'setting_lib': () => this.checkSettingLibComplete(tab.project),
-            'writing_style': () => this.checkWritingStyleComplete(tab.project),
-            'entities': () => this.checkEntitiesComplete(tab.project),
-            'outline': () => this.checkOutlineComplete(tab.project),
-            'chapters': () => this.checkChaptersComplete(tab.project),
+    async restoreWizardStepStatus(tab: WizardTab, skipAutoAdvance = false): Promise<WizardCheckResult> {
+        let effectiveProject = tab.project;
+        let renamed = false;
+        const check = async (id: string): Promise<boolean> => {
+            switch (id) {
+                case 'worldview': {
+                    const result = await this.checkWorldviewComplete(effectiveProject);
+                    if (result.project !== effectiveProject) {
+                        effectiveProject = result.project;
+                        tab.project = result.project;
+                        renamed = true;
+                    }
+                    return result.complete;
+                }
+                case 'setting_lib': return this.checkSettingLibComplete(effectiveProject);
+                case 'writing_style': return this.checkWritingStyleComplete(effectiveProject);
+                case 'entities': return this.checkEntitiesComplete(effectiveProject);
+                case 'outline': return this.checkOutlineComplete(effectiveProject);
+                case 'chapters': return this.checkChaptersComplete(effectiveProject);
+                default: return false;
+            }
         };
 
         for (const step of tab.steps) {
             if (step.id === 'fanfic' || step.id === 'complete') continue;
-            if (step.id in checks) {
+            if (['worldview', 'setting_lib', 'writing_style', 'entities', 'outline', 'chapters'].includes(step.id)) {
                 try {
-                    const isComplete = await checks[step.id]();
+                    const isComplete = await check(step.id);
                     log.warn('[Wizard:restoreStatus] step=', step.id, 'isComplete=', isComplete, 'currentStatus=', step.status);
                     if (isComplete) {
                         if (step.status === 'complete_with_warnings' || step.status === 'retry' || step.status === 'executing') {
@@ -98,25 +125,26 @@ export class WizardChecker {
                 log.warn('[Wizard:autoAdvance] → 所有完成，跳到最后一页');
             }
         }
+        return { complete: true, project: effectiveProject, renamed };
     }
 
     /**
      * 检测世界观设定是否完整（9模块 + frontmatter 字段级校验）
      * @param project - 项目（路径或对象）
-     * @returns 是否成功
+     * @returns 完整性结果与（可能已自动改名的）有效项目路径
      */
-    async checkWorldviewComplete(project: string): Promise<boolean> {
+    async checkWorldviewComplete(project: string): Promise<WizardCheckResult> {
         const filePath = pjWorldview(project);
         const file = this.app.vault.getAbstractFileByPath(filePath);
         if (!(file instanceof TFile)) {
             log.warn('[checkWorldviewComplete] ❌ 文件不存在:', filePath);
-            return false;
+            return { complete: false, project, renamed: false };
         }
 
         const content = await this.app.vault.read(file);
         if (content.trim().length === 0) {
             log.warn('[checkWorldviewComplete] ❌ 文件为空:', filePath);
-            return false;
+            return { complete: false, project, renamed: false };
         }
 
         const fmMatch = content.match(/^---\s*\n([\s\S]*?)\n---/);
@@ -146,14 +174,14 @@ export class WizardChecker {
             const normalizedContent = content.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ');
             if (!normalizedContent.includes(modTitle)) {
                 log.warn('[checkWorldviewComplete] ❌ 缺失模块标题:', modTitle);
-                return false;
+                return { complete: false, project, renamed: false };
             }
             const escapedTitle = modTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const modRegex = new RegExp(escapedTitle + '[\\s\\S]*?(?=\\n## |$)', '');
             const modMatch = normalizedContent.match(modRegex);
             if (!modMatch) {
                 log.warn('[checkWorldviewComplete] ❌ 无法提取模块内容:', modTitle);
-                return false;
+                return { complete: false, project, renamed: false };
             }
             const modContent = modMatch[0];
             const realLines = modContent.split('\n').filter(l => {
@@ -181,18 +209,19 @@ export class WizardChecker {
                         }
                     }
                 }
-                return false;
+                return { complete: false, project, renamed: false };
             }
             log.info('[checkWorldviewComplete] ✅ 模块通过:', modTitle, `${realLines.length} 行`);
         }
 
+        let effectiveProject = project;
         if (!fmNamesComplete) {
             log.info('[checkWorldviewComplete] ✏️ 触发自动填充名称');
-            await this.autoFillWorldviewNames(project, file, content);
+            effectiveProject = await this.autoFillWorldviewNames(project, file, content);
         }
 
         log.info('[checkWorldviewComplete] ✅ 全部通过');
-        return true;
+        return { complete: true, project: effectiveProject, renamed: effectiveProject !== project };
     }
 
     /**
@@ -200,8 +229,9 @@ export class WizardChecker {
      * @param project - 项目（路径或对象）
      * @param file - 文件
      * @param content - 内容
+     * @returns 写入后的有效项目路径（自动改名时为新路径）
      */
-    async autoFillWorldviewNames(project: string, file: TFile, content: string): Promise<void> {
+    async autoFillWorldviewNames(project: string, file: TFile, content: string): Promise<string> {
         let fmMatch = content.match(/^---\s*\n([\s\S]*?)\n---/);
         let body = content;
         if (!fmMatch) {
@@ -210,7 +240,7 @@ export class WizardChecker {
             const newContent = `---\n${basicFm}\n---\n\n${body}`;
             await this.app.vault.modify(file, newContent);
             fmMatch = newContent.match(/^---\s*\n([\s\S]*?)\n---/);
-            if (!fmMatch) return;
+            if (!fmMatch) return project;
             body = newContent.slice(fmMatch[0].length);
         } else {
             body = content.slice(fmMatch[0].length);
@@ -287,7 +317,7 @@ export class WizardChecker {
             }
             writes.push(`项目名称="${projName}"`);
         }
-        if (writes.length === 0) return;
+        if (writes.length === 0) return project;
 
         const newContent = `---\n${fm}\n---${body}`;
         await this.app.vault.modify(file, newContent);
@@ -295,41 +325,37 @@ export class WizardChecker {
         log.info('[小说工坊] 自动填充世界观名称:', { 世界名称: worldName, 项目名称: projName, writes });
 
         if (writes.includes(`项目名称="${projName}"`) && projName !== folderName) {
-            await this.renameProjectFolder(project, projName);
+            return (await this.renameProjectFolder(project, projName)) ?? project;
         }
+        return project;
     }
 
     /**
-     * 重命名项目文件夹
+     * 重命名项目文件夹（含项目级状态迁移）
      * @param oldPath - 旧路径
      * @param newName - 新名称
+     * @returns 新路径；名称不安全或失败时 null
      */
-    async renameProjectFolder(oldPath: string, newName: string): Promise<void> {
+    async renameProjectFolder(oldPath: string, newName: string): Promise<string | null> {
         // 最后一道闸门：任何调用方（含未来新增）都不能把项目移出 vault
         if (!isSafeProjectFolderName(newName)) {
             log.warn('[小说工坊] 拒绝不安全的项目改名目标:', newName);
             new Notice('⚠️ 项目名包含非法字符或路径段，已取消重命名', NOTICE_ERROR);
-            return;
+            return null;
         }
         try {
-            const parent = oldPath.replace(/\/[^/]+$/, '');
-            const newPath = parent ? `${parent}/${newName}` : newName;
-            const existing = this.app.vault.getAbstractFileByPath(newPath);
-            if (existing) {
-                log.warn('[小说工坊] 目标文件夹已存在，跳过重命名:', newPath);
-                return;
+            // 必须走统一服务：版本索引/偏好/localStorage/Agent 会话都要一起迁移
+            const result = await this.renamer.rename(oldPath, newName);
+            if (result.warnings.length > 0) {
+                new Notice(`📁 项目已重命名；${result.warnings.slice(0, 3).join('；')}`, NOTICE_ERROR);
+            } else {
+                new Notice(`📁 项目文件夹已重命名: ${oldPath.replace(/^.*\//, '')} → ${newName}`, NOTICE_INFO);
             }
-            const folder = this.app.vault.getAbstractFileByPath(oldPath);
-            if (!folder) {
-                log.warn('[小说工坊] 源文件夹不存在，跳过重命名:', oldPath);
-                return;
-            }
-            await this.app.fileManager.renameFile(folder, newPath);
-            new Notice(`📁 项目文件夹已重命名: ${oldPath.replace(/^.*\//, '')} → ${newName}`, NOTICE_ERROR);
-            log.info('[小说工坊] 项目文件夹已重命名:', oldPath, '→', newPath);
+            return result.newProject;
         } catch (e) {
             log.error('[小说工坊] 项目文件夹重命名失败:', e);
             new Notice(`⚠️ 项目文件夹重命名失败: ${e instanceof Error ? e.message : '未知错误'}`, NOTICE_ERROR);
+            return null;
         }
     }
 

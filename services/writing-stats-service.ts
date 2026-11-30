@@ -276,6 +276,34 @@ export class WritingStatsService {
     }
 
     /**
+     * 删除项目后清理台账键，避免同名重建继承旧统计。
+     *
+     * @param project - 项目 ID
+     * @returns 是否发生了清理
+     */
+    async removeProject(project: string): Promise<boolean> {
+        if (!project) return false;
+        await this.load();
+        let changed = false;
+        if (this.data.projects[project]) {
+            delete this.data.projects[project];
+            changed = true;
+        }
+        for (const [path, snapshot] of Object.entries(this.data.files)) {
+            if (!path.startsWith(`${project}/`) && snapshot.project !== project) continue;
+            delete this.data.files[path];
+            changed = true;
+        }
+        if (changed) {
+            this.dirty = true;
+            this.persistVersion++;
+            await this.persistNow();
+            this.emit();
+        }
+        return changed;
+    }
+
+    /**
      * 获取报告。
       * @returns StatsReport 实例
      */

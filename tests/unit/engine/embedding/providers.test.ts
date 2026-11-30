@@ -128,13 +128,13 @@ describe('OllamaEmbeddingProvider', () => {
         await expect(provider.embed('文本')).rejects.toThrow(/Ollama embedding API error.*500/);
     });
 
-    it('外部 signal 已取消时直接抛「已取消」，不发请求', async () => {
+    it('外部 signal 已取消时直接抛 aborted，不发请求', async () => {
         const fetchMock = mockFetch(() => okJson({ embedding: [0.1] }));
         const provider = new OllamaEmbeddingProvider();
         const controller = new AbortController();
         controller.abort();
 
-        await expect(provider.embed('文本', { signal: controller.signal })).rejects.toThrow('已取消');
+        await expect(provider.embed('文本', { signal: controller.signal })).rejects.toThrow(/aborted/);
         expect(fetchMock).not.toHaveBeenCalled();
     });
 });

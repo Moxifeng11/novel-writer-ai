@@ -23,6 +23,6 @@ describe('删除项目卡 — 二次确认', () => {
         const zh = fs.readFileSync(path.join(ROOT, 'i18n/messages/zh-CN.ts'), 'utf8');
         expect(zh).toContain('⚠️ 删除项目');
         expect(zh).toContain('🚨 最终确认');
-        expect(source).toContain('await deleteProject(this.app, projectName)');
+        expect(source).toContain('await deleteProject(this.app, projectName, {');
     });
 });

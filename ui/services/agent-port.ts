@@ -32,7 +32,8 @@ import { isChapterWritten, summarizeChapterProgress } from '@/shared/chapter-pro
 import { listModeUnits, modeUnitLabel, type ModeUnitInfo } from '@/shared/mode-content';
 import { readProjectMeta } from '@/shared/paths';
 import { CoWritingView } from '@/ui/co-writing-view';
-import { listProjectIds, removeProjectDirectory, PROJECT_IDENTITY_MARKERS } from '@/shared/project-catalog';
+import { listProjectIds, PROJECT_IDENTITY_MARKERS } from '@/shared/project-catalog';
+import { ProjectScopedStateService } from '@/services/project-scoped-state-service';
 import { MODE_LIBRARY_ROOT_LIST } from '@/shared/creation-mode';
 import { writeVaultText } from '@/shared/file-system-port';
 import { BodyWriter } from '@/engine/body-writer';
@@ -753,8 +754,12 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                     return { project: target, deleted: false, reason: '目录缺少项目身份标志，拒绝递归删除' };
                 }
             }
-            await removeProjectDirectory(app, target);
-            return { project: target, deleted: true };
+            const report = await new ProjectScopedStateService(app).delete(target);
+            return {
+                project: target,
+                deleted: true,
+                ...(report.warnings.length > 0 ? { warnings: report.warnings } : {}),
+            };
         },
     };
 }

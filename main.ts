@@ -153,6 +153,7 @@ import { GenreConfigRegistry } from './engine/genre';
 import { clearSharedEmbeddingProvider } from './engine/embedding/embedding-service';
 import { getPromptCache } from './engine/prompt-cache';
 import { StyleFingerprintLibrary } from './engine/style-fingerprint-library';
+import { forgetProjectMode } from './shared/project-mode';
 import { ForeshadowConfigManager, ForeshadowConfig } from './engine/foreshadow-config-manager';
 
 // ─── core 服务层（从 main.ts 拆出）───
@@ -2683,6 +2684,27 @@ export default class NovelWriterPlugin extends Plugin {
 
     async saveSettings(): Promise<void> {
         await this._settingsService.saveSettings();
+        // 向量配置变化热生效；相同配置由 registry 签名去重
+        void this.engineRegistry?.refreshEmbeddingProvider().catch((e) => {
+            log.warn('[小说工坊] 刷新 embedding provider 失败:', e);
+        });
+    }
+
+    /**
+     * 项目删除/重命名：统一释放项目级运行时缓存。
+     *
+     * @param project - 项目 ID
+     */
+    forgetProjectRuntime(project: string): void {
+        void this.engineRegistry?.disposeProject(project).catch(() => undefined);
+        this.engineRegistry?.forgetProjectCaches?.(project);
+        this.ctxManager?.invalidateContextCache(project);
+        forgetProjectMode(project);
+        this._projectIndex?.forget(project);
+        StyleFingerprintLibrary.evict(project);
+        if (this._workbenchContext?.project === project) {
+            this._workbenchContext = null;
+        }
     }
 
     /**

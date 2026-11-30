@@ -29,6 +29,18 @@ import { AIAuthError, errorMessage, isAuthErrorMessage } from './ai-api-client-s
 
 const log = createLogger('AiApiStream');
 
+/** 解出请求头；旧宿主未实现异步解密时回退同步方法 */
+async function resolveRequestHeaders(
+    host: AIStreamHost,
+    endpoint: string | undefined,
+    allowPrompt: boolean,
+): Promise<{ headers: Record<string, string>; error?: string }> {
+    if (host.resolveProviderHeadersForRequest) {
+        return host.resolveProviderHeadersForRequest(endpoint, allowPrompt);
+    }
+    return { headers: host.resolveProviderHeaders(endpoint) };
+}
+
 /** 流式调用可复用的请求选项（完整版供 host.callAI 回退） */
 export interface AIRequestOptions {
     isWritingTask?: boolean;
@@ -85,6 +97,11 @@ export interface AIStreamHost {
      * @returns 请求头
      */
     resolveProviderHeaders(endpoint: string | undefined): Record<string, string>;
+    /** 可选：解密自定义敏感 header；未实现时回退同步方法（测试替身/旧宿主） */
+    resolveProviderHeadersForRequest?(
+        endpoint: string | undefined,
+        allowPrompt?: boolean,
+    ): Promise<{ headers: Record<string, string>; error?: string }>;
     isUnreachableError(error: unknown): boolean;
     resolveApiFormat(endpoint: string): ApiFormat;
     resolveApiKey(rawKey: string | undefined, allowPrompt?: boolean): Promise<{ key: string; error?: string }>;
@@ -141,6 +158,7 @@ export async function callAIStream(
         }
 
         const releaseSemaphore = await host.acquireStreamSlot(effectiveModel, externalSignal);
+        let providerHeaders: Record<string, string> = {};
 
         try {
             const apiKey = options?.apiKey || host.plugin.settings.apiKey
@@ -163,6 +181,12 @@ export async function callAIStream(
                 return { content: '', error: resolvedKey.error };
             }
             options = { ...(options || {}), apiKey: resolvedKey.key };
+            const headerResult = await resolveRequestHeaders(host, endpoint, options?.allowKeyPrompt !== false);
+            if (headerResult.error) {
+                host.notifier.showNotice(`🔒 ${headerResult.error}`, NOTICE_ERROR);
+                return { content: '', error: headerResult.error };
+            }
+            providerHeaders = headerResult.headers;
 
             const providerName = host.plugin.settings.customProviders?.find(p => p.endpoint === endpoint)?.name || '自定义';
             log.debug(`[小说工坊] 🔗 callAIStream → ${providerName} | ${effectiveModel}`);
@@ -283,7 +307,7 @@ export async function callAIStream(
                                 headers: {
                                     'Content-Type': 'application/json',
                                     ...buildAuthHeaders(apiFormat, apiKey),
-                                    ...host.resolveProviderHeaders(endpoint),
+                                    ...providerHeaders,
                                     'Accept': 'text/event-stream',
                                 },
                                 body: JSON.stringify(streamRequestBody),
@@ -722,11 +746,17 @@ async function* nativeStreamIterator(
         model: string,
         temperature: number,
         maxTokens: number,
-        options?: { isWritingTask?: boolean; signal?: AbortSignal; endpoint?: string; apiKey?: string; disableFallback?: boolean; numCtx?: number; thinkingMode?: ThinkingMode; thinkingBudget?: number }
+        options?: { isWritingTask?: boolean; signal?: AbortSignal; endpoint?: string; apiKey?: string; disableFallback?: boolean; allowKeyPrompt?: boolean; numCtx?: number; thinkingMode?: ThinkingMode; thinkingBudget?: number }
     ): AsyncGenerator<string, APIResponse, unknown> {
         const externalSignal = options?.signal;
         const apiKey = options?.apiKey || host.plugin.settings.apiKey;
         const endpoint = options?.endpoint || host.plugin.settings.apiEndpoint;
+        const headerResult = await resolveRequestHeaders(host, endpoint, options?.allowKeyPrompt !== false);
+        if (headerResult.error) {
+            host.notifier.showNotice(`🔒 ${headerResult.error}`, NOTICE_ERROR);
+            return { content: '', error: headerResult.error };
+        }
+        const providerHeaders = headerResult.headers;
         const apiFormat = host.resolveApiFormat(endpoint);
         const requestEndpoint = host.resolveRequestEndpoint(endpoint, apiFormat);
         const availableModels = host.plugin.settings.availableModels || [];
@@ -826,7 +856,7 @@ async function* nativeStreamIterator(
                         headers: {
                             'Content-Type': 'application/json',
                             ...buildAuthHeaders(apiFormat, apiKey),
-                            ...host.resolveProviderHeaders(endpoint),
+                            ...providerHeaders,
                             'Accept': 'text/event-stream',
                         },
                         body: JSON.stringify(streamRequestBody),

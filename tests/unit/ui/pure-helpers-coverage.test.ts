@@ -932,20 +932,20 @@ describe('WizardChecker（ui/wizard-checker.ts）', () => {
 
     it('checkWorldviewComplete：文件缺失/为空/模块缺失/模板提示命中 → false', async () => {
         const missing = makeChecker();
-        await expect(missing.checker.checkWorldviewComplete(PROJECT)).resolves.toBe(false);
+        await expect(missing.checker.checkWorldviewComplete(PROJECT)).resolves.toMatchObject({ complete: false });
 
         const empty = makeChecker({ [`${PROJECT}/01-世界架构/世界观总览.md`]: '   ' });
-        await expect(empty.checker.checkWorldviewComplete(PROJECT)).resolves.toBe(false);
+        await expect(empty.checker.checkWorldviewComplete(PROJECT)).resolves.toMatchObject({ complete: false });
 
         const noSection = makeChecker({
             [`${PROJECT}/01-世界架构/世界观总览.md`]: worldviewContent({ skipSections: ['货币体系'] }),
         });
-        await expect(noSection.checker.checkWorldviewComplete(PROJECT)).resolves.toBe(false);
+        await expect(noSection.checker.checkWorldviewComplete(PROJECT)).resolves.toMatchObject({ complete: false });
 
         const template = makeChecker({
             [`${PROJECT}/01-世界架构/世界观总览.md`]: worldviewContent({ inject: '{{Name}}（由AI生成）' }),
         });
-        await expect(template.checker.checkWorldviewComplete(PROJECT)).resolves.toBe(false);
+        await expect(template.checker.checkWorldviewComplete(PROJECT)).resolves.toMatchObject({ complete: false });
     });
 
     it('checkWorldviewComplete：9 模块齐全 + frontmatter 名称有效 → true', async () => {
@@ -953,7 +953,7 @@ describe('WizardChecker（ui/wizard-checker.ts）', () => {
             [`${PROJECT}/01-世界架构/世界观总览.md`]: worldviewContent(),
         });
 
-        await expect(checker.checkWorldviewComplete(PROJECT)).resolves.toBe(true);
+        await expect(checker.checkWorldviewComplete(PROJECT)).resolves.toMatchObject({ complete: true });
     });
 
     it('checkWorldviewComplete：frontmatter 名称无效时自动填充并提示（不改源码路径）', async () => {
@@ -962,7 +962,7 @@ describe('WizardChecker（ui/wizard-checker.ts）', () => {
             [path]: worldviewContent({ frontmatter: 'tags:\n  - 世界观\n世界名称: "{{Name}}"\n项目名称: "—"', inject: '**世界名称**：九州世界' }),
         });
 
-        await expect(checker.checkWorldviewComplete(PROJECT)).resolves.toBe(true);
+        await expect(checker.checkWorldviewComplete(PROJECT)).resolves.toMatchObject({ complete: true });
 
         const stored = await vault.adapter.read(path);
         expect(stored).toContain('世界名称: "九州世界"');
@@ -977,7 +977,7 @@ describe('WizardChecker（ui/wizard-checker.ts）', () => {
             [path]: `**世界名称**：九州世界\n\n${WV_SECTIONS.map(s => `## ${s}\n\n${s}的第一行真实内容。\n${s}的第二行真实内容。`).join('\n\n')}`,
         });
 
-        await expect(checker.checkWorldviewComplete(PROJECT)).resolves.toBe(true);
+        await expect(checker.checkWorldviewComplete(PROJECT)).resolves.toMatchObject({ complete: true });
 
         const stored = await vault.adapter.read(path);
         expect(stored.startsWith('---')).toBe(true);

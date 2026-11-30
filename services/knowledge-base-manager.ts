@@ -576,11 +576,13 @@ export class KnowledgeBaseManager {
 
         const fs = this.getFS();
         const bookDir = kbBookDir(book.name, this.baseDir);
-        await fs.delete(bookDir).catch(() => undefined);
-
-        await this.removeVectorArtifacts(bookId);
-
-        await this.saveIndex();
+        // 与向量写入共用同一把全局锁：删除发生在 embed 中段时，
+        // store 的存活复核会拒绝落盘，避免已删书向量/索引复活。
+        await withWriteLock(KNOWLEDGE_VECTOR_STATE_LOCK, async () => {
+            await fs.delete(bookDir).catch(() => undefined);
+            await this.removeVectorArtifacts(bookId);
+            await this.saveIndex();
+        });
     }
 
     /**

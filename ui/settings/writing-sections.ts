@@ -655,7 +655,16 @@ export class ProjectLibrarySection extends SettingsSection {
             planBtn.disabled = true;
             planBtn.setText(t('settings.writing.scanning'));
             try {
-                const service = new ProjectMigrationService(this.app);
+                const service = new ProjectMigrationService(this.app, {
+                    settings: {
+                        getProjectLastOpened: () => this.plugin.settings.projectLastOpened,
+                        setProjectLastOpened: (map) => { this.plugin.settings.projectLastOpened = map; },
+                        save: () => this.plugin.saveSettings(),
+                    },
+                    runtime: {
+                        migrateWritingStats: (o, n) => { void this.plugin.writingStats?.migrateProjectPath(o, n); },
+                    },
+                });
                 const plan = await service.plan();
                 if (plan.candidates.length === 0 && plan.conflicts.length === 0) {
                     renderPlan(t('settings.writing.noLegacy'));
@@ -697,7 +706,16 @@ export class ProjectLibrarySection extends SettingsSection {
             migrateBtn.disabled = true;
             migrateBtn.setText(t('settings.writing.migrating'));
             try {
-                const service = new ProjectMigrationService(this.app);
+                const service = new ProjectMigrationService(this.app, {
+                    settings: {
+                        getProjectLastOpened: () => this.plugin.settings.projectLastOpened,
+                        setProjectLastOpened: (map) => { this.plugin.settings.projectLastOpened = map; },
+                        save: () => this.plugin.saveSettings(),
+                    },
+                    runtime: {
+                        migrateWritingStats: (o, n) => { void this.plugin.writingStats?.migrateProjectPath(o, n); },
+                    },
+                });
                 const result = await service.migrateWithNotice({ backup: true });
                 const lines = [
                     t('settings.writing.migratedCount', { count: result.moved.length }),

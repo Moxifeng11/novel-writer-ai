@@ -1314,9 +1314,10 @@ export class ForeshadowDeconstructor {
      * 分析伏笔。
      *
      * @param text - 文本内容
+     * @param signal - 中止信号（可选）
      * @returns 分析结果
      */
-    async analyze(text: string): Promise<ForeshadowAnalysisResult> {
+    async analyze(text: string, signal?: AbortSignal): Promise<ForeshadowAnalysisResult> {
         if (!text || text.length === 0) {
             return this.getEmptyResult();
         }
@@ -1400,7 +1401,7 @@ export class ForeshadowDeconstructor {
         if (this.llmEnhancer) {
             try {
                 const contextText = LLMEnhancer.buildContextForDimension('foreshadow', text, paragraphs);
-                return await this.llmEnhancer.enhanceResult(result, contextText, 'foreshadow', this.genreConfig);
+                return await this.llmEnhancer.enhanceResult(result, contextText, 'foreshadow', this.genreConfig, signal);
             } catch (e) {
                 // catch 分级：可降级失败（可选增强）→ warn 带定位信息，不重试，返回纯统计结果
                 log.warn(`[ForeshadowDeconstructor] LLM 增强失败，降级为纯统计结果（维度=foreshadow 文本长度=${text.length} 段落数=${paragraphs.length} 可重试=否）`, e);
@@ -1502,10 +1503,11 @@ export class ForeshadowDeconstructor {
      * 带向量增强的伏笔分析。
      *
      * @param text - 文本内容
+     * @param signal - 中止信号（可选）
      * @returns 分析结果
      */
-    async analyzeWithVector(text: string): Promise<ForeshadowAnalysisResult> {
-        const baseResult = await this.analyze(text);
+    async analyzeWithVector(text: string, signal?: AbortSignal): Promise<ForeshadowAnalysisResult> {
+        const baseResult = await this.analyze(text, signal);
         await yieldToUI();
 
         if (!this.vectorEnhancer || !text || text.length === 0) {

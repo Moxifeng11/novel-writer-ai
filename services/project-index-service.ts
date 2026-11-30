@@ -110,6 +110,16 @@ export class ProjectIndexService {
     }
 
     /**
+     * 项目删除/重命名：直接丢弃缓存键，避免同名重建复用旧索引。
+     *
+     * @param project - 项目路径
+     */
+    forget(project: string): void {
+        this.cache.delete(project);
+        this.dirty.delete(project);
+    }
+
+    /**
      * 由文件路径推断所属项目（两级路径：`长篇小说/书名`）。
      *
      * @param path - vault 相对路径

@@ -336,13 +336,15 @@ export class DeconstructionWorkerManager {
      *
      * @param text - 文本内容
      * @param onProgress - 参数
+     * @param signal - 中止信号（可选）
      * @returns 分析结果
      */
     analyzeStyle(
         text: string,
-        onProgress?: (progress: number, message?: string) => void
+        onProgress?: (progress: number, message?: string) => void,
+        signal?: AbortSignal,
     ): CancelablePromise<StyleAnalysisResult> {
-        return this.executeTask('deconstruct:style', text, onProgress);
+        return this.executeTask('deconstruct:style', text, onProgress, signal);
     }
 
     /**
@@ -350,13 +352,15 @@ export class DeconstructionWorkerManager {
      *
      * @param text - 文本内容
      * @param onProgress - 参数
+     * @param signal - 中止信号（可选）
      * @returns 分析结果
      */
     analyzeStyleWithVector(
         text: string,
-        onProgress?: (progress: number, message?: string) => void
+        onProgress?: (progress: number, message?: string) => void,
+        signal?: AbortSignal,
     ): CancelablePromise<StyleAnalysisResult> {
-        return this.executeTask('deconstruct:style:vector', text, onProgress);
+        return this.executeTask('deconstruct:style:vector', text, onProgress, signal);
     }
 
     /**
@@ -364,13 +368,15 @@ export class DeconstructionWorkerManager {
      *
      * @param text - 文本内容
      * @param onProgress - 参数
+     * @param signal - 中止信号（可选）
      * @returns 分析结果
      */
     analyzeRhythm(
         text: string,
-        onProgress?: (progress: number, message?: string) => void
+        onProgress?: (progress: number, message?: string) => void,
+        signal?: AbortSignal,
     ): CancelablePromise<RhythmAnalysisResult> {
-        return this.executeTask('deconstruct:rhythm', text, onProgress);
+        return this.executeTask('deconstruct:rhythm', text, onProgress, signal);
     }
 
     /**
@@ -378,13 +384,15 @@ export class DeconstructionWorkerManager {
      *
      * @param text - 文本内容
      * @param onProgress - 参数
+     * @param signal - 中止信号（可选）
      * @returns 分析结果
      */
     analyzeRhythmWithVector(
         text: string,
-        onProgress?: (progress: number, message?: string) => void
+        onProgress?: (progress: number, message?: string) => void,
+        signal?: AbortSignal,
     ): CancelablePromise<RhythmAnalysisResult> {
-        return this.executeTask('deconstruct:rhythm:vector', text, onProgress);
+        return this.executeTask('deconstruct:rhythm:vector', text, onProgress, signal);
     }
 
     /**
@@ -448,13 +456,15 @@ export class DeconstructionWorkerManager {
      *
      * @param text - 文本内容
      * @param onProgress - 参数
+     * @param signal - 中止信号（可选）
      * @returns 分析结果
      */
     analyzeCharacter(
         text: string,
-        onProgress?: (progress: number, message?: string) => void
+        onProgress?: (progress: number, message?: string) => void,
+        signal?: AbortSignal,
     ): CancelablePromise<CharacterAnalysisResult> {
-        return this.executeTask('deconstruct:character', text, onProgress);
+        return this.executeTask('deconstruct:character', text, onProgress, signal);
     }
 
     /**
@@ -462,13 +472,15 @@ export class DeconstructionWorkerManager {
      *
      * @param text - 文本内容
      * @param onProgress - 参数
+     * @param signal - 中止信号（可选）
      * @returns 分析结果
      */
     analyzeCharacterWithVector(
         text: string,
-        onProgress?: (progress: number, message?: string) => void
+        onProgress?: (progress: number, message?: string) => void,
+        signal?: AbortSignal,
     ): CancelablePromise<CharacterAnalysisResult> {
-        return this.executeTask('deconstruct:character:vector', text, onProgress);
+        return this.executeTask('deconstruct:character:vector', text, onProgress, signal);
     }
 
     /**
@@ -476,13 +488,15 @@ export class DeconstructionWorkerManager {
      *
      * @param text - 文本内容
      * @param onProgress - 参数
+     * @param signal - 中止信号（可选）
      * @returns 分析结果
      */
     analyzeForeshadow(
         text: string,
-        onProgress?: (progress: number, message?: string) => void
+        onProgress?: (progress: number, message?: string) => void,
+        signal?: AbortSignal,
     ): CancelablePromise<ForeshadowAnalysisResult> {
-        return this.executeTask('deconstruct:foreshadow', text, onProgress);
+        return this.executeTask('deconstruct:foreshadow', text, onProgress, signal);
     }
 
     /**
@@ -490,13 +504,15 @@ export class DeconstructionWorkerManager {
      *
      * @param text - 文本内容
      * @param onProgress - 参数
+     * @param signal - 中止信号（可选）
      * @returns 分析结果
      */
     analyzeForeshadowWithVector(
         text: string,
-        onProgress?: (progress: number, message?: string) => void
+        onProgress?: (progress: number, message?: string) => void,
+        signal?: AbortSignal,
     ): CancelablePromise<ForeshadowAnalysisResult> {
-        return this.executeTask('deconstruct:foreshadow:vector', text, onProgress);
+        return this.executeTask('deconstruct:foreshadow:vector', text, onProgress, signal);
     }
 
     /**
@@ -558,7 +574,8 @@ export class DeconstructionWorkerManager {
     private executeTask<T>(
         taskType: string,
         text: string,
-        onProgress?: (progress: number, message?: string) => void
+        onProgress?: (progress: number, message?: string) => void,
+        signal?: AbortSignal,
     ): CancelablePromise<T> {
         if (this.destroyed) {
             const promise = Promise.reject(new Error('DeconstructionWorkerManager has been destroyed')) as CancelablePromise<T>;
@@ -594,31 +611,32 @@ export class DeconstructionWorkerManager {
             );
         }
 
-        return this.executeMainThreadTask<T>(taskType, text, onProgress);
+        return this.executeMainThreadTask<T>(taskType, text, onProgress, signal);
     }
 
     private executeMainThreadTask<T>(
         taskType: string,
         text: string,
-        onProgress?: (progress: number, message?: string) => void
+        onProgress?: (progress: number, message?: string) => void,
+        signal?: AbortSignal,
     ): CancelablePromise<T> {
         let cancelled = false;
 
         const promise = (async (): Promise<T> => {
             try {
                 const taskMap: Record<string, () => unknown> = {
-                    'deconstruct:style': () => this.styleDeconstructor!.analyze(text),
-                    'deconstruct:style:vector': () => this.styleDeconstructor!.analyzeWithVector(text),
-                    'deconstruct:rhythm': () => this.rhythmDeconstructor!.analyze(text),
-                    'deconstruct:rhythm:vector': () => this.rhythmDeconstructor!.analyzeWithVector(text),
+                    'deconstruct:style': () => this.styleDeconstructor!.analyze(text, undefined, signal),
+                    'deconstruct:style:vector': () => this.styleDeconstructor!.analyzeWithVector(text, undefined, signal),
+                    'deconstruct:rhythm': () => this.rhythmDeconstructor!.analyze(text, signal),
+                    'deconstruct:rhythm:vector': () => this.rhythmDeconstructor!.analyzeWithVector(text, signal),
                     'deconstruct:technique': () => this.techniqueDeconstructor!.analyze(text),
                     'deconstruct:technique:vector': () => this.techniqueDeconstructor!.analyzeWithVector(text),
                     'deconstruct:structure': () => this.structureDeconstructor!.analyze(text),
                     'deconstruct:structure:vector': () => this.structureDeconstructor!.analyzeWithVector(text),
-                    'deconstruct:character': () => this.characterDeconstructor!.analyze(text),
-                    'deconstruct:character:vector': () => this.characterDeconstructor!.analyzeWithVector(text),
-                    'deconstruct:foreshadow': () => this.foreshadowDeconstructor!.analyze(text),
-                    'deconstruct:foreshadow:vector': () => this.foreshadowDeconstructor!.analyzeWithVector(text),
+                    'deconstruct:character': () => this.characterDeconstructor!.analyze(text, signal),
+                    'deconstruct:character:vector': () => this.characterDeconstructor!.analyzeWithVector(text, signal),
+                    'deconstruct:foreshadow': () => this.foreshadowDeconstructor!.analyze(text, signal),
+                    'deconstruct:foreshadow:vector': () => this.foreshadowDeconstructor!.analyzeWithVector(text, signal),
                     'deconstruct:commercial': () => this.commercialDeconstructor!.analyze(text),
                     'deconstruct:commercial:vector': () => this.commercialDeconstructor!.analyzeWithVector(text),
                     'deconstruct:readability': () => this.readabilityDeconstructor!.analyze(text),

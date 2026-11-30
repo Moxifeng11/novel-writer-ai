@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema",
   "description": "EngineRegistry 治理白名单 — 列出允许直接 new 实例化的类（多实例或合理 fallback 或延迟迁移）",
-  "lastUpdated": "2026-11-16",
+  "lastUpdated": "2026-12-01",
   "whitelist": [
     {
       "className": "LocalVectorStore",
@@ -150,6 +150,12 @@
     {
       "className": "ProjectMigrationService",
       "reason": "一次性项目迁移操作服务，设置页/命令各自按需创建，执行完即丢弃，无跨调用状态",
+      "category": "transient",
+      "allowedInstances": -1
+    },
+    {
+      "className": "ProjectScopedStateService",
+      "reason": "一次性项目级状态清理/迁移服务：删除、重命名、迁移入口各自按当前 App + 端口依赖构造，执行完即丢弃，无跨调用可变状态",
       "category": "transient",
       "allowedInstances": -1
     },

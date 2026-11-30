@@ -275,6 +275,30 @@ export class StyleFingerprintLibrary {
         return instance;
     }
 
+    /**
+     * 运行时切换 embedding provider：所有已存在实例重建向量库引用。
+     *
+     * @param provider - 新 provider
+     */
+    static refreshEmbeddingClientForAll(provider: EmbeddingProvider): void {
+        for (const instance of StyleFingerprintLibrary.instances.values()) {
+            instance.setEmbeddingClient(provider);
+        }
+    }
+
+    /**
+     * 项目删除/重命名时释放旧实例（避免同名重建复用旧数据）。
+     *
+     * @param project - 项目 ID
+     */
+    static evict(project: string): void {
+        const key = String(project || '').trim() || '__global__';
+        const instance = StyleFingerprintLibrary.instances.get(key);
+        if (!instance) return;
+        StyleFingerprintLibrary.instances.delete(key);
+        void instance.flush().catch(() => undefined);
+    }
+
     /** 插件卸载/热重载：冲刷全部实例并释放引用 */
     static async flushAll(): Promise<void> {
         const instances = [...StyleFingerprintLibrary.instances.values()];

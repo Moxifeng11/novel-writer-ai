@@ -20,6 +20,14 @@ import {
     kbBookDir,
 } from '@/shared/paths';
 import { ALL_BREAKDOWN_DIMENSIONS, type BreakdownDimension } from '@/shared/deconstruction-settings';
+import { BookDetailRenderer } from './views/book-detail-renderer';
+import type {
+    StyleData as BookStyleData,
+    TechniqueData as BookTechniqueData,
+    StructureData as BookStructureData,
+    CharacterKnowledgeData as BookCharacterData,
+    ForeshadowData as BookForeshadowData,
+} from './views/knowledge-base-view';
 import { radarChart, barChart, donutChart, lineChart, scatterChart, timelineChart } from './svg-charts';
 import { RefillModal } from './refill-modal';
 import { KnowledgeMonitorModal } from './knowledge-monitor-modal';
@@ -238,6 +246,7 @@ export class KnowledgeDetailModal extends Modal {
     private foreshadowData: ForeshadowData | null = null;
     private commercialData: Record<string, unknown> | null = null;
     private readabilityData: Record<string, unknown> | null = null;
+    private detailRenderer: BookDetailRenderer | null = null;
 
     constructor(
         app: App,
@@ -474,6 +483,45 @@ export class KnowledgeDetailModal extends Modal {
         }
     }
 
+    /** 复用知识库主视图的 8 维渲染器，避免详情弹窗与主视图字段契约漂移 */
+    private getDetailRenderer(): BookDetailRenderer {
+        if (this.detailRenderer) return this.detailRenderer;
+        const dimensionLabels = Object.fromEntries(
+            ALL_BREAKDOWN_DIMENSIONS.map(dim => [dim, tabLabels()[dim]]),
+        ) as Record<BreakdownDimension, string>;
+        this.detailRenderer = new BookDetailRenderer({
+            app: this.app,
+            getKb: () => this.knowledgeManager.getKnowledgeBase(),
+            getKbManager: () => this.knowledgeManager,
+            getStyleData: () => this.styleData as unknown as BookStyleData | null,
+            getRhythmData: () => this.rhythmData,
+            getTechniqueData: () => this.techniqueData as unknown as BookTechniqueData | null,
+            getStructureData: () => this.structureData as unknown as BookStructureData | null,
+            getCharacterData: () => this.characterData as unknown as BookCharacterData | null,
+            getForeshadowData: () => this.foreshadowData as unknown as BookForeshadowData | null,
+            getCommercialData: () => this.commercialData,
+            getReadabilityData: () => this.readabilityData,
+            getCurrentBook: () => this.bookInfo ?? undefined,
+            formatWordCount: (count) => this.formatWordCount(count ?? 0),
+            formatDateTime: (ts) => this.formatDateTime(ts),
+            formatDuration: () => '',
+            getChannelLabel: (channel) => channel,
+            getStatusLabel: (status) => this.getStatusText(status),
+            getDeconstructionScheduler: () => this.deconstructionScheduler ?? null,
+            getExpandedItems: () => this.expandedItems,
+            getForeshadowFilter: () => this.foreshadowFilter,
+            setForeshadowFilter: (value) => { this.foreshadowFilter = value; },
+            getDimensionLabels: () => dimensionLabels,
+            onClassifyBook: async () => undefined,
+            onEditBook: () => undefined,
+            onApplyGenreRecommendation: async () => undefined,
+            onAddCustomTag: async () => undefined,
+            onDeleteCustomTag: async () => undefined,
+            onRequestReRender: () => this.render(),
+        });
+        return this.detailRenderer;
+    }
+
     private renderTabContent(container: HTMLElement): void {
         if (this.activeTab !== 'overview') {
             const failure = this.bookInfo?.failedDimensions?.find(item => item.dimension === this.activeTab);
@@ -492,28 +540,28 @@ export class KnowledgeDetailModal extends Modal {
                 this.renderOverviewTab(container);
                 break;
             case 'style':
-                this.renderStyleTab(container);
+                this.getDetailRenderer().renderBookStyleTab(container);
                 break;
             case 'rhythm':
-                this.renderRhythmTab(container);
+                this.getDetailRenderer().renderBookRhythmTab(container);
                 break;
             case 'technique':
-                this.renderTechniqueTab(container);
+                this.getDetailRenderer().renderBookTechniqueTab(container);
                 break;
             case 'structure':
-                this.renderStructureTab(container);
+                this.getDetailRenderer().renderBookStructureTab(container);
                 break;
             case 'character':
-                this.renderCharacterTab(container);
+                this.getDetailRenderer().renderBookCharacterTab(container);
                 break;
             case 'foreshadow':
-                this.renderForeshadowTab(container);
+                this.getDetailRenderer().renderBookForeshadowTab(container);
                 break;
             case 'commercial':
-                this.renderGenericDimensionTab(container, 'commercial', this.commercialData);
+                this.getDetailRenderer().renderBookCommercialTab(container);
                 break;
             case 'readability':
-                this.renderGenericDimensionTab(container, 'readability', this.readabilityData);
+                this.getDetailRenderer().renderBookReadabilityTab(container);
                 break;
         }
     }

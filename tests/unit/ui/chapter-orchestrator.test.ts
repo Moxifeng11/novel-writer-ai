@@ -201,4 +201,21 @@ describe('ChapterOrchestrator — 单步看门狗', () => {
             }).runOneStep('bodyGeneration', ctx, {}),
         ).rejects.toThrow('超时');
     });
+
+    it('可选步骤超时只 abort 当前步骤，不抛整轮（后续步骤可继续）', async () => {
+        const h = makeHarness();
+        h.deps.stepTimeoutMs = 20;
+        h.stepRunner.executeStepsSequential = vi.fn(async () => new Promise<void>(() => undefined)) as never;
+        const orchestrator = new ChapterOrchestrator(h.deps);
+        const ctx = {
+            setCurrentStepIndex: vi.fn(),
+            getAbortController: () => new AbortController(),
+        };
+
+        await expect(
+            (orchestrator as unknown as {
+                runOneStep: (key: string, ctx: unknown, tab: unknown) => Promise<void>;
+            }).runOneStep('qualityControl', ctx, {}),
+        ).resolves.toBeUndefined();
+    });
 });
