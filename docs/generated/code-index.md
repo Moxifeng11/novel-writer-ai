@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 369 | 150319 | 1998 | 1563 | 78% |
+| `engine/` | 369 | 150347 | 1998 | 1563 | 78% |
 | `services/` | 67 | 19615 | 300 | 207 | 69% |
-| `shared/` | 288 | 58952 | 2492 | 1905 | 76% |
+| `shared/` | 288 | 58963 | 2493 | 1906 | 76% |
 | `core/` | 7 | 3452 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 317 | 116993 | 1213 | 961 | 79% |
+| `ui/` | 317 | 117066 | 1213 | 961 | 79% |
 
 ## 文件清单
 
@@ -78,10 +78,10 @@
 | `engine/ai-engine.ts` | 468 | 4 | 2 |
 | `engine/ai-entity-generator.ts` | 227 | 1 | 1 |
 | `engine/ai-lexicon.ts` | 97 | 3 | 3 |
-| `engine/ai-outline-generator.ts` | 1416 | 1 | 1 |
+| `engine/ai-outline-generator.ts` | 1430 | 1 | 1 |
 | `engine/ai-scene-expander.ts` | 286 | 2 | 2 |
 | `engine/ai-scene-generator.ts` | 302 | 2 | 2 |
-| `engine/ai-types.ts` | 87 | 6 | 6 |
+| `engine/ai-types.ts` | 93 | 6 | 6 |
 | `engine/ai-worldview-generator.ts` | 735 | 2 | 1 |
 | `engine/analysis-report-engine.ts` | 1456 | 1 | 1 |
 | `engine/analysis-session-manager.ts` | 760 | 2 | 2 |
@@ -366,7 +366,7 @@
 | `engine/step-result-saver.ts` | 1116 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
-| `engine/step-runner.ts` | 2768 | 2 | 1 |
+| `engine/step-runner.ts` | 2776 | 2 | 1 |
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 269 | 5 | 4 |
@@ -620,7 +620,7 @@
 | `shared/obsidian-query.ts` | 100 | 3 | 2 |
 | `shared/opening-explore.ts` | 246 | 9 | 4 |
 | `shared/optimization-advisor.ts` | 617 | 16 | 6 |
-| `shared/paths.ts` | 2047 | 233 | 227 |
+| `shared/paths.ts` | 2058 | 234 | 228 |
 | `shared/pet-activity.ts` | 131 | 8 | 5 |
 | `shared/pet-geometry.ts` | 118 | 9 | 3 |
 | `shared/pet-image-model.ts` | 192 | 11 | 7 |
@@ -777,7 +777,7 @@
 | `ui/batch-novels-modal.ts` | 236 | 1 | 1 |
 | `ui/button-busy.ts` | 37 | 1 | 1 |
 | `ui/changelog-modal.ts` | 207 | 1 | 1 |
-| `ui/chapter-outline-tree-modal.ts` | 1397 | 1 | 1 |
+| `ui/chapter-outline-tree-modal.ts` | 1422 | 1 | 1 |
 | `ui/chapter-settlement-modal.ts` | 430 | 1 | 1 |
 | `ui/chapter-version-modal.ts` | 549 | 2 | 2 |
 | `ui/character-recognition-modal.ts` | 227 | 1 | 1 |
@@ -877,7 +877,7 @@
 | `ui/fingerprint-library-modal.ts` | 319 | 1 | 1 |
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
-| `ui/full-writer-view.ts` | 2799 | 2 | 2 |
+| `ui/full-writer-view.ts` | 2813 | 2 | 2 |
 | `ui/full-writer/batch-pipeline-runner.ts` | 504 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 26 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |
@@ -959,7 +959,7 @@
 | `ui/password-modal.ts` | 152 | 1 | 1 |
 | `ui/pending-bodies-modal.ts` | 155 | 1 | 1 |
 | `ui/pet-image-settings.ts` | 469 | 3 | 3 |
-| `ui/plan-book-modal.ts` | 572 | 1 | 1 |
+| `ui/plan-book-modal.ts` | 585 | 1 | 1 |
 | `ui/planning/canvas-link.ts` | 108 | 3 | 2 |
 | `ui/planning/canvas-tools.ts` | 99 | 8 | 5 |
 | `ui/planning/outline-bridge.ts` | 128 | 5 | 3 |
@@ -983,7 +983,7 @@
 | `ui/rendering/safe-html.ts` | 36 | 2 | 2 |
 | `ui/review-chapter-modal.ts` | 67 | 1 | 1 |
 | `ui/rewrite-suggestion-modal.ts` | 230 | 1 | 1 |
-| `ui/scene-confirm-modal.ts` | 472 | 5 | 2 |
+| `ui/scene-confirm-modal.ts` | 493 | 5 | 2 |
 | `ui/services/agent-attachment-store.ts` | 171 | 10 | 6 |
 | `ui/services/agent-port.ts` | 776 | 3 | 3 |
 | `ui/services/agent-session-store.ts` | 211 | 5 | 5 |

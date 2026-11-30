@@ -129,6 +129,29 @@ describe('OutlineGenerator.generateOutline — 契约化质量优先 + 全程不
         expect(apiClient.callAI).toHaveBeenCalledTimes(3);
     });
 
+    it('故事结构与一句话故事进入蓝图与逐卷提示词（不再只影响章节 prompt）', async () => {
+        const prompts: string[] = [];
+        const { generator } = makeGenerator(async (_system, user) => {
+            prompts.push(user);
+            if (user.includes(BLUEPRINT_DETECT)) {
+                return { content: blueprintJson([[1, 2]]) };
+            }
+            return volumeBranchResponse(user);
+        });
+
+        const storyContext = '【长篇小说故事结构：三幕式】\n- 一句话故事：雨夜复仇';
+        const result = await generator.generateOutline('世界观总览内容', {
+            ...baseSettings,
+            totalWords: '200',
+            storyContext,
+        });
+
+        expect(result.error).toBeUndefined();
+        expect(prompts.length).toBeGreaterThanOrEqual(2);
+        expect(prompts.filter(prompt => prompt.includes('三幕式')).length).toBeGreaterThanOrEqual(2);
+        expect(prompts.filter(prompt => prompt.includes('雨夜复仇')).length).toBeGreaterThanOrEqual(2);
+    });
+
     it('AI 持续失败时降级返回而非抛出中断（附占位与错误提示）', async () => {
         const { generator } = makeGenerator(async () => ({ content: '', error: 'AI返回为空' }));
 

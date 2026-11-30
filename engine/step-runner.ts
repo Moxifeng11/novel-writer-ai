@@ -1744,9 +1744,17 @@ ${userPrompt}`),
             if (useSceneLoop) {
                 try {
                     const outcome = await this.plugin.generateChapterBySceneLoop(ctx.project, ctx.chapterName, false);
-                    if (outcome.body && outcome.body.trim().length > 0) {
+                    // 逐场未全部完成时不采用合并正文：服务层 allowPartial=false 已不写盘，
+                    // 但旧实现仍把部分正文当整章结果保存，缺失场景会静默消失。
+                    if (outcome.completedAll && outcome.body && outcome.body.trim().length > 0) {
                         result = { content: outcome.body, finishReason: 'stop' };
                         this.emitDiagnostic('info', 'api', `A1 逐场生成：${outcome.summary}`, stepKey, stepLabel);
+                    } else if (!outcome.completedAll) {
+                        this.emitDiagnostic(
+                            'warning', 'api',
+                            `A1 逐场生成未完成，回退整章单次：${outcome.summary}`,
+                            stepKey, stepLabel,
+                        );
                     }
                 } catch (error) {
                     log.warn('[StepRunner] A1 逐场生成失败，回退整章单次:', error);

@@ -288,6 +288,7 @@ ${previousSummaries}
         const norm = normalizeOutlineSettings(settings);
         const volumes = norm.volumes;
         const totalChapters = norm.totalChapters;
+        const storyContext = String(settings.storyContext || '').trim();
 
         // Phase -1: 清除旧卷数据（重新生成时）——清理失败不阻断生成
         const project = this.plugin.getActiveProject();
@@ -368,6 +369,7 @@ ${await this.plugin.app.vault.read(file)}`);
             volumes,
             totalChapters,
             existingSnapshot,
+            storyContext,
             onRetry: () => onProgress?.('blueprint', 0, volumes),
         });
         const blueprint = blueprintOutcome.blueprint;
@@ -408,6 +410,7 @@ ${await this.plugin.app.vault.read(file)}`);
                     existingElements,
                     blueprint,
                     previousSummariesText,
+                    storyContext,
                     onRetry: () => onProgress?.('volume', v, volumes),
                 });
             } catch (e) {
@@ -563,6 +566,7 @@ ${await this.plugin.app.vault.read(file)}`);
         existingElements: { characters: string; factions: string; locations: string; items: string; foreshadows?: string; timelineEvents?: string };
         blueprint: ValidatorBlueprint;
         previousSummariesText: string;
+        storyContext?: string;
         onRetry?: (attempt: number) => void;
     }): Promise<{ content: string; degraded: boolean }> {
         let bestContent = '';
@@ -610,6 +614,7 @@ ${await this.plugin.app.vault.read(file)}`);
                     existingElements: args.existingElements,
                     blueprint: args.blueprint,
                     previousSummariesText: args.previousSummariesText,
+                    storyContext: args.storyContext,
                     attempt,
                     repairHint,
                 });
@@ -719,12 +724,13 @@ ${await this.plugin.app.vault.read(file)}`);
         existingElements: { characters: string; factions: string; locations: string; items: string; foreshadows?: string; timelineEvents?: string };
         blueprint: ValidatorBlueprint;
         previousSummariesText: string;
+        storyContext?: string;
         attempt: number;
         repairHint: string;
     }): Promise<APIResponse> {
-        const contextPrompt = args.repairHint
-            ? [args.customPrompt, args.repairHint].filter(Boolean).join('\n\n')
-            : args.customPrompt;
+        const contextPrompt = [args.storyContext, args.customPrompt, args.repairHint]
+            .filter(Boolean)
+            .join('\n\n') || undefined;
 
         if (args.volChapterCount > OUTLINE_VOLUME_SEGMENT_THRESHOLD) {
             return this.generateVolumeOutlineSegmented({
@@ -1188,6 +1194,7 @@ ${args.existingElements.items || '无'}
         volumes: number;
         totalChapters: number;
         existingSnapshot?: CrossVolumeSnapshot;
+        storyContext?: string;
         onRetry?: (attempt: number) => void;
     }): Promise<{ blueprint: ValidatorBlueprint; chapterRanges: Array<[number, number]>; degraded: boolean }> {
         let best: ValidatorBlueprint | undefined;
@@ -1221,7 +1228,8 @@ ${args.existingElements.items || '无'}
                     args.totalChapters,
                     args.existingSnapshot,
                     repairHint,
-                    elementContext
+                    elementContext,
+                    args.storyContext,
                 );
             } catch (e) {
                 failure = e instanceof Error ? e.message : String(e);
@@ -1280,6 +1288,7 @@ ${args.existingElements.items || '无'}
      * @param existingSnapshot - 已有快照
      * @param repairHint - 修复提示
      * @param elementContext - 要素上下文
+     * @param storyContext - 故事结构与一句话故事（不参与 JSON 字段，只作为规划约束）
      * @returns 蓝图文本
      */
     async generateGlobalBlueprint(
@@ -1289,7 +1298,8 @@ ${args.existingElements.items || '无'}
         totalChapters: number,
         existingSnapshot?: CrossVolumeSnapshot,
         repairHint?: string,
-        elementContext?: string
+        elementContext?: string,
+        storyContext?: string,
     ): Promise<ValidatorBlueprint> {
         const model = this.plugin.settings.flashModel || this.plugin.settings.defaultModel;
 
@@ -1345,6 +1355,10 @@ ${charactersText || '（无）'}
 
         if (existingSnapshot) {
             userPrompt += `\n\n【跨卷状态快照】\n${this.formatSnapshot(existingSnapshot).slice(0, 1500)}`;
+        }
+
+        if (storyContext) {
+            userPrompt += `\n\n【全书故事结构与一句话故事——必须遵循】\n${storyContext}`;
         }
 
         userPrompt += `\n\n【规划原则——优先级最高】

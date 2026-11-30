@@ -49,6 +49,12 @@ export interface OutlineSettings {
     theme?: string;
     /** 主题立意，用于骨架阶段提示词 */
     genre?: string;
+    /**
+     * 故事结构 + 一句话故事（buildLongStoryPromptBlock 产物）。
+     * 2026-11-30：全书规划此前只读世界观，用户在「故事结构」里选的
+     * 三幕式/起承转合与一句话故事完全不参与分卷/章节规划。
+     */
+    storyContext?: string;
 }
 
 /**

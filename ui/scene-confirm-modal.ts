@@ -28,6 +28,7 @@ import { BodyWriter, defaultBodyPath } from '@/engine/body-writer';
 import { findProtagonistName } from '@/shared/protagonist';
 import { findBodyFileV4 } from '@/engine/chapter-utils';
 import { mergeSceneBodies } from '@/shared/scene-body-merge';
+import { OperationConfirmModal } from './components/progress/operation-confirm-modal';
 import { SceneExpander } from '@/engine/ai-scene-expander';
 import { AIApiClient } from '@/engine/ai-api-client';
 import { resolveTaskModelConfig } from '@/shared/task-model';
@@ -438,12 +439,32 @@ export class SceneConfirmModal extends Modal {
         }
 
         const mergedBody = mergeSceneBodies(result.scenes);
+        const incomplete = !result.completedAll || result.failedScenes.length > 0
+            || result.aborted === true;
         if (mergedBody && this.hooks.writeBody) {
             const writeBtn = contentEl.createEl('button', {
-                text: t('sceneConfirm.writeBody'),
-                cls: 'nw-btn nw-btn-primary novel-writer-primary-button',
+                text: incomplete
+                    ? t('sceneConfirm.partialWrite', { done: String(result.scenes.length - result.failedScenes.length) })
+                    : t('sceneConfirm.writeBody'),
+                cls: incomplete
+                    ? 'nw-btn novel-writer-button'
+                    : 'nw-btn nw-btn-primary novel-writer-primary-button',
             });
             writeBtn.onclick = async () => {
+                // 逐场失败/用户停止后仍可写已生成部分，但必须显式确认：
+                // 旧实现只要 mergedBody 非空就直接覆盖整章，缺失场景会静默消失。
+                if (incomplete) {
+                    const confirmed = await OperationConfirmModal.confirm(this.app, {
+                        title: t('sceneConfirm.partialWriteTitle'),
+                        description: t('sceneConfirm.partialWriteDesc', {
+                            done: String(result.scenes.length - result.failedScenes.length),
+                        }),
+                        warning: t('sceneConfirm.partialWriteWarning'),
+                        confirmText: t('sceneConfirm.partialWriteConfirm'),
+                        cancelText: t('common.cancel'),
+                    });
+                    if (!confirmed) return;
+                }
                 writeBtn.disabled = true;
                 writeBtn.setText(t('sceneConfirm.writing'));
                 try {

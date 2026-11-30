@@ -1,7 +1,7 @@
 import { App, Modal, TFile } from 'obsidian';
 import { isVolumeOutlineFileName } from '@/shared/paths';
 import type NovelWriterAI from '@/main';
-import { pjVolumeOutlineDir, pjStepDir } from '@/shared/paths';
+import { pjVolumeOutlineDir, pjStepDir, chapterDisplayName } from '@/shared/paths';
 import { createLogger } from '@/shared/logger';
 import { writeVaultText } from '@/shared/file-system-port';
 import { isImeComposing } from '@/shared/keyboard';
@@ -54,6 +54,8 @@ interface SceneNode {
     keySceneReason: string;
     dialogueFunction: string;
     cliffhanger: string;
+    /** 未识别的字段行原样保留（Scene 展开还有 pov/location/characters 等 9 个字段） */
+    extraFields: string[];
 }
 
 /** 大纲来源文件（v4.0 一个卷一个文件；旧版为单文件兜底） */
@@ -335,6 +337,7 @@ export class ChapterOutlineTreeModal extends Modal {
                     keySceneReason: '',
                     dialogueFunction: '',
                     cliffhanger: '',
+                    extraFields: [],
                 };
                 continue;
             }
@@ -372,6 +375,10 @@ export class ChapterOutlineTreeModal extends Modal {
 
             const cliffhangerMatch = trimmed.match(/^\s*\*?\*?cliffhanger\s*[：:]\s*(.+)$/i);
             if (cliffhangerMatch) { currentScene.cliffhanger = cliffhangerMatch[1].trim(); continue; }
+
+            // 未识别字段（pov / location / characters / entry_state 等）原样保留：
+            // 场景卡有 19 个字段，本编辑器只展示 10 个；保存时不能把其余字段删掉。
+            if (trimmed) currentScene.extraFields!.push(line);
         }
 
         if (currentScene) {
@@ -395,6 +402,7 @@ export class ChapterOutlineTreeModal extends Modal {
             keySceneReason: scene.keySceneReason || '',
             dialogueFunction: scene.dialogueFunction || '',
             cliffhanger: scene.cliffhanger || '',
+            extraFields: scene.extraFields || [],
         };
     }
 
@@ -968,6 +976,7 @@ export class ChapterOutlineTreeModal extends Modal {
             keySceneReason: '',
             dialogueFunction: '',
             cliffhanger: '',
+            extraFields: [],
         };
         chap.scenes.push(newScene);
         showSuccessNotice(t('outlineTree.notice.sceneAdded', { num: newSceneNum }), { timeout: 2000 });
@@ -1247,6 +1256,7 @@ export class ChapterOutlineTreeModal extends Modal {
             const insertsBySource = new Map<number, { lineIdx: number; newLine: string }[]>();
             let totalEdits = 0;
             let sceneSaves = 0;
+            const changedChapters: string[] = [];
 
             for (const vol of this.volumes) {
                 for (const chap of vol.chapters) {
@@ -1274,6 +1284,7 @@ export class ChapterOutlineTreeModal extends Modal {
                     if (chap.scenes.length > 0 && chap.sceneSourcePath) {
                         await this.saveScenesForChapter(chap);
                         sceneSaves++;
+                        changedChapters.push(chapterDisplayName(chap.chapNum));
                     }
                 }
             }
@@ -1315,6 +1326,16 @@ export class ChapterOutlineTreeModal extends Modal {
 
             this.deletedRows.clear();
 
+            // 场景卡变更后让工作台失效正文及下游：否则改完场景仍显示「正文/质控/结算已完成」
+            if (changedChapters.length > 0) {
+                (this.app.workspace as unknown as {
+                    trigger(name: string, data?: unknown): void;
+                }).trigger('novel-writer:outline-changed', {
+                    project: this.project,
+                    chapters: changedChapters,
+                });
+            }
+
             // 写盘后必须重载：新增章节的 rowLine 还是 -1，不重载再点一次保存会重复插入同一行
             await this.loadOutline();
             this.render();
@@ -1351,8 +1372,12 @@ export class ChapterOutlineTreeModal extends Modal {
             content += `subtext: ${scene.subtext}\n`;
             content += `key_scene: ${scene.isKeyScene ? `⭐ 名场面 — ${scene.keySceneReason}` : '否'}\n`;
             content += `dialogue_function: ${scene.dialogueFunction}\n`;
-            if (isLast) {
+            if (scene.cliffhanger) {
                 content += `cliffhanger: ${scene.cliffhanger}\n`;
+            }
+            // 未识别字段原样回写，避免「改一下场景名」把 POV/地点/在场人物等字段删掉
+            for (const extra of scene.extraFields || []) {
+                content += `${extra}\n`;
             }
             if (!isLast) {
                 content += '\n';

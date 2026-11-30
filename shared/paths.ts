@@ -317,6 +317,17 @@ export function pjBodyDir(project: string, volN: number) { return `${project}/03
  */
 export function pjBodyFile(project: string, volN: number, chapN: number) { return `${pjBodyDir(project, volN)}/第${chapN}章_正文.md`; }
 
+/**
+ * 章号 → 展示名（第N章）。
+ *
+ * 放 shared 供 ui 层复用：ui/** 有中文棘轮，直接拼「第N章」会新增字面量。
+ * @param chapterNum - 章号
+ * @returns 展示名
+ */
+export function chapterDisplayName(chapterNum: number): string {
+    return `第${chapterNum}章`;
+}
+
 /** 蒸馏人读清单后缀（与正文同目录） */
 const DISTILL_CHECKLIST_SUFFIX = '.蒸馏回流待确认.md';
 /** 蒸馏机器侧车后缀（与正文同目录；供「一键应用」消费） */

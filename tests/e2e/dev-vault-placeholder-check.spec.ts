@@ -151,4 +151,88 @@ test.describe('开发仓空章一键复核（mock AI）', () => {
             }
         }
     });
+
+    test('故事结构/一句话故事进入全书规划提示词（mock AI）', async () => {
+        const projectName = `E2E规划${Date.now()}`;
+        const dataPath = path.join(DEV_VAULT, '.obsidian', 'plugins', 'novel-writer-ai', 'data.json');
+        const original = fs.existsSync(dataPath) ? fs.readFileSync(dataPath, 'utf8') : null;
+        const server = await startMockAIServer();
+        let session: Awaited<ReturnType<typeof launchObsidian>> | null = null;
+        try {
+            writeMockPluginData({ path: DEV_VAULT }, server.endpoint, {
+                firstRunComplete: true,
+                stepGateMode: 'off',
+            });
+            session = await launchObsidian({ path: DEV_VAULT });
+            const { page } = session;
+            await waitForPluginLoaded(page);
+
+            const projectId = await createLongProjectViaUi(page, projectName);
+            await page.evaluate(async ({ projectId }) => {
+                const app = (window as unknown as { app: any }).app;
+                const adapter = app.vault.adapter;
+                // 直接覆盖 .project：避免 createLongProjectViaUi 已写入的故事结构区块抢先命中解析
+                await adapter.write(`${projectId}/.project`, [
+                    `# ${projectId.split('/').pop()}`,
+                    '',
+                    '## 类型',
+                    'original',
+                    '',
+                    '## 故事结构',
+                    'three_act',
+                    '',
+                    '## 故事创作设置',
+                    '- 结构: 三幕式',
+                    '- 一句话故事: 雨夜复仇',
+                    '',
+                ].join('\n'));
+                await adapter.write(
+                    `${projectId}/01-世界架构/世界观总览.md`,
+                    '---\n世界名称: E2E 规划\n---\n\n# 世界观\n\n灵气复苏的都市，主角在雨夜觉醒。\n',
+                );
+                await app.plugins.plugins['novel-writer-ai'].registry.execute('novel-writer-plan-book');
+            }, { projectId });
+
+            const findPlanPage = async () => {
+                for (const candidate of page.context().pages()) {
+                    if (await candidate.locator('.novel-writer-plan-section').count().catch(() => 0) > 0) {
+                        return candidate;
+                    }
+                }
+                return null;
+            };
+            let planPage = null;
+            for (let i = 0; i < 40 && !planPage; i += 1) {
+                planPage = await findPlanPage();
+                if (!planPage) await page.waitForTimeout(250);
+            }
+            expect(planPage).not.toBeNull();
+
+            await planPage!.locator('select').first().selectOption(projectId);
+            const inputs = planPage!.locator('input.novel-writer-input');
+            await inputs.nth(0).fill('20000');
+            await inputs.nth(1).fill('1');
+            await inputs.nth(2).fill('1000');
+            await planPage!.locator('button', { hasText: '生成全书规划' }).first().click();
+
+            await expect.poll(async () => {
+                const prompts = await server.prompts();
+                return prompts.filter(record => (
+                    record.user.includes('三幕式') && record.user.includes('雨夜复仇')
+                )).length;
+            }, { timeout: 60_000 }).toBeGreaterThan(0);
+        } finally {
+            await session?.close().catch(() => undefined);
+            await server.stop().catch(() => undefined);
+            if (original === null) fs.rmSync(dataPath, { force: true });
+            else fs.writeFileSync(dataPath, original, 'utf8');
+            for (const root of ['长篇小说', '短篇小说', '剧本']) {
+                const dir = path.join(DEV_VAULT, root, projectName);
+                if (!fs.existsSync(dir)) continue;
+                try {
+                    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+                } catch { /* 留给人工清理；开发仓允许残留 */ }
+            }
+        }
+    });
 });

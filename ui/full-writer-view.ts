@@ -1,6 +1,6 @@
 import './sidebar-component';
 import { createPanelResizer, type PanelResizerHandle } from './panel-resizer';
-import { ItemView, WorkspaceLeaf, TFile, Notice } from 'obsidian';
+import { ItemView, WorkspaceLeaf, TFile, Notice, type EventRef } from 'obsidian';
 import { showErrorNotice, showSuccessNotice, showWarningNotice } from './components/notice-helpers';
 import { AddFanficSettingModal } from './add-fanfic-setting-modal';
 import { WizardTab, WizardStep } from './full-writer/wizard-types';
@@ -1107,6 +1107,20 @@ export class FullWriterView extends ItemView {
                 void this.handleBodyWritten(data?.path || '');
             })
         );
+
+        // 大纲树保存场景卡后：当前章正文及下游全部失效，避免界面仍显示已完成
+        this.registerEvent((this.app.workspace as unknown as {
+            on(name: string, callback: (data?: unknown) => void): EventRef;
+        }).on('novel-writer:outline-changed', (data) => {
+            const payload = data as { project?: string; chapters?: string[] } | undefined;
+            if (!this.project || payload?.project !== this.project) return;
+            if (!payload?.chapters?.includes(this.chapterName)) return;
+            this.chapterStateManager.invalidateSteps(
+                [STEP_KEYS.SCENE_EXPAND, ...BODY_CHANGE_INVALIDATED_STEPS],
+                true,
+            );
+            void this.renderInContainer(this.tabContent);
+        }));
 
         // v4.25：命令面板/Agent 触发当前章的定向修订
         this.registerEvent(

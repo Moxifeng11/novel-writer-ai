@@ -6,7 +6,8 @@ import NovelWriterPlugin from '@/main';
 import { AIEngine, WorldElements } from '@/engine/ai-engine';
 import { ContextManager } from '@/engine/context-manager';
 import { writeVolumeOutlines, progressHandle } from '@/utils/helpers';
-import { pjWorldview, pjForeshadowDB, SUBDIR_CHARS, SUBDIR_LOCS, SUBDIR_FACTIONS, SUBDIR_ITEMS, SUBDIR_WORLDVIEW_FILE } from '@/shared/paths';
+import { pjWorldview, pjForeshadowDB, SUBDIR_CHARS, SUBDIR_LOCS, SUBDIR_FACTIONS, SUBDIR_ITEMS, SUBDIR_WORLDVIEW_FILE, readProjectMeta } from '@/shared/paths';
+import { parseStorySettingsFromProjectMeta, buildLongStoryPromptBlock } from '@/shared/story-structure';
 import { ChapterOutlineTreeModal } from './chapter-outline-tree-modal';
 import { createLogger } from '@/shared/logger';
 import { OperationConfirmModal } from './components/progress';
@@ -287,13 +288,25 @@ ${worldviewResult.content}`;
             timelineEvents: await this.readContextFile(project, '02-时间线与伏笔/时间线看板'),
         };
 
+        // 故事结构 + 一句话故事：此前只进章节 prompt，不参与分卷/章节规划。
+        // 读 .project 的点文件需要 adapter，失败按「未设置」处理并继续规划。
+        let storyContext = '';
+        try {
+            const meta = await readProjectMeta(this.app, project);
+            const storySettings = meta ? parseStorySettingsFromProjectMeta(meta) : null;
+            if (storySettings) storyContext = buildLongStoryPromptBlock(storySettings);
+        } catch (e) {
+            log.warn('[PlanBookModal] failed to read story settings; planning without story constraints:', e);
+        }
+
         try {
             const result = await this.aiEngine.generateOutline(worldView, {
                 totalWords: String(this.parseTotalWords(totalChars)),
                 volumes: volumes,
                 wordsPerChapter: wordsPerChapter,
                 theme: genreInfo?.theme || '',
-                genre: genreInfo?.genre || ''
+                genre: genreInfo?.genre || '',
+                storyContext,
             }, existingWorldElements, customPrompt, (phase: string, current: number, total: number) => {
                 if (phase === 'skeleton' || phase === 'blueprint') {
                     genNotice.setMessage(t('planBook.phase1Planning'));
