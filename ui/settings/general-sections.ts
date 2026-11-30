@@ -902,6 +902,7 @@ export class RecognitionSection extends SettingsSection {
                             description: t('settings.general.recLlmConfirmDesc'),
                             confirmText: t('settings.general.recConfirmEnable'),
                             cancelText: t('common.cancel'),
+                            rememberKey: 'recognition-enable-llm',
                         });
                         if (!confirmed) {
                             // 取消后把控件拨回关闭，避免「看起来开着、实际没写」

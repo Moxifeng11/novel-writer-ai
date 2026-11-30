@@ -75,6 +75,8 @@
 | `npm run preflight` | 本地总门禁 |
 | `npm run preflight:release` | 发布前门禁：preflight + 覆盖率 |
 | `npm run program:render` | 渲染专项进度报告 |
+| `npm run release:notes` | — |
+| `npm run release:notes:apply` | — |
 | `npm run sample:human` | 真人样文抽样 |
 | `npm run test` | Vitest 全量（单元 + 集成） |
 | `npm run test:cov` | Vitest + 覆盖率门禁 |

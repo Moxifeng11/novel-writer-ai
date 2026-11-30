@@ -543,7 +543,38 @@ test.describe('开发仓真实项目复核', () => {
                 return (plugin?.settings?.characterRecognitionLayers || []).includes('vector') === hadVector;
             }, beforeLayers.includes('vector'), { timeout: 10_000 });
 
-            // 4) LLM 层：取消确认不生效，确认后才写入
+            // 4) 向量层参数：改阈值 → 点「恢复默认参数」→ 参数回到默认
+            if (!(await readLayersFromPopout()).includes('vector')) {
+                await recognition.locator('.setting-item')
+                    .filter({ hasText: '向量层' }).first().locator('input[type=checkbox]').first().click();
+                await recognition.waitForFunction(() => {
+                    const app = (window as unknown as { opener?: { app?: any } }).opener?.app;
+                    const plugin = app?.plugins?.plugins?.['novel-writer-ai'];
+                    return (plugin?.settings?.characterRecognitionLayers || []).includes('vector');
+                }, undefined, { timeout: 10_000 });
+            }
+            const mergeSlider = recognition.locator('.setting-item')
+                .filter({ hasText: '合并相似度阈值' }).first().locator('input[type=range]').first();
+            await mergeSlider.evaluate((el: HTMLInputElement) => {
+                el.value = '0.6';
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            await recognition.waitForFunction(() => {
+                const app = (window as unknown as { opener?: { app?: any } }).opener?.app;
+                const plugin = app?.plugins?.plugins?.['novel-writer-ai'];
+                return plugin?.settings?.vectorLayer?.mergeSimilarityThreshold === 0.6;
+            }, undefined, { timeout: 10_000 });
+
+            await recognition.locator('.setting-item')
+                .filter({ hasText: '恢复默认参数' }).first()
+                .locator('button').first().click();
+            await recognition.waitForFunction(() => {
+                const app = (window as unknown as { opener?: { app?: any } }).opener?.app;
+                const plugin = app?.plugins?.plugins?.['novel-writer-ai'];
+                return plugin?.settings?.vectorLayer?.mergeSimilarityThreshold === 0.85
+                    && plugin?.settings?.vectorLayer?.semanticFilterThreshold === 0.5;
+            }, undefined, { timeout: 10_000 });
             const llmToggle = recognition.locator('.setting-item')
                 .filter({ hasText: 'LLM 层' }).first().locator('input[type=checkbox]').first();
             if ((await readLayersFromPopout()).includes('llm')) {
@@ -554,6 +585,12 @@ test.describe('开发仓真实项目复核', () => {
                     return !(plugin?.settings?.characterRecognitionLayers || []).includes('llm');
                 }, undefined, { timeout: 10_000 });
             }
+
+            // 清掉「不再提示」记忆，保证本轮先看到确认弹窗
+            await page.evaluate(() => {
+                const app = (window as unknown as { app: any }).app;
+                app.saveLocalStorage('nw-op-confirm:recognition-enable-llm', null);
+            });
 
             await llmToggle.click();
             const cancelPage = await findModalPage('启用 LLM 层');
@@ -567,8 +604,11 @@ test.describe('开发仓真实项目复核', () => {
             await llmToggle.click();
             const confirmPage = await findModalPage('启用 LLM 层');
             expect(confirmPage).not.toBeNull();
-            await confirmPage!.locator('.modal-container')
-                .filter({ hasText: '启用 LLM 层' }).first()
+            const confirmDialog = confirmPage!.locator('.modal-container')
+                .filter({ hasText: '启用 LLM 层' }).first();
+            // 勾选「不再提示」后确认：写入记忆键
+            await confirmDialog.locator('input[type=checkbox]').first().check();
+            await confirmDialog
                 .locator('button').filter({ hasText: '确认开启' }).first().click();
             await recognition.waitForFunction(() => {
                 const app = (window as unknown as { opener?: { app?: any } }).opener?.app;
@@ -576,6 +616,24 @@ test.describe('开发仓真实项目复核', () => {
                 return (plugin?.settings?.characterRecognitionLayers || []).includes('llm');
             }, undefined, { timeout: 10_000 });
             expect(await readLayersFromPopout()).toContain('llm');
+
+            // 关闭后再开：已记住「不再提示」，不应再出现确认弹窗
+            await llmToggle.click();
+            await recognition.waitForFunction(() => {
+                const app = (window as unknown as { opener?: { app?: any } }).opener?.app;
+                const plugin = app?.plugins?.plugins?.['novel-writer-ai'];
+                return !(plugin?.settings?.characterRecognitionLayers || []).includes('llm');
+            }, undefined, { timeout: 10_000 });
+            await llmToggle.click();
+            await recognition.waitForTimeout(800);
+            for (const candidate of page.context().pages()) {
+                expect(await candidate.locator('.modal-container').filter({ hasText: '启用 LLM 层' }).count()).toBe(0);
+            }
+            await recognition.waitForFunction(() => {
+                const app = (window as unknown as { opener?: { app?: any } }).opener?.app;
+                const plugin = app?.plugins?.plugins?.['novel-writer-ai'];
+                return (plugin?.settings?.characterRecognitionLayers || []).includes('llm');
+            }, undefined, { timeout: 10_000 });
 
             // 5) 外观：改强调色 → settings 持久化 + CSS 变量注入主窗口
             await api.click('.nw-settings-group[data-group-id="ui"]');
@@ -604,7 +662,8 @@ test.describe('开发仓真实项目复核', () => {
             // 还原本轮改动的设置（避免污染后续开发仓验证）
             if (snapshot) {
                 await page.evaluate(async (snap) => {
-                    const plugin = (window as unknown as { app: any }).app.plugins.plugins['novel-writer-ai'];
+                    const app = (window as unknown as { app: any }).app;
+                    const plugin = app.plugins.plugins['novel-writer-ai'];
                     plugin.settings.defaultWordCount = snap.defaultWordCount;
                     plugin.settings.wordMinRatio = snap.wordMinRatio;
                     plugin.settings.providerKeys = snap.providerKeys;
@@ -615,6 +674,8 @@ test.describe('开发仓真实项目复核', () => {
                     plugin.settings.theme = snap.theme;
                     plugin.settings.themeColors = snap.themeColors;
                     plugin.injectThemeVariables();
+                    // 清掉本轮写入的「不再提示」记忆，避免污染后续交互
+                    app.saveLocalStorage('nw-op-confirm:recognition-enable-llm', null);
                     const provider = (plugin.settings.customProviders || [])
                         .find((p: { id: string }) => p.id === snap.providerId);
                     if (provider) provider.disabledModels = snap.disabledModels;

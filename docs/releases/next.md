@@ -1,6 +1,8 @@
 # 下一版升级说明（待发版草案）
 
 > 状态：草案（发版时并入 `CHANGELOG.md` 与对应 `docs/releases/<version>.md`）
+> 发版流程：先 bump `package.json` 版本，再运行 `npm run release:notes` 预演、
+> `npm run release:notes:apply` 写入并删除本草案。
 > 适用范围：4.97.5 之后的下一个正式版本
 
 ## 兼容性变更
