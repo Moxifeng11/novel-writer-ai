@@ -1327,7 +1327,10 @@ export class AgentWorkbenchView extends ItemView {
                 // 窗口占用用当前模型的能力表估算（无 tokenizer，按投影字符 ÷1.5 近似）
                 contextWindowTokens: findModelCapability(this.plugin.settings.defaultModel || '').maxContext,
                 // 会话持久化（dsh session-persistence-jsonl）：每回合结束落盘快照
-                onSessionChange: (snapshot) => this.sessionStore?.save(snapshot),
+                onSessionChange: (snapshot) => {
+                    // 切项目/重启后旧回合仍可能回调：会话代次不一致时绝不能写进新项目存档
+                    if (session === this.sessionSeq) this.sessionStore?.save(snapshot);
+                },
                 signal: abort.signal,
             });
             try {

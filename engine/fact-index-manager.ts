@@ -133,8 +133,14 @@ export class FactIndexManager {
      */
     async enqueue(facts: PendingFact[]): Promise<void> {
         if (facts.length === 0) return;
+        const start = this.pending.length;
         this.pending.push(...facts);
-        await this.persist();
+        try {
+            await this.persist();
+        } catch (e) {
+            this.pending.length = start;
+            throw e;
+        }
     }
 
     /**
@@ -168,15 +174,22 @@ export class FactIndexManager {
         await this.writer.writeFact(fact);
 
         this.pending.splice(idx, 1);
-        this.confirmed.push({
+        const confirmed = {
             id: fact.id,
             category: fact.category,
             name: fact.name,
             content: fact.content,
             source: fact.source,
             confirmedAt: Date.now(),
-        });
-        await this.persist();
+        };
+        this.confirmed.push(confirmed);
+        try {
+            await this.persist();
+        } catch (e) {
+            this.confirmed.pop();
+            this.pending.splice(idx, 0, fact);
+            throw e;
+        }
         return true;
     }
 
@@ -190,8 +203,13 @@ export class FactIndexManager {
         const idx = this.pending.findIndex((f) => f.id === id);
         if (idx < 0) return false;
 
-        this.pending.splice(idx, 1);
-        await this.persist();
+        const [removed] = this.pending.splice(idx, 1);
+        try {
+            await this.persist();
+        } catch (e) {
+            this.pending.splice(idx, 0, removed);
+            throw e;
+        }
         return true;
     }
 

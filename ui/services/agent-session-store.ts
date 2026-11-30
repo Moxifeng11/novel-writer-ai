@@ -202,11 +202,13 @@ export function createAgentSessionStore(app: App, scope: () => string): AgentSes
                 timer = null;
             }
             pending = null;
-            const path = pathOf();
-            try {
-                if (await app.vault.adapter.exists(path)) await app.vault.adapter.remove(path);
-            } catch (e) {
-                log.warn('[AgentSession] 清空会话失败:', e);
+            const paths = [pathOf(), legacyAgentSessionPathFor(scope())];
+            for (const path of paths) {
+                try {
+                    if (await app.vault.adapter.exists(path)) await app.vault.adapter.remove(path);
+                } catch (e) {
+                    log.warn('[AgentSession] 清空会话失败:', e);
+                }
             }
         },
     };

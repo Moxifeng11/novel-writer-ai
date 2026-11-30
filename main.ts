@@ -254,6 +254,7 @@ import type { PruneResult, RetentionTarget } from './shared/session-retention';
 import { cancelScheduledGraphValidations } from './engine/graph/graph-validation-trigger';
 import { listAnalysisSessionFiles } from './engine/analysis-session-manager';
 import { listAgentSessionFiles, agentSessionPathFor } from './ui/services/agent-session-store';
+import { legacyAgentSessionPathFor } from './shared/project-scoped-paths';
 
 const log = createLogger('Main');
 export { MODEL_CAPABILITIES, findModelCapability };
@@ -1584,7 +1585,7 @@ export default class NovelWriterPlugin extends Plugin {
                 list: () => listAgentSessionFiles(this.app),
                 remove: (p) => adapter.remove(p),
                 // 当前活跃项目的会话豁免：工作台正在使用，删了会丢恢复点
-                keep: activeProject ? [agentSessionPathFor(activeProject)] : [],
+                keep: activeProject ? [agentSessionPathFor(activeProject), legacyAgentSessionPathFor(activeProject)] : [],
             };
             // 手动清理（force）忽略开关；自动路径由设置开关控制（缺省视为开启）
             const enabled = force || this.settings.sessionRetentionEnabled !== false;

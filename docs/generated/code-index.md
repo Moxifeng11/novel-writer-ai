@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 365 | 149581 | 1978 | 1545 | 78% |
-| `services/` | 66 | 20049 | 298 | 206 | 69% |
+| `engine/` | 365 | 149599 | 1978 | 1545 | 78% |
+| `services/` | 66 | 20059 | 298 | 206 | 69% |
 | `shared/` | 290 | 59515 | 2505 | 1913 | 76% |
 | `core/` | 7 | 3524 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 315 | 116515 | 1207 | 958 | 79% |
+| `ui/` | 315 | 116520 | 1207 | 958 | 79% |
 
 ## 文件清单
 
@@ -196,7 +196,7 @@
 | `engine/export/epub-builder.ts` | 420 | 7 | 7 |
 | `engine/export/manuscript-compiler.ts` | 288 | 12 | 12 |
 | `engine/export/zip-writer.ts` | 157 | 4 | 4 |
-| `engine/fact-index-manager.ts` | 208 | 9 | 2 |
+| `engine/fact-index-manager.ts` | 226 | 9 | 2 |
 | `engine/fact-index-vault.ts` | 125 | 3 | 2 |
 | `engine/fingerprint-extractor.ts` | 599 | 5 | 5 |
 | `engine/fingerprint-stats.ts` | 127 | 4 | 4 |
@@ -426,7 +426,7 @@
 | `services/goal-service.ts` | 73 | 1 | 1 |
 | `services/id-registry-service.ts` | 138 | 1 | 1 |
 | `services/job-service.ts` | 364 | 9 | 1 |
-| `services/knowledge-base-manager.ts` | 1803 | 6 | 4 |
+| `services/knowledge-base-manager.ts` | 1808 | 6 | 4 |
 | `services/knowledge-migration-service.ts` | 222 | 4 | 1 |
 | `services/knowledge-original-chunker.ts` | 135 | 4 | 4 |
 | `services/ledger-migration-service.ts` | 295 | 4 | 1 |
@@ -440,7 +440,7 @@
 | `services/project-health-service.ts` | 221 | 5 | 2 |
 | `services/project-index-service.ts` | 242 | 1 | 1 |
 | `services/project-rename-service.ts` | 149 | 2 | 2 |
-| `services/project-scoped-state-service.ts` | 500 | 3 | 3 |
+| `services/project-scoped-state-service.ts` | 505 | 3 | 3 |
 | `services/project-standard-service.ts` | 68 | 3 | 1 |
 | `services/prompt-manager.ts` | 880 | 6 | 5 |
 | `services/prompt-templates-default.ts` | 441 | 1 | 1 |
@@ -762,7 +762,7 @@
 | `shared/yield.ts` | 47 | 2 | 2 |
 | `ui/add-fanfic-setting-modal.ts` | 805 | 1 | 1 |
 | `ui/advanced-maintenance-modal.ts` | 222 | 1 | 1 |
-| `ui/agent-workbench-view.ts` | 1870 | 1 | 1 |
+| `ui/agent-workbench-view.ts` | 1873 | 1 | 1 |
 | `ui/agent-workbench/stage-panel.ts` | 140 | 6 | 6 |
 | `ui/ai-builder-modal.ts` | 1164 | 1 | 1 |
 | `ui/appearance-settings.ts` | 605 | 3 | 3 |
@@ -981,7 +981,7 @@
 | `ui/scene-confirm-modal.ts` | 514 | 5 | 2 |
 | `ui/services/agent-attachment-store.ts` | 172 | 10 | 6 |
 | `ui/services/agent-port.ts` | 845 | 3 | 3 |
-| `ui/services/agent-session-store.ts` | 213 | 5 | 5 |
+| `ui/services/agent-session-store.ts` | 215 | 5 | 5 |
 | `ui/services/agent-spill-store.ts` | 123 | 4 | 3 |
 | `ui/services/co-write-facade.ts` | 907 | 2 | 2 |
 | `ui/services/flow-diagnosis-collectors.ts` | 209 | 1 | 1 |

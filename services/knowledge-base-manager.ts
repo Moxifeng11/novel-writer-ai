@@ -901,8 +901,13 @@ export class KnowledgeBaseManager {
                 this.bookInfoCache.set(bookId, updated);
             }
 
-            await this.saveBookInfo(updated);
-            await this.saveIndex();
+            const infoSaved = await this.saveBookInfo(updated);
+            const indexSaved = await this.saveIndex();
+            if (!infoSaved || !indexSaved) {
+                this.books.set(bookId, book);
+                this.bookInfoCache?.set(bookId, book);
+                throw new Error(`书籍信息写入失败（信息=${infoSaved ? 'ok' : 'fail'}，索引=${indexSaved ? 'ok' : 'fail'}）`);
+            }
         }
     }
 

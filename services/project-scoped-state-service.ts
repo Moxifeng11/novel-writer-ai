@@ -87,6 +87,11 @@ export class ProjectScopedStateService {
      * @returns 清理报告
      */
     async delete(project: string): Promise<ProjectScopedStateReport> {
+        // 目录删除前先让项目级写队列收尾（指纹库等）；否则删除后队列仍按旧路径 mkdir 重建目录。
+        try {
+            await this.deps.beforeDirectoryChange?.(project, '');
+        } catch { // silent-ok: 收尾失败不阻断删除，后续 purge 仍会尝试清理
+        }
         await removeProjectDirectory(this.app, project);
         return this.purge(project);
     }
