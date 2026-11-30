@@ -20,7 +20,14 @@ import {
     pluginPreferenceFile,
     pluginStylePatternsFile,
 } from '@/shared/paths';
-import { projectScopedStorageKeys, agentSessionPathFor, agentSpillFolderFor } from '@/shared/project-scoped-paths';
+import {
+    projectScopedStorageKeys,
+    agentSessionPathFor,
+    legacyAgentSessionPathFor,
+    agentSpillFolderFor,
+    agentAttachmentFolderFor,
+    legacyAgentAttachmentFolderFor,
+} from '@/shared/project-scoped-paths';
 import { vaultClear, vaultLoad, vaultSave } from '@/shared/local-storage';
 import { withWriteLock } from '@/shared/write-lock';
 import { removeProjectDirectory } from '@/shared/project-catalog';
@@ -109,6 +116,8 @@ export class ProjectScopedStateService {
         }
         await this.removeAgentSession(project, report);
         await this.removeDir(agentSpillFolderFor(project), report);
+        await this.removeDir(agentAttachmentFolderFor(project), report);
+        await this.removeDir(legacyAgentAttachmentFolderFor(project), report);
         await this.forgetLastOpened(project, report);
         await this.runBestEffort('writing-stats', () => this.deps.runtime?.removeWritingStats?.(project), report);
         await this.runBestEffort('dispose-project', () => this.deps.runtime?.disposeProject?.(project), report);
@@ -139,6 +148,8 @@ export class ProjectScopedStateService {
         this.migrateStorage(oldProject, newProject, report);
         await this.migrateAgentSession(oldProject, newProject, report);
         await this.migrateDir(agentSpillFolderFor(oldProject), agentSpillFolderFor(newProject), report);
+        await this.migrateDir(agentAttachmentFolderFor(oldProject), agentAttachmentFolderFor(newProject), report);
+        await this.migrateDir(legacyAgentAttachmentFolderFor(oldProject), legacyAgentAttachmentFolderFor(newProject), report);
         await this.migrateLastOpened(oldProject, newProject, report);
         await this.runBestEffort('writing-stats', () => this.deps.runtime?.migrateWritingStats?.(oldProject, newProject), report);
         await this.runBestEffort('dispose-old-project', () => this.deps.runtime?.disposeProject?.(oldProject), report);
@@ -275,25 +286,27 @@ export class ProjectScopedStateService {
     /** Agent 会话：目标不存在则改名；存在则追加旧内容 */
     private async migrateAgentSession(oldProject: string, newProject: string, report: ProjectScopedStateReport): Promise<void> {
         const adapter = this.app.vault.adapter;
-        const from = agentSessionPathFor(oldProject);
         const to = agentSessionPathFor(newProject);
-        if (from === to) return;
-        try {
-            if (!(await adapter.exists(from))) return;
-            await this.ensureParent(to);
-            if (!(await adapter.exists(to))) {
-                await adapter.rename(from, to);
-            } else {
-                const oldRaw = await adapter.read(from);
-                if (oldRaw.trim()) {
-                    const newRaw = await adapter.read(to);
-                    await adapter.write(to, `${newRaw.trimEnd()}\n${oldRaw.trim()}\n`); // write-entry-allow: Agent 会话 JSONL 位于插件数据目录，不在 vault 索引内
+        const sources = [agentSessionPathFor(oldProject), legacyAgentSessionPathFor(oldProject)]
+            .filter((path, index, all) => path !== to && all.indexOf(path) === index);
+        for (const from of sources) {
+            try {
+                if (!(await adapter.exists(from))) continue;
+                await this.ensureParent(to);
+                if (!(await adapter.exists(to))) {
+                    await adapter.rename(from, to);
+                } else {
+                    const oldRaw = await adapter.read(from);
+                    if (oldRaw.trim()) {
+                        const newRaw = await adapter.read(to);
+                        await adapter.write(to, `${newRaw.trimEnd()}\n${oldRaw.trim()}\n`); // write-entry-allow: Agent 会话 JSONL 位于插件数据目录，不在 vault 索引内
+                    }
+                    await adapter.remove(from).catch(() => undefined); // silent-ok: 旧会话清理失败不影响新会话
                 }
-                await adapter.remove(from).catch(() => undefined); // silent-ok: 旧会话清理失败不影响新会话
+                report.migrated.push({ from, to, kind: 'agent-session' });
+            } catch (e) {
+                report.warnings.push(`迁移 Agent 会话失败：${from} → ${to}（${errorText(e)}）`);
             }
-            report.migrated.push({ from, to, kind: 'agent-session' });
-        } catch (e) {
-            report.warnings.push(`迁移 Agent 会话失败：${from} → ${to}（${errorText(e)}）`);
         }
     }
 
@@ -356,14 +369,15 @@ export class ProjectScopedStateService {
     }
 
     private async removeAgentSession(project: string, report: ProjectScopedStateReport): Promise<void> {
-        const path = agentSessionPathFor(project);
-        try {
-            if (await this.app.vault.adapter.exists(path)) {
-                await this.app.vault.adapter.remove(path);
-                report.removed.push(path);
+        for (const path of [agentSessionPathFor(project), legacyAgentSessionPathFor(project)]) {
+            try {
+                if (await this.app.vault.adapter.exists(path)) {
+                    await this.app.vault.adapter.remove(path);
+                    report.removed.push(path);
+                }
+            } catch (e) {
+                report.warnings.push(`删除 Agent 会话失败：${path}（${errorText(e)}）`);
             }
-        } catch (e) {
-            report.warnings.push(`删除 Agent 会话失败：${path}（${errorText(e)}）`);
         }
     }
 

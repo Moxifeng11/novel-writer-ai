@@ -7,11 +7,11 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 369 | 151141 | 1999 | 1564 | 78% |
-| `services/` | 68 | 20492 | 304 | 211 | 69% |
-| `shared/` | 291 | 59620 | 2512 | 1919 | 76% |
+| `services/` | 68 | 20506 | 304 | 211 | 69% |
+| `shared/` | 291 | 59654 | 2516 | 1922 | 76% |
 | `core/` | 7 | 3524 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 317 | 116788 | 1214 | 962 | 79% |
+| `ui/` | 317 | 116794 | 1214 | 962 | 79% |
 
 ## 文件清单
 
@@ -446,7 +446,7 @@
 | `services/project-health-service.ts` | 223 | 5 | 2 |
 | `services/project-index-service.ts` | 242 | 1 | 1 |
 | `services/project-rename-service.ts` | 149 | 2 | 2 |
-| `services/project-scoped-state-service.ts` | 486 | 3 | 3 |
+| `services/project-scoped-state-service.ts` | 500 | 3 | 3 |
 | `services/project-standard-service.ts` | 68 | 3 | 1 |
 | `services/prompt-manager.ts` | 880 | 6 | 5 |
 | `services/prompt-templates-default.ts` | 441 | 1 | 1 |
@@ -649,7 +649,7 @@
 | `shared/project-mode.ts` | 86 | 5 | 5 |
 | `shared/project-name.ts` | 126 | 6 | 6 |
 | `shared/project-root.ts` | 48 | 2 | 2 |
-| `shared/project-scoped-paths.ts` | 77 | 6 | 3 |
+| `shared/project-scoped-paths.ts` | 111 | 10 | 6 |
 | `shared/project-standard.ts` | 28 | 1 | 0 |
 | `shared/prompt-budget.ts` | 575 | 19 | 17 |
 | `shared/prompt-manager-import.ts` | 208 | 6 | 3 |
@@ -988,9 +988,9 @@
 | `ui/review-chapter-modal.ts` | 67 | 1 | 1 |
 | `ui/rewrite-suggestion-modal.ts` | 230 | 1 | 1 |
 | `ui/scene-confirm-modal.ts` | 514 | 5 | 2 |
-| `ui/services/agent-attachment-store.ts` | 171 | 10 | 6 |
+| `ui/services/agent-attachment-store.ts` | 172 | 10 | 6 |
 | `ui/services/agent-port.ts` | 845 | 3 | 3 |
-| `ui/services/agent-session-store.ts` | 208 | 5 | 5 |
+| `ui/services/agent-session-store.ts` | 213 | 5 | 5 |
 | `ui/services/agent-spill-store.ts` | 123 | 4 | 3 |
 | `ui/services/co-write-facade.ts` | 907 | 2 | 2 |
 | `ui/services/flow-diagnosis-collectors.ts` | 209 | 1 | 1 |

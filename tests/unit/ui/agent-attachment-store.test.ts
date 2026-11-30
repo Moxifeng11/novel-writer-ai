@@ -30,7 +30,8 @@ describe('Agent 图片附件落盘', () => {
     it('写到 .sessions/agent/attachments/<项目>/ 并保留媒体信息', async () => {
         const { app, files } = makeApp();
         const saved = await saveAgentAttachment(app, '长篇小说/书A', imageFile());
-        expect(saved.path).toMatch(/^\.sessions\/agent\/attachments\/长篇小说-书A\/shot-[a-z0-9]+\.png$/);
+        expect(saved.path.startsWith(`${attachmentFolderFor('长篇小说/书A')}/shot-`)).toBe(true);
+        expect(saved.path.endsWith('.png')).toBe(true);
         expect(saved.mediaType).toBe('image/png');
         expect(saved.size).toBe(4);
         expect(files.has(saved.path)).toBe(true);

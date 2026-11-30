@@ -11,7 +11,7 @@ import {
     type HarnessSessionSnapshot,
 } from '@/engine/agent/harness/session-snapshot';
 import { createLogger } from '@/shared/logger';
-import { agentSessionPathFor as sharedAgentSessionPathFor } from '@/shared/project-scoped-paths';
+import { agentSessionPathFor as sharedAgentSessionPathFor, legacyAgentSessionPathFor } from '@/shared/project-scoped-paths';
 
 const log = createLogger('AgentSession');
 
@@ -170,8 +170,13 @@ export function createAgentSessionStore(app: App, scope: () => string): AgentSes
         load: async () => {
             const path = pathOf();
             try {
-                if (!(await app.vault.adapter.exists(path))) return null;
-                const content = await app.vault.adapter.read(path);
+                // 旧版无哈希路径兼容读取；下一次保存会写到新路径，旧文件由项目清理时一并删除。
+                const legacyPath = legacyAgentSessionPathFor(scope());
+                const actual = await app.vault.adapter.exists(path)
+                    ? path
+                    : (await app.vault.adapter.exists(legacyPath) ? legacyPath : null);
+                if (!actual) return null;
+                const content = await app.vault.adapter.read(actual);
                 return parseSnapshotFromJsonl(content);
             } catch (e) {
                 log.warn('[AgentSession] 读取会话失败:', e);

@@ -6,6 +6,7 @@
  * 模型收到的仍是文本路径，真正的多模态 content blocks 留给后续批次。
  */
 import type { App } from 'obsidian';
+import { agentAttachmentFolderFor } from '@/shared/project-scoped-paths';
 
 /** 允许的图片 MIME → 扩展名 */
 const IMAGE_EXTENSIONS: Record<string, string> = {
@@ -56,7 +57,7 @@ function extFor(file: File): string | null {
  * @returns 附件目录路径
  */
 export function attachmentFolderFor(scope: string): string {
-    return `${ATTACHMENT_ROOT}/${slug(scope) || 'default'}`;
+    return agentAttachmentFolderFor(scope);
 }
 
 /**
