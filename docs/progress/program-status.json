@@ -6,7 +6,7 @@
     "version": "4.97.5",
     "tests": {
       "files": 1086,
-      "cases": 11183
+      "cases": 11190
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-30",
+      "group": "G7",
+      "summary": "第 152 轮（全插件审阅）：53 文件修复，787+/181-。数据与安全：FileTx 恢复改 adapter.list（journal 由 adapter 写入，TFolder.children 不可见）并校验路径不得逃出项目，非法 journal 改名 .invalid；正文查找只认 _正文.md，排除截断草稿/待确认产物；协同写作首次保存记录基线防覆盖外部正文；管线正文备份不再被节流跳过；重建章节先真实备份台账，失败即止；makersModelsKey 加密读取；Worker 构建注入 obsidian 空实现修复 classic worker 加载；用量台账 load/flush 串行；WorkerManager 计入创建中 worker。功能真实性：版本保存/回滚后下游失效、修订写盘失败不报成功、大纲树脏守卫、续写/规划/调研/实体防重复提交、拆解空结果/旧报告判失败与取消回写、短篇/剧本标签分析走各自大纲、命令错误可见与只读/模式守卫一致、记忆图谱刷新并恢复焦点、向量增强按桶容量分批。验证：全量 1086 文件 / 11190 用例通过；preflight EXIT=0；新增 FileTx 越界/协同基线/截断草稿/向量分批/台账并发/正文备份回归。",
+      "evidence": "c6aafea8 + services/file-tx.ts + engine/chapter-utils.ts + ui/cowrite/body-save-controller.ts + engine/body-writer.ts + ui/rebuild-chapters-modal.ts + core/settings-service.ts + scripts/build.js + scripts/generate-worker-inline.mjs + services/usage-ledger.ts + services/worker-manager.ts + engine/deconstruction-scheduler.ts + engine/scheduler-segment-integration.ts + ui/novel-tags-modal.ts + shared/volume-summary.ts + ui/command-ui-executor.ts + core/command-registry.ts + ui/views/memory-graph-view.ts + engine/vector-enhancer.ts + tests/unit/services/file-tx-recover-happy.test.ts + tests/unit/ui/cowrite/body-save-controller.test.ts + tests/unit/engine/chapter-utils-body-lookup.test.ts + tests/unit/engine/vector-enhancer.test.ts + tests/unit/services/usage-ledger.test.ts + tests/unit/engine/body-writer.test.ts"
+    },
     {
       "date": "2026-11-30",
       "group": "G1",
