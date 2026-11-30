@@ -1210,7 +1210,7 @@
       "date": "2026-12-01",
       "group": "G7",
       "summary": "第156轮 P3 清理：章节号解析收口到 shared/chapter-ref、导出文件名复用 sanitizeName、下线 preload/realtime/checkpoint/旧确认弹窗/旧定向修订等约 2.3k 行死模块、书籍改名原子回滚、分析报告面板移除脱链按钮",
-      "evidence": "823b36e8; 1083 测试文件 / 11136 用例；preflight 全绿"
+      "evidence": "823b36e8 + 09d07406 + 350884d0; 1083 测试文件 / 11136 用例；preflight 全绿"
     }
   ],
   "version": "4.97.5"
