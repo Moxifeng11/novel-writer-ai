@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 369 | 150259 | 1998 | 1563 | 78% |
+| `engine/` | 369 | 150251 | 1998 | 1563 | 78% |
 | `services/` | 67 | 19615 | 300 | 207 | 69% |
-| `shared/` | 288 | 58818 | 2484 | 1899 | 76% |
+| `shared/` | 288 | 58893 | 2488 | 1901 | 76% |
 | `core/` | 7 | 3450 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 317 | 116750 | 1213 | 961 | 79% |
+| `ui/` | 317 | 116758 | 1213 | 961 | 79% |
 
 ## 文件清单
 
@@ -158,7 +158,7 @@
 | `engine/craft-constraints.ts` | 84 | 5 | 5 |
 | `engine/cross-volume-integration.ts` | 517 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 638 | 16 | 14 |
-| `engine/deconstruction-scheduler.ts` | 3455 | 14 | 10 |
+| `engine/deconstruction-scheduler.ts` | 3447 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 695 | 3 | 3 |
 | `engine/deconstructors/character-deconstructor.ts` | 4062 | 14 | 14 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2052 | 6 | 6 |
@@ -612,7 +612,7 @@
 | `shared/mode-unit-outline.ts` | 87 | 2 | 2 |
 | `shared/model-capabilities.ts` | 168 | 11 | 9 |
 | `shared/model-pricing.ts` | 266 | 10 | 6 |
-| `shared/model-source.ts` | 63 | 4 | 1 |
+| `shared/model-source.ts` | 138 | 8 | 3 |
 | `shared/multi-layer-cache.ts` | 556 | 6 | 6 |
 | `shared/narrative-number.ts` | 235 | 8 | 6 |
 | `shared/novel-format.ts` | 457 | 15 | 15 |
@@ -1002,7 +1002,7 @@
 | `ui/settings/api-section.ts` | 1795 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
-| `ui/settings/deconstruction-section.ts` | 419 | 1 | 1 |
+| `ui/settings/deconstruction-section.ts` | 427 | 1 | 1 |
 | `ui/settings/fingerprint-section.ts` | 447 | 1 | 1 |
 | `ui/settings/foreshadow-section.ts` | 294 | 1 | 1 |
 | `ui/settings/general-sections.ts` | 1236 | 5 | 5 |

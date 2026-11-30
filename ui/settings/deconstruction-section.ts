@@ -13,6 +13,7 @@ import {
 } from '@/shared/deconstruction-settings';
 import type { DeconstructionEngineSettings } from '@/shared/deconstruction-settings';
 import { OperationConfirmModal } from '@/ui/components/progress';
+import { listCloudLlmModels } from '@/shared/model-source';
 import { SettingsSection } from './section-base';
 import { t } from '@/i18n';
 
@@ -238,33 +239,59 @@ export class DeconstructionSection extends SettingsSection {
             .addToggle(toggle => {
                 toggle.setValue(cfg.llmEnabled);
                 toggle.onChange(async (value) => {
+                    if (value) {
+                        const currentModel = this.getDeconstructionEngineSettings().llmModel;
+                        const cloudModels = listCloudLlmModels(this.plugin.settings);
+                        if (!currentModel || !cloudModels.some(option => option.model === currentModel)) {
+                            new Notice(t('settings.deconstruction.llmNeedCloudModel'), 6000);
+                            toggle.setValue(false);
+                            return;
+                        }
+                    }
                     await this.ensureDeconstructionEngineSettingsPersists(s => {
                         s.llmEnabled = value;
                     });
                 });
             });
 
+        const cloudModels = listCloudLlmModels(this.plugin.settings);
+        const currentModelIsCloud = cloudModels.some(option => option.model === cfg.llmModel);
         new Setting(llmCard)
             .setName(t('settings.deconstruction.llmModelName'))
             .setDesc(t('settings.deconstruction.llmModelDesc'))
-            .addText(text => {
-                text.setValue(cfg.llmModel);
-                // 占位改为云端示例：LLM 增强不支持本地模型（2026-11-25）
-                text.setPlaceholder(t('settings.deconstruction.llmModelPlaceholder'));
-                text.onChange(async (value) => {
-                    const trimmed = value.trim();
+            .addDropdown(dropdown => {
+                dropdown.addOption('', t('settings.deconstruction.llmModelNone'));
+                for (const option of cloudModels) {
+                    dropdown.addOption(option.model, `${option.providerName} · ${option.model}`);
+                }
+                dropdown.setValue(currentModelIsCloud ? cfg.llmModel : '');
+                dropdown.onChange(async (value) => {
                     await this.ensureDeconstructionEngineSettingsPersists(s => {
-                        s.llmModel = trimmed;
+                        s.llmModel = value;
+                        // 清空模型 = 停止 LLM 增强，避免「开关开着但永远不跑」
+                        if (!value) s.llmEnabled = false;
                     });
-                    // 本地模型告警：不阻止保存（可能先保存后改 provider），但明确提示
-                    if (trimmed && this.isLocalModelName(trimmed)) {
-                        new Notice(
-                            t('settings.deconstruction.llmLocalModelWarn', { model: trimmed }),
-                            8000,
-                        );
-                    }
+                    this.refresh();
                 });
             });
+
+        if (cfg.llmModel && !currentModelIsCloud) {
+            llmCard.createDiv({
+                cls: 'nw-st-dc-note nw-st-dc-note--warning',
+                text: t('settings.deconstruction.llmModelInvalid', { model: cfg.llmModel }),
+            });
+        } else if (cfg.llmEnabled && !cfg.llmModel) {
+            llmCard.createDiv({
+                cls: 'nw-st-dc-note nw-st-dc-note--warning',
+                text: t('settings.deconstruction.llmEnabledNoModel'),
+            });
+        }
+        if (cloudModels.length === 0) {
+            llmCard.createDiv({
+                cls: 'nw-st-dc-note',
+                text: t('settings.deconstruction.llmNoCloudModels'),
+            });
+        }
 
         // ── 朱雀人味检测（2026-11-25）──
         // 为什么单独一张卡：它是唯一直接测「人味」的判据，
@@ -395,24 +422,5 @@ export class DeconstructionSection extends SettingsSection {
             this.refresh();
             new Notice(t('settings.deconstruction.resetNotice'));
         })(); });
-    }
-
-    /**
-     * 粗判模型名是否像本地模型（用于输入时的即时提示）。
-     *
-     * 为什么不查 provider 列表：用户可能在输入模型名的同时还没配好 provider，
-     * 这时查列表必然查不到。这里只按命名惯例给即时提示，真正的拦截在
-     * `DeconstructionScheduler.resolveLlmCallOptions`（按 provider endpoint 判定）。
-     *
-     * @param model - 模型名
-     * @returns 是否像本地模型
-     */
-    private isLocalModelName(model: string): boolean {
-        const m = model.toLowerCase();
-        // Ollama 常见本地模型族：size 后缀（:7b/:13b/:70b）、qwen/llama/mistral/phi/gemma、deepseek-r1 蒸馏版
-        return /:(?:[0-9]+(?:\.[0-9]+)?b|[0-9]+x[0-9]+b)\b/.test(m)
-            || /^(?:qwen|llama|mistral|phi|gemma|codellama|vicuna|orca|dolphin|nous)[\d.:-]/.test(m)
-            || /^deepseek-r1:/.test(m)
-            || /(?:^|[^a-z])ollama(?:$|[^a-z])/.test(m);
     }
 }

@@ -95,7 +95,7 @@
 全部写 `settings.deconstructionEngine.*`（默认对照 shared/deconstruction-settings.ts）：
 - `defaultQualityLevel`('standard') / `enableAutoUpgrade`(true) / `enabledDimensions`(6+2) / `includeCommercial`(true) / `includeReadability`(true)
 - `vectorEnabled`(true) / `vectorModel`('bge-m3'，必须本地) / `vectorCacheSize`(5000) / `vectorBatchSize`(32)
-- `llmEnabled`(false，带警示) / `llmModel`(''，必须云端，本地名即时告警) / `makersModelsKey`（顶级字段，加密）
+- `llmEnabled`(false，带警示) / `llmModel`(''，云端模型下拉，只列 `listCloudLlmModels` 过滤后的云端模型；本地模型名/本地 provider/禁用模型不出现) / `makersModelsKey`（顶级字段，加密）
 - `includeZhuque`(false) / `zhuqueMaxChars`(20000)
 - `maxConcurrency`(2) / `sampleMode`(false) / `textSampleLimit`(100000)
 - 消费方 `deconstruction-scheduler`（541/549/743/1954+）——全本拆解决策见 docs/audits/2026-11-28-kb-deconstruction-flow.md §三

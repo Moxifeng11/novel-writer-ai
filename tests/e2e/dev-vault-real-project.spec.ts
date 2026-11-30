@@ -376,6 +376,7 @@ test.describe('开发仓真实项目复核', () => {
             llmLayer: unknown;
             theme: string;
             themeColors: unknown;
+            deconstructionEngine: unknown;
         } | null = null;
         try {
             page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -397,6 +398,7 @@ test.describe('开发仓真实项目复核', () => {
                     llmLayer: JSON.parse(JSON.stringify(plugin.settings.llmLayer || {})),
                     theme: plugin.settings.theme || 'auto',
                     themeColors: JSON.parse(JSON.stringify(plugin.settings.themeColors || {})),
+                    deconstructionEngine: JSON.parse(JSON.stringify(plugin.settings.deconstructionEngine || {})),
                 };
             });
             const snapshotRead = await readSettings();
@@ -671,6 +673,32 @@ test.describe('开发仓真实项目复核', () => {
                 getComputedStyle(document.documentElement).getPropertyValue('--nw-accent').trim().toLowerCase() === '#112233'
             ), undefined, { timeout: 10_000 });
 
+            // 6) 拆解 LLM 增强：模型下拉只列云端模型，选中的值能持久化
+            await api.click('.nw-settings-group[data-group-id="knowledge"]');
+            await api.click('.nw-settings-tab[data-tab-id="deconstruction"]');
+            await api.waitForSelector('.nw-settings-tab[data-tab-id="deconstruction"].active', { timeout: 10_000 });
+            const llmModelSetting = api.locator('.setting-item')
+                .filter({ hasText: 'LLM 模型名称' }).first();
+            const llmSelect = llmModelSetting.locator('select').first();
+            await expect(llmSelect).toBeVisible();
+            const llmOptions = await llmSelect.evaluate((el: HTMLSelectElement) => (
+                Array.from(el.options).map(option => ({
+                    value: option.value,
+                    text: option.textContent || '',
+                }))
+            ));
+            const localOptions = llmOptions.filter(option => (
+                /:\d+(?:\.\d+)?b|ollama|llama|lmstudio|vllm/i.test(`${option.value} ${option.text}`)
+            ));
+            expect(localOptions).toEqual([]);
+            const cloudOption = llmOptions.find(option => option.value.trim().length > 0);
+            expect(cloudOption).toBeTruthy();
+            await llmSelect.selectOption(cloudOption!.value);
+            await page.waitForFunction((model) => {
+                const plugin = (window as unknown as { app: any }).app.plugins.plugins['novel-writer-ai'];
+                return plugin.settings.deconstructionEngine?.llmModel === model;
+            }, cloudOption!.value, { timeout: 10_000 });
+
             expect(pageErrors.filter(message => /novel-writer/i.test(message))).toEqual([]);
             await writing.screenshot({ path: 'docs/audits/dev-vault-settings-interaction.png' });
             await recognition.keyboard.press('Escape').catch(() => undefined);
@@ -689,6 +717,7 @@ test.describe('开发仓真实项目复核', () => {
                     plugin.settings.llmLayer = snap.llmLayer;
                     plugin.settings.theme = snap.theme;
                     plugin.settings.themeColors = snap.themeColors;
+                    plugin.settings.deconstructionEngine = snap.deconstructionEngine;
                     plugin.injectThemeVariables();
                     // 清掉本轮写入的「不再提示」记忆，避免污染后续交互
                     app.saveLocalStorage('nw-op-confirm:recognition-enable-llm', null);

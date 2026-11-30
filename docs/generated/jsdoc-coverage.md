@@ -8,7 +8,7 @@
 | `domains/` | 15 | 88 | 88 | 100% | 1 | 1 | 100% | 0 |
 | `engine/` | 349 | 1972 | 1971 | 100% | 1255 | 1255 | 100% | 0 |
 | `services/` | 67 | 299 | 299 | 100% | 313 | 313 | 100% | 0 |
-| `shared/` | 286 | 2488 | 2486 | 100% | 163 | 163 | 100% | 0 |
+| `shared/` | 286 | 2492 | 2490 | 100% | 163 | 163 | 100% | 0 |
 | `ui/` | 315 | 1203 | 1203 | 100% | 691 | 690 | 100% | 0 |
 
 ## 缺口最大的文件（按未注释导出数）
@@ -17,7 +17,7 @@
 |---|---:|---:|---:|---:|
 | `engine/co-writer/local-model-utils.ts` | 9 | 1 | 0 | 0 |
 | `shared/degradation-notifier.ts` | 11 | 1 | 7 | 0 |
-| `shared/model-source.ts` | 4 | 1 | 0 | 0 |
+| `shared/model-source.ts` | 8 | 1 | 0 | 0 |
 | `ui/settings-tab.ts` | 1 | 0 | 4 | 1 |
 | `engine/agent/agent-types.ts` | 23 | 0 | 0 | 0 |
 | `engine/agent/conversation-engine.ts` | 1 | 0 | 5 | 0 |

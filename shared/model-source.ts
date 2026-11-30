@@ -60,3 +60,78 @@ export function resolveProviderSourceType(provider: ModelSourceLike): ModelSourc
     }
     return provider.id === 'ollama' || isPrivateNetworkEndpoint(provider.endpoint) ? 'local' : 'cloud';
 }
+
+/**
+ * 模型名是否像本地推理模型。
+ *
+ * 用于「LLM 增强必须云端」这类硬约束：即使模型没有登记在 provider 里，
+ * 也能识别 `deepseek-r1:7b`、`ollama/llama3`、`localhost:11434/...` 这类写法。
+ *
+ * @param model - 模型名
+ * @returns 像本地模型返回 true
+ */
+export function looksLikeLocalModelName(model: string): boolean {
+    const name = String(model || '').toLowerCase();
+    if (!name) return false;
+    if (/ollama|lmstudio|llama\s*\.?cpp|vllm|text-generation-webui/.test(name)) return true;
+    if (/localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|:11434/.test(name)) return true;
+    // `xxx:7b` / `xxx:13b` / `xxx:70b-instruct`：Ollama 的尺寸标签
+    return /:\d+(?:\.\d+)?b(?:[-_.]|$)/.test(name);
+}
+
+/** 可参与 LLM 增强的云端模型选项 */
+export interface CloudModelOption {
+    model: string;
+    providerId: string;
+    providerName: string;
+    endpoint: string;
+    apiKey: string;
+}
+
+/** listCloudLlmModels 的入参（只依赖设置里的 provider 快照） */
+export interface CloudModelSettings {
+    customProviders?: Array<{
+        id: string;
+        name?: string;
+        endpoint: string;
+        sourceType?: ModelSourceType;
+        models?: string[];
+        disabledModels?: string[];
+    }>;
+    providerKeys?: Record<string, string>;
+}
+
+/**
+ * 列出可用于「LLM 增强」的云端模型。
+ *
+ * 拆分用途：
+ * - 向量模型（bge-m3）必须本地，属于 embedding，不走这里；
+ * - LLM 增强要求严格 JSON 结构化输出，只能用云端模型，本地模型会被
+ *   provider sourceType 与模型名启发式双重排除。
+ *
+ * @param settings - 设置快照
+ * @returns 云端模型选项（按 provider 名、模型名排序，同模型去重）
+ */
+export function listCloudLlmModels(settings: CloudModelSettings): CloudModelOption[] {
+    const options: CloudModelOption[] = [];
+    const seen = new Set<string>();
+    for (const provider of settings.customProviders || []) {
+        if (resolveProviderSourceType(provider) !== 'cloud') continue;
+        const disabled = new Set(provider.disabledModels || []);
+        for (const model of provider.models || []) {
+            const id = String(model || '').trim();
+            if (!id || disabled.has(id) || looksLikeLocalModelName(id) || seen.has(id)) continue;
+            seen.add(id);
+            options.push({
+                model: id,
+                providerId: provider.id,
+                providerName: provider.name || provider.id,
+                endpoint: provider.endpoint,
+                apiKey: settings.providerKeys?.[provider.id] || '',
+            });
+        }
+    }
+    return options.sort((a, b) => (
+        a.providerName.localeCompare(b.providerName) || a.model.localeCompare(b.model)
+    ));
+}

@@ -268,6 +268,34 @@ describe('DeconstructionSection（拆解引擎分区 · 缺口⑦ 第二期第�
         expect(text).toContain('↩️ 恢复默认');
     });
 
+    it('LLM 增强模型不是云端模型时给出停用提示', () => {
+        setLocale('zh-CN');
+        const host = makeHost({
+            settings: {
+                customProviders: [{
+                    id: 'openai', name: 'OpenAI', endpoint: 'https://api.openai.com/v1',
+                    models: ['gpt-4o'],
+                }],
+                deconstructionEngine: { llmModel: 'qwen2.5:7b' },
+            },
+        });
+        const root = render(new DeconstructionSection(host), host);
+        const text = root.allText();
+        expect(text).toContain('当前配置的模型「qwen2.5:7b」不是云端模型');
+    });
+
+    it('没有云端模型时提示先去模型设置配置', () => {
+        setLocale('zh-CN');
+        const host = makeHost({
+            settings: {
+                customProviders: [],
+                deconstructionEngine: { llmModel: '' },
+            },
+        });
+        const root = render(new DeconstructionSection(host), host);
+        expect(root.allText()).toContain('未检测到云端模型');
+    });
+
     it('英文界面下标题、维度与按钮全部走 i18n', () => {
         setLocale('en-US');
         try {

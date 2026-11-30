@@ -19,7 +19,7 @@ import { FileSystemPort, ObsidianFileSystem } from '@/shared/file-system-port';
 import { writeVaultText } from '@/shared/file-system-port';
 import { VectorEnhancer } from './vector-enhancer';
 import { LLMEnhancer, type LLMCaller, type LLMCallOptions } from './llm-enhancer';
-import { resolveProviderSourceType } from '@/shared/model-source';
+import { resolveProviderSourceType, looksLikeLocalModelName as sharedLooksLikeLocalModelName } from '@/shared/model-source';
 import {
     ALL_BREAKDOWN_DIMENSIONS,
     DEFAULT_DECONSTRUCTION_ENGINE_SETTINGS,
@@ -55,26 +55,15 @@ export function resetLlmLocalModelNoticeForTest(): void {
 }
 
 /**
- * 模型名本身是否像本地模型（用于「未登记 provider」时的兜底判定）。
- *
- * 只做保守识别，宁可漏判也不误判云端模型：
- * - 常见本地推理服务名（ollama / lmstudio / llama.cpp / vllm）
- * - Ollama 常见的 `xxx:7b` 这类尺寸标签
- * - 带端口/主机写进名字的情况（`localhost:11434`）
+ * 模型名是否像本地推理模型（兼容旧导出；实现已下沉 shared/model-source）。
  *
  * @param model - 模型名
- * @returns 是否像本地模型
+ * @returns 像本地模型返回 true
  * @example
  * looksLikeLocalModelName('deepseek-r1:7b') // true
- * looksLikeLocalModelName('deepseek-v4-pro') // false
  */
 export function looksLikeLocalModelName(model: string): boolean {
-    const name = String(model || '').toLowerCase();
-    if (!name) return false;
-    if (/ollama|lmstudio|llama\s*\.?cpp|vllm|text-generation-webui/.test(name)) return true;
-    if (/localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|:11434/.test(name)) return true;
-    // `xxx:7b` / `xxx:13b` / `xxx:70b-instruct`：Ollama 的尺寸标签
-    return /:\d+(?:\.\d+)?b(?:[-_.]|$)/.test(name);
+    return sharedLooksLikeLocalModelName(model);
 }
 
 /**
@@ -1725,11 +1714,15 @@ export class DeconstructionScheduler {
         const llmEnabled = this.isLlmEnhancementEnabled();
         const llmCaller = this.llmCallerGetter?.();
         const llmModel = this.getDeconstructionEngineSettings().llmModel;
-        const llmEnhancer = (llmEnabled && llmCaller && llmModel)
+        const llmCallOptions = llmModel ? this.resolveLlmCallOptions(llmModel) : undefined;
+        // 本地模型被拒时不能创建增强器：否则每个维度都会拿 localModelRejected
+        // 的 callOptions 去请求默认端点（模型不存在），白跑且难排查。
+        if (llmCallOptions?.localModelRejected) notifyLlmLocalModelRejected(llmModel);
+        const llmEnhancer = (llmEnabled && llmCaller && llmModel && !llmCallOptions?.localModelRejected)
             ? new LLMEnhancer(llmCaller, {
                 llmModel,
                 maxTokens: 4096,
-                callOptions: this.resolveLlmCallOptions(llmModel),
+                callOptions: llmCallOptions,
             })
             : undefined;
         const text = this.getEffectiveSourceText(task);
@@ -1960,20 +1953,19 @@ export class DeconstructionScheduler {
     private resolveLlmCallOptions(model: string): LLMCallOptions | undefined {
         const settings = this.settingsGetter?.();
         if (!settings || !model) return undefined;
+        // 模型名像本地模型时一律拒绝：即使它被登记在某个被误标为 cloud 的
+        // provider 下，`qwen2.5:7b` 这类尺寸标签也不适合做结构化增强。
+        if (looksLikeLocalModelName(model)) {
+            log.warn(`[DeconstructionScheduler] LLM 增强不支持本地模型「${model}」，已跳过增强（请改用云端模型）`);
+            return { disableFallback: true, localModelRejected: true };
+        }
         const providers = settings.customProviders || [];
         const owner = providers.find(p =>
             Array.isArray(p.models) && p.models.includes(model),
         );
         if (!owner) {
-            // 2026-11-28 补漏：模型没登记在自定义 provider 里时，此前直接放行。
-            // 但用户很可能手填一个 `deepseek-r1:7b` 却忘了建 provider——那会
-            // 请求到默认云端端点并稳定失败（模型不存在），比明确拒绝更难排查。
-            // 名字像本地模型时同样拒绝，与 provider 判定口径一致。
-            if (looksLikeLocalModelName(model)) {
-                log.warn(`[DeconstructionScheduler] LLM 增强不支持本地模型「${model}」，已跳过增强（请改用云端模型）`);
-                return { disableFallback: true, localModelRejected: true };
-            }
-            return undefined; // 其余情况 → 走 caller 默认（云端）
+            // 模型没登记在自定义 provider 里：其余情况 → 走 caller 默认（云端）。
+            return undefined;
         }
         const sourceType = resolveProviderSourceType({
             id: owner.id,
