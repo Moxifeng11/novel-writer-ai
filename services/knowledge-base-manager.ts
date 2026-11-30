@@ -416,7 +416,8 @@ export class KnowledgeBaseManager {
         await this.saveIndex();
     }
 
-    private async saveIndex(): Promise<void> {
+    private async saveIndex(): Promise<boolean> {
+        let ok = true;
         await this.indexWriter.enqueueAutoClean(async () => {
             const fs = this.getFS();
             const kbDir = kbKnowledgeBaseDir(this.baseDir);
@@ -441,8 +442,10 @@ export class KnowledgeBaseManager {
             await fs.write(tmpPath, content);
             await fs.rename(tmpPath, indexPath);
         }).catch(e => {
+            ok = false;
             log.warn('[KnowledgeBaseManager] 索引保存失败:', e);
         });
+        return ok;
     }
 
     private parseFrontmatter(content: string): Record<string, unknown> {
@@ -541,8 +544,14 @@ export class KnowledgeBaseManager {
         }
         this.adjustCacheCapacity(this.books.size);
         await this.ensureBookDir(book.name);
-        await this.saveBookInfo(book);
-        await this.saveIndex();
+        const infoSaved = await this.saveBookInfo(book);
+        const indexSaved = await this.saveIndex();
+        if (!infoSaved || !indexSaved) {
+            // 未落盘前不能提示导入成功：回滚内存态，避免列表里出现重启后消失的书。
+            this.books.delete(book.id);
+            this.bookInfoCache?.delete(book.id);
+            throw new Error(`书籍元数据写入失败（信息=${infoSaved ? 'ok' : 'fail'}，索引=${indexSaved ? 'ok' : 'fail'}），请检查磁盘权限/空间`);
+        }
 
         if (options?.autoClassify) {
             try {
@@ -1113,9 +1122,10 @@ export class KnowledgeBaseManager {
         return recovered;
     }
 
-    private async saveBookInfo(book: BookBasicInfo): Promise<void> {
+    private async saveBookInfo(book: BookBasicInfo): Promise<boolean> {
         // 所有「改书」的路径最终都会走到这里：先递增版本号，让下游检索缓存立即失效
         this.mutationSeq++;
+        let ok = true;
         await this.bookWriter.enqueueAutoClean(async () => {
             if (this.deletedBookIds.has(book.id)) return;
             const fs = this.getFS();
@@ -1161,8 +1171,10 @@ export class KnowledgeBaseManager {
             const infoPath = kbBookBasicInfoFile(book.name, this.baseDir);
             await fs.write(infoPath, content);
         }).catch(e => {
+            ok = false;
             log.warn('[KnowledgeBaseManager] 书籍信息保存失败:', e);
         });
+        return ok;
     }
 
     /**

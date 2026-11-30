@@ -145,6 +145,10 @@ export class ProjectMigrationService {
                 continue;
             }
             try {
+                try {
+                    await this.scopedDeps.beforeDirectoryChange?.(candidate.projectId, candidate.targetPath);
+                } catch { // silent-ok: 收尾失败不阻断迁移
+                }
                 await this.app.fileManager.renameFile(folder, candidate.targetPath);
                 try {
                     const state = await new ProjectScopedStateService(this.app, this.scopedDeps)
@@ -188,6 +192,10 @@ export class ProjectMigrationService {
                 if (this.app.vault.getAbstractFileByPath(candidate.projectId)) {
                     failed.push({ projectId: candidate.projectId, error: `原路径已被占用：${candidate.projectId}` });
                     continue;
+                }
+                try {
+                    await this.scopedDeps.beforeDirectoryChange?.(candidate.targetPath, candidate.projectId);
+                } catch { // silent-ok: 收尾失败不阻断回滚
                 }
                 await this.app.fileManager.renameFile(folder, candidate.projectId);
                 try {

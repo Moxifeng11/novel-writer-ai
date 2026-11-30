@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatApiErrorForDisplay, summarizeErrorBody } from '../../../shared/api-error-display';
+import { formatApiErrorForDisplay, sanitizeEndpointForDisplay, summarizeErrorBody } from '../../../shared/api-error-display';
 
 describe('api-error-display', () => {
     it('网络错误不把原始英文发给 UI', () => {
@@ -32,5 +32,16 @@ describe('api-error-display', () => {
     it('summarizeErrorBody 提取 JSON message，HTML 返回空', () => {
         expect(summarizeErrorBody('{"error":{"message":"bad key"}}')).toBe('bad key');
         expect(summarizeErrorBody('<html>oops</html>')).toBe('');
+    });
+});
+
+describe('sanitizeEndpointForDisplay', () => {
+    it('丢弃 query/hash/userinfo，只保留 origin+pathname', () => {
+        expect(sanitizeEndpointForDisplay('https://user:pass@api.example.com/v1/chat?key=secret#x'))
+            .toBe('https://api.example.com/v1/chat');
+    });
+
+    it('非法 URL 至少丢掉 query/hash', () => {
+        expect(sanitizeEndpointForDisplay('api.example.com/v1?key=secret')).toBe('api.example.com/v1');
     });
 });

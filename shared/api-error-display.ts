@@ -20,6 +20,23 @@ const NETWORK_ERROR_PATTERN = /(fetch failed|failed to fetch|networkerror|err_ne
 const HTTP_ERROR_PATTERN = /HTTP\s+(\d{3})(?:\s*\([^)]*\))?\s*:?\s*([\s\S]*)/i;
 
 /**
+ * 端点展示脱敏：去掉 query/hash 与 userinfo，避免 URL 里的凭据进入日志/诊断报告。
+ *
+ * @param endpoint - 原始端点
+ * @returns 只保留 origin + pathname 的展示文本
+ */
+export function sanitizeEndpointForDisplay(endpoint: string): string {
+    const raw = String(endpoint || '').trim();
+    if (!raw) return '';
+    try {
+        const url = new URL(raw);
+        return `${url.origin}${url.pathname}`;
+    } catch {
+        return raw.replace(/[?#].*$/, '');
+    }
+}
+
+/**
  * 从服务端错误体提取短消息：JSON 的 error/message/detail；HTML 返回空。
  *
  * @param raw - 原始响应体

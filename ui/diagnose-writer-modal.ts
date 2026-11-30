@@ -4,6 +4,7 @@ import NovelWriterPlugin from '@/main';
 import { ContextManager } from '@/engine/context-manager';
 import { findChapterFile, findBodyFileV4, CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
 import { pjStepDir, SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT, pjForeshadowDB } from '@/shared/paths';
+import { sanitizeEndpointForDisplay } from '@/shared/api-error-display';
 import { diagnoseOutline } from '@/shared/info-debt';
 import { createLogger } from '@/shared/logger';
 import { getDegradationNotifier } from '@/shared/degradation-notifier';
@@ -233,7 +234,7 @@ export class DiagnoseWriterModal extends Modal {
         report.push(`## 5. API 配置`);
         if (this.plugin.settings.apiKey) {
             report.push(`✅ API Key 已配置`);
-            report.push(`Endpoint: ${this.plugin.settings.apiEndpoint}`);
+            report.push(`Endpoint: ${sanitizeEndpointForDisplay(this.plugin.settings.apiEndpoint)}`);
             report.push(`Model: ${this.plugin.settings.defaultModel}`);
         } else {
             report.push('❌ API Key 未配置');

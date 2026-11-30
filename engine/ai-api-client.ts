@@ -28,7 +28,7 @@ import { currentUsageScope, getUsageLedger } from '@/services/usage-ledger';
 import { estimateCostYuan, lookupModelPricingWithSource } from '@/shared/model-pricing';
 import { buildAuthHeaders, buildChatRequestBody, normalizeApiFormat, parseChatResponse, resolveRequestUrl, type ApiFormat } from '@/shared/api-format';
 import { abortableDelay } from '@/shared/abortable';
-import { formatApiErrorForDisplay } from '@/shared/api-error-display';
+import { formatApiErrorForDisplay, sanitizeEndpointForDisplay } from '@/shared/api-error-display';
 import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
 import { createLogger } from '@/shared/logger';
 import { resolveRequestApiKey } from '@/shared/ai-credentials';
@@ -1021,8 +1021,8 @@ export class AIApiClient {
                     }
                     if (this.isUnreachableError(error)) {
                         const msg = errorMessage(error) || '网络不可达';
-                        log.error(`[小说工坊] ${endpoint} 无法连接，停止重试: ${msg}`);
-                        return { content: '', error: `无法连接模型服务（${endpoint}）：${msg}` };
+                        log.error(`[小说工坊] ${sanitizeEndpointForDisplay(endpoint)} 无法连接，停止重试: ${msg}`);
+                        return { content: '', error: `无法连接模型服务（${sanitizeEndpointForDisplay(endpoint)}）：${msg}` };
                     }
                     if (this.shouldFallback(error, undefined, fallbackModels.length > triedModels.length)) {
                         lastError = errorMessage(error) || '网络错误';

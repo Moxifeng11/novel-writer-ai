@@ -269,7 +269,9 @@ export class WritingStatsService {
         if (changed) {
             this.dirty = true;
             this.persistVersion++;
-            await this.persistNow();
+            if (!await this.persistNow()) {
+                throw new Error('写作统计台账写入失败，迁移未落盘');
+            }
             this.emit();
         }
         return changed;
@@ -423,7 +425,7 @@ export class WritingStatsService {
         }
     }
 
-    private async persistNow(): Promise<void> {
+    private async persistNow(): Promise<boolean> {
         const version = this.persistVersion;
         const adapter = this.deps.app.vault.adapter;
         try {
@@ -453,10 +455,12 @@ export class WritingStatsService {
             }
             // 写成功后只清掉本次版本；写盘期间的新变更保持 dirty，等下一轮
             if (this.persistVersion === version) this.dirty = false;
+            return true;
         } catch (e) {
             // 写失败必须保留 dirty：否则本次统计永久丢失、且 dispose 也不会再重试
             this.dirty = true;
             log.warn('[WritingStats] 台账写入失败:', e);
+            return false;
         }
     }
 

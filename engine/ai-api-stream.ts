@@ -16,6 +16,7 @@ import {
 } from '@/shared/thresholds';
 import { abortableDelay } from '@/shared/abortable';
 import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
+import { sanitizeEndpointForDisplay } from '@/shared/api-error-display';
 import { calculateTokenBudget } from '@/shared/token-estimator';
 import { ensureLocalModelCapability } from '@/services/local-model-probe';
 import { recordBudgetSnapshot } from '@/shared/budget-telemetry';
@@ -519,8 +520,8 @@ export async function callAIStream(
                         }
                         if (host.isUnreachableError(error)) {
                             const msg = errorMessage(error) || '网络不可达';
-                            log.error(`[小说工坊] ${endpoint} 无法连接，停止重试(流式): ${msg}`);
-                            return { content: '', error: `无法连接模型服务（${endpoint}）：${msg}` };
+                            log.error(`[小说工坊] ${sanitizeEndpointForDisplay(endpoint)} 无法连接，停止重试(流式): ${msg}`);
+                            return { content: '', error: `无法连接模型服务（${sanitizeEndpointForDisplay(endpoint)}）：${msg}` };
                         }
                         if (attemptDelivered) {
                             const msg = errorMessage(error) || 'stream interrupted';

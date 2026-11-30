@@ -1015,11 +1015,18 @@ export class ApiSection extends SettingsSection {
                         headerText = value;
                     });
                 text.inputEl.addEventListener('blur', () => { void (async () => {
-                    // 锁定值界面上只显示占位文案；未修改/被删行都要写回原密文，避免保存即清空
-                    const latestHeaders = this.getRawProvider(raw.id)?.headers ?? raw.headers;
-                    const headers = mergeHeaderInputPreservingLocked(headerText, latestHeaders, lockedPlaceholder);
-                    this.plugin.updateProvider(raw.id, { headers });
-                    await this.plugin.saveSettings();
+                    try {
+                        // 锁定值界面上只显示占位文案；未修改/被删行都要写回原密文，避免保存即清空
+                        const latestHeaders = this.getRawProvider(raw.id)?.headers ?? raw.headers;
+                        const headers = mergeHeaderInputPreservingLocked(headerText, latestHeaders, lockedPlaceholder);
+                        this.plugin.updateProvider(raw.id, { headers });
+                        const outcome = await this.plugin.saveSettingsWithOutcome();
+                        if (outcome.droppedSecrets.some(field => field.startsWith(`customProviders.${raw.id}.headers.`))) {
+                            showWarningNotice(t('settings.api.keyNotSaved'));
+                        }
+                    } catch (e) {
+                        showErrorNotice(e instanceof Error ? e.message : String(e), { title: t('settings.api.keyNotSaved'), timeout: 8000 });
+                    }
                 })(); });
             });
     }

@@ -292,11 +292,24 @@ export class StyleFingerprintLibrary {
      * @param project - 项目 ID
      */
     static evict(project: string): void {
+        // 删除/改名后的目录已不存在：这里只丢引用，绝不能再 flush（flush 会按旧路径 mkdir 重建目录）。
+        // 改名前的收尾由 flushProject() 负责。
+        const key = String(project || '').trim() || '__global__';
+        StyleFingerprintLibrary.instances.delete(key);
+    }
+
+    /**
+     * 目录变更前收尾：冲刷并释放该项目实例（改名/迁移先调用，避免异步 flush 重建旧目录）。
+     *
+     * @param project - 项目键
+     * @returns 完成 Promise
+     */
+    static async flushProject(project: string): Promise<void> {
         const key = String(project || '').trim() || '__global__';
         const instance = StyleFingerprintLibrary.instances.get(key);
         if (!instance) return;
+        await instance.flush().catch(() => undefined);
         StyleFingerprintLibrary.instances.delete(key);
-        void instance.flush().catch(() => undefined);
     }
 
     /** 插件卸载/热重载：冲刷全部实例并释放引用 */

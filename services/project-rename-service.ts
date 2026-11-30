@@ -71,6 +71,11 @@ export class ProjectRenameService {
             throw new Error(`文件夹「${newName}」已存在，请换一个名称`);
         }
 
+        // 先把该项目的写队列（指纹库等）冲刷掉，否则改名后队列仍按旧路径 mkdir 重建旧目录。
+        try {
+            await this.scopedDeps.beforeDirectoryChange?.(oldProject, newProject);
+        } catch { // silent-ok: 收尾失败不阻断改名，迁移服务仍会清理/告警
+        }
         await this.app.fileManager.renameFile(folder, newProject);
 
         await this.safeStep(warnings, '更新 .project 标题', () => this.syncProjectMeta(newProject, newName));

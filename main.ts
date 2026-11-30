@@ -2757,6 +2757,9 @@ export default class NovelWriterPlugin extends Plugin {
                 setProjectLastOpened: (map) => { this.settings.projectLastOpened = map; },
                 save: () => this.saveSettings(),
             },
+            beforeDirectoryChange: async (oldProject) => {
+                await StyleFingerprintLibrary.flushProject(oldProject);
+            },
             runtime: {
                 onDeleted: (project) => this.forgetProjectRuntime(project),
                 onMigrated: (project) => this.forgetProjectRuntime(project),

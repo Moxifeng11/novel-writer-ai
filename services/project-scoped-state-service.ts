@@ -34,6 +34,8 @@ export interface ProjectScopedStateDeps {
         setProjectLastOpened(map: Record<string, number>): void | Promise<void>;
         save(): Promise<void> | void;
     };
+    /** 目录改名前的项目级写队列收尾（如指纹库 flush），失败不应阻断改名 */
+    beforeDirectoryChange?(oldProject: string, newProject: string): void | Promise<void>;
     /** 运行时缓存/页面端口；不传时只处理磁盘与 localStorage */
     runtime?: {
         onDeleted?(project: string): void;
@@ -382,8 +384,18 @@ export class ProjectScopedStateService {
             if (!(await adapter.exists(path))) return;
             const files: string[] = [];
             await this.collectFiles(path, files);
-            for (const file of files) await adapter.remove(file).catch(() => undefined); // silent-ok: 逐文件清理，目录删除兜底
-            await adapter.rmdir(path, true).catch(() => undefined); // silent-ok: 目录可能已被并发清理
+            let failed = 0;
+            for (const file of files) {
+                try {
+                    await adapter.remove(file);
+                } catch {
+                    failed++;
+                }
+            }
+            if (failed > 0) {
+                throw new Error(`${failed} 个文件删除失败`);
+            }
+            await adapter.rmdir(path, true);
             report.removed.push(path);
         } catch (e) {
             report.warnings.push(`删除目录 ${path} 失败：${errorText(e)}`);

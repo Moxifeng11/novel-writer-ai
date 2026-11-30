@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 369 | 151119 | 1999 | 1564 | 78% |
-| `services/` | 68 | 20459 | 304 | 211 | 69% |
-| `shared/` | 291 | 59603 | 2511 | 1918 | 76% |
+| `engine/` | 369 | 151141 | 1999 | 1564 | 78% |
+| `services/` | 68 | 20492 | 304 | 211 | 69% |
+| `shared/` | 291 | 59620 | 2512 | 1919 | 76% |
 | `core/` | 7 | 3524 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 317 | 116780 | 1214 | 962 | 79% |
+| `ui/` | 317 | 116788 | 1214 | 962 | 79% |
 
 ## 文件清单
 
@@ -71,7 +71,7 @@
 | `engine/agent/harness/tool-result-pruner.ts` | 67 | 5 | 5 |
 | `engine/ai-api-client-shared.ts` | 86 | 6 | 5 |
 | `engine/ai-api-client.ts` | 1187 | 2 | 2 |
-| `engine/ai-api-stream.ts` | 1131 | 3 | 2 |
+| `engine/ai-api-stream.ts` | 1132 | 3 | 2 |
 | `engine/ai-batch-entity-generator.ts` | 577 | 1 | 1 |
 | `engine/ai-chapter-helpers.ts` | 89 | 1 | 1 |
 | `engine/ai-character-generator.ts` | 426 | 1 | 1 |
@@ -268,7 +268,7 @@
 | `engine/plot-divergence-engine.ts` | 954 | 8 | 8 |
 | `engine/plot-redundancy-checker.ts` | 128 | 4 | 4 |
 | `engine/preference-memory.ts` | 293 | 0 | 0 |
-| `engine/project-migration-service.ts` | 251 | 5 | 5 |
+| `engine/project-migration-service.ts` | 259 | 5 | 5 |
 | `engine/promise-ledger.ts` | 270 | 12 | 12 |
 | `engine/prompt-builder.ts` | 1491 | 2 | 1 |
 | `engine/prompt-cache.ts` | 81 | 3 | 2 |
@@ -378,7 +378,7 @@
 | `engine/stream-text-reader.ts` | 320 | 3 | 3 |
 | `engine/streaming/simulated-stream.ts` | 183 | 2 | 2 |
 | `engine/streaming/stream-parser.ts` | 367 | 8 | 8 |
-| `engine/style-fingerprint-library.ts` | 3130 | 7 | 7 |
+| `engine/style-fingerprint-library.ts` | 3143 | 7 | 7 |
 | `engine/style-learner.ts` | 347 | 0 | 0 |
 | `engine/style-similarity-scorer.ts` | 193 | 2 | 2 |
 | `engine/style-vector-store.ts` | 705 | 11 | 10 |
@@ -432,7 +432,7 @@
 | `services/id-migration-service.ts` | 123 | 2 | 1 |
 | `services/id-registry-service.ts` | 138 | 1 | 1 |
 | `services/job-service.ts` | 364 | 9 | 1 |
-| `services/knowledge-base-manager.ts` | 1778 | 6 | 4 |
+| `services/knowledge-base-manager.ts` | 1790 | 6 | 4 |
 | `services/knowledge-migration-service.ts` | 222 | 4 | 1 |
 | `services/knowledge-original-chunker.ts` | 135 | 4 | 4 |
 | `services/ledger-migration-service.ts` | 295 | 4 | 1 |
@@ -445,8 +445,8 @@
 | `services/post-generation-check-service.ts` | 221 | 2 | 2 |
 | `services/project-health-service.ts` | 223 | 5 | 2 |
 | `services/project-index-service.ts` | 242 | 1 | 1 |
-| `services/project-rename-service.ts` | 144 | 2 | 2 |
-| `services/project-scoped-state-service.ts` | 474 | 3 | 3 |
+| `services/project-rename-service.ts` | 149 | 2 | 2 |
+| `services/project-scoped-state-service.ts` | 486 | 3 | 3 |
 | `services/project-standard-service.ts` | 68 | 3 | 1 |
 | `services/prompt-manager.ts` | 880 | 6 | 5 |
 | `services/prompt-templates-default.ts` | 441 | 1 | 1 |
@@ -475,14 +475,14 @@
 | `services/worldview-cache-service.ts` | 627 | 4 | 4 |
 | `services/writeback-audit-service.ts` | 100 | 2 | 1 |
 | `services/writeback-review-service.ts` | 79 | 2 | 1 |
-| `services/writing-stats-service.ts` | 471 | 6 | 6 |
+| `services/writing-stats-service.ts` | 475 | 6 | 6 |
 | `shared/abortable.ts` | 40 | 1 | 1 |
 | `shared/action-contract.ts` | 311 | 14 | 13 |
 | `shared/adaptive-debounce-manager.ts` | 315 | 2 | 2 |
 | `shared/ai-credentials.ts` | 130 | 5 | 5 |
 | `shared/ai-task-profile.ts` | 133 | 5 | 3 |
 | `shared/annotation-marker.ts` | 130 | 5 | 4 |
-| `shared/api-error-display.ts` | 99 | 3 | 3 |
+| `shared/api-error-display.ts` | 116 | 4 | 4 |
 | `shared/api-format.ts` | 603 | 21 | 20 |
 | `shared/api-response-utils.ts` | 253 | 10 | 10 |
 | `shared/api-types.ts` | 24 | 1 | 1 |
@@ -864,7 +864,7 @@
 | `ui/cowrite/suggestion-history-store.ts` | 111 | 1 | 1 |
 | `ui/create-project-modal.ts` | 501 | 2 | 2 |
 | `ui/cross-volume-state-modal.ts` | 226 | 1 | 1 |
-| `ui/diagnose-writer-modal.ts` | 363 | 1 | 1 |
+| `ui/diagnose-writer-modal.ts` | 364 | 1 | 1 |
 | `ui/draggable-panel.ts` | 379 | 2 | 2 |
 | `ui/existing-entity-manager.ts` | 556 | 1 | 1 |
 | `ui/expand-text-modal.ts` | 226 | 1 | 1 |
@@ -1003,7 +1003,7 @@
 | `ui/settings-tab.ts` | 382 | 1 | 1 |
 | `ui/settings-utils.ts` | 64 | 2 | 2 |
 | `ui/settings/agent-section.ts` | 40 | 1 | 1 |
-| `ui/settings/api-section.ts` | 1802 | 1 | 1 |
+| `ui/settings/api-section.ts` | 1809 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
 | `ui/settings/deconstruction-section.ts` | 518 | 1 | 1 |
