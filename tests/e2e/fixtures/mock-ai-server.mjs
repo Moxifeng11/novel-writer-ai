@@ -487,6 +487,12 @@ const BODY_PARAGRAPHS = [
 
 function buildBody(userPrompt) {
     const chapter = chapterNumberFrom(userPrompt);
+    if (process.env.MOCK_BODY_MODE === 'short') {
+        // 2460 字左右：超过旧的 2100 硬下限，但低于目标 5000 × 0.7 = 3500。
+        // 专门用来验证「字数门禁按用户目标生效」，而不是固定 2100 就算完成。
+        const line = '“三招。”王虎说。演武台上风很冷，林玄把手缩进袖口。';
+        return `# 第${chapter}章 测试章\n\n${line.repeat(90)}\n\n他抬头看向山门。`;
+    }
     return `# 第${chapter}章 测试章\n\n${BODY_PARAGRAPHS.join('\n\n')}`;
 }
 

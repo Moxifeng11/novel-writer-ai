@@ -17,7 +17,7 @@ import { SettlementEngine } from './settlement-engine';
 import { ENGINE_NAMES } from '@/shared/engine-names';
 import { getDegradationNotifier } from '@/shared/degradation-notifier';
 import { LINKAGE_PROMPT_LIMIT } from './story-linkage';
-import { NOTICE_WARNING, NOTICE_CRITICAL, getBusinessThreshold } from '@/shared/thresholds';
+import { NOTICE_WARNING, NOTICE_CRITICAL, getBusinessThreshold, bodyMinWordsFromTarget } from '@/shared/thresholds';
 import { fitPromptToContext } from '@/shared/prompt-budget';
 import { resolveTaskForStep, resolveTaskModelConfig, type ThinkingMode } from '@/shared/task-model';
 import { auditEmotions } from './emotion-auditor';
@@ -170,8 +170,8 @@ export class StepRunner {
                     const resolved = await resolveStepPrompt(this.app, 'sceneExpand', vars);
                     if (!resolved || resolved.source === 'builtin') return null;
                     return { systemPrompt: resolved.systemPrompt, userPrompt: resolved.userPrompt };
-                } catch (e) {
-                    log.warn('[StepRunner] 读取自定义 sceneExpand prompt 失败，使用内置模板:', e);
+                } catch (e) { // silent-ok: 读取失败回退内置模板
+                    log.warn('[StepRunner] 读取自定义 sceneExpand prompt 失败，使用内置模板:', e); // silent-ok: 读取失败回退内置模板
                     return null;
                 }
             },
@@ -1252,8 +1252,8 @@ export class StepRunner {
                     project, 'chapter', chapterName, backupSource, body,
                     { type: 'manual', note: '定向修订前自动备份' },
                 );
-            } catch (e) {
-                log.warn('[StepRunner] 定向修订前版本备份失败（继续修订）:', e);
+            } catch (e) { // silent-ok: 备份失败不阻断修订
+                log.warn('[StepRunner] 定向修订前版本备份失败（继续修订）:', e); // silent-ok: 备份失败不阻断修订
             }
         }
 
@@ -1261,12 +1261,28 @@ export class StepRunner {
             .filter(item => item.changed)
             .map(item => item.dimension)
             .join('、');
+        const previousBody = stepResults[STEP_KEYS.BODY_GENERATION] || '';
         stepResults[STEP_KEYS.BODY_GENERATION] = nextBody;
-        await this.saveStepResult(STEP_KEYS.BODY_GENERATION, nextBody, chapDir, chapterName, volume, {
-            model: config.model,
-            finishReason: 'stop',
-            truncated: false,
-        });
+        let saved = false;
+        try {
+            saved = await this.saveStepResult(STEP_KEYS.BODY_GENERATION, nextBody, chapDir, chapterName, volume, {
+                model: config.model,
+                finishReason: 'stop',
+                truncated: false,
+            });
+        } catch (e) { // silent-ok: 已通过 saved=false 走可见失败分支
+            log.warn('[StepRunner] 修订稿写入失败:', e); // silent-ok: 已通过 saved=false 走可见失败分支
+        }
+        if (!saved) {
+            // 保存失败/进入待确认区时磁盘正文仍是旧稿：内存也必须回滚，
+            // 否则后续质控/结算会基于「只在内存里的新稿」继续，且 UI 误报修订完成。
+            stepResults[STEP_KEYS.BODY_GENERATION] = previousBody;
+            this.callbacks.showNotice(
+                '⚠️ 修订稿未写入正文（可能已进入待确认区），本次不标记修订完成；请在待确认正文中采用。',
+                NOTICE_WARNING,
+            );
+            return;
+        }
         const invalidated = [STEP_KEYS.QUALITY_CONTROL, STEP_KEYS.ANALYSIS_REPORT, 'settlement'];
         for (const key of invalidated) stepCompleted.delete(key);
         this.callbacks.invalidateSteps?.(invalidated, true);
@@ -1852,12 +1868,14 @@ ${userPrompt}`),
 
             const pendingOutputLen = (result.content || '').length;
             let finalContent = result.content || '';
+            let postValidationFailure: string | null = null;
 
             // 后置校验
             if (currentStep.postValidation) {
                 const postResult = currentStep.postValidation(finalContent, ctx);
                 if (!postResult.passed) {
                     const message = postResult.error || '后置校验失败';
+                    postValidationFailure = message;
                     this.reportFailure({ stepKey, stepLabel, message, kind: 'validation' });
                     this.callbacks.showError(message);
                 }
@@ -1919,15 +1937,32 @@ ${userPrompt}`),
             const saved = await this.saveStepResult(stepKey, finalContent, ctx.chapDir, ctx.chapterName, ctx.volume, stepMeta);
 
             if (saved) {
+                let fourCheckFailure: string | null = null;
                 // Rev 185：保存成功 ≠ 结构完整。旧实现只要写盘成功就标完成，
                 // 模板骨架/残缺输出也会让导航显示 ✅（情节蒸馏、大纲摘要尤甚）。
-                const verdict = validateStepResult(stepKey, finalContent);
+                // 2026-11-30：正文步骤按用户目标字数（defaultWordCount × wordMinRatio）
+                // 校验，避免「2100 字就该算完成」与后置字数门禁口径分裂。
+                const bodyMinWords = stepKey === STEP_KEYS.BODY_GENERATION
+                    ? bodyMinWordsFromTarget(ctx.defaultWordCount)
+                    : undefined;
+                const verdict = validateStepResult(
+                    stepKey,
+                    finalContent,
+                    bodyMinWords === undefined ? undefined : { minWords: bodyMinWords },
+                );
                 if (truncated) {
                     // finish_reason=length 比内容校验更权威：正文可能恰好以句号结尾、
                     // 报告也可能包含“问题/总结”关键词，但结尾仍是被硬截断的。
                     verdict.level = 'partial';
                     verdict.valid = false;
                     if (!verdict.missing.includes('输出被截断')) verdict.missing.push('输出被截断');
+                }
+                // 后置校验失败（当前只有正文的字数门禁）必须落到完成判定上：
+                // 旧实现只弹错误继续保存并标 ✅，用户看到「完成」但字数不达标。
+                if (postValidationFailure && verdict.level === 'complete') {
+                    verdict.level = 'partial';
+                    verdict.valid = false;
+                    verdict.missing.push(postValidationFailure);
                 }
                 // 切片2：auto 模式在正文完整落盘后另调一次蒸馏（模型没在正文末尾
                 // 自带蒸馏行时才有意义；已有侧车则直接跳过，零重复消耗）。
@@ -1948,8 +1983,8 @@ ${userPrompt}`),
                             await writeConsistencyReport(
                                 this.getFS(), ctx.project, volumeNum, ctx.chapterNum, ctx.chapterName, characterReport,
                             );
-                        } catch (e) {
-                            log.warn('[StepRunner] 人物一致性检查失败（不影响正文）:', e);
+                        } catch (e) { // silent-ok: 一致性检查失败不阻断正文
+                            log.warn('[StepRunner] 人物一致性检查失败（不影响正文）:', e); // silent-ok: 一致性检查失败不阻断正文
                         }
                         const report = await gate.run(finalContent, buildGateSnapshotFromVars({
                             chapterNum: ctx.chapterNum,
@@ -1964,11 +1999,21 @@ ${userPrompt}`),
                             source: 'ui',
                             detail: summary.slice(0, 200),
                         });
-                        // 四项校验软聚合：字数/格式/视角/钩子合成一条结论进时间线与质量面板
+                        // 四项校验：字数 fail 是硬门禁（与 postCheckWordCount 同口径），
+                        // 格式/视角/钩子仍只提示；这里把 fail 升级为完成判定阻断。
                         try {
-                            await this.runFourChecks(
+                            const fourReport = await this.runFourChecks(
                                 finalContent, ctx, report.layers.structure.endingHookPresent, stepKey, currentStep.label,
                             );
+                            const failedItems = fourReport.items.filter(item => item.status === 'fail');
+                            if (failedItems.length > 0) {
+                                fourCheckFailure = failedItems
+                                    .map(item => `${item.label}：${item.message}`)
+                                    .join('；');
+                                const message = `四项校验未通过：${fourCheckFailure}`;
+                                this.reportFailure({ stepKey, stepLabel, message, kind: 'validation' });
+                                this.callbacks.showError(message);
+                            }
                         } catch (e) {
                             log.warn('[StepRunner] 四项校验失败（不影响正文）:', e);
                         }
@@ -1990,6 +2035,11 @@ ${userPrompt}`),
                     } catch (e) {
                         log.warn('[StepRunner] 质量门禁运行失败（不影响正文）:', e);
                     }
+                }
+                if (fourCheckFailure && verdict.level === 'complete') {
+                    verdict.level = 'partial';
+                    verdict.valid = false;
+                    verdict.missing.push('四项校验未通过');
                 }
                 if (verdict.level === 'complete') {
                     ctx.stepCompleted.add(stepKey);
@@ -2034,8 +2084,8 @@ ${userPrompt}`),
                                 ctx.stepCompleted,
                                 extractCharacterNames(ctx.vars.allChars),
                             );
-                        } catch (e) {
-                            log.warn('[StepRunner] 自动定向修订失败（不影响质量控制结果）:', e);
+                        } catch (e) { // silent-ok: 自动修订失败不影响质控结果
+                            log.warn('[StepRunner] 自动定向修订失败（不影响质量控制结果）:', e); // silent-ok: 自动修订失败不影响质控结果
                         }
                     }
                 } else {
@@ -2163,8 +2213,8 @@ ${userPrompt}`),
                 },
             });
             await manager.saveSession(session.id);
-        } catch (e) {
-            log.warn('[StepRunner] 分析会话快照保存失败（不影响主流程）:', e);
+        } catch (e) { // silent-ok: 快照失败不影响主流程
+            log.warn('[StepRunner] 分析会话快照保存失败（不影响主流程）:', e); // silent-ok: 快照失败不影响主流程
         }
     }
 
@@ -2287,6 +2337,8 @@ ${userPrompt}`),
         tabContent: HTMLElement,
         options: { force?: boolean },
     ): Promise<void> {
+        // 无章节目录是「未打开章节」的无效调用，保持静默返回；不能与「结算失败」混为一谈。
+        if (!chapDir) return;
         // 内存里的 stepResults[STEP_KEYS.BODY_GENERATION] 是剥掉 frontmatter 的纯正文，
         // 因此 step-settlement 里那条「status: settled」守卫永远不成立。
         // 这里直接读磁盘正文的 frontmatter 判断，避免对已结算章节重复追加。
@@ -2323,6 +2375,13 @@ ${userPrompt}`),
                 failure: e instanceof Error ? e.message : String(e),
             });
             throw e;
+        }
+        // 结算 null / empty 都意味着「没有任何写入成功」：旧实现只记 ledger failed
+        // 就继续返回，编排器随后仍报 completed。这里必须上抛，让一键流程真实失败。
+        if (!result || result.mode === 'empty') {
+            const failure = `${chapterName} 结算未完成：${result?.mode === 'empty' ? '分析报告未解析出可应用指令' : '分析报告为空或结算过程异常'}`;
+            ledger.finish(runId, { status: 'failed', failure });
+            throw new Error(`${failure}；本章未标记完成`);
         }
         if (result && (result.rollback || result.settlementPartial || result.partialFailure?.length)) {
             const detail = result.rollback
@@ -2631,10 +2690,10 @@ ${userPrompt}`),
                     } else {
                         ctx.stepCompleted.add(stepKey);
                     }
-                } catch (e) {
+                } catch (e) { // silent-ok: 已计入 failedSaves 并由调用方统一提示
                     failedSaves.push(stepKey);
                     delete ctx.stepResults[stepKey];
-                    log.warn(`[PlanningCombined] 保存 ${stepKey} 失败:`, e);
+                    log.warn(`[PlanningCombined] 保存 ${stepKey} 失败:`, e); // silent-ok: 已计入 failedSaves 并由调用方统一提示
                 }
                 if (failedSaves.includes(stepKey)) continue;
                 if (ctx.onStepComplete) {

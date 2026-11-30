@@ -125,10 +125,10 @@ describe('StepRunner.executeSettlement — 前置守卫', () => {
         expect(h.callbacks.showError).not.toHaveBeenCalled();
     });
 
-    it('内存与磁盘都没有分析报告：提示先跑分析报告，不结算', async () => {
+    it('内存与磁盘都没有分析报告：提示先跑分析报告，不结算并上抛', async () => {
         const h = makeHarness();
 
-        await runSettlement(h, { stepResults: {} });
+        await expect(runSettlement(h, { stepResults: {} })).rejects.toThrow(/结算未完成/);
 
         expect(h.settle).not.toHaveBeenCalled();
         expect(h.callbacks.showError).toHaveBeenCalledWith(
@@ -136,10 +136,11 @@ describe('StepRunner.executeSettlement — 前置守卫', () => {
         );
     });
 
-    it('分析报告不含有效指令：同样拒绝结算', async () => {
+    it('分析报告不含有效指令：同样拒绝结算并上抛', async () => {
         const h = makeHarness();
 
-        await runSettlement(h, { stepResults: { analysisReport: '本章没有变化' } });
+        await expect(runSettlement(h, { stepResults: { analysisReport: '本章没有变化' } }))
+            .rejects.toThrow(/结算未完成/);
 
         expect(h.settle).not.toHaveBeenCalled();
         expect(h.callbacks.showError).toHaveBeenCalledWith(
@@ -220,16 +221,35 @@ describe('StepRunner.executeSettlement — 结算与总览', () => {
         expect(h.callbacks.showSuccess).toHaveBeenCalledWith('章节结算完成（无新增或更新）');
     });
 
-    it('结算引擎抛错：不标记完成并提示失败', async () => {
+    it('结算引擎抛错：不标记完成、提示失败并向编排器上抛', async () => {
         const h = makeHarness();
         h.settle.mockRejectedValueOnce(new Error('索引损坏'));
+        const stepCompleted = new Set<string>();
 
-        const { stepCompleted } = await runSettlement(h);
+        await expect(h.runner.executeSettlement(
+            '书甲',
+            CHAP_DIR,
+            CHAPTER,
+            { analysisReport: 'UPDATE_CHAR: 林舟' },
+            stepCompleted,
+            {},
+            h.plugin as never,
+            vi.fn(async () => {}),
+            {} as never,
+        )).rejects.toThrow(/结算未完成/);
 
         expect(stepCompleted.has('settlement')).toBe(false);
         expect(h.callbacks.showError).toHaveBeenCalledWith(
             expect.stringContaining('章节结算失败: 索引损坏')
         );
+        expect(h.generateNarrativeOverview).not.toHaveBeenCalled();
+    });
+
+    it('结算引擎返回 empty：不标记完成并上抛（旧实现会报 completed）', async () => {
+        const h = makeHarness();
+        h.settle.mockResolvedValueOnce({ mode: 'empty', created: 0, updated: 0 });
+
+        await expect(runSettlement(h)).rejects.toThrow(/未解析出可应用指令/);
         expect(h.generateNarrativeOverview).not.toHaveBeenCalled();
     });
 

@@ -924,3 +924,30 @@ export function setBusinessThresholdOverrides(
 export function getBusinessThreshold(key: BusinessThresholdKey): number {
     return businessThresholdOverrides.get(key) ?? BUSINESS_THRESHOLD_DEFAULTS[key];
 }
+
+/**
+ * 正文完成下限：用户目标字数 × wordMinRatio。
+ *
+ * 与 StepRunner 后置字数门禁、四项校验的字数项保持同一口径；
+ * 调用方不要再各自 `defaultWordCount || 3000` 后再算一遍。
+ *
+ * @param defaultWordCount - 用户设置的目标字数（0/缺省时按 3000 兜底）
+ * @returns 最低完成字数
+ */
+export function bodyMinWordsFromTarget(defaultWordCount?: number): number {
+    const target = Number.isFinite(defaultWordCount) && (defaultWordCount ?? 0) > 0
+        ? Math.floor(defaultWordCount as number)
+        : 3000;
+    return Math.floor(target * getBusinessThreshold('wordMinRatio'));
+}
+
+/**
+ * 正文未达目标下限的展示文案（放 shared：ui 层有中文棘轮，避免新增字面量）。
+ *
+ * @param actual - 实际字数
+ * @param min - 目标下限
+ * @returns 提示文案
+ */
+export function describeBodyBelowTarget(actual: number, min: number): string {
+    return `正文未达目标下限（${actual}/${min} 字）`;
+}

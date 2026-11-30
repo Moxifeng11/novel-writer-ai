@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 369 | 150251 | 1998 | 1563 | 78% |
+| `engine/` | 369 | 150319 | 1998 | 1563 | 78% |
 | `services/` | 67 | 19615 | 300 | 207 | 69% |
-| `shared/` | 288 | 58925 | 2490 | 1903 | 76% |
+| `shared/` | 288 | 58952 | 2492 | 1905 | 76% |
 | `core/` | 7 | 3452 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 317 | 116969 | 1213 | 961 | 79% |
+| `ui/` | 317 | 116993 | 1213 | 961 | 79% |
 
 ## 文件清单
 
@@ -360,17 +360,17 @@
 | `engine/settlement/settlement-journal.ts` | 363 | 6 | 6 |
 | `engine/settlement/settlement-table-writer.ts` | 79 | 3 | 2 |
 | `engine/settlement/settlement-types.ts` | 46 | 2 | 1 |
-| `engine/step-definitions.ts` | 297 | 13 | 11 |
+| `engine/step-definitions.ts` | 298 | 13 | 11 |
 | `engine/step-modal-controller.ts` | 673 | 2 | 2 |
 | `engine/step-prompt-assembly.ts` | 335 | 5 | 4 |
 | `engine/step-result-saver.ts` | 1116 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
-| `engine/step-runner.ts` | 2709 | 2 | 1 |
+| `engine/step-runner.ts` | 2768 | 2 | 1 |
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 269 | 5 | 4 |
-| `engine/step-validator.ts` | 815 | 7 | 7 |
+| `engine/step-validator.ts` | 823 | 7 | 7 |
 | `engine/story-beat-extractor.ts` | 73 | 1 | 1 |
 | `engine/story-linkage-writer.ts` | 161 | 5 | 5 |
 | `engine/story-linkage.ts` | 416 | 14 | 12 |
@@ -724,7 +724,7 @@
 | `shared/text-utils.ts` | 64 | 5 | 5 |
 | `shared/theme-colors.ts` | 450 | 25 | 18 |
 | `shared/theme-gallery.ts` | 205 | 12 | 11 |
-| `shared/thresholds.ts` | 927 | 126 | 98 |
+| `shared/thresholds.ts` | 954 | 128 | 100 |
 | `shared/time-context.ts` | 44 | 3 | 3 |
 | `shared/time-estimator.ts` | 465 | 6 | 2 |
 | `shared/timeline-chain.ts` | 267 | 9 | 6 |
@@ -877,8 +877,8 @@
 | `ui/fingerprint-library-modal.ts` | 319 | 1 | 1 |
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
-| `ui/full-writer-view.ts` | 2795 | 2 | 2 |
-| `ui/full-writer/batch-pipeline-runner.ts` | 503 | 5 | 4 |
+| `ui/full-writer-view.ts` | 2799 | 2 | 2 |
+| `ui/full-writer/batch-pipeline-runner.ts` | 504 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 26 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |
 | `ui/full-writer/chapter-orchestrator.ts` | 505 | 10 | 9 |
@@ -1017,7 +1017,7 @@
 | `ui/settings/writing-sections.ts` | 894 | 6 | 6 |
 | `ui/settlement-recovery-modal.ts` | 149 | 1 | 1 |
 | `ui/sidebar-component.ts` | 37 | 1 | 1 |
-| `ui/states/chapter-state-manager.ts` | 403 | 1 | 1 |
+| `ui/states/chapter-state-manager.ts` | 422 | 1 | 1 |
 | `ui/step-result-viewer-modal.ts` | 442 | 1 | 1 |
 | `ui/story-linkage-modal.ts` | 390 | 1 | 1 |
 | `ui/story-settings-form.ts` | 274 | 2 | 2 |

@@ -119,3 +119,38 @@ describe('A4-3 / A4-4 完成度统一由 validateStepResult 决定', () => {
         expect(isStepResultComplete('outline', COMPLETE_OUTLINE)).toBe(true);
     });
 });
+
+describe('A4-5 正文完成度按用户目标字数下限，而非固定 2100', () => {
+    const PARAGRAPH = '“你来了。”他低声说，雨声压住了脚步。';
+    const SHORT_BODY = `# 第1章 试炼\n\n${PARAGRAPH.repeat(120)}\n\n他转身离开。`;
+
+    function makeBodyApp(): App {
+        const app = new App();
+        const folder = new TFolder();
+        folder.path = CHAP_DIR;
+        folder.name = '第1章';
+        const file = new TFile();
+        file.path = `${CHAP_DIR}/第1章_正文.md`;
+        file.name = '第1章_正文.md';
+        file.parent = folder;
+        folder.children = [file];
+        app.vault.getAbstractFileByPath = () => folder;
+        app.vault.read = async () => SHORT_BODY;
+        app.metadataCache.getFileCache = () => ({ frontmatter: { status: 'written' } });
+        return app;
+    }
+
+    it('目标 5000（下限 3500）时，2400 字正文即使 status=written 也恢复为 partial', async () => {
+        const mgr = new ChapterStateManager(makeBodyApp(), 3500);
+        await mgr.restoreChapterState(CHAP_DIR);
+        expect(mgr.stepCompleted.has('bodyGeneration')).toBe(false);
+        expect(mgr.stepLevels['bodyGeneration']).toBe('partial');
+        expect(mgr.stepMissing['bodyGeneration'].join('')).toContain('未达目标下限');
+    });
+
+    it('下限 2100 时同一正文仍算完成（不误伤旧目标）', async () => {
+        const mgr = new ChapterStateManager(makeBodyApp(), 2100);
+        await mgr.restoreChapterState(CHAP_DIR);
+        expect(mgr.stepCompleted.has('bodyGeneration')).toBe(true);
+    });
+});

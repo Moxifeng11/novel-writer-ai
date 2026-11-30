@@ -89,7 +89,7 @@ import { WizardChecker } from './wizard-checker';
 import { pjStepDir, SUBDIR_WORLD_ARCH, SUBDIR_CHARS, SUBDIR_LOCS, SUBDIR_FACTIONS, SUBDIR_ITEMS, SUBDIR_WORLDVIEW_FILE, SUBDIR_SETTING_LIB_FILE, SUBDIR_WRITING_STYLE_FILE } from '@/shared/paths';
 import './writing-style-paths';
 import { sortChaptersByNumber, getNextChapter, getProjectCover, getChaptersForProject, deleteProject, updateWritingStyleTemplate, getProjectMeta, type ChapterListEntry } from './project-utils';
-import '@/shared/thresholds';
+import { bodyMinWordsFromTarget } from '@/shared/thresholds';
 import { t } from '@/i18n';
 import { createLogger } from '@/shared/logger';
 import { ensureTemplateScaffold } from '@/shared/template-scaffold';
@@ -588,7 +588,10 @@ export class FullWriterView extends ItemView {
         this.aiEngine = plugin.aiEngine;
         this.contextManager = plugin.ctxManager;
         this.settlementEngine = plugin.engineRegistry.get(ENGINE_NAMES.SETTLEMENT_ENGINE);
-        this.chapterStateManager = new ChapterStateManager(this.app);
+        this.chapterStateManager = new ChapterStateManager(
+            this.app,
+            bodyMinWordsFromTarget(this.plugin.settings.defaultWordCount),
+        );
         this.state = new FullWriterStoreImpl();
 
         const stepRunnerCallbacks = {
@@ -1377,6 +1380,7 @@ export class FullWriterView extends ItemView {
             volume: this.volume,
             chapterNum: this.chapterNum,
             project: this.project,
+            defaultWordCount: this.plugin.settings.defaultWordCount,
             vars: this.vars,
             isLoading: this.isLoading,
             buildTemplateVars: () => this.buildTemplateVars(),

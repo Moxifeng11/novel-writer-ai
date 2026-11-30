@@ -100,16 +100,21 @@ async function control<T>(baseUrl: string, pathname: string, init?: RequestInit)
 
 /**
  * 启动 mock server；等待 stdout 打印端口后再返回。
+ * @param options - `bodyMode: 'short'` 时正文只返回约 2460 字（字数门禁用例）
  * @returns MockAIServer 实例
  */
-export async function startMockAIServer(): Promise<MockAIServer> {
+export async function startMockAIServer(options: { bodyMode?: 'short' } = {}): Promise<MockAIServer> {
     if (!fs.existsSync(MOCK_SERVER_FIXTURE)) {
         throw new Error(`缺少 mock server fixture：${MOCK_SERVER_FIXTURE}`);
     }
 
     const child: ChildProcess = spawn(process.execPath, [MOCK_SERVER_FIXTURE], {
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env, NODE_ENV: 'test' },
+        env: {
+            ...process.env,
+            NODE_ENV: 'test',
+            ...(options.bodyMode ? { MOCK_BODY_MODE: options.bodyMode } : {}),
+        },
     });
 
     let stderr = '';

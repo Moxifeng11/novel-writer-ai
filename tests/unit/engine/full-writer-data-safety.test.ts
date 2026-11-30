@@ -14,7 +14,7 @@ vi.mock('../../../main', () => ({
     default: class NovelWriterPlugin {},
 }));
 
-const settlementPrimitive = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => null as unknown));
+const settlementPrimitive = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ created: 0, updated: 0 }) as unknown));
 
 import { StepResultSaver } from '../../../engine/step-result-saver';
 import { StepRunner } from '../../../engine/step-runner';
@@ -95,7 +95,7 @@ function makeSaver(fs: FakeFileSystem): StepResultSaver {
 function makeRunner(fs: FakeFileSystem): StepRunner {
     const plugin = {
         aiEngine: {},
-        engineRegistry: { get: () => ({}) },
+        engineRegistry: { get: () => ({ generateNarrativeOverview: async () => '' }) },
         settings: {},
     };
     const runner = new StepRunner(
@@ -158,7 +158,7 @@ describe('StepRunner — 结算守卫与并发合并', () => {
 
     beforeEach(() => {
         settlementPrimitive.mockClear();
-        settlementPrimitive.mockResolvedValue(null);
+        settlementPrimitive.mockResolvedValue({ created: 0, updated: 0 });
     });
 
     it('磁盘正文已是 settled 时直接跳过，不重复追加', async () => {
@@ -208,7 +208,7 @@ describe('StepRunner — 结算守卫与并发合并', () => {
             async () => undefined, {} as never,
         );
 
-        release(null);
+        release({ created: 0, updated: 0 });
         await Promise.all([first, second]);
 
         expect(settlementPrimitive).toHaveBeenCalledTimes(1);

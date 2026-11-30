@@ -742,10 +742,18 @@ const STEP_VALIDATORS: Record<string, StepValidator> = {
  * 校验步骤内容完整性
  * @param stepKey 步骤 key
  * @param content 步骤内容（纯正文，不含 frontmatter）
+ * @param options - 可选校验参数；`minWords` 用于正文步骤按用户目标字数收紧完成阈值
   * @returns StepValidationResult 实例
  */
-export function validateStepResult(stepKey: string, content: string): StepValidationResult {
-    const validator = STEP_VALIDATORS[stepKey];
+export function validateStepResult(
+    stepKey: string,
+    content: string,
+    options?: { minWords?: number },
+): StepValidationResult {
+    const minWords = options?.minWords;
+    const validator = stepKey === STEP_KEYS.BODY_GENERATION && minWords !== undefined
+        ? (c: string) => validateBodyGeneration(c, minWords)
+        : STEP_VALIDATORS[stepKey];
     if (!validator) {
         const len = content.trim().length;
         if (len > 500) {

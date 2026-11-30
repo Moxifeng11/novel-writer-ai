@@ -35,7 +35,7 @@
 import { STEP_KEYS } from '@/shared/step-keys';
 import { validateStepResult } from './step-validator';
 import { resolveUiMessage, uiMessage, withParams } from '@/shared/ui-message';
-import { getBusinessThreshold } from '@/shared/thresholds';
+import { getBusinessThreshold, bodyMinWordsFromTarget } from '@/shared/thresholds';
 
 /**
  * A7: 正文/修正被改写后必须失效的下游步骤。
@@ -125,7 +125,8 @@ const preCheckBodyGeneration: PreValidationFn = (ctx) => {
     }
     const bodyContent = ctx.stepResults[STEP_KEYS.BODY_GENERATION];
     if (bodyContent) {
-        const bodyValidation = validateStepResult(STEP_KEYS.BODY_GENERATION, bodyContent);
+        const minWords = bodyMinWordsFromTarget(ctx.defaultWordCount);
+        const bodyValidation = validateStepResult(STEP_KEYS.BODY_GENERATION, bodyContent, { minWords });
         if (bodyValidation.level !== 'complete') {
             return { passed: true, warning: resolveUiMessage(withParams(STEP_MSG.bodyIncomplete, { missing: bodyValidation.missing.join('、') })) };
         }

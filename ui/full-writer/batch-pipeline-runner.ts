@@ -361,6 +361,7 @@ export class BatchPipelineRunner {
             volume: target.volume,
             chapterNum: target.chapterNum,
             project,
+            defaultWordCount: this.plugin.settings.defaultWordCount,
             vars: {},
             isLoading: false,
             buildTemplateVars: () => buildTemplateVars({

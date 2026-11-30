@@ -4,6 +4,7 @@ import { migrateStepIndex } from '@/engine/step-definitions';
 import { validateStepResult, isTemplateSkeleton, StepLevel } from '@/engine/step-validator';
 import { createLogger } from '@/shared/logger';
 import { STEP_KEYS } from '@/shared/step-keys';
+import { describeBodyBelowTarget } from '@/shared/thresholds';
 
 
 const log = createLogger('ChapterStateManager');
@@ -25,7 +26,18 @@ export class ChapterStateManager {
     /** v3.4.7 P4: 标记正文已手动修改导致审查过期的步骤 */
     public staleSteps: Set<string> = new Set();
 
-    constructor(private app: App) {}
+    constructor(private app: App, private minBodyWords = 0) {}
+
+    /** 统一校验入口：正文步骤按用户目标字数下限收紧，避免「2100 字即完成」绕过字数门禁。 */
+    private validateStep(stepKey: string, content: string) {
+        return validateStepResult(
+            stepKey,
+            content,
+            stepKey === STEP_KEYS.BODY_GENERATION && this.minBodyWords > 0
+                ? { minWords: this.minBodyWords }
+                : undefined,
+        );
+    }
 
     /**
      * 统一失效传播：stepCompleted / stepLevels / staleSteps 三者同步。
@@ -63,7 +75,7 @@ export class ChapterStateManager {
      * @param forceComplete 是否强制标记为 complete（如 step_status=generated 等历史兼容场景）
      */
     updateStepState(stepKey: string, content: string, forceComplete = false): void {
-        const validation = validateStepResult(stepKey, content);
+        const validation = this.validateStep(stepKey, content);
         let level: StepLevel = validation.level;
         let missing = validation.missing;
 
@@ -228,7 +240,7 @@ export class ChapterStateManager {
             const isTmplSkeleton = isTemplateSkeleton(pureBody, stepKey);
 
             // v6.0: 统一走结构化校验，记录 level 和 missing
-            const validation = validateStepResult(stepKey, isTmplSkeleton ? '' : pureBody);
+            const validation = this.validateStep(stepKey, isTmplSkeleton ? '' : pureBody);
             let level: StepLevel = validation.level;
             let missing = validation.missing;
 
@@ -255,8 +267,15 @@ export class ChapterStateManager {
                     }
                 }
                 if (bodyStatus === 'written' || bodyStatus === 'settled' || bodyStatus === '已完稿') {
-                    level = 'complete';
-                    missing = [];
+                    // status 只证明「写过盘」，不能抵消字数门禁：短章重启后仍应是 partial，
+                    // 否则一键流程会直接跳过正文、拿短稿去结算。
+                    if (this.minBodyWords > 0 && pureBody.length < this.minBodyWords) {
+                        level = pureBody.length > 0 ? 'partial' : level;
+                        missing = [describeBodyBelowTarget(pureBody.length, this.minBodyWords)];
+                    } else {
+                        level = 'complete';
+                        missing = [];
+                    }
                 }
             }
 

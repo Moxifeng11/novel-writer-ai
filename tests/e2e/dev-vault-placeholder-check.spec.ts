@@ -73,4 +73,82 @@ test.describe('开发仓空章一键复核（mock AI）', () => {
             }
         }
     });
+
+    test('短正文低于目标字数：停在正文步骤、不标记完成、不结算', async () => {
+        const projectName = `E2E字数门禁${Date.now()}`;
+        const dataPath = path.join(DEV_VAULT, '.obsidian', 'plugins', 'novel-writer-ai', 'data.json');
+        const original = fs.existsSync(dataPath) ? fs.readFileSync(dataPath, 'utf8') : null;
+        // mock 正文约 2460 字：高于旧硬下限 2100，但低于 5000 × 0.7 = 3500
+        const server = await startMockAIServer({ bodyMode: 'short' });
+        let session: Awaited<ReturnType<typeof launchObsidian>> | null = null;
+        try {
+            writeMockPluginData({ path: DEV_VAULT }, server.endpoint, {
+                firstRunComplete: true,
+                stepGateMode: 'off',
+                bodyConfirmMode: 'overwrite',
+            });
+            session = await launchObsidian({ path: DEV_VAULT });
+            const { page } = session;
+            await waitForPluginLoaded(page);
+
+            // 目标 5000 字：完成下限 3500，专门卡旧实现「2100 字就算完成」的口径
+            await page.evaluate(async () => {
+                const app = (window as unknown as { app: any }).app;
+                const plugin = app.plugins.plugins['novel-writer-ai'];
+                plugin.settings.defaultWordCount = 5000;
+                await plugin.saveSettings();
+            });
+
+            const projectId = await createLongProjectViaUi(page, projectName);
+            await seedCharacterViaVault(page, projectId);
+            await seedChapter(page, { path: DEV_VAULT }, projectId, 1, '短章', '占位，等待生成。', { status: 'pending' });
+            const bodyRel = `${projectId}/03-大纲与章节/正文/第1卷/第1章_正文.md`;
+            await openChapterInFullWriter(page, projectId, bodyRel, '第1章');
+
+            const result = await page.evaluate(async () => {
+                const app = (window as unknown as {
+                    app?: { workspace?: { getLeavesOfType?: (type: string) => Array<{ view?: unknown }> } };
+                }).app;
+                const leaf = app?.workspace?.getLeavesOfType?.('novel-writer-full-writer')?.[0];
+                const view = leaf?.view as {
+                    runChapterOneClick?: (m: string) => Promise<void>;
+                    stepCompleted?: Set<string>;
+                    executionStore?: {
+                        getFailures?: () => Array<{ message?: string }>;
+                        getEvents?: () => Array<{ message?: string }>;
+                    };
+                } | undefined;
+                if (!view?.runChapterOneClick) throw new Error('未找到完整写作工作台视图');
+                await view.runChapterOneClick('step');
+                return {
+                    completed: Array.from(view.stepCompleted || []),
+                    failures: (view.executionStore?.getFailures?.() || []).map(item => item.message || ''),
+                };
+            });
+
+            expect(result.failures.join(' ')).toMatch(/字数|未产出完整内容/);
+            expect(result.completed).not.toContain('bodyGeneration');
+
+            const body = fs.readFileSync(path.join(DEV_VAULT, bodyRel), 'utf8');
+            expect(body.length).toBeGreaterThan(2100);
+            expect(body.length).toBeLessThan(3500);
+            expect(body).not.toContain('status: settled');
+            const settlementTable = path.join(
+                DEV_VAULT, projectId, '03-大纲与章节', '步骤结果', '第1卷', '第1章', '第1章_结算表.md',
+            );
+            expect(fs.existsSync(settlementTable)).toBe(false);
+        } finally {
+            await session?.close().catch(() => undefined);
+            await server.stop().catch(() => undefined);
+            if (original === null) fs.rmSync(dataPath, { force: true });
+            else fs.writeFileSync(dataPath, original, 'utf8');
+            for (const root of ['长篇小说', '短篇小说', '剧本']) {
+                const dir = path.join(DEV_VAULT, root, projectName);
+                if (!fs.existsSync(dir)) continue;
+                try {
+                    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+                } catch { /* 留给人工清理；开发仓允许残留 */ }
+            }
+        }
+    });
 });

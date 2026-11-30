@@ -159,6 +159,14 @@ describe('validateStepResult — bodyGeneration 正文生成', () => {
         expect(r.valid).toBe(false);
         expect(r.missing).toContain('字数达标');
     });
+
+    it('按用户目标字数收紧后，达标正文也会判 partial（minWords 选项）', () => {
+        const body = makeValidBody();
+        const r = validateStepResult('bodyGeneration', body, { minWords: body.length + 1 });
+        expect(r.valid).toBe(false);
+        expect(r.level).toBe('partial');
+        expect(r.missing).toContain('字数达标');
+    });
 });
 
 describe('validateStepResult — fix / finalFix 修正步骤', () => {

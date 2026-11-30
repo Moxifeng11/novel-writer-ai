@@ -19,7 +19,7 @@ function read(rel: string): string {
 describe('Rev 185 · 步骤完成度以结构校验为准', () => {
     it('单步生成保存后必须过 validateStepResult，不完整则撤销完成态', () => {
         const src = read('engine/step-runner.ts');
-        expect(src).toContain('const verdict = validateStepResult(stepKey, finalContent)');
+        expect(src).toMatch(/const verdict = validateStepResult\(\s*stepKey,\s*finalContent,/);
         expect(src).toContain("if (verdict.level === 'complete')");
         expect(src).toContain('ctx.stepCompleted.delete(stepKey)');
         expect(src).toContain('已保存但内容不完整');
