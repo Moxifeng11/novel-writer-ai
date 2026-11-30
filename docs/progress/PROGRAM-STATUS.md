@@ -5,7 +5,7 @@
 
 - 专项版本：v5-plan-1
 - 更新时间：2026-11-30
-- 当前基线：v4.97.5；单测 1074 文件 / 11134 用例；E2E 0 条
+- 当前基线：v4.97.5；单测 1074 文件 / 11140 用例；E2E 0 条
 - 任务进度：61/61 已完成（100%），0 进行中，0 受阻
 
 ## 一、任务组总览
@@ -174,6 +174,7 @@
 
 ## 四、进度流水
 
+- 2026-11-30｜G1｜第 147 轮（完成启下三条）：①发版流程接入 next.md：新增 scripts/release-notes.mjs + 纯函数 lib，npm run release:notes 预演、release:notes:apply 把草案并入 CHANGELOG 顶部并生成 docs/releases/<version>.md，成功后删除 next.md；补 6 例纯函数测试并在临时目录跑通 CLI。②LLM「不再提示」：确认弹窗增加 rememberKey=recognition-enable-llm；E2E 勾选后关闭再开不再弹窗、直接生效，结束清理记忆键。③识别参数恢复点击 E2E：合并阈值改 0.6 → 点「恢复默认参数」→ 0.85/0.5 同步。验证：全量 11140 通过 + 3 跳过；preflight EXIT=0；开发仓 E2E 4/4。（c36e8e51 + scripts/release-notes.mjs + scripts/lib/release-notes.mjs + scripts/lib/release-notes.d.mts + tests/unit/scripts/release-notes.test.ts + docs/releases/next.md + package.json + ui/settings/general-sections.ts + tests/e2e/dev-vault-real-project.spec.ts）
 - 2026-11-30｜G1｜第 146 轮（完成启下三条）：①设置交互 E2E 扩展：API Key 掩码切换、改后「恢复上一次」可用并还原；外观强调色改动后 settings 持久化且 --nw-accent 注入主窗口；同时修复密钥恢复按钮 capture 后未 refresh 一直禁用的缺陷。②LLM 层确认弹窗 E2E：取消不写 settings、确认后才加入 layers；修复取消后开关视觉仍为开启（toggle.setValue(false)）。③新增 docs/releases/next.md 待发版升级说明：min/max 字数字段移除、识别层开关收敛、memoryRecentWindowDays 新增，旧 data.json 无需迁移。验证：全量 11134 通过 + 3 跳过；preflight EXIT=0；开发仓 E2E 4/4。（cc5e984a + tests/e2e/dev-vault-real-project.spec.ts + ui/settings/api-section.ts + ui/settings/general-sections.ts + docs/releases/next.md + docs/audits/dev-vault-settings-interaction.png）
 - 2026-11-30｜G1｜第 145 轮（完成启下三条）：①关键设置项交互 E2E：开发仓新增一轮真实控件操作——API 模型勾选双向开关、写作页目标字数×最低比例实时门禁提示（3200×0.8=2560）、识别向量层开关双向切换（从设置窗口 opener 读真实 settings，规避 Obsidian 独立设置窗口重绘时序）；原有 20 页签巡检保留，E2E 共 4/4 通过。②废弃字数字段清理：minWordCount/maxWordCount 从类型与默认值彻底移除（旧 data.json 多余键忽略），字数口径只剩 defaultWordCount×wordMinRatio。③识别层参数联动：参数区新增「关闭层保留参数」说明与「恢复默认参数」按钮；恢复只重置阈值/批大小，不改层开关。验证：全量 11134 通过 + 3 跳过；preflight EXIT=0。（683a2d7c + tests/e2e/dev-vault-real-project.spec.ts + docs/audits/dev-vault-settings-interaction.png + main.ts + ui/settings/general-sections.ts + ui/settings/writing-sections.ts + i18n/messages/zh-CN.ts + i18n/messages/en-US.ts + docs/audits/2026-11-28-settings-module-map.md + tests/unit/ui/settings-fixes.test.ts）
 - 2026-11-30｜G1｜第 144 轮（完成启下三条）：①设置页真实点击巡检：开发仓 E2E 新增「6 域 20 页签逐个点击」——自动打开高级页签，逐组切换并断言每个面板非空、活动页签正确、无插件未捕获异常，3/3 通过。②统一字数口径：字数硬门禁唯一为 defaultWordCount × wordMinRatio；移除 UI 中不起作用的 minWordCount/maxWordCount（字段标 deprecated 兼容旧 data.json），改为实时显示计算后的门禁提示。③识别层配置收敛：移除分组内重复的「启用向量/LLM 层」开关，顶部层开关成为唯一来源；识别弹窗只按 characterRecognitionLayers 判断启用，分组 enabled 仅兼容旧配置。验证：全量 11133 通过 + 3 跳过；preflight EXIT=0；开发仓 E2E 3/3。（54570db4 + tests/e2e/dev-vault-real-project.spec.ts + ui/settings/writing-sections.ts + main.ts + core/settings-service.ts + ui/settings/general-sections.ts + ui/character-recognition-modal.ts + i18n/messages/zh-CN.ts + i18n/messages/en-US.ts + docs/audits/2026-11-28-settings-module-map.md + docs/audits/dev-vault-settings-sweep.png + tests/unit/ui/settings-no-duplicate-render.test.ts）
