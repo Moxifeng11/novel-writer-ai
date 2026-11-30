@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { chunkOriginalText } from '../../../services/knowledge-original-chunker';
+import { chunkOriginalText, adaptiveOriginalChunkLimit } from '../../../services/knowledge-original-chunker';
 
 describe('knowledge-original-chunker — 原文分块（Phase 4.3）', () => {
     it('空文本返回空数组', () => {
@@ -49,5 +49,13 @@ describe('knowledge-original-chunker — 原文分块（Phase 4.3）', () => {
         const positions = chunks.map(c => c.position);
         expect(positions).toEqual([...positions].sort((a, b) => a - b));
         expect(positions[positions.length - 1]).toBeGreaterThan(500);
+    });
+
+    it('大书自适应提高向量块上限（显式 maxChunks 仍优先）', () => {
+        expect(adaptiveOriginalChunkLimit(100_000)).toBe(120);
+        expect(adaptiveOriginalChunkLimit(1_500_000)).toBe(300);
+        expect(adaptiveOriginalChunkLimit(4_000_000)).toBe(500);
+        const paragraphs = Array.from({ length: 100 }, (_, i) => `第${i}段：${'文'.repeat(100)}`);
+        expect(chunkOriginalText(paragraphs.join('\n'), { chunkSize: 200, maxChunks: 10 })).toHaveLength(10);
     });
 });

@@ -322,12 +322,13 @@ export class DeconstructionWorkerManager {
      *
      * @param llmEnhancer - LLM 增强器
      */
-    setLlmEnhancer(llmEnhancer: LLMEnhancer): void {
+    setLlmEnhancer(llmEnhancer: LLMEnhancer | null): void {
         this.llmEnhancer = llmEnhancer;
-        this.styleDeconstructor?.setLLMEnhancer(llmEnhancer);
-        this.rhythmDeconstructor?.setLLMEnhancer(llmEnhancer);
-        this.characterDeconstructor?.setLLMEnhancer(llmEnhancer);
-        this.foreshadowDeconstructor?.setLLMEnhancer(llmEnhancer);
+        const optional = llmEnhancer ?? undefined;
+        this.styleDeconstructor?.setLLMEnhancer(optional);
+        this.rhythmDeconstructor?.setLLMEnhancer(optional);
+        this.characterDeconstructor?.setLLMEnhancer(optional);
+        this.foreshadowDeconstructor?.setLLMEnhancer(optional);
     }
 
     /**

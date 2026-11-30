@@ -654,16 +654,18 @@ export class KnowledgeVectorStore {
      * @param bookId - 书籍 ID
      * @param bookName - 书名
      * @param samples - 样本
+     * @param signal - 可选取消信号；每条 embed 之间检查
      */
     async replaceBookSamples(
         bookId: string,
         bookName: string,
-        samples: Array<Omit<KnowledgeVectorSample, 'id' | 'bookId' | 'bookName' | 'vector'> & { vector?: number[] }>
+        samples: Array<Omit<KnowledgeVectorSample, 'id' | 'bookId' | 'bookName' | 'vector'> & { vector?: number[] }>,
+        signal?: AbortSignal,
     ): Promise<void> {
         await withWriteLock(KnowledgeVectorStore.STATE_LOCK, async () => {
             await this.reloadIfChanged();
 
-            const nextSamples = await this.materializeSamples(bookId, bookName, samples);
+            const nextSamples = await this.materializeSamples(bookId, bookName, samples, signal);
             this.samples.set(bookId, nextSamples);
 
             // 落盘失败必须抛给调用方：saveBook 返回 false 时若静默吞掉，
@@ -678,10 +680,13 @@ export class KnowledgeVectorStore {
     private async materializeSamples(
         bookId: string,
         bookName: string,
-        samples: Array<Omit<KnowledgeVectorSample, 'id' | 'bookId' | 'bookName' | 'vector'> & { vector?: number[] }>
+        samples: Array<Omit<KnowledgeVectorSample, 'id' | 'bookId' | 'bookName' | 'vector'> & { vector?: number[] }>,
+        signal?: AbortSignal,
     ): Promise<KnowledgeVectorSample[]> {
         const result: KnowledgeVectorSample[] = [];
         for (const sample of samples) {
+            // 每条 embed 之间检查取消：无法中断在途请求，但不再继续后续计费
+            if (signal?.aborted) throw new Error('向量化已取消');
             const vector = sample.vector || await this.embeddingProvider.embed(sample.sample);
             result.push({
                 id: this.generateId(),

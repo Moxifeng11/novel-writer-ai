@@ -8,12 +8,13 @@ import { WorkerManager } from '../../../services/worker-manager';
  * 拆解调度器（真实调用方）的 abort 路径：await 中的任务必须结算，不得永久挂起。
  */
 
-function createScheduler(): DeconstructionScheduler {
+function createScheduler(kbOverrides: Record<string, unknown> = {}): DeconstructionScheduler {
     return new DeconstructionScheduler(
         {} as any,
         {
             getBook: async () => ({ id: 'book-1', name: '测试书籍' }),
             setBreakdownStatus: async () => {},
+            ...kbOverrides,
         } as any,
         undefined,
         undefined,
@@ -139,5 +140,84 @@ describe('DeconstructionScheduler — abort 路径（第 44 轮 WorkerManager �
             manager.destroy();
             scheduler.destroy();
         }
+    });
+
+    it('取消排队中任务会把书籍状态回写 pending（不再永久 processing）', async () => {
+        const statusCalls: unknown[][] = [];
+        const scheduler = createScheduler({
+            setBreakdownStatus: async (...args: unknown[]) => { statusCalls.push(args); },
+        });
+        try {
+            (scheduler as any).tasks.set('task-pending', {
+                id: 'task-pending',
+                bookId: 'book-1',
+                bookName: '测试书籍',
+                status: 'pending',
+                progress: 0,
+                dimensions: ['style'],
+                createdAt: Date.now(),
+            });
+            await scheduler.cancelTask('task-pending');
+            expect(statusCalls).toContainEqual(['book-1', 'pending', 0]);
+        } finally {
+            scheduler.destroy();
+        }
+    });
+
+    it('关闭 LLM 增强后立即清空已创建的增强器（本会话生效）', () => {
+        const settings = {
+            deconstructionEngine: {
+                defaultQualityLevel: 'fast' as const,
+                enableAutoUpgrade: true,
+                enabledDimensions: ['style'] as any[],
+                includeCommercial: false,
+                includeReadability: false,
+                includeZhuque: false,
+                zhuqueMaxChars: 20000,
+                vectorEnabled: false,
+                vectorModel: 'bge-m3',
+                vectorCacheSize: 5000,
+                vectorBatchSize: 32,
+                llmEnabled: true,
+                llmModel: 'cloud-model',
+                maxConcurrency: 1,
+                textSampleLimit: 10,
+                dimensionConcurrency: 3,
+            },
+        };
+        const scheduler = new DeconstructionScheduler(
+            {} as any,
+            {
+                getBook: async () => ({ id: 'book-1', name: '测试书籍' }),
+                setBreakdownStatus: async () => {},
+            } as any,
+            undefined,
+            undefined,
+            undefined,
+            () => settings,
+        );
+        try {
+            scheduler.setLlmCaller(() => (async () => ({ content: '' })) as any);
+            (scheduler as any).ensureLlmEnhancer();
+            expect((scheduler as any).llmEnhancer).toBeTruthy();
+
+            settings.deconstructionEngine.llmEnabled = false;
+            (scheduler as any).ensureLlmEnhancer();
+            expect((scheduler as any).llmEnhancer).toBeFalsy();
+        } finally {
+            scheduler.destroy();
+        }
+    });
+
+    it('缓存命中分支必须真正落盘报告（源码不变量）', () => {
+        const source = require('node:fs').readFileSync(
+            require('node:path').resolve(__dirname, '../../../engine/deconstruction-scheduler.ts'),
+            'utf8',
+        ) as string;
+        const cacheIdx = source.indexOf('cached && cached.hash === contentHash');
+        const saveIdx = source.indexOf('saveDimensionResult(task, dimension, cached.result', cacheIdx);
+        expect(cacheIdx).toBeGreaterThan(-1);
+        expect(saveIdx).toBeGreaterThan(cacheIdx);
+        expect(source).toContain('缓存命中但保存');
     });
 });

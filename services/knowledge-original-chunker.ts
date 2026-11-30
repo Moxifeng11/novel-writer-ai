@@ -65,6 +65,22 @@ function hardSplit(paragraph: string, chunkSize: number): string[] {
 }
 
 /**
+ * 按书规模推荐原文向量块上限。
+ *
+ * 100 万字以内维持 120 块（1 块/约 8300 字）；大书提高到 300/500，
+ * 避免 500 万字只向量化 4.8 万字（覆盖率 <1%，RAG 几乎召回不到原文）。
+ * 代价是 embedding 次数增加：500 块按 5 ops/s 约 100 秒。
+ *
+ * @param textLength - 原文字符数
+ * @returns 推荐块上限
+ */
+export function adaptiveOriginalChunkLimit(textLength: number): number {
+    if (textLength > 3_000_000) return 500;
+    if (textLength > 1_000_000) return 300;
+    return KB_ORIGINAL_CHUNK_MAX;
+}
+
+/**
  * 原文分块。
  * 返回的 position 为分块在全文中的顺序索引（采样后保持原索引）。
  * @param text - 文本内容
@@ -77,7 +93,7 @@ export function chunkOriginalText(
 ): OriginalTextChunk[] {
     const chunkSize = options.chunkSize ?? KB_ORIGINAL_CHUNK_SIZE;
     const minChunkSize = options.minChunkSize ?? KB_ORIGINAL_CHUNK_MIN;
-    const maxChunks = options.maxChunks ?? KB_ORIGINAL_CHUNK_MAX;
+    const maxChunks = options.maxChunks ?? adaptiveOriginalChunkLimit(text.length);
 
     const paragraphs = splitParagraphs(text);
     if (paragraphs.length === 0) return [];

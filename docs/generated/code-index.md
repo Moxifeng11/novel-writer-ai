@@ -6,8 +6,8 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 369 | 150347 | 1998 | 1563 | 78% |
-| `services/` | 67 | 19615 | 300 | 207 | 69% |
+| `engine/` | 369 | 150401 | 1998 | 1563 | 78% |
+| `services/` | 67 | 19631 | 301 | 208 | 69% |
 | `shared/` | 288 | 58963 | 2493 | 1906 | 76% |
 | `core/` | 7 | 3452 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
@@ -158,8 +158,8 @@
 | `engine/craft-constraints.ts` | 84 | 5 | 5 |
 | `engine/cross-volume-integration.ts` | 517 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 638 | 16 | 14 |
-| `engine/deconstruction-scheduler.ts` | 3447 | 14 | 10 |
-| `engine/deconstruction-worker-manager.ts` | 695 | 3 | 3 |
+| `engine/deconstruction-scheduler.ts` | 3495 | 14 | 10 |
+| `engine/deconstruction-worker-manager.ts` | 696 | 3 | 3 |
 | `engine/deconstructors/character-deconstructor.ts` | 4062 | 14 | 14 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2052 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
@@ -234,7 +234,7 @@
 | `engine/knowledge-to-fingerprint-converter.ts` | 345 | 1 | 1 |
 | `engine/knowledge-usage.ts` | 132 | 4 | 4 |
 | `engine/knowledge-vector-reconcile.ts` | 110 | 3 | 2 |
-| `engine/knowledge-vector-store.ts` | 1003 | 5 | 4 |
+| `engine/knowledge-vector-store.ts` | 1008 | 5 | 4 |
 | `engine/ledger/ledger-index.ts` | 175 | 10 | 8 |
 | `engine/ledger/ledger-io.ts` | 259 | 4 | 4 |
 | `engine/ledger/ledger-link.ts` | 234 | 4 | 2 |
@@ -434,7 +434,7 @@
 | `services/job-service.ts` | 364 | 9 | 1 |
 | `services/knowledge-base-manager.ts` | 1717 | 6 | 4 |
 | `services/knowledge-migration-service.ts` | 222 | 4 | 1 |
-| `services/knowledge-original-chunker.ts` | 119 | 3 | 3 |
+| `services/knowledge-original-chunker.ts` | 135 | 4 | 4 |
 | `services/ledger-migration-service.ts` | 248 | 4 | 1 |
 | `services/local-model-probe.ts` | 185 | 6 | 5 |
 | `services/memory-graph-service.ts` | 246 | 2 | 2 |

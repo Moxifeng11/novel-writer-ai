@@ -2,13 +2,13 @@
  * deconstruction-dimension-failure.test.ts — 拆解维度失败不得算完成（DSH-20261113-21）
  *
  * 对抗性审查（high）：维度拆解抛错只 log.warn 后仍进 completedSet → 任务无条件
- * completed/100% 弹「拆解完成」；写入失败被 saveSegmentedDimensionResult 吞成
+ * completed/100% 弹「拆解完成」；写入失败被 saveDimensionResult 吞成
  * log.warn；runWithConcurrencyLimit 二次吞掉逃逸异常。
  *
  * 本文件锁：
  *  - resolveDimensionTaskOutcome 纯函数：全失败 / 部分失败 / 全成功 / 进度按成功计数
  *  - runWithConcurrencyLimit：逃逸异常向上传播（不再二次吞）
- *  - saveSegmentedDimensionResult：写入失败向上抛（不再吞成 log.warn）
+ *  - saveDimensionResult：写入失败向上抛（不再吞成 log.warn）
  *  - 源码契约回归锁：catch 块内不得再出现 completedSet.add / 旧吞异常 / 旧吞写入
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -134,17 +134,17 @@ describe('runWithConcurrencyLimit：不再二次吞逃逸异常', () => {
     });
 });
 
-describe('saveSegmentedDimensionResult：写入失败向上抛', () => {
+describe('saveDimensionResult：写入失败向上抛', () => {
     it('deconstructor.saveAnalysisToMarkdown 抛错 → 本方法拒绝（回归锁：旧代码吞成 log.warn）', async () => {
         const scheduler = createSchedulerForSave('throw');
         await expect(
             (scheduler as unknown as {
-                saveSegmentedDimensionResult: (
+                saveDimensionResult: (
                     task: { bookId: string; bookName: string },
                     dimension: string,
                     result: unknown,
                 ) => Promise<void>;
-            }).saveSegmentedDimensionResult(
+            }).saveDimensionResult(
                 { bookId: 'book-1', bookName: '测试书籍' },
                 'style',
                 { summary: 'x' },
@@ -156,12 +156,12 @@ describe('saveSegmentedDimensionResult：写入失败向上抛', () => {
         const scheduler = createSchedulerForSave('ok');
         await expect(
             (scheduler as unknown as {
-                saveSegmentedDimensionResult: (
+                saveDimensionResult: (
                     task: { bookId: string; bookName: string },
                     dimension: string,
                     result: unknown,
                 ) => Promise<void>;
-            }).saveSegmentedDimensionResult(
+            }).saveDimensionResult(
                 { bookId: 'book-1', bookName: '测试书籍' },
                 'style',
                 { summary: 'x' },

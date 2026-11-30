@@ -133,6 +133,13 @@ export default defineConfig({
       timeout: 240_000,
     },
 
+    /* 开发仓拆解缓存命中复核：默认 skip，需 E2E_DEV_VAULT_MOCK=<路径> 显式开启 */
+    {
+      name: 'dev-vault-deconstruction',
+      testMatch: /dev-vault-deconstruction-cache\.spec\.ts/,
+      timeout: 300_000,
+    },
+
     /* 开发仓真实项目复核：默认 skip，需 E2E_DEV_VAULT=<路径> 显式开启 */
     {
       name: 'dev-vault-real',

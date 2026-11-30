@@ -408,7 +408,7 @@ export class DeconstructionScheduler {
         app: App,
         knowledgeBaseManager: KnowledgeBaseManager,
         options?: SchedulerOptions & { baseDir?: string },
-        private vectorStore?: { addBookSamples?(bookId: string, bookName: string, samples: unknown[]): Promise<unknown>; replaceBookSamples?(bookId: string, bookName: string, samples: unknown[]): Promise<unknown> },
+        private vectorStore?: { addBookSamples?(bookId: string, bookName: string, samples: unknown[]): Promise<unknown>; replaceBookSamples?(bookId: string, bookName: string, samples: unknown[], signal?: AbortSignal): Promise<unknown> },
         vectorEnhancer?: VectorEnhancer,
         settingsGetter?: () => DeconstructionSchedulerSettings
     ) {
@@ -485,8 +485,8 @@ export class DeconstructionScheduler {
      *
      * @param llmEnhancer - LLM 增强器
      */
-    setLlmEnhancer(llmEnhancer: LLMEnhancer): void {
-        this.llmEnhancer = llmEnhancer;
+    setLlmEnhancer(llmEnhancer: LLMEnhancer | null): void {
+        this.llmEnhancer = llmEnhancer ?? undefined;
         this.initDeconstructors();
         this.workerManager.setLlmEnhancer(llmEnhancer);
     }
@@ -866,6 +866,13 @@ export class DeconstructionScheduler {
             this.queue = this.queue.filter(id => id !== taskId);
             task.status = 'cancelled';
             task.completedAt = Date.now();
+            // 入队时已把书籍状态写成 processing；取消排队任务必须同步回 pending，
+            // 否则界面会一直显示「拆解中」，直到下次启动 recoverInterruptedBooks。
+            try {
+                await this.knowledgeBaseManager.setBreakdownStatus(task.bookId, 'pending', 0);
+            } catch (e) {
+                log.warn('[DeconstructionScheduler] 取消排队任务后回写书籍状态失败:', e); // silent-ok: 状态回写失败不阻断取消
+            }
             emitter?.cancel();
             this.cleanupTaskMaps(taskId);
             this.emitProgress(task, {
@@ -895,6 +902,11 @@ export class DeconstructionScheduler {
             // （`abortControllers.delete` 在 worker 的 finally 里已有一份）。
             task.status = 'cancelled';
             task.completedAt = Date.now();
+            try {
+                await this.knowledgeBaseManager.setBreakdownStatus(task.bookId, 'pending', 0);
+            } catch (e) {
+                log.warn('[DeconstructionScheduler] 取消暂停任务后回写书籍状态失败:', e); // silent-ok: 状态回写失败不阻断取消
+            }
             emitter?.cancel();
             this.emitProgress(task, {
                 phase: '已取消',
@@ -1305,6 +1317,31 @@ export class DeconstructionScheduler {
                     const cacheKey = `${task.bookId}:${dimension}`;
                     const cached = this.dimensionCache.get(cacheKey);
                     if (cached && cached.hash === contentHash) {
+                        // 缓存命中只代表「不必重算」，不代表报告已在磁盘上：
+                        // 旧实现直接 return，重拆会显示 100% 但报告缺失/陈旧。
+                        try {
+                            await this.saveDimensionResult(task, dimension, cached.result as AnalysisResult | undefined);
+                            const filePathFn = DIMENSION_FILE_MAP[dimension];
+                            if (filePathFn) {
+                                const cachedScore = this.qualityScorer.calculateQualityScore({
+                                    dimension,
+                                    result: cached.result,
+                                    textLength: wordCount,
+                                    usedLevel: qualityLevel,
+                                    elapsedTime: 0,
+                                });
+                                dimensionQualityScores.set(dimension, cachedScore);
+                                await this.injectQualityScoreToFrontmatter(
+                                    filePathFn(task.bookName, this.baseDir),
+                                    cachedScore,
+                                );
+                            }
+                        } catch (e) {
+                            const message = e instanceof Error ? e.message : String(e);
+                            log.warn(`[DeconstructionScheduler] 缓存命中但保存${DIMENSION_LABELS[dimension]}失败:`, e);
+                            failedDimensions.push({ dimension, error: `缓存命中但保存失败: ${message}` });
+                            return;
+                        }
                         const dimResult = { usedVector: false, result: cached.result };
                         dimensionResults.set(dimension, dimResult);
                         completedSet.add(dimension);
@@ -1559,7 +1596,7 @@ export class DeconstructionScheduler {
                     if (this.vectorStore && typeof this.vectorStore.addBookSamples === 'function') {
                         emitter?.nextStep('正在向量化...');
                         this.startHeartbeat(taskId, 0, 100, '向量化处理中...', true);
-                        await this.vectorizeBook(task.bookId, task.bookName);
+                        await this.vectorizeBook(task.bookId, task.bookName, controller.signal);
                         this.stopHeartbeat(taskId);
                         await this.recordVectorOutcome(task);
                         emitter?.setStepProgress(100, '向量化完成');
@@ -1753,7 +1790,7 @@ export class DeconstructionScheduler {
                 if (structure.stats) structure.stats.totalWordCount = countTotalChars(task.sourceText);
             }
 
-            await this.saveSegmentedDimensionResult(task, dimension, result.combinedResult);
+            await this.saveDimensionResult(task, dimension, result.combinedResult);
             onProgress(100, `${DIMENSION_LABELS[dimension]} 全文分块拆解完成（${result.totalSegments} 块）`);
             return { usedVector: useVector, result: result.combinedResult };
         } catch (error) {
@@ -1784,7 +1821,7 @@ export class DeconstructionScheduler {
                     if (structure.stats) structure.stats.totalWordCount = countTotalChars(task.sourceText);
                 }
 
-                await this.saveSegmentedDimensionResult(task, dimension, fallback.combinedResult);
+                await this.saveDimensionResult(task, dimension, fallback.combinedResult);
                 onProgress(100, `${DIMENSION_LABELS[dimension]} 全文分块拆解完成（纯统计降级，${fallback.totalSegments} 块）`);
                 return { usedVector: false, result: fallback.combinedResult };
             }
@@ -1792,7 +1829,7 @@ export class DeconstructionScheduler {
         }
     }
 
-    private async saveSegmentedDimensionResult(task: BreakdownTask, dimension: BreakdownDimension, result: AnalysisResult | undefined): Promise<void> {
+    private async saveDimensionResult(task: BreakdownTask, dimension: BreakdownDimension, result: AnalysisResult | undefined): Promise<void> {
         if (!result) return;
         // 书已删除：不写维度文件，避免把已删除的书目录重新建出来。
         if (!(await this.knowledgeBaseManager.getBook(task.bookId))) {
@@ -1985,8 +2022,16 @@ export class DeconstructionScheduler {
     }
 
     private ensureLlmEnhancer(): void {
+        // 设置面板关闭 LLM 后必须立即清空：旧实现只在首次创建时判断，
+        // 本会话后续维度仍会持有旧增强器继续调用（用户以为已关，实际还在计费）。
+        if (!this.isLlmEnhancementEnabled()) {
+            if (this.llmEnhancer) {
+                log.info('[DeconstructionScheduler] LLM 增强已关闭，清空增强器');
+                this.setLlmEnhancer(null);
+            }
+            return;
+        }
         if (this.llmEnhancer) return;
-        if (!this.isLlmEnhancementEnabled()) return;
         const caller = this.llmCallerGetter?.();
         const model = this.getDeconstructionEngineSettings().llmModel;
         if (!caller || !model) return;
@@ -3108,7 +3153,7 @@ export class DeconstructionScheduler {
         }
     }
 
-    private async vectorizeBook(bookId: string, bookName: string): Promise<void> {
+    private async vectorizeBook(bookId: string, bookName: string, signal?: AbortSignal): Promise<void> {
         if (!this.vectorStore || typeof this.vectorStore.addBookSamples !== 'function') {
             log.info('[DeconstructionScheduler] vectorStore 未配置，跳过向量化');
             return;
@@ -3190,9 +3235,12 @@ export class DeconstructionScheduler {
             throw new Error(`任务已${ownerTask.status === 'cancelled' ? '取消' : '失败'}，跳过向量化`);
         }
 
+        if (signal?.aborted) {
+            throw new Error('任务已取消，跳过向量化');
+        }
         // 重新拆解时替换整本书向量，避免新旧样本叠加导致索引膨胀
         if (typeof this.vectorStore.replaceBookSamples === 'function') {
-            await this.vectorStore.replaceBookSamples(bookId, bookName, samples);
+            await this.vectorStore.replaceBookSamples(bookId, bookName, samples, signal);
         } else {
             await this.vectorStore.addBookSamples(bookId, bookName, samples);
         }
