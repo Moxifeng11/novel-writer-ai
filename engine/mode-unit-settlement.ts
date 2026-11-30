@@ -60,7 +60,8 @@ export async function settleModeUnit(
     const file = app.vault.getAbstractFileByPath(unitPath);
     if (file instanceof TFile) {
         await new ObsidianFrontmatter(app).processFrontmatter(file, fm => {
-            fm['status'] = 'settled';
+            // 部分失败不能把单元标成已结算，否则「下一未写单元」会跳过它
+            if (!detail.lightPartial) fm['status'] = 'settled';
             fm['settlement_at'] = settledAt;
             fm['settlement_mode'] = 'light';
             fm['settlement_updated'] = updated;
@@ -80,6 +81,7 @@ export async function settleModeUnit(
         'settlement_mode: light',
         `settlement_at: ${settledAt}`,
         `updated_entities: ${updated}`,
+        ...(detail.lightPartial ? ['settlement_partial: true'] : []),
         '---',
         '',
         `# ${unitName} · 单元结算`,

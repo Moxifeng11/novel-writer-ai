@@ -852,8 +852,14 @@ export class UnitWriterController {
                 this.ctx.mode,
                 body,
             );
-            showSuccessNotice(t('fullwriter.uw.settled', { unit: this.ctx.unitName, count: result.updated }), { timeout: 5000 });
-            this.setAiStatus(t('fullwriter.uw.settledStatus', { path: result.reportPath }));
+            if (result.detail.lightPartial) {
+                // 部分失败不能报成功，单元 status 也保持未结算，便于重跑
+                showWarningNotice(t('fullwriter.uw.settledPartial', { unit: this.ctx.unitName }), { timeout: 8000 });
+                this.setAiStatus(t('fullwriter.uw.settledPartialStatus', { path: result.reportPath }));
+            } else {
+                showSuccessNotice(t('fullwriter.uw.settled', { unit: this.ctx.unitName, count: result.updated }), { timeout: 5000 });
+                this.setAiStatus(t('fullwriter.uw.settledStatus', { path: result.reportPath }));
+            }
             this.updateHeaderMeta();
         } catch (e) {
             showErrorNotice(e instanceof Error ? e.message : String(e), { title: t('fullwriter.uw.settleFailedTitle'), timeout: 8000 });

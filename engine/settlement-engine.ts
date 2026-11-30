@@ -523,10 +523,13 @@ export class SettlementEngine {
             bodyFile = bodyCandidate instanceof TFile ? bodyCandidate : null;
         }
         if (bodyFile) {
+            // 前面实体/伏笔写入已有失败时，本次轻结算不能把正文标成 settled：
+            // 否则自动链路会把章节当已完成并跳过重跑。
+            const hasPreBodyFailure = lightFailures.entities.length > 0 || lightFailures.foreshadow;
             try {
                 await withWriteLock(bodyFile.path, () =>
                     this.getFrontmatter().processFrontmatter(bodyFile, (fmObj: FrontMatter) => {
-                        fmObj['status'] = 'settled';
+                        if (!hasPreBodyFailure) fmObj['status'] = 'settled';
                         if (uniqueChars.length > 0 && !fmObj['涉及人物']) {
                             fmObj['涉及人物'] = uniqueChars;
                         }

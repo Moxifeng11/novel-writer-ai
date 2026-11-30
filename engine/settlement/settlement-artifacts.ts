@@ -23,6 +23,8 @@ export interface SettlementTableResult {
     settlementPartial?: boolean;
     /** 回滚终态之后的附加写入失败（关系/承诺/角色弧线）；存在即不得写「已完成」产物 */
     partialFailure?: string[];
+    /** 轻结算部分失败（实体/伏笔/正文回写）；存在即不得写「已完成」结算表/快照 */
+    lightPartial?: boolean;
 }
 
 /**

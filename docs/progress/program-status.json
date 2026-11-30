@@ -6,7 +6,7 @@
     "version": "4.97.5",
     "tests": {
       "files": 1086,
-      "cases": 11210
+      "cases": 11214
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-30",
+      "group": "G7",
+      "summary": "第 154 轮（P2 专项）：知识库详情补齐 commercial/readability 两维（加载/Tab/环图/颜色），BookBasicInfo 新增 breakdownStartedAt/breakdownDimensions/failedDimensions 并随任务终态落盘；失败维度环图显示 0%、Tab/概览横幅标注旧报告，getDimensionStatus 返回 failed；主视图概览补 8 维与失败态。轻结算部分失败不再写 settled，协调器跳过结算表/快照（阻止 markBodySettled 反写），章节弹窗不再弹成功并记 failed，单元结算保留未结算状态并警告。API 超时/流中断改 resolveUiMessage 本地化。章节解析支持中文数字/第0章/第0起始区间，区间拒绝卷号/年份/番外；章节进度支持中文与第0章并正确给出下一章；project-utils 扫描支持中文正文名。批量建节数量夹紧上限、按任意合法单元名去重、运行中禁止重复提交/切项目；续写自动建章在任何 await 前置 running。验证：全量 1086 文件 / 11214 用例；preflight EXIT=0。",
+      "evidence": "ui/knowledge-detail-modal.ts + ui/views/book-detail-renderer.ts + services/knowledge-base-manager.ts + engine/deconstruction-scheduler.ts + engine/settlement-engine.ts + engine/settlement/settlement-coordinator.ts + engine/settlement/settlement-artifacts.ts + ui/chapter-settlement-modal.ts + engine/mode-unit-settlement.ts + ui/full-writer/unit-writer-controller.ts + engine/ai-api-client.ts + engine/ai-api-stream.ts + shared/chapter-ref.ts + shared/chapter-progress.ts + ui/project-utils.ts + ui/batch-create-modal.ts + ui/continue-chapters-modal.ts + styles-src/27-knowledge-base.css + styles-src/29-knowledge-detail-modal.css + tests/unit/services/knowledge-base-integrity.test.ts + tests/unit/engine/settle-light-failures.test.ts + tests/unit/shared/chapter-ref.test.ts + tests/unit/shared/chapter-progress.test.ts + tests/unit/shared/chapter-progress-unit-label.test.ts"
+    },
     {
       "date": "2026-11-30",
       "group": "G7",

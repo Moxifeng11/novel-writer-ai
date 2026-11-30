@@ -34,7 +34,23 @@ describe('chapter-progress — 章节完成度判定（BUG 回归）', () => {
     it('章号解析', () => {
         expect(chapterNumber('第12章')).toBe(12);
         expect(chapterNumber('第 300 章')).toBe(300);
+        expect(chapterNumber('第十二章')).toBe(12);
         expect(chapterNumber('楔子')).toBe(0);
+    });
+
+    it('中文章号/第0章已写时给出正确下一章', () => {
+        const chinese = summarizeChapterProgress([
+            { chapter: '第一章', status: 'written', hasBody: true, size: 12000 },
+            { chapter: '第二章', status: 'pending', hasBody: true, size: 287 },
+        ]);
+        expect(chinese.latestWrittenChapter).toBe('第一章');
+        expect(chinese.nextChapterToWrite).toBe('第2章');
+
+        const zero = summarizeChapterProgress([
+            { chapter: '第0章', status: 'settled', hasBody: true, size: 12000 },
+        ]);
+        expect(zero.latestWrittenChapter).toBe('第0章');
+        expect(zero.nextChapterToWrite).toBe('第1章');
     });
 
     it('400 个骨架 + 1 章已写：进度是 1/400，最新已写第1章，下一章第2章', () => {

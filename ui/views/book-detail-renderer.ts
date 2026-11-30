@@ -755,6 +755,8 @@ export class BookDetailRenderer {
             { key: 'structure', label: t('bookDetail.overview.dimStructure'), data: this.deps.getStructureData() },
             { key: 'character', label: t('bookDetail.overview.dimCharacter'), data: this.deps.getCharacterData() },
             { key: 'foreshadow', label: t('bookDetail.overview.dimForeshadow'), data: this.deps.getForeshadowData() },
+            { key: 'commercial', label: t('bookDetail.overview.dimCommercial'), data: this.deps.getCommercialData() },
+            { key: 'readability', label: t('bookDetail.overview.dimReadability'), data: this.deps.getReadabilityData() },
         ];
 
         const activeTasks = this.deps.getDeconstructionScheduler()?.getActiveTasks() || [];
@@ -765,11 +767,14 @@ export class BookDetailRenderer {
 
         dimensions.forEach(dim => {
             const isCurrentStep = currentStepName === this.deps.getDimensionLabels()[dim.key];
-            // 三态：已完成 / 进行中 / 未开始 —— 状态走修饰类，不再拼内联样式
-            const state = dim.data ? 'done' : isCurrentStep ? 'active' : 'pending';
+            const isFailed = book.failedDimensions?.some(item => item.dimension === dim.key) === true;
+            // 空对象不能算完成；本次失败的维度即使有旧报告也必须显示失败
+            const hasData = !!dim.data && typeof dim.data === 'object' && Object.keys(dim.data).length > 0;
+            // 四态：已完成 / 进行中 / 本次失败 / 未开始 —— 状态走修饰类，不再拼内联样式
+            const state = isFailed ? 'failed' : hasData ? 'done' : isCurrentStep ? 'active' : 'pending';
             const item = dimGrid.createDiv({ cls: `nw-kb-detail-dim nw-kb-detail-dim--${state}` });
             item.createDiv({
-                text: dim.data ? '✓' : isCurrentStep ? '⏳' : '○',
+                text: isFailed ? '!' : hasData ? '✓' : isCurrentStep ? '⏳' : '○',
                 cls: 'nw-kb-detail-dim-icon',
             });
             item.createDiv({ text: dim.label, cls: 'nw-kb-detail-dim-label' });

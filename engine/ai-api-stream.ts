@@ -15,6 +15,7 @@ import {
     NOTICE_ERROR,
 } from '@/shared/thresholds';
 import { abortableDelay } from '@/shared/abortable';
+import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
 import { calculateTokenBudget } from '@/shared/token-estimator';
 import { ensureLocalModelCapability } from '@/services/local-model-probe';
 import { recordBudgetSnapshot } from '@/shared/budget-telemetry';
@@ -503,13 +504,21 @@ export async function callAIStream(
                             log.warn(`[AiApiStream] ${currentModel} interrupted after partial content; no automatic retry: ${msg}`);
                             return {
                                 content: attemptContent,
-                                error: `Stream interrupted after ${attemptContent.length} characters; automatic retry was stopped to avoid duplicate billing: ${msg}`,
+                                error: resolveUiMessage(uiMessage(
+                                    'engineMsg.api.streamInterrupted',
+                                    '',
+                                    { chars: attemptContent.length, detail: msg },
+                                )),
                             };
                         }
                         if (attemptTimedOut) {
                             return {
                                 content: '',
-                                error: `Request timed out (model ${currentModel}); result unknown and automatic retry was stopped to avoid duplicate billing`,
+                                error: resolveUiMessage(uiMessage(
+                                    'engineMsg.api.timeoutUnknown',
+                                    '',
+                                    { model: currentModel },
+                                )),
                             };
                         }
                         if (host.shouldFallback(error, undefined, fallbackModels.length > triedModels.length)) {
@@ -1007,7 +1016,11 @@ async function* nativeStreamIterator(
                     if (attemptTimedOut) {
                         return {
                             content: '',
-                            error: `Request timed out (model ${currentModel}); result unknown and automatic retry was stopped to avoid duplicate billing`,
+                            error: resolveUiMessage(uiMessage(
+                                'engineMsg.api.timeoutUnknown',
+                                '',
+                                { model: currentModel },
+                            )),
                         };
                     }
 

@@ -820,7 +820,10 @@ export class DeconstructionScheduler {
         };
 
         this.tasks.set(taskId, task);
-        await this.knowledgeBaseManager.setBreakdownStatus(bookId, 'processing', 0);
+        await this.knowledgeBaseManager.setBreakdownStatus(bookId, 'processing', 0, undefined, {
+            startedAt: task.createdAt,
+            dimensions: task.dimensions,
+        });
         this.queue.push(taskId);
 
         const emitter = new ProgressEmitter(taskId, `《${task.bookName}》拆解`);
@@ -1551,7 +1554,11 @@ export class DeconstructionScheduler {
                         message: `《${task.bookName}》${outcome.message}`,
                     });
                     this.flushProgressPersist(task.bookId);
-                    await this.knowledgeBaseManager.setBreakdownStatus(task.bookId, 'failed', outcome.progress, outcome.errorSummary);
+                    await this.knowledgeBaseManager.setBreakdownStatus(task.bookId, 'failed', outcome.progress, outcome.errorSummary, {
+                        startedAt: task.startedAt ?? task.createdAt,
+                        dimensions: task.dimensions,
+                        failedDimensions,
+                    });
                     log.warn(`[DeconstructionScheduler] 《${task.bookName}》${outcome.message}`);
                     return;
                 }
@@ -1575,7 +1582,11 @@ export class DeconstructionScheduler {
                 });
 
                 this.flushProgressPersist(task.bookId);
-                await this.knowledgeBaseManager.setBreakdownStatus(task.bookId, 'completed', 100);
+                await this.knowledgeBaseManager.setBreakdownStatus(task.bookId, 'completed', 100, undefined, {
+                    startedAt: task.startedAt ?? task.createdAt,
+                    dimensions: task.dimensions,
+                    failedDimensions: [],
+                });
             
                 let finishLog = `## 拆解完成\n\n`;
                 finishLog += `质量档位: ${qualityLevelLabels[effectiveLevel]}\n`;
@@ -1675,7 +1686,11 @@ export class DeconstructionScheduler {
                     });
 
                     this.flushProgressPersist(task.bookId);
-                    await this.knowledgeBaseManager.setBreakdownStatus(task.bookId, 'failed', task.progress, task.error);
+                    await this.knowledgeBaseManager.setBreakdownStatus(task.bookId, 'failed', task.progress, task.error, {
+                        startedAt: task.startedAt ?? task.createdAt,
+                        dimensions: task.dimensions,
+                        failedDimensions: task.failedDimensions ?? [],
+                    });
                     await this.appendBreakdownLog(task.bookName, `## 拆解失败\n\n错误: ${task.error}\n\n`, task.bookId);
 
                     for (const cb of this.failedCallbacks) {
@@ -3043,7 +3058,11 @@ export class DeconstructionScheduler {
         }
         // 更新书籍状态为 interrupted
         this.flushProgressPersist(bookId);
-        await this.knowledgeBaseManager.setBreakdownStatus(bookId, 'interrupted', task?.progress);
+        await this.knowledgeBaseManager.setBreakdownStatus(bookId, 'interrupted', task?.progress, undefined, {
+            startedAt: task?.startedAt ?? task?.createdAt,
+            dimensions: task?.dimensions,
+            failedDimensions: task?.failedDimensions ?? [],
+        });
         // 通知用户
         new Notice(`⚠️ 拆解任务可能已中断，请检查或重新拆解`, 5000);
         // 触发进度更新

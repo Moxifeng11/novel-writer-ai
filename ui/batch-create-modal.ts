@@ -13,6 +13,7 @@ import { writeVaultText } from '@/shared/file-system-port';
 import { getProjectMeta } from './project-utils';
 import { showSuccessNotice, showWarningNotice } from './components/notice-helpers';
 import { getCreationModeLabel, type CreationMode } from '@/shared/creation-mode';
+import { t } from '@/i18n';
 import { STEP_KEYS } from '@/shared/step-keys';
 import {
     buildScriptUnitSkeleton,
@@ -126,7 +127,7 @@ export class BatchCreateModal extends Modal {
                 modeCountInput.value = String(this.modeUnitCount);
                 modeHint.setText(`${meta.creationModeLabel}：将创建 ${this.modeUnitCount} ${this.modeUnitLabel}骨架，不依赖分卷大纲。`);
                 createButton.textContent = `创建 ${this.modeUnitCount} ${this.modeUnitLabel}骨架`;
-                createButton.disabled = false;
+                createButton.disabled = this.running;
                 return;
             }
             createButton.textContent = '批量创建全部卷章节';
@@ -173,7 +174,7 @@ export class BatchCreateModal extends Modal {
                 for (const issue of errors) errEl.createDiv({ text: `· ${issue.message}` });
             }
 
-            createButton.disabled = plan.volumes.length === 0 || hasBlockingIssues(plan);
+            createButton.disabled = this.running || plan.volumes.length === 0 || hasBlockingIssues(plan);
         };
 
         const populateProjects = async (): Promise<void> => {
@@ -198,20 +199,28 @@ export class BatchCreateModal extends Modal {
             if (this.preferredProject && projects.includes(this.preferredProject)) {
                 projectSelect.value = this.preferredProject;
             }
-            projectSelect.onchange = () => { void loadPlan(); };
+            projectSelect.onchange = () => {
+                if (this.running) return;
+                void loadPlan();
+            };
             await loadPlan();
         };
 
         modeCountInput.onchange = () => {
-            const n = parseInt(modeCountInput.value, 10);
-            if (Number.isFinite(n) && n > 0) {
-                this.modeUnitCount = n;
-                createButton.textContent = `创建 ${n} ${this.modeUnitLabel}骨架`;
-                modeHint.setText(`${getCreationModeLabel(this.creationMode)}：将创建 ${n} ${this.modeUnitLabel}骨架，不依赖分卷大纲。`);
-            }
+            const raw = parseInt(modeCountInput.value, 10);
+            const max = parseInt(modeCountInput.max, 10) || (this.creationMode === 'script' ? 120 : 40);
+            if (!Number.isFinite(raw)) return;
+            // HTML max 不拦非表单提交；这里夹紧并回写，避免一次创建数千单元
+            const n = Math.max(1, Math.min(max, raw));
+            if (n !== raw) new Notice(t('batchCreateModal.countClamped', { count: n, max }), 5000);
+            modeCountInput.value = String(n);
+            this.modeUnitCount = n;
+            createButton.textContent = `创建 ${n} ${this.modeUnitLabel}骨架`;
+            modeHint.setText(`${getCreationModeLabel(this.creationMode)}：将创建 ${n} ${this.modeUnitLabel}骨架，不依赖分卷大纲。`);
         };
 
         createButton.onclick = async () => {
+            if (this.running) return;
             const project = projectSelect.value;
             if (!project) return;
             const plan: VolumePlanParseResult = this.creationMode === 'long'
@@ -264,10 +273,20 @@ export class BatchCreateModal extends Modal {
             const dir = modeBodyDir(project, mode);
             if (!(await this.app.vault.adapter.exists(dir))) await this.app.vault.adapter.mkdir(dir);
 
+            // 已存在单元可能带标题/非零填充（第2节.md、第02节 开端.md），
+            // 只比对规范名会新建同号文件，导致列表出现两个「第2节」。
+            const unitNamePattern = new RegExp(`^\\u7b2c0*(\\d+)${unit}(?:[\\s_].*)?\\.md$`);
+            const existingNumbers = new Set<number>();
+            for (const file of this.app.vault.getFiles()) {
+                if (!file.path.startsWith(`${dir}/`)) continue;
+                const match = file.name.match(unitNamePattern);
+                if (match) existingNumbers.add(parseInt(match[1], 10));
+            }
+
             for (let n = 1; n <= total; n++) {
                 const path = `${dir}/${modeUnitFileName(mode, n)}`;
                 try {
-                    if (await this.app.vault.adapter.exists(path)) {
+                    if (existingNumbers.has(n) || await this.app.vault.adapter.exists(path)) {
                         written.push({ label: `第${n}${unit}`, path });
                         continue;
                     }

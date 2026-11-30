@@ -14,6 +14,10 @@ describe('chapter-ref — 单章解析', () => {
         expect(chapterNumber('第一百零八章')).toBe(108);
         expect(chapterNumber('第3节')).toBe(3);
         expect(chapterNumber('12')).toBe(12);
+        // 0 是合法章号（第0章/序章映射）
+        expect(chapterNumber('第0章')).toBe(0);
+        expect(chapterNumber('第零章')).toBe(0);
+        expect(chapterNumber(0)).toBe(0);
     });
 
     it('无法解析时保留原文，不抛错', () => {
@@ -45,6 +49,18 @@ describe('chapter-ref — 区间与多章', () => {
     it('单章与待定', () => {
         expect(parseChapterRange('第6章').nums).toEqual([6]);
         expect(parseChapterRange('待定').nums).toEqual([]);
+    });
+
+    it('番外/卷号/年份区间不误当章号', () => {
+        expect(parseChapterRange('番外1').nums).toEqual([]);
+        expect(parseChapterRange('第2卷').nums).toEqual([]);
+        expect(parseChapterRange('2026-2028').nums).toEqual([]);
+    });
+
+    it('第0章与 0 起始区间', () => {
+        expect(parseChapterRange('第0章').nums).toEqual([0]);
+        expect(parseChapterRange('第零章').nums).toEqual([0]);
+        expect(parseChapterRange('第0-5章').nums).toEqual([0, 1, 2, 3, 4, 5]);
     });
 
     it('异常大区间被夹到安全上限', () => {

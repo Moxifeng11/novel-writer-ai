@@ -90,7 +90,12 @@ export interface BookBasicInfo {
     breakdownStatus: BreakdownStatus;
     breakdownProgress?: number;
     breakdownError?: string;
-    /** 向量化状态；旧数据无此字段视为未知（pending） */
+    /** 最近一次拆解开始时间（用于判断旧报告是否陈旧） */
+    breakdownStartedAt?: number;
+    /** 最近一次拆解实际请求的维度（环图分母/未请求维度判定） */
+    breakdownDimensions?: BreakdownDimension[];
+    /** 最近一次拆解失败的维度（旧报告存在也不能显示 100%） */
+    failedDimensions?: Array<{ dimension: BreakdownDimension; error: string }>;
     vectorStatus?: VectorStatus;
     /** 向量化失败原因，成功后清空 */
     vectorError?: string;
@@ -979,9 +984,20 @@ export class KnowledgeBaseManager {
      * @param status - 状态
      * @param progress - 参数
      * @param error - 参数
+     * @param meta - 运行元数据（开始时间/请求维度/失败维度，用于 UI 判定陈旧与失败）
      * @returns 无
      */
-    async setBreakdownStatus(bookId: string, status: BreakdownStatus, progress?: number, error?: string): Promise<void> {
+    async setBreakdownStatus(
+        bookId: string,
+        status: BreakdownStatus,
+        progress?: number,
+        error?: string,
+        meta?: {
+            startedAt?: number;
+            dimensions?: BreakdownDimension[];
+            failedDimensions?: Array<{ dimension: BreakdownDimension; error: string }>;
+        },
+    ): Promise<void> {
         const book = this.books.get(bookId);
         if (!book) return;
 
@@ -989,6 +1005,22 @@ export class KnowledgeBaseManager {
         book.updatedAt = Date.now();
         if (progress !== undefined) {
             book.breakdownProgress = progress;
+        }
+        if (status === 'processing') {
+            // 进度心跳也会调 processing；只有带 startedAt 的“新任务”才重置运行元数据
+            if (meta?.startedAt !== undefined) {
+                book.breakdownStartedAt = meta.startedAt;
+                book.failedDimensions = [];
+                book.breakdownError = undefined;
+            }
+            if (meta?.dimensions) book.breakdownDimensions = [...meta.dimensions];
+        } else if (status === 'failed' || status === 'interrupted') {
+            if (meta?.startedAt !== undefined) book.breakdownStartedAt = meta.startedAt;
+            if (meta?.dimensions) book.breakdownDimensions = [...meta.dimensions];
+            if (meta?.failedDimensions) book.failedDimensions = meta.failedDimensions.map(item => ({ ...item }));
+        } else if (status === 'completed' || status === 'pending') {
+            book.failedDimensions = [];
+            book.breakdownError = undefined;
         }
         if (error !== undefined) {
             book.breakdownError = error;
@@ -1086,6 +1118,9 @@ export class KnowledgeBaseManager {
                 breakdownStatus: book.breakdownStatus,
                 breakdownProgress: book.breakdownProgress,
                 breakdownError: book.breakdownError,
+                breakdownStartedAt: book.breakdownStartedAt,
+                breakdownDimensions: book.breakdownDimensions,
+                failedDimensions: book.failedDimensions,
                 // 向量化状态与失败原因必须落盘：重建索引后列表徽标要能还原
                 vectorStatus: book.vectorStatus,
                 vectorError: book.vectorError,
@@ -1227,9 +1262,13 @@ export class KnowledgeBaseManager {
             readability: 'missing',
         };
 
+        const failed = new Set((book.failedDimensions ?? []).map(item => item.dimension));
         for (const dimension of dimensions) {
             const content = await this.readDimensionFile(bookId, book.name, dimension);
-            if (content !== null && content.length > 100) {
+            if (failed.has(dimension)) {
+                // 本次失败的维度即使旧报告还在，也不能让重拆弹窗当成已完成
+                status[dimension] = 'failed';
+            } else if (content !== null && content.length > 100) {
                 status[dimension] = 'completed';
             } else {
                 status[dimension] = 'missing';

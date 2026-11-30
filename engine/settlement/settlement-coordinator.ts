@@ -87,6 +87,12 @@ export async function writeSettlementArtifacts(
         report.warnings.push('结算回滚不完整（settlement_partial），本次未写结算表/快照/总览');
         return report;
     }
+    // 轻结算部分失败：实体/伏笔/正文回写没全成，不能写「已完成」表/快照，
+    // 更不能经 writeSettlementTable → markBodySettled 把正文重新标成 settled。
+    if (input.mode === 'light' && input.result.lightPartial) {
+        report.warnings.push('轻量结算部分失败，本次未写结算表/快照；重跑轻量结算补齐');
+        return report;
+    }
     // D3-7：回滚终态之后的关系/承诺/角色弧线失败无法回滚，但也不能把本章显示成「已完成」
     if (input.result.partialFailure?.length) {
         report.warnings.push(

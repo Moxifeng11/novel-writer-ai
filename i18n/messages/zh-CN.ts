@@ -4166,6 +4166,12 @@ export const zhCN: MessageTree = {
             listSep: '、',
         },
     },
+    batchCreateModal: {
+        countClamped: '数量已限制为 {count}（上限 {max}）',
+    },
+    chapterSettlement: {
+        lightPartialLedger: '轻量结算部分失败（实体/伏笔/正文回写）',
+    },
     projectName: {
         empty: '项目名不能为空',
         tooShort: '项目名至少 2 个字符',
@@ -5022,6 +5028,8 @@ export const zhCN: MessageTree = {
             settleEngineNotInit: '结算引擎未初始化，请重启插件后再试',
             settled: '{unit} 已结算（更新 {count} 个实体）',
             settledStatus: '已结算：{path}',
+            settledPartial: '{unit} 部分更新失败，未标记已结算；可直接重跑结算修复',
+            settledPartialStatus: '部分结算：{path}',
             settleFailedTitle: '单元结算失败',
             bodyStillEmpty: '正文还是空的',
             rearranged: '已应用自然段重排',
@@ -6840,6 +6848,8 @@ export const zhCN: MessageTree = {
             dimStructure: "结构拆解",
             dimCharacter: "人设提取",
             dimForeshadow: "伏笔梳理",
+            dimCommercial: "商业分析",
+            dimReadability: "可读性",
         },
         genre: {
             info: "分类信息",
@@ -6958,6 +6968,11 @@ export const zhCN: MessageTree = {
         },
     },
     knowledgeDetail: {
+        stale: {
+            failedDimension: '本次拆解「{dimension}」失败：{reason}。以下内容来自上次报告，仅供参考。',
+            failedList: '本次拆解有失败维度：{dimensions}。对应维度显示 0%，旧报告仅供参考。',
+            failedUnknown: '上次拆解未完整完成，报告可能为旧数据；可重新拆解补齐。',
+        },
         techCat: {
             emotion: "情感",
             structure: "结构",

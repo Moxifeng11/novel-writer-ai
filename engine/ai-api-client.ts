@@ -28,6 +28,7 @@ import { currentUsageScope, getUsageLedger } from '@/services/usage-ledger';
 import { estimateCostYuan, lookupModelPricingWithSource } from '@/shared/model-pricing';
 import { buildAuthHeaders, buildChatRequestBody, normalizeApiFormat, parseChatResponse, resolveRequestUrl, type ApiFormat } from '@/shared/api-format';
 import { abortableDelay } from '@/shared/abortable';
+import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
 import { createLogger } from '@/shared/logger';
 import { resolveProviderApiKey } from '@/shared/ai-credentials';
 import { clearPetActivity, markPetActivity } from '@/shared/pet-activity';
@@ -959,7 +960,11 @@ export class AIApiClient {
                         // 会再打一整份 prompt；返回明确超时错误，由用户决定是否重试。
                         return {
                             content: '',
-                            error: `Request timed out (model ${currentModel}); result unknown and automatic retry was stopped to avoid duplicate billing`,
+                            error: resolveUiMessage(uiMessage(
+                                'engineMsg.api.timeoutUnknown',
+                                '',
+                                { model: currentModel },
+                            )),
                         };
                     }
                     if (this.isUnreachableError(error)) {

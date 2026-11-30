@@ -162,6 +162,39 @@ describe('KnowledgeBaseManager.init — 索引损坏不得清空知识库', () =
     });
 });
 
+describe('KnowledgeBaseManager.setBreakdownStatus — 失败维度/开始时间落盘', () => {
+    it('failed 写入 failedDimensions/startedAt，completed 清空', async () => {
+        const fs = new FakeFileSystem();
+        const manager = makeManager(fs);
+        fs.files.set(kbIndexFile(), indexContent([{
+            id: 'id-书丙', name: '书丙', themeTags: [], techniqueTags: [], customTags: [],
+            createdAt: 1, updatedAt: 1, breakdownStatus: 'pending',
+        }]));
+        await manager.init();
+
+        await manager.setBreakdownStatus('id-书丙', 'failed', 40, '部分失败', {
+            startedAt: 123,
+            dimensions: ['style', 'commercial'],
+            failedDimensions: [{ dimension: 'style', error: 'boom' }],
+        });
+
+        let book = await manager.getBook('id-书丙');
+        expect(book?.breakdownStartedAt).toBe(123);
+        expect(book?.breakdownDimensions).toEqual(['style', 'commercial']);
+        expect(book?.failedDimensions).toEqual([{ dimension: 'style', error: 'boom' }]);
+        // 重新加载基本信息仍保留（索引重建/重启后 UI 能判陈旧）
+        const raw = fs.files.get(kbBookBasicInfoFile('书丙'))!.match(/^---\n([\s\S]*?)\n---/)![1];
+        const saved = JSON.parse(raw);
+        expect(saved.failedDimensions).toEqual([{ dimension: 'style', error: 'boom' }]);
+        expect(saved.breakdownStartedAt).toBe(123);
+
+        await manager.setBreakdownStatus('id-书丙', 'completed', 100);
+        book = await manager.getBook('id-书丙');
+        expect(book?.failedDimensions).toEqual([]);
+        
+    });
+});
+
 describe('KnowledgeBaseManager.saveBookInfo — 重建后状态不丢', () => {
     it('向量状态/简介/分类推荐都会写进基本信息.md', async () => {
         const fs = new FakeFileSystem();

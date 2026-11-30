@@ -10,8 +10,9 @@ describe('chapter-progress — 单元号解析（节/集/回/幕）', () => {
         expect(chapterNumber('第2幕')).toBe(2);
     });
 
-    it('中文数字与其它文本返回 0', () => {
-        expect(chapterNumber('第三章')).toBe(0);
+    it('中文数字可解析，非章节文本返回 0', () => {
+        expect(chapterNumber('第三章')).toBe(3);
+        expect(chapterNumber('第零章')).toBe(0);
         expect(chapterNumber('楔子')).toBe(0);
         expect(chapterNumber('')).toBe(0);
     });

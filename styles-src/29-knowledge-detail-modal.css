@@ -900,6 +900,17 @@
     color: var(--text-warning, var(--nw-warning));
 }
 
+.nw-scope .nw-kd-stale-banner {
+    margin: 12px 0;
+    padding: 10px 12px;
+    border-left: 3px solid var(--nw-warning, #f59e0b);
+    border-radius: 4px;
+    background: var(--background-modifier-warning, rgba(245, 158, 11, 0.12));
+    color: var(--text-normal);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
 .nw-scope .nw-kd-start-btn {
     margin-top: 16px;
     padding: 8px 20px;

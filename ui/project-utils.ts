@@ -211,7 +211,8 @@ function buildChapterEntries(app: App, project: string, files: TFile[], folders:
     );
 
     const chaptersData = candidateFiles.map(file => {
-        const chapMatch = file.path.match(/(第\d+章)/);
+        // 手工/导入的中文章号文件（第一章_正文.md）也要能被章节列表识别
+        const chapMatch = file.path.match(/(第[0-9零〇一二两三四五六七八九十百千]+章)/);
         // v4.0：正文位于 正文/第N卷/，用统一工具提取卷名
         const volName = extractVolumeFromPath(file.path);
         if (!chapMatch) return null;
@@ -247,7 +248,7 @@ function buildChapterEntries(app: App, project: string, files: TFile[], folders:
     // 骨架章节：只建了 步骤结果/第N卷/第M章 目录、尚未写正文的章
     // 去重键沿用章名（全书连续章号），正文优先于骨架。
     const escapedProject = project.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const skeletonRe = new RegExp(`^${escapedProject}/03-大纲与章节/步骤结果/(第\\d+卷)/(第\\d+章)$`);
+    const skeletonRe = new RegExp(`^${escapedProject}/03-大纲与章节/步骤结果/(第\\d+卷)/(第[0-9零〇一二两三四五六七八九十百千]+章)$`);
     for (const entry of folders) {
         const match = entry.path.match(skeletonRe);
         if (!match) continue;

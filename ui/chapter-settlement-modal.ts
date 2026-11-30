@@ -1,5 +1,6 @@
 import { App, Modal, TFile, TFolder } from 'obsidian';
 import { isChapterSettledText } from '@/shared/chapter-status';
+import { t } from '@/i18n';
 import { buildSettlementTable } from '@/engine/settlement/settlement-artifacts';
 import { SUBDIR_STEP_ROOT, pjNarrativeOverview } from '@/shared/paths';
 import { ObsidianFrontmatter, writeVaultText, ObsidianFileSystem } from '@/shared/file-system-port';
@@ -259,15 +260,25 @@ export class ChapterSettlementModal extends Modal {
             target.chapName,
             bodyText
         );
-        getExecutionLedger().recordCompleted({
+        const ledgerInput = {
             // 轻结算不是独立命令，只是执行账本里的动作标签，故不复用 CommandIds
             commandId: 'novel-writer-chapter-settlement-light',
             project: target.project,
-            source: 'ui',
+            source: 'ui' as const,
             label: `${target.chapName} 轻量结算`,
-            detail: '无分析报告，基于正文 frontmatter 的轻量结算',
-            settlement: summarizeSettlement(lightResult),
-        });
+        };
+        if (lightResult.lightPartial) {
+            getExecutionLedger().recordFailed({
+                ...ledgerInput,
+                failure: t('chapterSettlement.lightPartialLedger'),
+            });
+        } else {
+            getExecutionLedger().recordCompleted({
+                ...ledgerInput,
+                detail: '无分析报告，基于正文 frontmatter 的轻量结算',
+                settlement: summarizeSettlement(lightResult),
+            });
+        }
 
         const lightTable = this.buildLightSummary(target, wordCount, excerpt, trimmed.length > 240, lightResult);
         const lightReport = await writeSettlementArtifacts({
@@ -293,6 +304,9 @@ export class ChapterSettlementModal extends Modal {
                 f.bodyFrontmatter ? '正文状态' : '',
             ].filter(Boolean);
             showWarningNotice(`部分更新失败：${parts.join('、')}；轻结算幂等，可直接重跑修复`, { title: '轻量结算部分完成', timeout: 10000 });
+            // 部分失败不能同时弹「完成」成功提示，也不能把正文当已结算
+            await this.refreshWorkspaceAndClose();
+            return;
         }
         showSuccessNotice(`基于正文 frontmatter 更新${totalUpdated}项实体状态；补跑分析报告后可执行完整结算`, { title: '轻量结算完成', timeout: 8000 });
         await this.refreshWorkspaceAndClose();

@@ -176,6 +176,9 @@ describe('settleLight — 失败聚合可见性', () => {
         // 甲未被写入
         const { fm: fmA } = parseFm(h.files.get(CHAR_A)!);
         expect(fmA['entity_last_seen_at']).toBeUndefined();
+        // 部分失败不得把正文标成 settled（否则自动链路会跳过重跑）
+        const { fm: bodyFm } = parseFm(h.files.get(BODY_PATH)!);
+        expect(bodyFm['status']).toBe('written');
     });
 
     it('重跑即修复：第二次不再失败时 lightPartial 消失且写入幂等', async () => {
@@ -195,6 +198,9 @@ describe('settleLight — 失败聚合可见性', () => {
         const { fm } = parseFm(h.files.get(CHAR_A)!);
         expect(fm['entity_status']).toBe('active');
         expect(fm['entity_last_seen_at']).toBe(CHAP_NAME);
+        // 重跑成功后才允许标记已结算
+        const { fm: bodyFm } = parseFm(h.files.get(BODY_PATH)!);
+        expect(bodyFm['status']).toBe('settled');
         // 无失败时不应携带失败字段
         expect(second.lightFailures).toBeUndefined();
     });

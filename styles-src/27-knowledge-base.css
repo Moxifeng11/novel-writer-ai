@@ -639,6 +639,20 @@ input.nw-kb-search-input {
     color: var(--text-normal);
 }
 
+.nw-kb-detail-dim--failed {
+    background: color-mix(in srgb, var(--nw-warning) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--nw-warning) 35%, transparent);
+}
+
+.nw-kb-detail-dim--failed .nw-kb-detail-dim-icon {
+    color: var(--nw-warning);
+}
+
+.nw-kb-detail-dim--failed .nw-kb-detail-dim-label {
+    color: var(--nw-warning);
+    font-weight: 500;
+}
+
 .nw-kb-detail-dim--active {
     background: color-mix(in srgb, var(--nw-info) 10%, transparent);
     border: 1px solid color-mix(in srgb, var(--nw-info) 30%, transparent);

@@ -13,6 +13,7 @@
  */
 
 import { isChapterWrittenRecord, SKELETON_BYTE_THRESHOLD as CANONICAL_SKELETON_BYTE_THRESHOLD } from './chapter-status';
+import { chapterNumber as parseChapterNumber } from './chapter-ref';
 
 /** 骨架文件体量上限（字节）。模板骨架约 287 字节，真实章节普遍 > 2KB */
 export const SKELETON_BYTE_THRESHOLD = CANONICAL_SKELETON_BYTE_THRESHOLD;
@@ -73,8 +74,8 @@ export function isChapterWritten(status: string, hasBody: boolean, size: number)
  * @returns 数值结果
  */
 export function chapterNumber(chapter: string): number {
-    const matched = String(chapter || '').match(/第\s*(\d+)\s*[章节集回幕]/);
-    return matched ? parseInt(matched[1], 10) : 0;
+    // 与 chapter-ref 同口径：支持中文数字/第0章/节/集/回/幕；解析失败返回 0
+    return parseChapterNumber(chapter) ?? 0;
 }
 
 /**
@@ -99,7 +100,7 @@ export function summarizeChapterProgress(
     const byStatus: Record<string, number> = {};
     let written = 0;
     let skeletons = 0;
-    let latestWrittenNum = 0;
+    let latestWrittenNum: number | null = null;
     let latestWrittenChapter = '';
     let maxChapterNum = 0;
 
@@ -108,12 +109,13 @@ export function summarizeChapterProgress(
         const statusKey = status === '' ? 'pending' : status;
         byStatus[statusKey] = (byStatus[statusKey] || 0) + 1;
 
-        const num = chapterNumber(entry.chapter);
-        if (num > maxChapterNum) maxChapterNum = num;
+        const num = parseChapterNumber(entry.chapter);
+        if (num !== null && num > maxChapterNum) maxChapterNum = num;
 
         if (isChapterWritten(entry.status, entry.hasBody, entry.size)) {
             written++;
-            if (num > latestWrittenNum) {
+            // 第0章也是合法已写章；用 null 表示「还没有」，不能拿 0 当哨兵
+            if (num !== null && (latestWrittenNum === null || num > latestWrittenNum)) {
                 latestWrittenNum = num;
                 latestWrittenChapter = entry.chapter;
             }
@@ -125,7 +127,7 @@ export function summarizeChapterProgress(
     // 规划章数：条目总数与最大章号取较大者（骨架缺失但有真实章节时不低估）
     const plannedChapters = Math.max(entries.length, maxChapterNum);
     const unitLabel = options.unitLabel || '章';
-    const nextChapterToWrite = latestWrittenNum > 0
+    const nextChapterToWrite = latestWrittenNum !== null
         ? `第${latestWrittenNum + 1}${unitLabel}`
         : `第1${unitLabel}`;
 

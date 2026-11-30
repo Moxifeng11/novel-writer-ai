@@ -4163,6 +4163,12 @@ export const enUS: MessageTree = {
             listSep: ", ",
         },
     },
+    batchCreateModal: {
+        countClamped: "Count was limited to {count} (maximum {max})",
+    },
+    chapterSettlement: {
+        lightPartialLedger: "Light settlement partially failed (entities/foreshadows/body status)",
+    },
     projectName: {
         empty: "Project name cannot be empty",
         tooShort: "Project name must be at least 2 characters",
@@ -5019,6 +5025,8 @@ export const enUS: MessageTree = {
             settleEngineNotInit: 'Settlement engine not initialized; restart the plugin and retry',
             settled: '{unit} settled ({count} entities updated)',
             settledStatus: 'Settled: {path}',
+            settledPartial: '{unit} partially updated and was not marked as settled; rerun settlement to fix',
+            settledPartialStatus: 'Partially settled: {path}',
             settleFailedTitle: 'Unit settlement failed',
             bodyStillEmpty: 'Body is still empty',
             rearranged: 'Paragraph rearrangement applied',
@@ -6837,6 +6845,8 @@ export const enUS: MessageTree = {
             dimStructure: "Structure analysis",
             dimCharacter: "Character extraction",
             dimForeshadow: "Foreshadowing",
+            dimCommercial: "Commercial analysis",
+            dimReadability: "Readability",
         },
         genre: {
             info: "Classification",
@@ -6955,6 +6965,11 @@ export const enUS: MessageTree = {
         },
     },
     knowledgeDetail: {
+        stale: {
+            failedDimension: '“{dimension}” failed in the latest breakdown: {reason}. The content below is from the previous report and is for reference only.',
+            failedList: 'Some dimensions failed in the latest breakdown: {dimensions}. They show 0%; old reports are for reference only.',
+            failedUnknown: 'The latest breakdown did not finish; reports may be stale. Re-run the breakdown to refresh.',
+        },
         techCat: {
             emotion: "Emotion",
             structure: "Structure",

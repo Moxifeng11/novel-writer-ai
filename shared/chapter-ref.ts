@@ -70,18 +70,19 @@ function parseChineseNumber(text: string): number | null {
  * @returns 章号；无法解析时为 null
  */
 export function chapterNumber(text: unknown): number | null {
-    if (typeof text === 'number') return Number.isFinite(text) && text > 0 ? Math.floor(text) : null;
+    if (typeof text === 'number') return Number.isFinite(text) && text >= 0 ? Math.floor(text) : null;
     const raw = String(text ?? '').trim();
     if (!raw) return null;
-    const arabic = /第\s*(\d+)\s*[章章节集回]/.exec(raw) ?? /^(\d+)$/.exec(raw);
+    const arabic = /第\s*(\d+)\s*[章章节集回幕]/.exec(raw) ?? /^(\d+)$/.exec(raw);
     if (arabic) {
         const num = Number(arabic[1]);
-        return Number.isFinite(num) && num > 0 ? num : null;
+        // 0 是合法章号（第0章/第0节/序章映射）
+        return Number.isFinite(num) && num >= 0 ? num : null;
     }
-    const chinese = /第\s*([零〇一二两三四五六七八九十百千]+)\s*[章章节集回]/.exec(raw);
+    const chinese = /第\s*([零〇一二两三四五六七八九十百千]+)\s*[章章节集回幕]/.exec(raw);
     if (chinese) {
         const num = parseChineseNumber(chinese[1]);
-        return num !== null && num > 0 ? num : null;
+        return num !== null && num >= 0 ? num : null;
     }
     return null;
 }
@@ -117,8 +118,12 @@ export function parseChapterRange(input: unknown): ChapterRange {
     if (!raw) return { start: null, end: null, nums: [], raw };
 
     const single = (text: string): number | null => chapterNumber(text);
-    // 支持 `第10-20章`、`第10章-第20章`、`第10章 至 第20章`
-    const rangeMatch = /第?\s*([0-9零〇一二两三四五六七八九十百千]+)\s*[章章节集回]?\s*[-~～至到]\s*第?\s*([0-9零〇一二两三四五六七八九十百千]+)\s*[章章节集回]?/.exec(raw);
+    // 支持 `第10-20章`、`第10章-第20章`、`第10章 至 第20章`。
+    // 没有「第」或章/节/集/回标记的纯数字区间（如年份 2026-2028）不能当章号。
+    const hasChapterMarker = /第|[章章节集回幕]/.test(raw);
+    const rangeMatch = hasChapterMarker
+        ? /第?\s*([0-9零〇一二两三四五六七八九十百千]+)\s*[章章节集回幕]?\s*[-~～至到]\s*第?\s*([0-9零〇一二两三四五六七八九十百千]+)\s*[章章节集回幕]?/.exec(raw)
+        : null;
     if (rangeMatch) {
         const start = toNumber(rangeMatch[1]);
         const end = toNumber(rangeMatch[2]);
@@ -156,7 +161,11 @@ export function parseChapterRange(input: unknown): ChapterRange {
  * @returns 数值或 null
  */
 function looseNumber(text: string): number | null {
-    const match = /(?:第\s*)?([0-9]+|[零〇一二两三四五六七八九十百千]+)\s*[章章节集回]?/.exec(text.trim());
+    const trimmed = text.trim();
+    // 卷/部/篇、番外、序章、楔子不是章号；不要从自由文本里抠数字
+    if (/[卷部篇]|番外|序章|楔子/.test(trimmed)) return null;
+    // 整段必须是「第N / N章 / 纯数字」，避免把年份、日期、页码当章号
+    const match = /^(?:第\s*)?([0-9]+|[零〇一二两三四五六七八九十百千]+)\s*[章章节集回幕]?$/.exec(trimmed);
     if (!match) return null;
     return toNumber(match[1]);
 }
@@ -170,10 +179,10 @@ function looseNumber(text: string): number | null {
 function toNumber(text: string): number | null {
     if (/^\d+$/.test(text)) {
         const num = Number(text);
-        return Number.isFinite(num) && num > 0 ? num : null;
+        return Number.isFinite(num) && num >= 0 ? num : null;
     }
     const num = parseChineseNumber(text);
-    return num !== null && num > 0 ? num : null;
+    return num !== null && num >= 0 ? num : null;
 }
 
 /**

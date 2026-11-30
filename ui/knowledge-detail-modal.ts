@@ -15,8 +15,11 @@ import {
     kbBookStructureBreakdownFile,
     kbBookCharacterExtractionFile,
     kbBookForeshadowDBFile,
+    kbBookCommercialAnalysisFile,
+    kbBookReadabilityAnalysisFile,
     kbBookDir,
 } from '@/shared/paths';
+import { ALL_BREAKDOWN_DIMENSIONS, type BreakdownDimension } from '@/shared/deconstruction-settings';
 import { radarChart, barChart, donutChart, lineChart, scatterChart, timelineChart } from './svg-charts';
 import { RefillModal } from './refill-modal';
 import { KnowledgeMonitorModal } from './knowledge-monitor-modal';
@@ -30,11 +33,11 @@ import type NovelWriterPlugin from '@/main';
 
 
 const log = createLogger('KnowledgeDetailModal');
-type TabKey = 'overview' | 'style' | 'rhythm' | 'technique' | 'structure' | 'character' | 'foreshadow';
+type TabKey = 'overview' | BreakdownDimension;
 
 /** Tab 名随语言变化，必须渲染时取（模块级常量会在加载时冻结语言） */
 function tabLabels(): Record<TabKey, string> {
-    return {
+    const labels: Record<TabKey, string> = {
         overview: t('knowledgebase.dim.overview'),
         style: t('knowledgebase.dim.style'),
         rhythm: t('knowledgebase.dim.rhythm'),
@@ -42,20 +45,23 @@ function tabLabels(): Record<TabKey, string> {
         structure: t('knowledgebase.dim.structure'),
         character: t('knowledgebase.dim.character'),
         foreshadow: t('knowledgebase.dim.foreshadow'),
+        commercial: t('knowledgebase.dim.commercial'),
+        readability: t('knowledgebase.dim.readability'),
     };
+    return labels;
 }
 
-/** 完成度环图的六个维度，顺序与颜色数组一致 */
-function dimensionLabelList(): string[] {
-    return [
-        t('knowledgebase.dim.style'),
-        t('knowledgebase.dim.rhythm'),
-        t('knowledgebase.dim.technique'),
-        t('knowledgebase.dim.structure'),
-        t('knowledgebase.dim.character'),
-        t('knowledgebase.dim.foreshadow'),
-    ];
-}
+/** 每个维度环图颜色；键控避免新增维度时取到 undefined */
+const DIMENSION_COLORS: Record<BreakdownDimension, string> = {
+    'style': '#7c3aed',
+    rhythm: '#ec4899',
+    technique: '#f59e0b',
+    structure: '#10b981',
+    character: '#3b82f6',
+    foreshadow: '#ef4444',
+    commercial: '#8b5cf6',
+    readability: '#06b6d4',
+};
 
 /** 风格七维在拆解文件里是中文字面数据键，这里只映射显示名 */
 const STYLE_DIMENSIONS = [
@@ -230,6 +236,8 @@ export class KnowledgeDetailModal extends Modal {
     private structureData: StructureData | null = null;
     private characterData: CharacterKnowledgeData | null = null;
     private foreshadowData: ForeshadowData | null = null;
+    private commercialData: Record<string, unknown> | null = null;
+    private readabilityData: Record<string, unknown> | null = null;
 
     constructor(
         app: App,
@@ -295,6 +303,14 @@ export class KnowledgeDetailModal extends Modal {
 
         this.foreshadowData = await this.loadMarkdownFrontmatter(
             kbBookForeshadowDBFile(this.bookInfo.name, this.baseDir)
+        );
+
+        this.commercialData = await this.loadMarkdownFrontmatter(
+            kbBookCommercialAnalysisFile(this.bookInfo.name, this.baseDir)
+        );
+
+        this.readabilityData = await this.loadMarkdownFrontmatter(
+            kbBookReadabilityAnalysisFile(this.bookInfo.name, this.baseDir)
         );
     }
 
@@ -444,7 +460,7 @@ export class KnowledgeDetailModal extends Modal {
             cls: 'nw-kd-tabs'
         });
 
-        const tabKeys: TabKey[] = ['overview', 'style', 'rhythm', 'technique', 'structure', 'character', 'foreshadow'];
+        const tabKeys: TabKey[] = ['overview', ...ALL_BREAKDOWN_DIMENSIONS];
         for (const key of tabKeys) {
             const tab = tabsContainer.createEl('button', {
                 text: tabLabels()[key],
@@ -459,6 +475,18 @@ export class KnowledgeDetailModal extends Modal {
     }
 
     private renderTabContent(container: HTMLElement): void {
+        if (this.activeTab !== 'overview') {
+            const failure = this.bookInfo?.failedDimensions?.find(item => item.dimension === this.activeTab);
+            if (failure) {
+                container.createDiv({
+                    cls: 'nw-kd-stale-banner',
+                    text: t('knowledgeDetail.stale.failedDimension', {
+                        dimension: tabLabels()[this.activeTab],
+                        reason: failure.error,
+                    }),
+                });
+            }
+        }
         switch (this.activeTab) {
             case 'overview':
                 this.renderOverviewTab(container);
@@ -481,6 +509,12 @@ export class KnowledgeDetailModal extends Modal {
             case 'foreshadow':
                 this.renderForeshadowTab(container);
                 break;
+            case 'commercial':
+                this.renderGenericDimensionTab(container, 'commercial', this.commercialData);
+                break;
+            case 'readability':
+                this.renderGenericDimensionTab(container, 'readability', this.readabilityData);
+                break;
         }
     }
 
@@ -502,13 +536,27 @@ export class KnowledgeDetailModal extends Modal {
         this.renderInfoRow(grid, t('knowledgeDetail.info.breakdownStatus'), this.getStatusText(book.breakdownStatus));
         this.renderInfoRow(grid, t('knowledgeDetail.info.vectorStatus'), this.getVectorStatusText(book.vectorStatus, book.vectorError));
 
+        if (book.failedDimensions?.length || book.breakdownError) {
+            const failedNames = (book.failedDimensions ?? [])
+                .map(item => tabLabels()[item.dimension])
+                .join(t('knowledgeDetail.common.listSep'));
+            container.createDiv({
+                cls: 'nw-kd-stale-banner',
+                text: book.failedDimensions?.length
+                    ? t('knowledgeDetail.stale.failedList', { dimensions: failedNames })
+                    : t('knowledgeDetail.stale.failedUnknown'),
+            });
+        }
+
         const chartSection = container.createDiv({ cls: 'nw-kd-section' });
         chartSection.createDiv({ text: t('knowledgeDetail.info.completeness'), cls: 'nw-kd-section-title' });
 
-        const donutData = dimensionLabelList().map((label, i) => ({
-            label,
-            value: this.getDimensionProgress(i),
-            color: ['#7c3aed', '#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#ef4444'][i]
+        // 环图分母用本次实际请求的维度；旧数据没有该字段才回退 8 维
+        const requested = book.breakdownDimensions?.length ? book.breakdownDimensions : ALL_BREAKDOWN_DIMENSIONS;
+        const donutData = requested.map(dim => ({
+            label: tabLabels()[dim],
+            value: this.getDimensionProgress(dim),
+            color: DIMENSION_COLORS[dim],
         }));
 
         const donutCard = chartSection.createDiv({
@@ -613,11 +661,48 @@ export class KnowledgeDetailModal extends Modal {
         descSection.textContent = book.synopsis || t('knowledgeDetail.overview.noSynopsis');
     }
 
-    private getDimensionProgress(index: number): number {
-        const dataList = [this.styleData, this.rhythmData, this.techniqueData, this.structureData, this.characterData, this.foreshadowData];
-        const data = dataList[index] as Record<string, unknown> | null | undefined;
+    private getDimensionData(dim: BreakdownDimension): unknown {
+        const byDim: Record<BreakdownDimension, unknown> = {
+            style: this.styleData,
+            rhythm: this.rhythmData,
+            technique: this.techniqueData,
+            structure: this.structureData,
+            character: this.characterData,
+            foreshadow: this.foreshadowData,
+            commercial: this.commercialData,
+            readability: this.readabilityData,
+        };
+        return byDim[dim];
+    }
+
+    private getDimensionProgress(dim: BreakdownDimension): number {
+        const book = this.bookInfo;
+        // 本次拆解明确失败的维度不得因旧报告存在而显示 100%
+        if (book?.failedDimensions?.some(item => item.dimension === dim)) return 0;
+        const data = this.getDimensionData(dim);
         // 空对象不能算「已完成」：解析失败时会得到 {}，旧实现会报 100% 与空数据矛盾
-        return data && Object.keys(data).length > 0 ? 100 : 0;
+        return data && typeof data === 'object' && Object.keys(data).length > 0 ? 100 : 0;
+    }
+
+    /** 商业/可读：报告字段随版本演进，用通用键值卡片展示，避免复制旧渲染器 */
+    private renderGenericDimensionTab(
+        container: HTMLElement,
+        dim: BreakdownDimension,
+        data: Record<string, unknown> | null,
+    ): void {
+        if (!data) {
+            this.renderEmptyState(container, tabLabels()[dim], dim);
+            return;
+        }
+        const section = container.createDiv({ cls: 'nw-kd-section' });
+        section.createDiv({ text: tabLabels()[dim], cls: 'nw-kd-section-title' });
+        const card = section.createDiv({ cls: 'nw-kd-card' });
+        const grid = card.createDiv({ cls: 'nw-kd-info-grid' });
+        for (const [key, value] of Object.entries(data)) {
+            if (value === null || value === undefined || value === '') continue;
+            const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
+            this.renderInfoRow(grid, key, text);
+        }
     }
 
     // ============== Tab 2: 风格 ==============

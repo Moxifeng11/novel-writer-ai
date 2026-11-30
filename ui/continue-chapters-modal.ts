@@ -164,8 +164,12 @@ export class ContinueChaptersModal extends Modal {
     }
 
     private async autoCreateChapters(project: string): Promise<void> {
+        // 双击会在首个 await 期间进入两次；必须在任何 await 之前占位
+        if (this.running) return;
+        this.running = true;
         const outlineContent = await this.readMergedOutline(project);
         if (!outlineContent) {
+            this.running = false;
             showError('未找到分卷大纲，请先执行全书规划');
             return;
         }
@@ -186,6 +190,7 @@ export class ContinueChaptersModal extends Modal {
         const targetChapters = chapters.filter(c => c.num >= startChapter);
 
         if (targetChapters.length === 0) {
+            this.running = false;
             showSuccess('所有章节文件已创建');
             return;
         }
