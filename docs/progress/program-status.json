@@ -5,8 +5,8 @@
   "baseline": {
     "version": "4.97.5",
     "tests": {
-      "files": 1074,
-      "cases": 11157
+      "files": 1086,
+      "cases": 11183
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑",
@@ -570,6 +570,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-11-30",
+      "group": "G1",
+      "summary": "第 151 轮（A/B/C/D 四方向）：①主链门禁：正文完成度按 defaultWordCount×wordMinRatio（不再固定 2100）；四项校验 fail 升级为完成判定阻断；后置字数失败不再保存后标完成；结算 null/empty 上抛，编排器不再报 completed；定向修订保存失败回滚内存稿并提示待确认。②逐场：A1 只接受 completedAll，部分结果回退整章；SceneConfirmModal 部分写入需显式确认。③大纲树：场景卡保留未识别字段（19 字段 round-trip），保存后触发 outline-changed 失效正文下游。④规划：故事结构+一句话故事进入蓝图与逐卷 prompt。⑤版本面板真保存/回滚（原空回调），命令面板版本键统一第N章；一键成功 Notice；项目速览显示章节/字数/进度。⑥拆解：缓存命中写报告+质量分；取消排队/暂停任务回写 pending；LLM 开关关闭即时清空增强器；向量化逐条检查取消；大书原文块上限 120→300/500。⑦性能：buildTemplateVars 单次 vault 快照（entity-graph 不再每角色 getFiles）；ProjectIndex 缓存命中不扫描，索引写入不再自失效。验证：全量 11183 通过 + 3 跳过；preflight EXIT=0；短正文/版本回滚/拆解缓存/规划 prompt/真实项目 5 条开发仓 E2E 通过。",
+      "evidence": "be02b706 + 792dd36e + 0ead9485 + 73088687 + 0bab3ce3 + ui/chapter-version-modal.ts + ui/full-writer/title-bar-controller.ts + ui/full-writer-view.ts + ui/project-side-panel-view.ts + engine/step-runner.ts + engine/step-validator.ts + engine/step-definitions.ts + ui/scene-confirm-modal.ts + ui/chapter-outline-tree-modal.ts + ui/plan-book-modal.ts + engine/ai-outline-generator.ts + engine/deconstruction-scheduler.ts + engine/knowledge-vector-store.ts + services/knowledge-original-chunker.ts + services/project-index-service.ts + engine/entity-graph.ts + ui/full-writer/template-vars-builder.ts + tests/e2e/dev-vault-placeholder-check.spec.ts + tests/e2e/dev-vault-real-project.spec.ts + tests/e2e/dev-vault-deconstruction-cache.spec.ts + tests/unit/ui/chapter-version-rollback-confirm.test.ts + tests/unit/ui/scene-outline-gates.test.ts + tests/unit/engine/step-validator.test.ts + tests/unit/engine/step-runner-settlement.test.ts + tests/unit/engine/ai-outline-generator.test.ts + tests/unit/engine/deconstruction-scheduler-abort.test.ts + tests/unit/engine/perf-hotpath-snapshot.test.ts"
+    },
     {
       "date": "2026-11-30",
       "group": "G1",

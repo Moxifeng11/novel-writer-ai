@@ -77,12 +77,27 @@ runTask（每个任务）:
 
 ## 五、已知取舍 / 后续可调
 
-- **向量检索稀疏度**：10M 字 → 120 块均匀采样 ≈ 1 块/8.3 万字。维度报告是
-  全量的，但 RAG 召回粒度粗。若需要更细召回，调高
-  `services/knowledge-original-chunker.ts` 的 maxChunks（120 → 500 ≈ 100s embed）。
+- **向量检索稀疏度**：原文块上限已按书规模自适应（`adaptiveOriginalChunkLimit`）：
+  100 万字内 120 块，100–300 万字 300 块，>300 万字 500 块。500 块按 5 ops/s
+  约 100s embed；维度报告仍是全量的，调高上限只影响 RAG 召回粒度。
 - **worker 内无向量增强**：分段路径的「向量增强」实际不生效（设计如此），
   若要恢复需在 worker 内建独立 HTTP embedding（Ollama 本地直连可行）。
 - **LLM 增强**：云端强制（本地拒绝，含未登记 provider 的名字兜底判定）；
   输入抽样 ≤1.6 万字 + llm-prompts 2 万字插值防线（双保险）。
 - **内存峰值**：单本 10M 字 ≈ sourceText 20MB + cleaned 20MB，终态释放
   （11b3dbab）；maxConcurrency=2 时两本并发峰值 ~80MB，可接受。
+
+## 六、2026-11-30 可靠性修订（第 151 轮）
+
+- **缓存命中写盘**：`dimensionCache` 命中不再直接 return；先 `saveDimensionResult`
+  重写维度报告，再按当前质量档位补质量分。旧实现重拆会显示 100% 但报告缺失/陈旧。
+- **取消状态回写**：取消 `pending` / `paused` 任务时同步 `setBreakdownStatus(bookId,'pending',0)`，
+  不再永久停在 `processing` 直到下次启动。
+- **LLM 开关即时生效**：`ensureLlmEnhancer` 每次先读设置；`llmEnabled=false` 时清空
+  已注入的增强器（scheduler + workerManager + 8 个拆解器），本会话后续维度不再调用。
+- **向量化可取消**：`vectorizeBook(bookId, bookName, signal)` → `replaceBookSamples(..., signal)`
+  → `materializeSamples` 每条 embed 前检查 abort；取消后不再继续后续计费。
+- **大书召回自适应**：`adaptiveOriginalChunkLimit` 按 100 万 / 300 万字分档返回 120 / 300 / 500，
+  显式 `maxChunks` 仍优先。
+- **验证**：`tests/e2e/dev-vault-deconstruction-cache.spec.ts` 在开发仓跑两遍同一本书：
+  第一遍生成风格指纹 → 删除报告 → 第二遍命中缓存 → 断言报告被重新写盘。

@@ -495,3 +495,17 @@ DSH 建议：**退役**（与 2026-11-19「旧正文写入链」同一处理口�
 
 4. 新增 `tests/unit/ui/modal-guard-wiring.test.ts` 的 4 组接线断言（golden-opening / knowledge-base-modals / template-manager / style-distiller 必须含 `new ModalDirtyGuard()`、`attach(this, this.app)`、`markClean()`；世界观必须用 `withButtonBusy` 且不存在裸 `onclick = async () => { await this.generateWorldview(`）。教训 1 的对策是把「接线」本身变成可断言的不变量。
 
+## 六、2026-11-30 更新（第 151 轮）
+
+- **版本面板不再是假动作**：`ui/full-writer/title-bar-controller.ts` 的 `onSaveVersion`/`onRollback`
+  从空回调改为真实 `ChapterVersionService.saveVersion` / `rollbackToVersion`；保存/回滚失败在
+  `ChapterVersionModal` 内给出可见错误，不再静默。命令面板版本键统一为「第N章」
+  （与 BodyWriter/StepRunner 自动备份同键）。
+- **一键成功反馈**：`runChapterOneClick` 成功后新增 `showSuccessNotice`，不再只写默认收起的执行日志。
+- **项目速览**：右侧 dock 新增「项目概览」区块（已写/总章数、进度、目标字数、题材、模式），
+  数据源与项目选择页共用 `scanProjectChapters` + `getProjectMeta`；看板/属性补齐失败改为可见错误。
+- **逐场部分写入**：`SceneConfirmModal` 在 `!completedAll` / 有失败场景 / 用户停止时，
+  写入正文前必须走 `OperationConfirmModal` 确认；A1 只接受 `completedAll` 结果，部分结果回退整章。
+- **大纲树字段保护**：场景卡编辑器保留未识别的 9 个字段（`extraFields` round-trip），
+  保存场景后触发 `novel-writer:outline-changed`，工作台失效 `sceneExpand` + 正文下游。
+
