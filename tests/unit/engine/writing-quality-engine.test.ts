@@ -75,6 +75,13 @@ describe('WritingQualityEngine — 边界情况', () => {
     expect(result.overallScore).toBeGreaterThanOrEqual(0);
   });
 
+  it('CRLF 换行的 frontmatter 同样会被清理', () => {
+    const engine = new WritingQualityEngine();
+    const body = '正文内容。'.repeat(50);
+    const result = engine.evaluate('---\r\ntitle: 测试\r\n---\r\n' + body);
+    expect(result.wordCount).toBe(body.length);
+  });
+
   it('超长文本（3000字以上）正常处理', () => {
     const engine = new WritingQualityEngine();
     let longText = '';
@@ -116,10 +123,17 @@ describe('WritingQualityEngine — 六维度质量评估', () => {
   });
 
   it('语言质量：检测常见用字问题', () => {
-    const textWithIssues = '他的得地混用了，在再不分，那哪也分不清，已以也有问题。'.repeat(10);
+    const textWithIssues = '他既使知道，也迫不急待地出发了。'.repeat(10);
     const result = engine.evaluate(textWithIssues);
-    expect(result.languageQuality.details.typoIssues).toBeDefined();
+    expect(result.languageQuality.details.typoIssues).toContain('既使→即使');
     expect(result.languageQuality.suggestions.some(s => s.id === 'lang_typo')).toBe(true);
+  });
+
+  it('语言质量：正常使用「的/在/那/已」不算用字问题', () => {
+    const normalText = '他的目光落在窗外，在那里站了很久，那天以后雨已经停了。'.repeat(10);
+    const result = engine.evaluate(normalText);
+    expect(result.languageQuality.details.typoIssues).toBe('无');
+    expect(result.languageQuality.suggestions.some(s => s.id === 'lang_typo')).toBe(false);
   });
 
   it('节奏质量：动作对话多的节奏更快', () => {

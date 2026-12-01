@@ -7,6 +7,7 @@
  */
 
 import { splitSentences } from '@/shared/text-utils';
+import { findCommonTypos } from '@/shared/typo-rules';
 import {
   gradeFromScore,
   qualityGradeColor,
@@ -98,13 +99,6 @@ const DIALOGUE_MARKERS = [
 const DESCRIPTION_WORDS = [
   '的', '了', '着', '是', '在', '有', '很', '都', '就', '又',
   '仿佛', '似乎', '好像', '犹如', '宛如', '如同', '一般', '一样',
-];
-
-const COMMON_TYPO_PATTERNS = [
-  { pattern: /的得地/g, correct: '的/得/地混用' },
-  { pattern: /在再/g, correct: '在/再混用' },
-  { pattern: /那哪/g, correct: '那/哪混用' },
-  { pattern: /已以/g, correct: '已/以混用' },
 ];
 
 const RHETORIC_PATTERNS = [
@@ -205,6 +199,26 @@ export class WritingQualityEngine {
   }
 
   /**
+   * 读取当前选项快照。
+   *
+   * 质量评分引擎（QualityScoreEngine）需要在每次评估后把缺席的上下文字段
+   * 恢复成构造时的基线，因此必须能读到当前生效值，而不是只能写。
+   *
+   * @returns 选项的浅拷贝（数组字段已复制，调用方可安全修改）
+   */
+  getOptions(): WritingQualityEngineOptions {
+    return {
+      characterNames: [...this.characterNames],
+      mainlineKeywords: [...this.mainlineKeywords],
+      chapterOutline: this.chapterOutline,
+      previousChapterScore: this.previousChapterScore,
+      averageScore: this.averageScore,
+      ignoredSuggestions: [...this.ignoredSuggestions],
+      styleFingerprint: { ...this.styleFingerprint },
+    };
+  }
+
+  /**
    * 评估正文写作质量。
    *
    * @param text - 文本内容
@@ -212,7 +226,7 @@ export class WritingQualityEngine {
    */
   evaluate(text: string): WritingQualityResult {
     const startTime = Date.now();
-    const cleanText = text.replace(/^---\n[\s\S]*?\n---\n?/, '').trim();
+    const cleanText = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
     const wordCount = cleanText.length;
 
     if (wordCount < QUALITY_MIN_EVALUABLE_CHARS) {
@@ -322,16 +336,9 @@ export class WritingQualityEngine {
     const rhetoricScore = Math.min(100, rhetoricCount * cal.rhetoricPerHit);
     details.rhetoricCount = rhetoricCount;
 
-    let typoScore = 100;
-    const typoIssues: string[] = [];
-    for (const { pattern, correct } of COMMON_TYPO_PATTERNS) {
-      const count = (text.match(pattern) || []).length;
-      if (count > 0) {
-        typoIssues.push(correct);
-        typoScore -= count * cal.typoPenaltyPerHit;
-      }
-    }
-    typoScore = Math.max(0, typoScore);
+    const typoHits = findCommonTypos(text);
+    const typoIssues = [...new Set(typoHits.map(hit => hit.wrong + '→' + hit.right))];
+    const typoScore = Math.max(0, 100 - typoHits.length * cal.typoPenaltyPerHit);
     details.typoIssues = typoIssues.length > 0 ? typoIssues.join('、') : '无';
 
     const repeatPattern = /(.{2,})\1{2,}/g;

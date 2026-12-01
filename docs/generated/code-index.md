@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 369 | 150206 | 1984 | 1548 | 78% |
+| `engine/` | 369 | 150239 | 1984 | 1548 | 78% |
 | `services/` | 70 | 20536 | 303 | 209 | 69% |
-| `shared/` | 297 | 60291 | 2539 | 1933 | 76% |
+| `shared/` | 298 | 60329 | 2542 | 1934 | 76% |
 | `core/` | 7 | 3535 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 319 | 118377 | 1219 | 964 | 79% |
@@ -297,11 +297,11 @@
 | `engine/prompts/writing-rules.ts` | 9 | 0 | 0 |
 | `engine/quality-gate.ts` | 242 | 6 | 5 |
 | `engine/quality-scorer.ts` | 388 | 5 | 3 |
-| `engine/quality/deviation-detector.ts` | 2056 | 26 | 22 |
+| `engine/quality/deviation-detector.ts` | 2063 | 26 | 22 |
 | `engine/quality/four-check-refresh.ts` | 179 | 3 | 3 |
 | `engine/quality/gate-snapshot.ts` | 152 | 4 | 4 |
 | `engine/quality/quality-engine-factory.ts` | 113 | 5 | 4 |
-| `engine/quality/quality-score-engine.ts` | 2037 | 15 | 12 |
+| `engine/quality/quality-score-engine.ts` | 2056 | 15 | 12 |
 | `engine/quality/quality-worker.ts` | 87 | 0 | 0 |
 | `engine/quality/rewrite-prompts.ts` | 258 | 6 | 6 |
 | `engine/quality/rewrite-suggestion-engine.ts` | 626 | 2 | 2 |
@@ -406,7 +406,7 @@
 | `engine/volume-outline-summarizer.ts` | 197 | 2 | 2 |
 | `engine/world-state-snapshot.ts` | 199 | 6 | 6 |
 | `engine/writing-profile.ts` | 566 | 8 | 8 |
-| `engine/writing-quality-engine.ts` | 1376 | 14 | 13 |
+| `engine/writing-quality-engine.ts` | 1383 | 14 | 13 |
 | `engine/zhuque-detector.ts` | 259 | 5 | 2 |
 | `services/api-connectivity-service.ts` | 454 | 9 | 9 |
 | `services/assertion-context-service.ts` | 78 | 3 | 2 |
@@ -609,7 +609,7 @@
 | `shared/logger.ts` | 101 | 5 | 5 |
 | `shared/lru-cache.ts` | 221 | 2 | 2 |
 | `shared/maintenance-model.ts` | 80 | 2 | 2 |
-| `shared/manuscript-precheck.ts` | 430 | 12 | 9 |
+| `shared/manuscript-precheck.ts` | 404 | 12 | 9 |
 | `shared/map-image-prompt.ts` | 53 | 2 | 1 |
 | `shared/mcp-config.ts` | 147 | 10 | 6 |
 | `shared/mcp-example-server.ts` | 123 | 2 | 1 |
@@ -746,6 +746,7 @@
 | `shared/true-random.ts` | 134 | 3 | 3 |
 | `shared/tts-text.ts` | 262 | 10 | 6 |
 | `shared/types.ts` | 729 | 48 | 11 |
+| `shared/typo-rules.ts` | 64 | 3 | 1 |
 | `shared/ui-message.ts` | 129 | 6 | 4 |
 | `shared/unit-card-model.ts` | 306 | 13 | 9 |
 | `shared/unit-context-prompt.ts` | 119 | 4 | 4 |

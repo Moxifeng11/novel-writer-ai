@@ -169,6 +169,12 @@ describe('QualityScoreEngine — 边界情况', () => {
     expect(result.overallScore).toBeGreaterThanOrEqual(0);
   });
 
+  it('CRLF 换行的 frontmatter 同样会被清理', async () => {
+    const engine = new QualityScoreEngine();
+    const result = await engine.evaluate('---\r\ntitle: 测试\r\n---\r\n' + NORMAL_TEXT);
+    expect(result.wordCount).toBe(NORMAL_TEXT.length);
+  });
+
   it('100字以上正常评估', async () => {
     const engine = new QualityScoreEngine();
     const result = await engine.evaluate(NORMAL_TEXT);
@@ -223,11 +229,18 @@ describe('QualityScoreEngine — 六维评分计算', () => {
     expect(result.overallScore).toBe(expected);
   });
 
-  it('可读性维度：检测用字问题', async () => {
-    const textWithIssues = '他的得地混用了，在再不分，那哪也分不清。'.repeat(15);
+  it('可读性维度：检测真实错词', async () => {
+    const textWithIssues = '他既使知道，也迫不急待地出发了。'.repeat(15);
     const dim = await engine.evaluateDimension(textWithIssues, 'readability');
-    expect(dim.details.typoIssues).toBeDefined();
+    expect(dim.details.typoIssues).toContain('既使→即使');
     expect(dim.issues.some((i) => i.description.includes('用字问题'))).toBe(true);
+  });
+
+  it('可读性维度：正常使用「的/在/那」不算用字问题', async () => {
+    const normal = '他的目光落在窗外，在那里站了很久，那天以后雨已经停了。'.repeat(15);
+    const dim = await engine.evaluateDimension(normal, 'readability');
+    expect(dim.details.typoIssues).toBe('无');
+    expect(dim.issues.some((i) => i.description.includes('用字问题'))).toBe(false);
   });
 
   it('可读性维度：句长统计正确', async () => {

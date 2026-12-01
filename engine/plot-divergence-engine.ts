@@ -178,7 +178,7 @@ export class PlotDivergenceEngine {
    */
   evaluate(text: string): DivergenceResult {
     const startTime = Date.now();
-    const cleanText = text.replace(/^---\n[\s\S]*?\n---\n?/, '').trim();
+    const cleanText = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
     const wordCount = cleanText.length;
 
     if (wordCount < DEVIATION_MIN_EVALUABLE_CHARS) {

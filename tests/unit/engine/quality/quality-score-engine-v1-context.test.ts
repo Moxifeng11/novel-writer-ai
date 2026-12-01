@@ -55,6 +55,17 @@ describe('QualityScoreEngine — V1 内核接收评估上下文', () => {
         expect(second.dimensions.characterConsistency.details.uniqueCharacters).toBe(2);
     });
 
+    it('上一次调用的名单不会残留到下一次（跨章/跨书串味）', async () => {
+        const engine = new QualityScoreEngine({ v1Engine: new WritingQualityEngine() });
+
+        await engine.evaluate(TEXT, { characterNames: ['林默', '苏晚'] });
+        const next = await engine.evaluate(TEXT);
+
+        // 本章没给名单 = 回到构造基线（空），而不是继续用上一章的两人名单
+        expect(next.fromCache).toBe(false);
+        expect(next.dimensions.characterConsistency.details.estimation).toBe('基于对话标记估算');
+    });
+
     it('上下文缺席时不清空 V1 构造时配置的人物名单', async () => {
         const engine = new QualityScoreEngine({
             v1Engine: new WritingQualityEngine({ characterNames: ['林默'] }),

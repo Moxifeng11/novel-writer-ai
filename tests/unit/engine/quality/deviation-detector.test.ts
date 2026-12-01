@@ -242,6 +242,12 @@ describe('DeviationDetector — 边界情况', () => {
     expect(result.overallScore).toBeGreaterThanOrEqual(0);
   });
 
+  it('CRLF 换行的 frontmatter 同样会被清理', async () => {
+    const detector = new DeviationDetector();
+    const result = await detector.detect('---\r\ntitle: 测试\r\n---\r\n' + NORMAL_TEXT);
+    expect(result.wordCount).toBe(NORMAL_TEXT.length);
+  });
+
   it('100字以上正常检测', async () => {
     const detector = new DeviationDetector();
     const result = await detector.detect(NORMAL_TEXT);
@@ -1179,6 +1185,18 @@ describe('DeviationDetector — 增量检测', () => {
     expect(result.incremental).toBe(true);
   });
 
+  it('剧情偏离主线：没给 mainlineKeywords 但有 chapterOutline 时不跳过', async () => {
+    const mockEngine = createMockPlotDivergenceEngine();
+    const detector = new DeviationDetector({ plotDivergenceEngine: mockEngine });
+    const result = await detector.detect(NORMAL_TEXT, {
+      chapterOutline: '林惊鸿站在大殿',
+      changedRange: { start: 0, end: 6 }, // 含大纲 bigram「林惊」
+    });
+    // 旧实现 keywords 为空就跳过，导致「只给大纲」的章节永远测不到主线
+    expect(mockEngine.evaluate).toHaveBeenCalled();
+    expect(result.typeScores.mainline).toBeGreaterThan(0);
+  });
+
   it('剧情偏离主线：变更范围不含主线关键词时跳过', async () => {
     const detector = new DeviationDetector();
     const result = await detector.detect(NORMAL_TEXT, {
@@ -1339,6 +1357,16 @@ describe('DeviationDetector — 与 V1 引擎集成', () => {
         mainlineKeywords: ['关键词'],
       })
     );
+  });
+
+  it('没给大纲/关键词时显式清场，不沿用上一章配置', async () => {
+    const mockEngine = createMockPlotDivergenceEngine();
+    const detector = new DeviationDetector({ plotDivergenceEngine: mockEngine });
+    await detector.detectByType(NORMAL_TEXT, 'mainline', {});
+    expect(mockEngine.updateOptions).toHaveBeenCalledWith({
+      chapterOutline: '',
+      mainlineKeywords: [],
+    });
   });
 
   it('V1 CharacterConsistencyChecker 只接收正文与人物设定', async () => {

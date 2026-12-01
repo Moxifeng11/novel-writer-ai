@@ -19,7 +19,11 @@
  */
 
 import { LruCache } from '@/shared/lru-cache';
-import { WritingQualityEngine, type WritingQualityResult } from '@/engine/writing-quality-engine';
+import {
+  WritingQualityEngine,
+  type WritingQualityEngineOptions,
+  type WritingQualityResult,
+} from '@/engine/writing-quality-engine';
 import { analyzeCoherence, CoherenceReport } from '@/engine/coherence-checker';
 import {
   QUALITY_MIN_EVALUABLE_CHARS,
@@ -28,6 +32,7 @@ import {
   QSE_SUB_WEIGHTS,
 } from '@/shared/thresholds';
 import { createLogger } from '@/shared/logger';
+import { findCommonTypos } from '@/shared/typo-rules';
 
 const log = createLogger('QualityScoreEngine');
 
@@ -303,6 +308,16 @@ export class QualityScoreEngine {
    */
   private v1ContextSignature = '';
   /**
+   * 注入内核（WritingQualityEngine）的构造基线。
+   * 评估上下文是「本次章节」的，不是内核的永久配置：本章没给大纲/名单时，
+   * 不能沿用上一章的值（跨章/跨书串味）。每次同步都把缺席字段恢复到这里，
+   * 而不是简单跳过——跳过就等于保留上一次调用写进去的旧章节上下文。
+   * 首次调用且上下文全空时仍不动内核，以保留调用方构造时配置的名单。
+   */
+  private readonly v1Baseline?: WritingQualityEngineOptions;
+  /** 是否已经向内核写入过至少一次上下文（决定全空时是「不动」还是「恢复基线」） */
+  private v1ContextApplied = false;
+  /**
    * C4：评估串行队列。
    * syncV1Context 会直接 updateOptions 修改注入的 V1 内核——这是共享可变实例，
    * 两次评估交错时 B 的名单/大纲会覆盖 A 正在用的上下文。
@@ -312,6 +327,10 @@ export class QualityScoreEngine {
 
   constructor(options: QualityScoreEngineOptions = {}) {
     this.v1Engine = options.v1Engine;
+    // 老版本 / 测试替身可能没有 getOptions：拿不到基线时按空值恢复，至少不会残留上一章上下文
+    if (this.v1Engine && typeof this.v1Engine.getOptions === 'function') {
+      this.v1Baseline = this.v1Engine.getOptions();
+    }
     this.rhythmAnalyzer = options.rhythmAnalyzer;
     this.emotionAnalyzer = options.emotionAnalyzer;
     this.characterChecker = options.characterChecker;
@@ -504,7 +523,9 @@ export class QualityScoreEngine {
    * 注入 v1Engine 后六维与总分都取自它，但 V1 的 evaluate(text) 只收文本：
    * 不在这里注入人物名单，人物维度就只能靠「X说 / X道」正则估算，
    * 协同视图已加载的人物档案与章节大纲等于完全没用上。
-   * 三样上下文都没给时不动内核，避免把调用方构造时配置的名单覆盖成空。
+   * 首次调用且三样都没给时不动内核，避免把调用方构造时配置的名单覆盖成空；
+   * 但一旦写过上下文，后续缺席字段必须恢复构造基线，否则上一章的名单/大纲
+   * 会继续参与下一章评分（跨章串味）。
    */
   private syncV1Context(context: EvaluationContext): void {
     const v1 = this.v1Engine;
@@ -515,16 +536,28 @@ export class QualityScoreEngine {
       .filter(Boolean);
     const outline = (context.chapterOutline ?? '').trim();
     const keywords = context.mainlineKeywords ?? [];
-    if (names.length === 0 && !outline && keywords.length === 0) return;
+    const hasContext = names.length > 0 || outline.length > 0 || keywords.length > 0;
+    if (!hasContext && !this.v1ContextApplied) return;
 
-    const signature = [names.join('\u0001'), outline, keywords.join('\u0001')].join('\u0002');
+    // 字段级回退：本章没给 → 用内核构造时的基线，而不是上一次调用留下的值
+    const baseline = this.v1Baseline;
+    const effectiveNames = names.length > 0 ? names : (baseline?.characterNames ?? []);
+    const effectiveOutline = outline || (baseline?.chapterOutline ?? '');
+    const effectiveKeywords = keywords.length > 0 ? keywords : (baseline?.mainlineKeywords ?? []);
+
+    const signature = [
+      effectiveNames.join('\u0001'),
+      effectiveOutline,
+      effectiveKeywords.join('\u0001'),
+    ].join('\u0002');
     if (signature === this.v1ContextSignature) return;
     this.v1ContextSignature = signature;
+    this.v1ContextApplied = true;
 
     v1.updateOptions({
-      ...(names.length > 0 ? { characterNames: names } : {}),
-      ...(outline ? { chapterOutline: outline } : {}),
-      ...(keywords.length > 0 ? { mainlineKeywords: keywords } : {}),
+      characterNames: [...effectiveNames],
+      chapterOutline: effectiveOutline,
+      mainlineKeywords: [...effectiveKeywords],
     });
     // 上下文变了：同一段正文的旧六维与旧总分不再成立
     this.dimensionCache.clear();
@@ -745,32 +778,18 @@ export class QualityScoreEngine {
       totalChars > 0 ? (uniqueChars / Math.min(totalChars, cal.vocabSampleCap)) * 100 : 0;
     details.vocabRichness = Math.round(vocabRichness) + '%';
 
-    // 用字问题检测
-    const typoPatterns = [
-      { pattern: /的得地/g, label: '的/得/地混用' },
-      { pattern: /在再/g, label: '在/再混用' },
-      { pattern: /那哪/g, label: '那/哪混用' },
-      { pattern: /已以/g, label: '已/以混用' },
-    ];
-    const typoIssues: string[] = [];
-    let typoPenalty = 0;
-    for (const { pattern, label } of typoPatterns) {
-      const count = (text.match(pattern) || []).length;
-      if (count > 0) {
-        typoIssues.push(label);
-        typoPenalty += count * cal.typoPenaltyPerHit;
-        // 全局正则无 index，用非全局正则获取首次匹配位置
-        const match = new RegExp(pattern.source).exec(text);
-        if (match && match.index !== undefined) {
-          issues.push({
-            id: `readability_typo_${label}_${issues.length}`,
-            dimension: 'readability',
-            description: `可能存在用字问题：${label}`,
-            severity: 'high',
-            location: { charOffset: match.index, length: match[0].length },
-          });
-        }
-      }
+    // 用字问题检测：只认真实错词对（「既使→即使」），不按「的/得/地」字符出现判错
+    const typoHits = findCommonTypos(text);
+    const typoIssues = [...new Set(typoHits.map(hit => hit.wrong + '→' + hit.right))];
+    const typoPenalty = typoHits.length * cal.typoPenaltyPerHit;
+    for (const hit of typoHits) {
+      issues.push({
+        id: `readability_typo_${hit.wrong}_${issues.length}`,
+        dimension: 'readability',
+        description: `可能存在用字问题：「${hit.wrong}」应为「${hit.right}」`,
+        severity: 'high',
+        location: { charOffset: hit.index, length: hit.wrong.length },
+      });
     }
     details.typoIssues = typoIssues.length > 0 ? typoIssues.join('、') : '无';
 
@@ -1747,7 +1766,7 @@ export class QualityScoreEngine {
 
   /** 清理 frontmatter */
   private cleanText(text: string): string {
-    return text.replace(/^---\n[\s\S]*?\n---\n?/, '').trim();
+    return text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
   }
 
   /** 计算文本哈希（简单 djb2） */

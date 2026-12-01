@@ -9,6 +9,8 @@
  * 叠词、省略号、破折号等合法风格用法都放行（或降为 info 级提示）。
  */
 
+import { findCommonTypos } from './typo-rules';
+
 /** 规则 id */
 export type PrecheckRuleId = 'typo' | 'repeat' | 'punct-mix' | 'punct-repeat' | 'quote-pair' | 'ellipsis' | 'dash';
 
@@ -89,24 +91,6 @@ export interface PrecheckReport {
 /** 每章最多报告的问题数，避免超长章节把列表撑爆 */
 const MAX_ISSUES_PER_CHAPTER = 200;
 
-/** 错别字对：写错的 → 正确写法（只收「几乎一定是错」的组合） */
-const TYPO_PAIRS: readonly (readonly [string, string])[] = [
-    ['既使', '即使'], ['以经', '已经'], ['按装', '安装'], ['必竟', '毕竟'], ['即然', '既然'],
-    ['做为', '作为'], ['一但', '一旦'], ['再所难免', '在所难免'], ['迫不急待', '迫不及待'],
-    ['一股作气', '一鼓作气'], ['题纲', '提纲'], ['帐号', '账号'], ['帐户', '账户'],
-    ['松驰', '松弛'], ['精萃', '精粹'], ['冒然', '贸然'], ['道貌暗然', '道貌岸然'],
-    ['迫在眉捷', '迫在眉睫'], ['风糜', '风靡'], ['竞竞业业', '兢兢业业'], ['严竣', '严峻'],
-    ['渲泄', '宣泄'], ['沉缅', '沉湎'], ['针贬', '针砭'], ['寒喧', '寒暄'], ['妥贴', '妥帖'],
-    ['肆业', '肄业'], ['摧眠', '催眠'], ['幅射', '辐射'], ['九宵', '九霄'], ['偏辟', '偏僻'],
-    ['既往不究', '既往不咎'], ['谈笑风声', '谈笑风生'], ['人情事故', '人情世故'],
-    ['鬼鬼崇崇', '鬼鬼祟祟'], ['不径而走', '不胫而走'], ['心无旁鹜', '心无旁骛'],
-    ['插科打浑', '插科打诨'], ['沤心沥血', '呕心沥血'], ['杀戳', '杀戮'], ['相形见拙', '相形见绌'],
-    ['一如继往', '一如既往'], ['再接再励', '再接再厉'], ['走头无路', '走投无路'],
-    ['美仑美奂', '美轮美奂'], ['金榜提名', '金榜题名'], ['默守成规', '墨守成规'],
-    ['不能自己', '不能自已'], ['饮鸠止渴', '饮鸩止渴'], ['鞭辟入理', '鞭辟入里'],
-    ['汉流浃背', '汗流浃背'],
-];
-
 /** 合法的叠用词：形如「一个一个」「许多许多」不算重复词 */
 const REPEAT_WHITELIST = new Set([
     '一个', '一天', '一次', '一遍', '一年', '一群', '一点', '一半', '一边', '一层',
@@ -151,25 +135,15 @@ function snippetOf(text: string, index: number, length: number): string {
     return text.slice(from, to).replace(/\s+/g, ' ');
 }
 
-/** 错别字：查表逐对扫描 */
+/** 错别字：查共享对照表逐对扫描 */
 function scanTypos(body: string): RawIssue[] {
-    const issues: RawIssue[] = [];
-    for (const [wrong, right] of TYPO_PAIRS) {
-        let from = 0;
-        for (;;) {
-            const at = body.indexOf(wrong, from);
-            if (at < 0) break;
-            issues.push({
-                ruleId: 'typo',
-                severity: 'error',
-                index: at,
-                length: wrong.length,
-                message: '「' + wrong + '」应为「' + right + '」',
-            });
-            from = at + wrong.length;
-        }
-    }
-    return issues;
+    return findCommonTypos(body).map(hit => ({
+        ruleId: 'typo',
+        severity: 'error',
+        index: hit.index,
+        length: hit.wrong.length,
+        message: '「' + hit.wrong + '」应为「' + hit.right + '」',
+    }));
 }
 
 /** 重复词：相邻重复的 2–4 字词组（白名单放行） */

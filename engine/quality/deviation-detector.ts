@@ -599,9 +599,11 @@ export class DeviationDetector {
 
     // 优先使用 V1 PlotDivergenceEngine
     if (this.plotDivergenceEngine) {
+      // 显式传空值清场：PlotDivergenceEngine.updateOptions 对 undefined 是「不更新」，
+      // 不补 ?? 就会让上一章的大纲/关键词继续参与本章的主线偏离判断。
       this.plotDivergenceEngine.updateOptions({
-        chapterOutline: context.chapterOutline,
-        mainlineKeywords: context.mainlineKeywords,
+        chapterOutline: context.chapterOutline ?? '',
+        mainlineKeywords: context.mainlineKeywords ?? [],
       });
       const result = this.plotDivergenceEngine.evaluate(text);
       const mainline = result.mainlineDivergence;
@@ -1622,7 +1624,7 @@ export class DeviationDetector {
 
   /** 清理 frontmatter */
   private cleanText(text: string): string {
-    return text.replace(/^---\n[\s\S]*?\n---\n?/, '').trim();
+    return text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
   }
 
   /** 计算文本哈希（简单 djb2，与 quality-score-engine 保持一致） */
@@ -1844,9 +1846,14 @@ export class DeviationDetector {
       context.changedRange.end
     );
 
-    // 剧情偏离主线：变更范围不含大纲关键词则可跳过
+    // 剧情偏离主线：变更范围不含大纲关键词则可跳过。
+    // 没给 mainlineKeywords 时不能直接跳过——detectMainlineFallback 用
+    // chapterOutline 的 2-gram 判定覆盖，只有大纲也没给时才真的无数据可判。
     if (type === 'mainline') {
-      const keywords = context.mainlineKeywords || [];
+      let keywords = context.mainlineKeywords || [];
+      if (keywords.length === 0 && context.chapterOutline) {
+        keywords = this.extractKeywords(context.chapterOutline);
+      }
       if (keywords.length === 0) return true;
       return !keywords.some((kw) => kw.length >= 2 && changedText.includes(kw));
     }
