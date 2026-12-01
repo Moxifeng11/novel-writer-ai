@@ -404,15 +404,27 @@ export async function buildEntityVars(deps: TemplateVarsDeps, vars: Record<strin
   vars["_contextTokens"] = String(Math.floor(contextCharCount / CHAR_TO_TOKEN_RATIO));
 }
 /**
- * buildContextVars 函数。
- * @param deps - 依赖
- * @param vars - 变量表
- * @param d - 参与比较的值
+ * 组装上下文派生变量（大纲、设定库、人物/势力/地点/道具、风格与预算等）。
+ *
+ * @param deps - 依赖（app/plugin/project 与本次章节上下文）
+ * @param vars - 变量表（原地写入）
+ * @param d - 已采集的上下文数据
+ * @param sharedVaultFiles - 调用方已取好的 vault 文件快照；省略时自行取一次
+ * @returns 无
+ * @example
+ * await buildContextVars(deps, vars, deps.context.data, vaultFiles);
  */
-export async function buildContextVars(deps: TemplateVarsDeps, vars: Record<string, string>, d: ContextData): Promise<void> {
+export async function buildContextVars(
+  deps: TemplateVarsDeps,
+  vars: Record<string, string>,
+  d: ContextData,
+  sharedVaultFiles?: TFile[],
+): Promise<void> {
   // 同一轮上下文组装只取一份全库快照；两个 readMergedVolumeOutline 复用，
   // 避免每次 build 都全库扫描（测试可只提供部分 App 能力，故做能力判断）。
-  const vaultFiles = typeof deps.app?.vault?.getFiles === 'function' ? deps.app.vault.getFiles() : undefined;
+  // 调用方（buildTemplateVars）已取快照时直接复用，同一次 render 只扫一次全库。
+  const vaultFiles = sharedVaultFiles
+    ?? (typeof deps.app?.vault?.getFiles === 'function' ? deps.app.vault.getFiles() : undefined);
   const compressed = d.compressed;
   if (compressed) {
     // 压缩器可能因输入异常返回空串；空结果绝不能覆盖完整原文
@@ -952,7 +964,7 @@ export async function buildTemplateVars(deps: TemplateVarsDeps): Promise<Record<
         }
       }
     }
-    await buildContextVars(deps, vars, d);
+    await buildContextVars(deps, vars, d, vaultFiles);
   }
   // 模板占位符兜底：上下文缺失时填空串，避免 ${worldView} 这类字面量漏进 prompt
   for (const key of TEMPLATE_VAR_FALLBACK_KEYS) {

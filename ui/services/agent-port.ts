@@ -29,7 +29,7 @@ import { spillFolderFor } from './agent-spill-store';
 import { FullWriterView } from '@/ui/full-writer-view';
 import { getChaptersForProject, sortChaptersByNumber, type ChapterListEntry } from '@/ui/project-utils';
 import { isChapterWritten, summarizeChapterProgress } from '@/shared/chapter-progress';
-import { listModeUnits, modeUnitLabel, type ModeUnitInfo } from '@/shared/mode-content';
+import { listModeUnits, modeUnitLabel, parseModeUnitPath, type ModeUnitInfo } from '@/shared/mode-content';
 import { readProjectMeta } from '@/shared/paths';
 import { CoWritingView } from '@/ui/co-writing-view';
 import { listProjectIds, PROJECT_IDENTITY_MARKERS } from '@/shared/project-catalog';
@@ -103,38 +103,37 @@ interface AgentBodyIdentity {
 
 /**
  * 从正文路径解析 BodyWriter 需要的章节身份。
- * 统一走这里，避免 Agent 覆盖短篇/剧本正文时绕过 BodyWriter 的覆盖前备份。
+ * 统一走 shared/mode-content 的 `parseModeUnitPath`：
+ * Agent 写入、正文判定、单元扫描共用同一套命名变体（空格/下划线分隔、第0节、带标题），
+ * 避免「列表里有这一节、写却写不进去」。
  *
  * @param path - vault 相对路径
  * @returns 章节身份；无法识别返回 null
  */
 function resolveAgentBodyIdentity(path: string): AgentBodyIdentity | null {
     const normalized = String(path || '').replace(/\\/g, '/');
-    // 分隔符与 isChapterBodyPath / listModeUnits 对齐：标题可用 `_` 或空格连接
-    // （`第3节 开端.md` 是短篇写作产出的真实文件名，只认 `_` 会让合法正文被拒）。
-    const long = normalized.match(/\/03-大纲与章节\/正文\/(第\d+卷)\/第(\d+)章(?:[\s_]([^/]+))?_正文\.md$/);
-    if (long) {
+    // 长篇/短篇/剧本的目录形态可区分模式，逐个尝试（顺序：长篇 → 短篇 → 剧本）
+    const candidates: Array<{ mode: 'long' | 'short' | 'script'; label: string }> = [
+        { mode: 'long', label: t('creationMode.unit.long') },
+        { mode: 'short', label: t('creationMode.unit.short') },
+        { mode: 'script', label: t('creationMode.unit.script') },
+    ];
+    for (const candidate of candidates) {
+        const parsed = parseModeUnitPath(normalized, candidate.mode);
+        if (!parsed) continue;
+        if (candidate.mode === 'long') {
+            const volume = normalized.match(/\/03-大纲与章节\/正文\/(第\d+卷)\//);
+            return {
+                chapterNum: parsed.number,
+                chapterLabel: candidate.label,
+                ...(volume ? { volume: volume[1] } : {}),
+                ...(parsed.title ? { title: parsed.title } : {}),
+            };
+        }
         return {
-            chapterNum: parseInt(long[2], 10),
-            chapterLabel: t('creationMode.unit.long'),
-            volume: long[1],
-            ...(long[3] ? { title: long[3] } : {}),
-        };
-    }
-    const short = normalized.match(/\/03-正文\/第(\d+)节(?:[\s_]([^/]+))?\.md$/);
-    if (short) {
-        return {
-            chapterNum: parseInt(short[1], 10),
-            chapterLabel: t('creationMode.unit.short'),
-            ...(short[2] ? { title: short[2] } : {}),
-        };
-    }
-    const script = normalized.match(/\/03-剧本\/第(\d+)集(?:[\s_]([^/]+))?\.md$/);
-    if (script) {
-        return {
-            chapterNum: parseInt(script[1], 10),
-            chapterLabel: t('creationMode.unit.script'),
-            ...(script[2] ? { title: script[2] } : {}),
+            chapterNum: parsed.number,
+            chapterLabel: candidate.label,
+            ...(parsed.title ? { title: parsed.title } : {}),
         };
     }
     return null;

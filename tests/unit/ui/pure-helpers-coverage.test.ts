@@ -2925,6 +2925,34 @@ describe('template-vars-builder.buildTemplateVars（fake DOM + Vault mock）', (
         expect(vars.baseWords).toBe('4500');
         expect(vars.chapPosition).toBe('第3章（第1卷）');
     });
+
+    it('一次 build 只取一份全库文件快照（不随角色数/大纲读取次数放大）', async () => {
+        const deps = makeFullDeps({
+            seed: {
+                '长篇小说/书A/01-世界架构/人物/沈砚.md': '---\n角色定位: 主角\n---\n# 沈砚\n',
+                '长篇小说/书A/01-世界架构/人物/沈铁山.md': '---\n角色定位: 重要配角\n---\n# 沈铁山\n',
+            },
+            context: {
+                data: {
+                    character_state: [
+                        { name: '沈砚', 角色定位: '主角' },
+                        { name: '沈铁山', 角色定位: '重要配角' },
+                    ],
+                    outline: { raw: '沈砚走上断魂桥。' },
+                },
+            },
+        });
+        // 计数器包在 vault.getFiles 外层：任何内部调用（大纲/实体图）都会累加
+        const vault = (deps.app as unknown as { vault: { getFiles: () => unknown[] } }).vault;
+        let scans = 0;
+        const origin = vault.getFiles.bind(vault);
+        vault.getFiles = () => { scans += 1; return origin(); };
+
+        await buildTemplateVars(deps);
+
+        // 行为断言：同一次 build 无论多少角色/几次大纲读取，只允许取一次快照
+        expect(scans).toBe(1);
+    });
 });
 
 // ---------------------------------------------------------------------------

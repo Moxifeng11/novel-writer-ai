@@ -383,6 +383,45 @@ export async function ensureModeContentStructure(
     }
 }
 
+/**
+ * 解析短篇/剧本正文单元路径（唯一口径）。
+ *
+ * 接受的行内命名变体（与 `listModeUnits` / `isChapterBodyPath` 对齐）：
+ * - 规范名：`第03节.md`、`第03集.md`
+ * - 带标题：`第3节 开端.md`、`第3节_开端.md`、`第3集 开局.md`
+ * - 序号 0：`第0节.md`（序章）
+ * - 长篇正文：`…/03-大纲与章节/正文/第1卷/第3章_开端_正文.md`
+ *
+ * 之所以收敛到这里：Agent `write_chapter`、正文判定、单元扫描此前各写一套正则，
+ * 空格分隔/第0节/带标题三种变体在一处被接受、在另一处被拒，表现为
+ * 「列表里有这一节，写却写不进去」。
+ *
+ * @param path - vault 相对路径
+ * @param mode - 期望的创作模式
+ * @returns 单元号与标题；不匹配返回 null
+ * @example
+ * parseModeUnitPath('短篇小说/书A/短篇创作/03-正文/第3节 开端.md', 'short');
+ * // => { number: 3, title: '开端' }
+ */
+export function parseModeUnitPath(
+    path: string,
+    mode: CreationMode,
+): { number: number; title: string } | null {
+    const normalized = String(path || '').replace(/\\/g, '/');
+    if (mode === 'long') {
+        const long = normalized.match(/\/03-大纲与章节\/正文\/[^/]+\/第(\d+)章(?:[\s_]([^/]+))?_正文\.md$/);
+        if (!long) return null;
+        return { number: parseInt(long[1], 10), title: (long[2] || '').trim() };
+    }
+    const unit = mode === 'short' ? '节' : '集';
+    const pattern = new RegExp(`/03-${mode === 'short' ? '正文' : '剧本'}/第(\\d+)${unit}(?:[\\s_]([^/]+))?.md$`);
+    const match = normalized.match(pattern);
+    if (!match) return null;
+    const number = parseInt(match[1], 10);
+    if (!Number.isFinite(number)) return null;
+    return { number, title: (match[2] || '').trim() };
+}
+
 function readUnitNumber(file: TFile, mode: CreationMode): number | null {
     // 不限制位数：第1000节/集也必须能识别
     const pattern = mode === 'short' ? /第(\d+)节/ : mode === 'script' ? /第(\d+)集/ : /第(\d+)章/;

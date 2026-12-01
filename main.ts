@@ -1117,12 +1117,15 @@ export default class NovelWriterPlugin extends Plugin {
             this._assignEngineFields();
             // 桌宠本机图片：图片本体在插件目录，settings 只存元数据；启动时回读到内存，
             // 这样即使 settings 被重置/迁移丢字段，也能认出用户之前选的图片。
-            await this.hydratePetImage();
+            // 非关键路径（桌宠是装饰性功能）：不 await 图片读盘/迁移，避免拖慢命令与视图注册；
+            // 失败只影响桌宠形象，不影响任何写作功能。
+            void this.hydratePetImage().catch(e => log.warn('[小说工坊] 桌宠图片回读失败（不影响启动）:', e));
             // 预设供应商收敛迁移（旧火山/CatCat → 自定义供应商）；引擎初始化时设置可能还没加载，
             // 这里设置就绪后再补一次，避免老用户升级后预设"消失"。
             this._providerManager?.migrateLegacyPresets();
-            // 供应商数据清理（幂等）：合并重复的覆盖 key、清掉 enabledProviderIds 里的幽灵 id
-            await this.maintainProviderSettings();
+            // 供应商数据清理（幂等）：合并重复的覆盖 key、清掉 enabledProviderIds 里的幽灵 id。
+            // 纯设置整理，放后台执行即可；失败只影响设置整洁度。
+            void this.maintainProviderSettings().catch(e => log.warn('[小说工坊] 供应商设置清理失败（不影响启动）:', e));
             // 参考书籍：设置里的 referenceBookIds → 实例字段镜像。
             // 启动路径只走 SettingsService.loadSettings()，不会调用 plugin.loadSettings()，
             // 不在这里补一次，重启后协同写作的参考书籍与主参考会全部为空。
@@ -1143,14 +1146,8 @@ export default class NovelWriterPlugin extends Plugin {
             // v4.25：信息债阈值此前零消费方；接上运行时覆盖（非法值回落内置 15）
             setInfoDebtMax(this.settings.infoDebtThreshold);
 
-            // 恢复中断的拆解状态（插件重载时，磁盘上仍为 processing 的书籍需重置为 interrupted）
-            if (this.knowledgeBaseManager) {
-                const recoveredCount = await this.knowledgeBaseManager.recoverInterruptedBooks();
-                if (recoveredCount > 0) {
-                    new Notice(`⚠️ ${recoveredCount} 本书拆解被中断，请在知识库中查看`, 5000);
-                    log.warn(`[小说工坊] 恢复了 ${recoveredCount} 本中断的拆解书籍`);
-                }
-            }
+            // 恢复中断的拆解状态改到后台维护里执行（见 _runStartupMaintenance）：
+            // 它要遍历全部书再逐本 saveBookInfo，属于纯磁盘 I/O，不该挡在命令/视图注册之前。
 
             // F1（维度⑤二轮）：模板自举（56 次 exists）与规则副本清理不再挡在
             // 命令/Ribbon/视图注册之前；统一延后到布局就绪 + 1.5s 后台执行。
@@ -1416,6 +1413,21 @@ export default class NovelWriterPlugin extends Plugin {
 
     /** 启动维护实际执行（不阻塞 UI 注册） */
     private async _runStartupMaintenance(): Promise<void> {
+        // 恢复中断的拆解状态（插件重载时磁盘上仍为 processing 的书籍需重置为 interrupted）。
+        // 放在后台维护里：纯磁盘 I/O，不参与命令/视图注册的启动关键路径。
+        if (this.knowledgeBaseManager) {
+            try {
+                const recoveredCount = await this.knowledgeBaseManager.recoverInterruptedBooks();
+                if (this._isUnloaded) return;
+                if (recoveredCount > 0) {
+                    new Notice(`⚠️ ${recoveredCount} 本书拆解被中断，请在知识库中查看`, 5000);
+                    log.warn(`[小说工坊] 恢复了 ${recoveredCount} 本中断的拆解书籍`);
+                }
+            } catch (e) {
+                log.warn('[小说工坊] 恢复中断拆解状态失败（不影响启动）:', e);
+            }
+        }
+        if (this._isUnloaded) return;
         // P0 分发自举：全新安装（仅 3 个发布文件）时初始化「元文件」模板树。
         // 社区审核视角：未获确认就往库根写 56 个文件不妥 → 设置里可关闭启动自举，
         // 关闭后只在「新建项目」时按需落盘（project-create-service 会调用）。

@@ -92,12 +92,14 @@ describe('ProjectIndexService：缓存命中不再全量扫描', () => {
     });
 });
 
-describe('热路径源码不变量', () => {
-    it('template-vars-builder 每次 build 只取一份 vault 快照并传给大纲/实体图', () => {
+describe('热路径不变量', () => {
+    it('template-vars-builder 的 buildContextVars 复用调用方快照（不再自行全库扫描）', () => {
+        // 行为断言在 tests/unit/ui/pure-helpers-coverage.test.ts
+        // 「一次 build 只取一份全库文件快照」：这里只锁「同一次 build 内快照被透传」的结构，
+        // 防止 buildContextVars 重新自取 getFiles 造成第二次全库扫描。
         const source = read('ui/full-writer/template-vars-builder.ts');
-        expect(source).toContain('const vaultFiles = deps.app.vault.getFiles();');
-        expect(source).toContain('readMergedVolumeOutline(deps.app, deps.project, undefined, undefined, vaultFiles)');
-        expect(source).toContain('files: vaultFiles');
+        expect(source).toContain('sharedVaultFiles');
+        expect(source).toContain('buildContextVars(deps, vars, d, vaultFiles)');
     });
 
     it('main.ts 不把索引自身写入当作项目脏事件', () => {

@@ -12,6 +12,7 @@
  */
 
 import { MODE_LIBRARY_ROOT_LIST } from './creation-mode';
+import { parseModeUnitPath } from './mode-content';
 import { listFolderFiles, type VaultTreePort } from './vault-tree';
 
 function normalizePath(path: string): string {
@@ -26,10 +27,11 @@ function normalizePath(path: string): string {
 export function isChapterBodyPath(path: string): boolean {
     const normalized = normalizePath(path);
     if (!normalized) return false;
-    if (/\/03-大纲与章节\/正文\/[^/]+\/第\d+章[^/]*_正文\.md$/.test(normalized)) return true;
-    if (/\/03-正文\/第\d+节[^/]*\.md$/.test(normalized)) return true;
-    if (/\/03-剧本\/第\d+集[^/]*\.md$/.test(normalized)) return true;
-    return false;
+    // 与单元扫描/Agent 写入共用同一套命名变体解析（空格分隔、第0节、带标题），
+    // 避免「扫描能看见、判定说不是正文」的口径分叉。
+    return parseModeUnitPath(normalized, 'long') !== null
+        || parseModeUnitPath(normalized, 'short') !== null
+        || parseModeUnitPath(normalized, 'script') !== null;
 }
 
 /**

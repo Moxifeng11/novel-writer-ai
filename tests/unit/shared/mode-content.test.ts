@@ -5,6 +5,7 @@ import {
     collectModeManuscript,
     ensureModeContentStructure,
     listModeUnits,
+    parseModeUnitPath,
     modeBodyDir,
     modeDocPath,
     modeUnitFileName,
@@ -85,6 +86,31 @@ describe('短篇/剧本独立内容结构', () => {
             { path: '短篇A/短篇创作/03-正文/第0节.md', name: '第0节.md', content: 'z' },
         ]);
         expect(listModeUnits(app as never, '短篇A', 'short').map(u => u.number)).toEqual([0, 3, 1000]);
+    });
+
+    it('parseModeUnitPath 接受全部命名变体（与扫描口径一致）', () => {
+        // 规范名 / 带标题（空格/下划线）/ 第0节 / 三位数
+        const cases: Array<[string, 'short' | 'script' | 'long', number, string]> = [
+            ['短篇A/短篇创作/03-正文/第03节.md', 'short', 3, ''],
+            ['短篇A/短篇创作/03-正文/第3节 开端.md', 'short', 3, '开端'],
+            ['短篇A/短篇创作/03-正文/第3节_开端.md', 'short', 3, '开端'],
+            ['短篇A/短篇创作/03-正文/第0节.md', 'short', 0, ''],
+            ['短篇A/短篇创作/03-正文/第1000节 尾声.md', 'short', 1000, '尾声'],
+            ['剧本A/剧本创作/03-剧本/第02集.md', 'script', 2, ''],
+            ['剧本A/剧本创作/03-剧本/第2集 开局.md', 'script', 2, '开局'],
+            ['长篇小说/书A/03-大纲与章节/正文/第1卷/第3章_开端_正文.md', 'long', 3, '开端'],
+            ['长篇小说/书A/03-大纲与章节/正文/第1卷/第3章 开端_正文.md', 'long', 3, '开端'],
+        ];
+        for (const [path, mode, number, title] of cases) {
+            expect(parseModeUnitPath(path, mode), path).toEqual({ number, title });
+        }
+    });
+
+    it('parseModeUnitPath 拒绝非正文路径与模式不匹配', () => {
+        expect(parseModeUnitPath('短篇A/短篇创作/03-正文/大纲.md', 'short')).toBeNull();
+        expect(parseModeUnitPath('短篇A/短篇创作/03-正文/第3节.md', 'script')).toBeNull();
+        expect(parseModeUnitPath('长篇小说/书A/03-大纲与章节/步骤结果/第1卷/第1章/第1章_大纲摘要.md', 'long')).toBeNull();
+        expect(parseModeUnitPath('', 'short')).toBeNull();
     });
 
     it('legacy 带标题的章节文件也能被识别', () => {

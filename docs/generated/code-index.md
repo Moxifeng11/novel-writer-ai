@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 365 | 149826 | 1979 | 1546 | 78% |
 | `services/` | 66 | 20131 | 298 | 206 | 69% |
-| `shared/` | 292 | 59669 | 2509 | 1916 | 76% |
+| `shared/` | 292 | 59710 | 2510 | 1917 | 76% |
 | `core/` | 7 | 3532 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 315 | 116930 | 1208 | 959 | 79% |
+| `ui/` | 315 | 116941 | 1208 | 959 | 79% |
 
 ## 文件清单
 
@@ -488,7 +488,7 @@
 | `shared/behavior-log.ts` | 132 | 7 | 7 |
 | `shared/body-closing-checklist.ts` | 16 | 1 | 0 |
 | `shared/body-format.ts` | 347 | 13 | 9 |
-| `shared/body-path.ts` | 63 | 3 | 3 |
+| `shared/body-path.ts` | 65 | 3 | 3 |
 | `shared/budget-telemetry.ts` | 81 | 6 | 6 |
 | `shared/canon-source.ts` | 375 | 21 | 20 |
 | `shared/changelog-data.ts` | 209 | 3 | 3 |
@@ -606,7 +606,7 @@
 | `shared/mcp-file-browse.ts` | 184 | 7 | 5 |
 | `shared/mcp-launch.ts` | 173 | 8 | 5 |
 | `shared/memory-rank.ts` | 104 | 4 | 4 |
-| `shared/mode-content.ts` | 502 | 23 | 23 |
+| `shared/mode-content.ts` | 541 | 24 | 24 |
 | `shared/mode-unit-outline.ts` | 87 | 2 | 2 |
 | `shared/model-capabilities.ts` | 168 | 11 | 9 |
 | `shared/model-pricing.ts` | 266 | 10 | 6 |
@@ -904,7 +904,7 @@
 | `ui/full-writer/step-render-controller.ts` | 685 | 2 | 2 |
 | `ui/full-writer/streamlined-nav-presenter.ts` | 294 | 12 | 12 |
 | `ui/full-writer/tab-controller.ts` | 381 | 2 | 2 |
-| `ui/full-writer/template-vars-builder.ts` | 1325 | 7 | 7 |
+| `ui/full-writer/template-vars-builder.ts` | 1337 | 7 | 7 |
 | `ui/full-writer/title-bar-controller.ts` | 217 | 2 | 2 |
 | `ui/full-writer/tool-catalog.ts` | 12 | 1 | 1 |
 | `ui/full-writer/unit-tab.ts` | 57 | 2 | 2 |
@@ -982,7 +982,7 @@
 | `ui/rewrite-suggestion-modal.ts` | 230 | 1 | 1 |
 | `ui/scene-confirm-modal.ts` | 514 | 5 | 2 |
 | `ui/services/agent-attachment-store.ts` | 172 | 10 | 6 |
-| `ui/services/agent-port.ts` | 865 | 3 | 3 |
+| `ui/services/agent-port.ts` | 864 | 3 | 3 |
 | `ui/services/agent-session-store.ts` | 224 | 5 | 5 |
 | `ui/services/agent-spill-store.ts` | 123 | 4 | 3 |
 | `ui/services/co-write-facade.ts` | 907 | 2 | 2 |
