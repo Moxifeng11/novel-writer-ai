@@ -23,7 +23,7 @@ import { SceneGenerator } from '@/engine/ai-scene-generator';
 import { AIApiClient } from '@/engine/ai-api-client';
 import { ContextManager } from '@/engine/context-manager';
 import { stripFrontmatter } from '@/utils/helpers';
-import { appendScenesToContent, parseStepChapterPath, serializeScenes } from '@/ui/full-writer/scene-outline-format';
+import { appendScenesToContent, listCopyTargets, serializeScenes } from '@/ui/full-writer/scene-outline-format';
 import { AUTOSAVE_DELAY_MS } from '@/shared/interaction-timing';
 
 
@@ -746,21 +746,12 @@ export class SceneOutlineController {
      * @returns 卷号/章号列表（排除当前章）
      */
     private listChapterTargets(project: string): Array<{ volNum: number; chapNum: number; label: string }> {
-        const current = this.deps.getChapterNum();
-        const seen = new Set<string>();
-        const targets: Array<{ volNum: number; chapNum: number; label: string }> = [];
         const stepDir = `${project}/03-大纲与章节/步骤结果`;
-        for (const file of this.app.vault.getFiles()) {
-            const parsed = parseStepChapterPath(file.path, stepDir);
-            if (!parsed) continue;
-            const { volNum, chapNum } = parsed;
-            if (chapNum === current) continue;
-            const key = `${volNum}-${chapNum}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            targets.push({ volNum, chapNum, label: `第${volNum}卷 · 第${chapNum}章` });
-        }
-        return targets.sort((a, b) => a.volNum - b.volNum || a.chapNum - b.chapNum);
+        return listCopyTargets(
+            this.app.vault.getFiles().map(file => file.path),
+            stepDir,
+            this.deps.getChapterNum(),
+        );
     }
 
     /**

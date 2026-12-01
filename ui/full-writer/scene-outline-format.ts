@@ -167,3 +167,53 @@ export function parseStepChapterPath(
     if (!Number.isFinite(volNum) || !Number.isFinite(chapNum)) return null;
     return { volNum, chapNum };
 }
+
+/**
+ * 跨章复制的可选目标章节。
+ */
+export interface CopyTarget {
+    /** 卷号 */
+    volNum: number;
+    /** 章号 */
+    chapNum: number;
+    /** 展示名（第N卷 · 第M章） */
+    label: string;
+}
+
+/**
+ * 从步骤结果文件路径收集「可复制的目标章节」。
+ *
+ * 同一章会有多个步骤文件（大纲摘要 / Scene 展开…），必须按卷号+章号去重；
+ * 当前章不能作为目标。抽成纯函数是为了让控制器的目标列表可单测——
+ * 此前逻辑内联在私有方法里，只能手工验证。
+ *
+ * @param paths - 仓库内全部文件路径（调用方传 `vault.getFiles().map(f => f.path)`）
+ * @param stepDir - 步骤结果根目录（如 `项目/03-大纲与章节/步骤结果`）
+ * @param currentChapterNum - 当前章号（从目标列表排除）
+ * @returns 去重并排序后的目标章节
+ * @example
+ * listCopyTargets([
+ *   '书/03-大纲与章节/步骤结果/第1卷/第2章/第2章_Scene展开.md',
+ *   '书/03-大纲与章节/步骤结果/第1卷/第2章/第2章_大纲摘要.md',
+ * ], '书/03-大纲与章节/步骤结果', 3);
+ * // => [{ volNum: 1, chapNum: 2, label: '第1卷 · 第2章' }]
+ */
+export function listCopyTargets(
+    paths: readonly string[],
+    stepDir: string,
+    currentChapterNum: number,
+): CopyTarget[] {
+    const seen = new Set<string>();
+    const targets: CopyTarget[] = [];
+    for (const path of paths) {
+        const parsed = parseStepChapterPath(path, stepDir);
+        if (!parsed) continue;
+        const { volNum, chapNum } = parsed;
+        if (chapNum === currentChapterNum) continue;
+        const key = `${volNum}-${chapNum}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        targets.push({ volNum, chapNum, label: `第${volNum}卷 · 第${chapNum}章` });
+    }
+    return targets.sort((a, b) => a.volNum - b.volNum || a.chapNum - b.chapNum);
+}

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultScene, type ExtendedSceneData } from '../../../shared/types';
 import {
     appendScenesToContent,
+    listCopyTargets,
     parseStepChapterPath,
     renumberScenes,
     serializeScene,
@@ -91,5 +92,46 @@ describe('parseStepChapterPath', () => {
 
     it('不在步骤结果目录下返回 null', () => {
         expect(parseStepChapterPath('其它项目/第1卷/第2章/第2章_Scene展开.md', STEP_DIR)).toBeNull();
+    });
+});
+
+describe('listCopyTargets', () => {
+    const STEP_DIR = '书A/03-大纲与章节/步骤结果';
+
+    it('同一章的多个步骤文件只保留一条目标', () => {
+        const targets = listCopyTargets([
+            `${STEP_DIR}/第1卷/第2章/第2章_Scene展开.md`,
+            `${STEP_DIR}/第1卷/第2章/第2章_大纲摘要.md`,
+        ], STEP_DIR, 9);
+        expect(targets).toEqual([{ volNum: 1, chapNum: 2, label: '第1卷 · 第2章' }]);
+    });
+
+    it('按卷号→章号升序排列', () => {
+        const targets = listCopyTargets([
+            `${STEP_DIR}/第2卷/第3章/第3章_Scene展开.md`,
+            `${STEP_DIR}/第1卷/第12章/第12章_Scene展开.md`,
+            `${STEP_DIR}/第1卷/第2章/第2章_Scene展开.md`,
+        ], STEP_DIR, 99);
+        expect(targets.map(item => `${item.volNum}-${item.chapNum}`)).toEqual(['1-2', '1-12', '2-3']);
+    });
+
+    it('排除当前章', () => {
+        const targets = listCopyTargets([
+            `${STEP_DIR}/第1卷/第2章/第2章_Scene展开.md`,
+            `${STEP_DIR}/第1卷/第3章/第3章_Scene展开.md`,
+        ], STEP_DIR, 3);
+        expect(targets.map(item => item.chapNum)).toEqual([2]);
+    });
+
+    it('忽略步骤目录之外的路径', () => {
+        const targets = listCopyTargets([
+            '其它项目/03-大纲与章节/步骤结果/第1卷/第2章/第2章_Scene展开.md',
+            `${STEP_DIR}/第1卷/第2章/第2章_Scene展开.md`,
+        ], STEP_DIR, 99);
+        expect(targets).toHaveLength(1);
+    });
+
+    it('没有可用路径时返回空数组', () => {
+        expect(listCopyTargets([], STEP_DIR, 1)).toEqual([]);
     });
 });
