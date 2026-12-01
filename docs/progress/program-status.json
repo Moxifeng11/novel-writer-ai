@@ -1229,6 +1229,12 @@
       "group": "G7",
       "summary": "第158轮 P3 第一批：状态栏原地更新与切章去重、getChaptersForProject 目录局部遍历、流程面板事件驱动缓存、外部覆盖检测 mtime 快路径、BodyWriter 备份复用旧稿、check:hotpaths 全仓棘轮、MockFileSystem 移出覆盖率、事实确认补偿回滚、质量面板事实按钮禁用、端点归一化统一",
       "evidence": "8e42a245; 1084 测试文件 / 11164 用例；preflight 全绿"
+    },
+    {
+      "date": "2026-12-01",
+      "group": "G7",
+      "summary": "第158轮 P3 第二批：启动关键路径瘦身（拆解恢复延后、桌宠/供应商清理后台化）、parseModeUnitPath 统一单元路径口径（body-path 与 Agent write_chapter 复用）、buildContextVars 复用 vault 快照、性能测试改行为断言、补变体回归",
+      "evidence": "54678a3f; 1084 测试文件 / 11168 用例；preflight 全绿"
     }
   ],
   "version": "4.97.5"
