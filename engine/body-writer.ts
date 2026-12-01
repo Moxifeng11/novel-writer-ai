@@ -348,7 +348,9 @@ export class BodyWriter {
 
         const chapterLabel = req.chapterLabel || '章';
         const chapterNum = req.chapterNum ?? this.parseChapterNum(req.chapterName);
-        const chapterName = req.chapterName || (chapterNum ? `第${chapterNum}${chapterLabel}` : '');
+        // 第0节/第0集是合法单元号：不能用 truthiness 判断，否则标题行与覆盖前备份都会被跳过
+        const hasChapterNum = chapterNum !== undefined && Number.isFinite(chapterNum) && chapterNum >= 0;
+        const chapterName = req.chapterName || (hasChapterNum ? `第${chapterNum}${chapterLabel}` : '');
         const contract = req.contract ?? await this.resolveContract(req.project);
 
         // 1. 先取标题（normalize 会剥离标题行）
@@ -411,7 +413,7 @@ ${fmRaw}
         }
 
         // 4. 拼装：旧 frontmatter 原文 + 统一标题行 + 规整正文
-        const titleLine = chapterNum ? `# 第${chapterNum}${chapterLabel}${title ? ` ${title}` : ''}\n\n` : '';
+        const titleLine = hasChapterNum ? `# 第${chapterNum}${chapterLabel}${title ? ` ${title}` : ''}\n\n` : '';
         // v4.25 修复：patch（step_template_*/归因字段）改为写前合成。写后靠 vault
         // 索引 getFile 再 processFrontmatter 的旧方案，刚写入的文件常拿不到 TFile，
         // patch 与 invariants 整体静默丢失。
@@ -566,7 +568,10 @@ ${fmRaw}
         const previous = backupStamp.get(req.path) || 0;
         if (throttle && Date.now() - previous < BACKUP_THROTTLE_MS) return { ok: true };
         const project = String(req.project || '').trim();
-        const chapterName = req.chapterName || (this.parseChapterNum(req.path) ? `第${this.parseChapterNum(req.path)}${req.chapterLabel || '章'}` : '');
+        // 路径里解析出的章号可能是 0（第0节/序章）：用 !== undefined 判存在，不能用 truthiness
+        const parsedNum = this.parseChapterNum(req.path);
+        const chapterName = req.chapterName
+            || (parsedNum !== undefined ? `第${parsedNum}${req.chapterLabel || '章'}` : '');
         if (!project || !chapterName) return { ok: true };
         try {
             const service = new ChapterVersionService(this.app, new FileTxService(this.app));

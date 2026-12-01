@@ -53,6 +53,12 @@ export async function generateImage(config: ImageGenerationConfig, prompt: strin
         throw new Error('图片生成密钥处于加密锁定状态，请先在设置中解锁口令');
     }
     const apiKey = usableSecret(rawKey);
+    // 自定义请求头同样可能是锁定态密文：必须在发请求前拦截，不能只检查 apiKey。
+    for (const [name, value] of Object.entries(config.headers || {})) {
+        if (isStoredCiphertext(value)) {
+            throw new Error(`图片生成请求头「${name}」处于加密锁定状态，请先在设置中解锁口令`);
+        }
+    }
     const url = resolveImageEndpoint(endpoint);
     const headers: Record<string, string> = {
         'Content-Type': 'application/json',

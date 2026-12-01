@@ -76,16 +76,24 @@ describe('P2 工具集', () => {
 
     it('memory_search 无结果时返回空提示', async () => {
         const port = makePort({ memorySearch: vi.fn(async () => []) });
-        const result = await toolOf(port, 'memory_search').execute({ query: '林玄' }, {} as never);
+        const result = await toolOf(port, 'memory_search').execute({ project: '长篇小说/书A', query: '林玄' }, {} as never);
         expect(result.ok).toBe(true);
         expect(result.content).toContain('没有匹配');
+    });
+
+    it('memory_search 缺 project 时拒绝，不写库根索引', async () => {
+        const memorySearch = vi.fn(async () => []);
+        const port = makePort({ memorySearch });
+        const result = await toolOf(port, 'memory_search').execute({ query: '林玄' }, {} as never);
+        expect(result.ok).toBe(false);
+        expect(memorySearch).not.toHaveBeenCalled();
     });
 
     it('memory_search 有结果时列出名称/类型/路径', async () => {
         const port = makePort({ memorySearch: vi.fn(async () => ([
             { path: 'p/人物/林玄.md', name: '林玄', type: 'character', summary: '主角' },
         ])) });
-        const result = await toolOf(port, 'memory_search').execute({ query: '林玄' }, {} as never);
+        const result = await toolOf(port, 'memory_search').execute({ project: '长篇小说/书A', query: '林玄' }, {} as never);
         expect(result.ok).toBe(true);
         expect(result.content).toContain('林玄');
         expect(result.content).toContain('主角');

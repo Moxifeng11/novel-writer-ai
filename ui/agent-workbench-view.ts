@@ -547,11 +547,12 @@ export class AgentWorkbenchView extends ItemView {
         // Agent 上下文与左栏共用同一份列表；删除项目后 list_projects 立刻一致。
         if (this.agentCtx) this.agentCtx.projects = projects;
         if (this.activeProject && !projects.includes(this.activeProject)) {
-            this.activeProject = projects[0] || '';
-            if (this.agentCtx) this.agentCtx.activeProject = this.activeProject || null;
-            this.harnessEngine?.updateContext({ projects, activeProject: this.activeProject || null });
-            this.previewedPath = '';
-            this.previewSeq++;
+            // 不能静默切到 projects[0]：Agent 工具会写进另一个项目，旧对话也会被存进它的会话档。
+            // 走完整切换流程（flush → abort → 清空消息 → 重建会话），把作用域置空让用户重选。
+            const gone = this.activeProject;
+            new Notice(t('agentWorkbench.notice.projectGone', { project: gone }), 6000);
+            await this.setActiveProject('');
+            return;
         }
         // 每回合都会重建列表：保留滚动位置与分组折叠态（旧实现两者都被重置）
         const scrollTop = this.projectListEl.scrollTop;
@@ -1218,9 +1219,13 @@ export class AgentWorkbenchView extends ItemView {
         // 清理过期 spill 存档（只动 .sessions/spill/agent 下超过 7 天的自己的文件）
         void pruneSpillArchive(this.app);
         const ctx = getAgentContext(this.app, this.plugin);
-        if (selectedProject) ctx.activeProject = selectedProject;
+        // 显式传 '' 表示「清空作用域」（项目被删）：不能用 ?? 兜回旧活动项目，
+        // 否则界面提示已清空，工具却继续作用在别的项目上。
+        if (selectedProject !== undefined) ctx.activeProject = selectedProject || null;
         this.agentCtx = ctx;
-        this.activeProject = selectedProject || ctx.activeProject || this.activeProject;
+        this.activeProject = selectedProject !== undefined
+            ? selectedProject
+            : (ctx.activeProject || this.activeProject || '');
         this.setModeBadge(this.plugin.hasAiCredentials);
         // 会话存档按项目分文件；切换项目后重启会话会读/写各自的档
         this.sessionStore = createAgentSessionStore(this.app, () => this.resolveActiveProject());

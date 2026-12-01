@@ -318,6 +318,8 @@ export class CoWritingView extends ItemView {
   private previewSeq = 0;
   /** 预览节流的尾随渲染定时器（窗口内被节流的刷新不能直接丢弃） */
   private previewTimer: number | null = null;
+  /** 自动保存后的监控/指标刷新节流：1s 自动保存不应每次都重建全部卡片 */
+  private dashboardRefreshTimer: number | null = null;
   /** 上次剧情完成度 AI 评估的章节身份 / 正文签名 / 时间，用于跳过无意义的重复请求 */
   private lastPlotEval: PlotEvalGateState | null = null;
   lastTractionAt = 0;
@@ -411,12 +413,17 @@ export class CoWritingView extends ItemView {
       getChapterTitle: (identity) => this.getChapterTitle(identity),
       isSameChapterIdentity: (identity) => this.isSameChapterIdentity(identity),
       onSaved: () => {
-        this.renderMetrics(this.facade.getSession()?.currentMetrics || emptyMetrics());
-        this.liveAnalysis.scheduleRefresh("save");
-        // 实体卡片读的就是当前正文的 frontmatter：保存后必须重绘，否则一直显示保存前的统计
-        this.renderMonitorPanel();
-        // P1-4: 保存后检查是否需要结算
-        this.checkSettlementDue();
+        // 自动保存每 1s 一次：合并到 2s 节流，避免每次保存都全库取文件并重建 5 张卡片。
+        if (this.dashboardRefreshTimer !== null) return;
+        this.dashboardRefreshTimer = window.setTimeout(() => {
+          this.dashboardRefreshTimer = null;
+          this.renderMetrics(this.facade.getSession()?.currentMetrics || emptyMetrics());
+          this.liveAnalysis.scheduleRefresh("save");
+          // 实体卡片读的就是当前正文的 frontmatter：保存后必须重绘，否则一直显示保存前的统计
+          this.renderMonitorPanel();
+          // P1-4: 保存后检查是否需要结算
+          this.checkSettlementDue();
+        }, 2000);
       },
       takePendingAutoSave: () => {
         const hasPending = this.autoSaveDebouncer.hasPending("auto-save");
@@ -506,6 +513,10 @@ export class CoWritingView extends ItemView {
 
   /** onClose 的实际清理与保存（由 onClose 同步登记进卸载屏障） */
   private async performClose(): Promise<void> {
+    if (this.dashboardRefreshTimer !== null) {
+      window.clearTimeout(this.dashboardRefreshTimer);
+      this.dashboardRefreshTimer = null;
+    }
     this.modelSwitcher?.destroy();
     this.modelSwitcher = null;
     this.clearPreviewTimer();

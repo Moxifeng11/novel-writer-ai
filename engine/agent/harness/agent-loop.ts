@@ -329,6 +329,10 @@ function summarizeToolArgs(name: string, args: Record<string, unknown>): string 
         const to = text(args.to);
         if (from || to) return clip(`${from} → ${to}`);
     }
+    if (name === 'memory_patch') {
+        const path = text(args.path);
+        if (path) return clip(path);
+    }
     if (name === 'delete_project') {
         const project = text(args.project);
         // D3-19：目标缺失时明确提示，绝不回退到「执行完成」

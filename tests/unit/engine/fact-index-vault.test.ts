@@ -134,3 +134,32 @@ describe('VaultFactStorage / VaultFactWriter — 失败关闭', () => {
         expect(archived.some(file => file.path.includes('事实索引.json.corrupt-'))).toBe(true);
     });
 });
+
+describe('VaultFactWriter — 并发与幂等', () => {
+    it('同一人物的两条事实并发确认都保留（不丢段）', async () => {
+        const fs = new MockFileSystem();
+        const writer = new VaultFactWriter(fs, PROJECT);
+        const path = `${PROJECT}/01-世界架构/人物/林晚.md`;
+
+        await Promise.all([
+            writer.writeFact(makeFact({ id: 'character:林晚:a', content: '左臂受伤' })),
+            writer.writeFact(makeFact({ id: 'character:林晚:b', content: '成为剑修' })),
+        ]);
+
+        const content = await fs.read(path);
+        expect(content).toContain('左臂受伤');
+        expect(content).toContain('成为剑修');
+    });
+
+    it('重复确认同一事实不会重复追加（persist 失败重试幂等）', async () => {
+        const fs = new MockFileSystem();
+        const writer = new VaultFactWriter(fs, PROJECT);
+        const fact = makeFact({ content: '左臂受伤' });
+
+        await writer.writeFact(fact);
+        await writer.writeFact(fact);
+
+        const content = await fs.read(`${PROJECT}/01-世界架构/人物/林晚.md`);
+        expect(content.match(/左臂受伤/g)?.length).toBe(1);
+    });
+});

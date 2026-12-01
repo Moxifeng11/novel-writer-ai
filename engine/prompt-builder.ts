@@ -102,6 +102,8 @@ export class PromptBuilder {
     private knowledgeManager?: KnowledgeBaseManager | null;
     private referenceBookIds: string[] = [];
     private knowledgeCache: Map<string, { result: string[], contentHash: string }> = new Map();
+    /** 知识片段缓存上限：查询文本随正文变化，长会话不设上限会无限增长 */
+    private readonly KNOWLEDGE_CACHE_MAX = 200;
     private cachedSystemPrompt: string | null = null;
     /** 缓存 system prompt 时使用的格式契约签名（写作规则变化后需重建） */
     private cachedFormatKey = '';
@@ -647,8 +649,12 @@ export class PromptBuilder {
                 }
             }
 
+            if (this.knowledgeCache.size >= this.KNOWLEDGE_CACHE_MAX && !this.knowledgeCache.has(cacheKey)) {
+                const oldest = this.knowledgeCache.keys().next().value;
+                if (oldest !== undefined) this.knowledgeCache.delete(oldest);
+            }
             this.knowledgeCache.set(cacheKey, { result: [...parts], contentHash });
-        } catch (e) {
+        } catch (e) { // silent-ok: 知识片段是提示词增强，失败降级为无知识片段，不阻断生成
             log.warn('[PromptBuilder] 知识库 prompt 生成失败:', e);
         }
 

@@ -110,7 +110,9 @@ interface AgentBodyIdentity {
  */
 function resolveAgentBodyIdentity(path: string): AgentBodyIdentity | null {
     const normalized = String(path || '').replace(/\\/g, '/');
-    const long = normalized.match(/\/03-大纲与章节\/正文\/(第\d+卷)\/第(\d+)章(?:_([^/]+))?_正文\.md$/);
+    // 分隔符与 isChapterBodyPath / listModeUnits 对齐：标题可用 `_` 或空格连接
+    // （`第3节 开端.md` 是短篇写作产出的真实文件名，只认 `_` 会让合法正文被拒）。
+    const long = normalized.match(/\/03-大纲与章节\/正文\/(第\d+卷)\/第(\d+)章(?:[\s_]([^/]+))?_正文\.md$/);
     if (long) {
         return {
             chapterNum: parseInt(long[2], 10),
@@ -119,7 +121,7 @@ function resolveAgentBodyIdentity(path: string): AgentBodyIdentity | null {
             ...(long[3] ? { title: long[3] } : {}),
         };
     }
-    const short = normalized.match(/\/03-正文\/第(\d+)节(?:_([^/]+))?\.md$/);
+    const short = normalized.match(/\/03-正文\/第(\d+)节(?:[\s_]([^/]+))?\.md$/);
     if (short) {
         return {
             chapterNum: parseInt(short[1], 10),
@@ -127,7 +129,7 @@ function resolveAgentBodyIdentity(path: string): AgentBodyIdentity | null {
             ...(short[2] ? { title: short[2] } : {}),
         };
     }
-    const script = normalized.match(/\/03-剧本\/第(\d+)集(?:_([^/]+))?\.md$/);
+    const script = normalized.match(/\/03-剧本\/第(\d+)集(?:[\s_]([^/]+))?\.md$/);
     if (script) {
         return {
             chapterNum: parseInt(script[1], 10),
@@ -174,6 +176,31 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             log.warn('[AgentPort] 打开单元写作失败:', e);
             return false;
         }
+    };
+
+    /**
+     * 按项目创作模式列出章节/单元。
+     *
+     * list_chapters / read_chapter / write_chapter 必须共用同一口径：
+     * 短篇/剧本的 `第N节/第N集` 不在长篇章节扫描范围内，各写一套会让
+     * list 能看见的单元 read/write 却找不到，逼 Agent 退回 patch_file。
+     *
+     * @param project - 项目路径
+     * @returns 章节/单元条目
+     */
+    const resolveProjectChapters = async (project: string): Promise<ChapterListEntry[]> => {
+        const meta = parseCreationModeMeta(await readProjectMeta(app, project) || '');
+        if (meta.mode === 'long') return sortChaptersByNumber(getChaptersForProject(app, project));
+        return listModeUnits(app, project, meta.mode).map((unit: ModeUnitInfo) => ({
+            chapter: unit.unitName,
+            volume: '',
+            title: unit.title,
+            status: unit.status,
+            file: unit.file,
+            hasBody: !!unit.file,
+            written: isChapterWritten(unit.status, !!unit.file, unit.file?.stat?.size ?? 0),
+            size: unit.file?.stat?.size ?? 0,
+        }));
     };
 
     return {
@@ -365,20 +392,7 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
         },
         listChapters: async (project) => {
             try {
-                const meta = parseCreationModeMeta(await readProjectMeta(app, project) || '');
-                if (meta.mode === 'long') {
-                    return sortChaptersByNumber(getChaptersForProject(app, project)).map(toChapterSummary);
-                }
-                return listModeUnits(app, project, meta.mode).map((unit: ModeUnitInfo) => toChapterSummary({
-                    chapter: unit.unitName,
-                    volume: '',
-                    title: unit.title,
-                    status: unit.status,
-                    file: unit.file,
-                    hasBody: !!unit.file,
-                    written: isChapterWritten(unit.status, !!unit.file, unit.file?.stat?.size ?? 0),
-                    size: unit.file?.stat?.size ?? 0,
-                }));
+                return (await resolveProjectChapters(project)).map(toChapterSummary);
             } catch (e) {
                 log.warn('[AgentPort] 读取章节失败:', e);
                 // 读失败 ≠ 项目为空：返回空数组会被工具当成「还没有任何章节」，
@@ -730,14 +744,20 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
         },
 
         readChapter: async (project, chapterName) => {
-            const chapters = getChaptersForProject(app, project);
+            // project 可省略：回退当前项目，否则空 project 会扫出空章节列表，
+            // 工具只能报「找不到该章节」，模型被迫改用无备份的 patch_file。
+            const targetProject = String(project || '').trim() || plugin.getActiveProject() || '';
+            if (!targetProject) return null;
+            const chapters = await resolveProjectChapters(targetProject);
             const target = chapters.find(entry => entry.chapter === chapterName || entry.title === chapterName);
             if (!target?.file) return null;
             return { path: target.file.path, content: await app.vault.read(target.file) };
         },
 
         writeChapter: async (project, chapterName, content) => {
-            const chapters = getChaptersForProject(app, project);
+            const targetProject = String(project || '').trim() || plugin.getActiveProject() || '';
+            if (!targetProject) return { path: '', ok: false, error: '未指定项目' };
+            const chapters = await resolveProjectChapters(targetProject);
             const target = chapters.find(entry => entry.chapter === chapterName || entry.title === chapterName);
             if (!target?.file) return { path: '', ok: false, error: '找不到该章节' };
             // 必须走 BodyWriter：旧实现直接 writeVaultText，覆盖前没有版本备份，
@@ -752,7 +772,7 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                 path: target.file.path,
                 raw: content,
                 ...identity,
-                project: projectIdFromPath(target.file.path) || project,
+                project: projectIdFromPath(target.file.path) || targetProject,
                 minWords: bodyMinWordsFromTarget(plugin.settings.defaultWordCount),
                 writingMode: 'manual',
             });

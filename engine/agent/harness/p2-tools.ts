@@ -101,15 +101,17 @@ export function createP2Tools(deps: P2ToolDeps): HarnessTool[] {
         kind: 'read',
         description: '检索设定卡（人物/地点/势力/物品/设定）。用于写正文前核对人设与设定，避免前后矛盾。',
         parameters: {
+            project: { type: 'string', description: '项目路径（必填，来自 get_project_status 或上下文）' },
             query: { type: 'string', description: '关键词（名称或摘要片段）' },
             limit: { type: 'number', description: '最多返回条数（默认 20）' },
         },
-        required: [],
+        required: ['project'],
         sideEffect: 'none',
         timeoutMs: 10_000,
         execute: async (args) => {
             if (!port.memorySearch) return { ok: false, content: '当前环境不支持设定检索' };
             const project = String(args.project || '').trim();
+            if (!project) return { ok: false, content: '请提供 project（项目路径），避免在库根创建索引' };
             const cards = await port.memorySearch(project, String(args.query || ''), Number(args.limit) || 20);
             if (cards.length === 0) return { ok: true, content: '没有匹配的设定卡。', data: { count: 0 } };
             const lines = cards.map(card => `- ${card.name}（${card.type}）${card.summary ? `：${card.summary}` : ''}\n  路径：${card.path}`);

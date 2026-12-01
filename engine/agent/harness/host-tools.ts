@@ -791,7 +791,7 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
     tools.push({
         name: 'delete_project',
         kind: 'admin',
-        description: '彻底删除一个项目及其全部文件（正文、大纲、设定、版本、会话存档不在删除范围内）。删除前必须向用户说明项目名并获得确认；这是不可恢复操作。',
+        description: '彻底删除一个项目及其全部文件（含正文、大纲、设定与项目内 _versions 版本历史；.sessions 会话存档不在项目目录内、不会被删除）。删除前必须向用户说明项目名并获得确认；这是不可恢复操作。',
         parameters: {
             project: { type: 'string', description: '项目 ID（库/项目名）或完整名称；必须显式指定，不接受留空' },
         },

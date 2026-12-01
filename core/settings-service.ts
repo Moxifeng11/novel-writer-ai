@@ -290,9 +290,17 @@ export class SettingsService {
         // 不能放在启动路径上（会阻塞 onload），留给用户下次保存设置时处理。
         const migrateLegacy = this.legacySecretCountValue > 0 && this.deps.crypto.hasSessionPassword();
         if (rawVersion !== CURRENT_SCHEMA_VERSION || missingDefaultKeys.length > 0 || updateRepoChanged || migrateLegacy) {
-            await this.deps.backupSettings?.(
-                migrateLegacy ? 'v1 密钥升级 v2' : `设置迁移 v${String(rawVersion ?? '?')} → v${CURRENT_SCHEMA_VERSION}`,
-            );
+            try {
+                await this.deps.backupSettings?.(
+                    migrateLegacy ? 'v1 密钥升级 v2' : `设置迁移 v${String(rawVersion ?? '?')} → v${CURRENT_SCHEMA_VERSION}`,
+                );
+            } catch (e) {
+                // 备份失败不能继续覆盖 data.json：迁移写回是单向的，一旦写坏（或用户
+                // 想按旧配置回退）就再也回不到迁移前状态。保留磁盘原样，下次启动重试；
+                // 本次内存设置仍按新默认值运行，只是不落盘。
+                log.error('[SettingsService] 迁移前备份失败，已跳过自动回写（下次启动重试）:', e);
+                return;
+            }
             await this.saveSettings();
         }
     }

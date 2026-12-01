@@ -218,8 +218,10 @@ function renderEntityCard(host: MonitorCardsHost): void {
         const ul = detail.createEl('ul', { cls: 'nw-cowrite-monitor-list' });
         // 只在本项目的人物设定目录里找：全库 includes 匹配会把同名角色的别书状态显示出来
         const projectPrefix = host.getProject() ? `${host.getProject()}/` : '';
+        // 一次保存只取一份文件快照：旧实现每个角色各调一次 getFiles()，5 个角色就是 5 次全库数组构造。
+        const vaultFiles = host.getFiles();
         chars.slice(0, 5).forEach(charName => {
-            const charFile = host.getFiles().find(f =>
+            const charFile = vaultFiles.find(f =>
                 f.path.startsWith(projectPrefix) && f.path.includes('人物设定') && f.name.includes(charName)
             ) || null;
             const charFm = charFile ? host.getFrontmatter(charFile) : {};

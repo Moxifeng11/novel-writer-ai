@@ -1820,6 +1820,17 @@ export const zhCN: MessageTree = {
         refresh: '刷新',
         loading: '加载中…',
     },
+    factEdit: {
+        reasonReadFailed: '事实库不可读，拒绝覆盖',
+        reasonStaleRow: '该事实已被删除，已刷新为最新状态',
+        reasonReadOnly: '事实库不可写',
+        notSaved: '未保存：{reason}',
+        saved: '已保存（{count} 条参与判定）',
+        saveFailed: '保存失败：{error}',
+    },
+    styleDistill: {
+        saveFailed: '保存失败',
+    },
     emptyState: {
         noProject: {
             title: '还没有项目',
@@ -5020,6 +5031,7 @@ export const zhCN: MessageTree = {
             stateEditing2: '编辑中…',
             stateSaveFailed: '保存失败',
             saveFailedTitle: '保存失败',
+            saveFailedBlockSwitch: '当前单元保存失败，已取消切换，避免丢失未保存的修改',
             regenConfirmTitle: '重新生成本节？',
             regenConfirmDesc: '当前正文会被清空并重新生成。已有内容不会自动备份，建议先复制留存。',
             regenConfirmOk: '清空并重写',
@@ -6500,6 +6512,7 @@ export const zhCN: MessageTree = {
             imageUnsupported: "只支持 10MB 以内的 PNG/JPEG/WebP/GIF 图片",
             imageSaveFailed: "图片保存失败",
             noProjectForStory: "先选择或创建一个项目，再调整故事结构",
+            projectGone: "⚠️ 项目「{project}」已不存在，已清空会话作用域，请重新选择项目",
             harnessFallback: "AI 引导启动失败，已切换到离线逐步引导",
             busyNewSession: "当前回合仍在执行，请稍后再开新会话",
             busySend: "当前回合仍在执行，请稍后再发",

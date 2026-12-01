@@ -133,6 +133,15 @@ export function createAgentSessionStore(app: App, scope: () => string): AgentSes
         const snapshotScope = pendingScope || scope();
         pending = null;
         pendingScope = '';
+        // 项目已删除/改名时不能再把旧作用域快照写回去：删除场景会重建已删项目的会话档，
+        // 改名场景会在旧路径留下分叉（迁移由 ProjectScopedStateService 负责）。
+        // exists 查询自身失败按「仍存在」处理，避免瞬时报错导致存档丢失。
+        const scopeAlive = !snapshotScope
+            || await app.vault.adapter.exists(snapshotScope).catch(() => true);
+        if (!scopeAlive) {
+            log.debug('[AgentSession] scope no longer exists, dropping pending snapshot:', snapshotScope);
+            return;
+        }
         const path = agentSessionPathFor(snapshotScope);
         try {
             await ensureFolder(app, SESSION_ROOT);

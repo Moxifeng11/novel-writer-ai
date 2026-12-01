@@ -1320,6 +1320,16 @@ export class FullWriterView extends ItemView {
     }
 
     /**
+     * 打开项目选择器并停在指定创作模式分类（首页「进入模式」直达）。
+     *
+     * @param mode - 创作模式
+     */
+    async showProjectSelectorForMode(mode: CreationMode): Promise<void> {
+        this.projectSelectorController.setPreferredMode(mode);
+        await this.showProjectSelector();
+    }
+
+    /**
      * 关闭大纲树弹窗。
      */
     closeOutlineTreeModal(): void {

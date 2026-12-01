@@ -4,6 +4,7 @@
 import { App, TFile } from 'obsidian';
 import { ObsidianFileSystem } from '@/shared/file-system-port';
 import { entityDir } from '@/shared/entity-reader';
+import { listFolderFiles } from '@/shared/vault-tree';
 import { pjForeshadowDB, pjChapterStateSnapshot, pjChapterStateSnapshotDir, pjPromiseLedger } from '@/shared/paths';
 import { loadRelationshipStates, type CharacterPairRelation } from './relationship-engine';
 import { parseSceneBlocks, type SceneTask } from './scene-generation-loop';
@@ -41,9 +42,8 @@ function asStringArray(value: unknown): string[] {
 }
 
 function readInvolvedChars(app: App, project: string, chapterNum: number): string[] {
-    const files = app.vault.getFiles().filter(f =>
-        f.path.startsWith(`${project}/03-大纲与章节/正文/`) && f.name.includes(`第${chapterNum}章`),
-    );
+    const files = listFolderFiles<TFile>(app.vault, `${project}/03-大纲与章节/正文`, { recursive: true })
+        .filter(f => f.name.includes(`第${chapterNum}章`));
     for (const file of files) {
         const fm = app.metadataCache.getFileCache(file)?.frontmatter;
         if (fm) {
@@ -55,9 +55,7 @@ function readInvolvedChars(app: App, project: string, chapterNum: number): strin
 }
 
 function readCharacterStates(app: App, project: string): CharacterWorldState[] {
-    const dir = `${entityDir(project, 'characters')}/`;
-    return app.vault.getFiles()
-        .filter(f => f.path.startsWith(dir) && f.extension === 'md')
+    return listFolderFiles<TFile>(app.vault, entityDir(project, 'characters'), { recursive: true })
         .map(file => {
             const fm = app.metadataCache.getFileCache(file)?.frontmatter || {};
             const name = String(fm['姓名'] || fm['name'] || file.basename || '').trim();

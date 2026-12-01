@@ -172,8 +172,9 @@ export class HomeView extends ItemView {
                 text: count > 0 ? t('home.enterMode', { mode: modeName }) : t('home.createMode', { mode: modeName }),
             });
             button.addEventListener('click', () => {
-                if (mode === 'long' && count > 0) {
-                    void this.plugin.openFullWriterHome();
+                if (count > 0) {
+                    // 「进入模式」应进入该模式已有项目，而不是再走一次「新建」
+                    void this.openModeProjects(mode);
                     return;
                 }
                 void this.plugin.commandUiPort?.executeCommand(
@@ -258,5 +259,25 @@ export class HomeView extends ItemView {
     private actionButton(host: HTMLElement, label: string, cls: string, onClick: () => void): void {
         const button = host.createEl('button', { cls: `nw-btn ${cls}`, text: label });
         button.addEventListener('click', onClick);
+    }
+
+    /**
+     * 「进入模式」：打开项目选择器并停在该模式的分类页，
+     * 不再因为点「进入」而跳去「新建项目/前期调研」。
+     *
+     * @param mode - 创作模式
+     */
+    private async openModeProjects(mode: CreationMode): Promise<void> {
+        await this.plugin.openFullWriterView();
+        const leaf = this.app.workspace.getLeavesOfType('novel-writer-full-writer')[0];
+        const view = leaf?.view as unknown as {
+            showProjectSelectorForMode?: (mode: CreationMode) => Promise<void>;
+            showProjectSelector?: () => Promise<void>;
+        } | undefined;
+        if (typeof view?.showProjectSelectorForMode === 'function') {
+            await view.showProjectSelectorForMode(mode);
+            return;
+        }
+        await view?.showProjectSelector?.();
     }
 }

@@ -162,7 +162,7 @@ export async function callAIStream(
         let providerHeaders: Record<string, string> = {};
 
         try {
-            const apiKey = resolveRequestApiKey(host.plugin.settings, endpoint, options?.apiKey);
+            let apiKey = resolveRequestApiKey(host.plugin.settings, endpoint, options?.apiKey);
             const apiFormat = host.resolveApiFormat(endpoint);
             const requestEndpoint = host.resolveRequestEndpoint(endpoint, apiFormat);
 
@@ -181,6 +181,9 @@ export async function callAIStream(
                 return { content: '', error: resolvedKey.error };
             }
             options = { ...(options || {}), apiKey: resolvedKey.key };
+            // 解密成功后必须用明文重拼认证头：下面请求头读的是 apiKey 变量，
+            // 只把明文塞进 options 会让流式请求继续携带 aes256v2: 密文（401）。
+            apiKey = resolvedKey.key;
             const headerResult = await resolveRequestHeaders(host, endpoint, options?.allowKeyPrompt !== false);
             if (headerResult.error) {
                 host.notifier.showNotice(`🔒 ${headerResult.error}`, NOTICE_ERROR);
@@ -1060,8 +1063,8 @@ async function* nativeStreamIterator(
 
                     if (host.isUnreachableError(error)) {
                         const msg = errorMessage(error) || '网络不可达';
-                        log.error(`[小说工坊] ${endpoint} 无法连接，停止重试(原生流): ${msg}`);
-                        return { content: '', error: `无法连接模型服务（${endpoint}）：${msg}` };
+                        log.error(`[小说工坊] ${sanitizeEndpointForDisplay(endpoint)} 无法连接，停止重试(原生流): ${msg}`);
+                        return { content: '', error: `无法连接模型服务（${sanitizeEndpointForDisplay(endpoint)}）：${msg}` };
                     }
 
                     if (host.shouldFallback(error, undefined, fallbackModels.length > triedModels.length)) {

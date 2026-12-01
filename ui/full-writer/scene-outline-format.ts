@@ -138,3 +138,32 @@ export function appendScenesToContent(
     const prefix = base ? `${base}\n\n` : '';
     return prefix + serializeScenes(renumbered);
 }
+
+/**
+ * 从「步骤结果」目录下的文件路径解析卷号/章号。
+ *
+ * 实际布局是 `.../步骤结果/第1卷/第2章/第2章_Scene展开.md`——卷号与章号之间
+ * 隔着目录分隔符。曾经按 `第(\d+)卷第(\d+)章` 匹配，跨章复制的目标列表永远为空。
+ *
+ * @param filePath - 库内相对路径
+ * @param stepDir - 步骤结果根目录（如 `项目/03-大纲与章节/步骤结果`）
+ * @returns 卷号与章号；不匹配返回 null
+ * @example
+ * parseStepChapterPath('书/03-大纲与章节/步骤结果/第1卷/第2章/第2章_Scene展开.md', '书/03-大纲与章节/步骤结果');
+ * // → { volNum: 1, chapNum: 2 }
+ */
+export function parseStepChapterPath(
+    filePath: string,
+    stepDir: string,
+): { volNum: number; chapNum: number } | null {
+    const normalized = String(filePath || '').replace(/\\/g, '/');
+    const root = String(stepDir || '').replace(/\\/g, '/').replace(/\/+$/, '');
+    if (!root || !normalized.startsWith(`${root}/`)) return null;
+    const rest = normalized.slice(root.length + 1);
+    const match = rest.match(/^第(\d+)卷\/第(\d+)章(?:\/|$)/);
+    if (!match) return null;
+    const volNum = Number(match[1]);
+    const chapNum = Number(match[2]);
+    if (!Number.isFinite(volNum) || !Number.isFinite(chapNum)) return null;
+    return { volNum, chapNum };
+}

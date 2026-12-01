@@ -9,6 +9,7 @@ import { App, TFile } from 'obsidian';
 import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
 import { createLogger } from '@/shared/logger';
 import { pjAttachmentDir } from '@/shared/paths';
+import { AGENT_ATTACHMENT_ROOT, agentAttachmentFolderFor, legacyAgentAttachmentFolderFor } from '@/shared/project-scoped-paths';
 import { sanitizeVaultPath } from '@/shared/file-path-guard';
 import {
     attachmentKind,
@@ -80,12 +81,17 @@ export class AttachmentService {
     async read(path: string, options: { project?: string } = {}): Promise<AttachmentReadResult | null> {
         // Agent 传入的是模型可控制的任意字符串：必须和 read_file 一样先过路径守卫，
         // 且只允许读取当前项目的附件目录，不能借这项只读工具扫 data.json / 其他项目。
-        const guard = sanitizeVaultPath(String(path || '').trim());
+        const guard = sanitizeVaultPath(String(path || '').trim(), { allowHiddenPrefixes: [AGENT_ATTACHMENT_ROOT] });
         if (!guard.ok) return null;
         const project = String(options.project || '').trim();
         if (project) {
-            const dir = pjAttachmentDir(project).replace(/\/+$/, '');
-            if (guard.path !== dir && !guard.path.startsWith(`${dir}/`)) return null;
+            // 项目内附件（04-项目总控/附件）与 Agent 图片附件都允许；Agent 附件同时兼容旧版无哈希目录。
+            const allowed = [
+                pjAttachmentDir(project),
+                agentAttachmentFolderFor(project),
+                legacyAgentAttachmentFolderFor(project),
+            ].map(dir => dir.replace(/\/+$/, ''));
+            if (!allowed.some(dir => guard.path === dir || guard.path.startsWith(`${dir}/`))) return null;
         }
         const file = this.app.vault.getAbstractFileByPath(guard.path);
         if (!(file instanceof TFile)) return null;

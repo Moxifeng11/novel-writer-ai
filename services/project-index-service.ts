@@ -60,6 +60,10 @@ export class ProjectIndexService {
      * @returns 项目索引；项目目录不存在时返回空索引
      */
     async ensure(project: string): Promise<ProjectIndex> {
+        // 空/非法项目绝不能落盘：旧实现会拼出 `/04-项目总控/索引.json` 写到库根。
+        if (!project || !isProjectDirectory(this.app, project)) {
+            return { version: PROJECT_INDEX_VERSION, project: project || '', updatedAt: Date.now(), entries: [] };
+        }
         const cached = this.cache.get(project);
         // 命中且未脏直接返回：旧实现即使命中也要 scan 一次做“过期检查”，
         // 使得缓存只省了 build，没省 O(项目全部 md) 的扫描；变更由 vault 事件 invalidate。

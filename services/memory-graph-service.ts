@@ -9,6 +9,9 @@
 import { App, TFile } from 'obsidian';
 import { createLogger } from '@/shared/logger';
 import { pjMemoryGraphFile, pjMemoryHistoryDir } from '@/shared/paths';
+import { projectIdFromPath } from '@/shared/project-catalog';
+import { sanitizeVaultPath } from '@/shared/file-path-guard';
+import { withWriteLock } from '@/shared/write-lock';
 import {
     buildCard,
     emptyGraph,
@@ -169,14 +172,25 @@ export class MemoryGraphService {
         const invalid = validateMemoryPatch(patch);
         if (invalid) return { changed: false, error: invalid };
         const { oldText, newText } = patch as { oldText: string; newText: string };
-        const file = this.app.vault.getAbstractFileByPath(cardPath);
-        if (!file || !('stat' in file)) return { changed: false, error: '设定卡不存在' };
-        const current = await this.app.vault.read(file as never);
-        const result = applyMemoryPatch(current, oldText, newText);
-        if (!result.changed) return { changed: false, error: result.error };
-        await this.app.vault.modify(file as never, result.content);
-        log.info('设定卡已局部替换:', cardPath);
-        return { changed: true };
+        const guard = sanitizeVaultPath(String(cardPath || '').trim());
+        if (!guard.ok) return { changed: false, error: guard.reason };
+        const project = projectIdFromPath(guard.path);
+        if (!project) return { changed: false, error: '设定卡必须位于项目目录内' };
+        // 只允许改设定类文件，禁止借 memory_patch 改正文/版本/控制文件。
+        const rel = guard.path.slice(project.length + 1);
+        if (rel.startsWith('03-') || rel.startsWith('04-') || rel.startsWith('_') || rel.startsWith('.')) {
+            return { changed: false, error: '该路径不是设定卡，拒绝修改' };
+        }
+        return withWriteLock(guard.path, async () => {
+            const file = this.app.vault.getAbstractFileByPath(guard.path);
+            if (!file || !('stat' in file)) return { changed: false, error: '设定卡不存在' };
+            const current = await this.app.vault.read(file as never);
+            const result = applyMemoryPatch(current, oldText, newText);
+            if (!result.changed) return { changed: false, error: result.error };
+            await this.app.vault.modify(file as never, result.content);
+            log.info('设定卡已局部替换:', guard.path);
+            return { changed: true };
+        });
     }
 
     /** 写历史快照并清理超限旧快照 */

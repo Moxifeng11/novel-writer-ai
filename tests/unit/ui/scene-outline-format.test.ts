@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultScene, type ExtendedSceneData } from '../../../shared/types';
 import {
     appendScenesToContent,
+    parseStepChapterPath,
     renumberScenes,
     serializeScene,
     serializeScenes,
@@ -68,5 +69,27 @@ describe('appendScenesToContent', () => {
 
     it('追加空数组返回原内容', () => {
         expect(appendScenesToContent('原文', 1, [])).toBe('原文');
+    });
+});
+
+describe('parseStepChapterPath', () => {
+    const STEP_DIR = '书A/03-大纲与章节/步骤结果';
+
+    it('识别真实布局「第N卷/第M章」', () => {
+        expect(parseStepChapterPath(`${STEP_DIR}/第1卷/第2章/第2章_Scene展开.md`, STEP_DIR))
+            .toEqual({ volNum: 1, chapNum: 2 });
+    });
+
+    it('从任意步骤文件识别同一章（不只 Scene 展开）', () => {
+        expect(parseStepChapterPath(`${STEP_DIR}/第3卷/第12章/第12章_大纲摘要.md`, STEP_DIR))
+            .toEqual({ volNum: 3, chapNum: 12 });
+    });
+
+    it('旧正则形态（无目录分隔）不再误判', () => {
+        expect(parseStepChapterPath(`${STEP_DIR}/第1卷第2章.md`, STEP_DIR)).toBeNull();
+    });
+
+    it('不在步骤结果目录下返回 null', () => {
+        expect(parseStepChapterPath('其它项目/第1卷/第2章/第2章_Scene展开.md', STEP_DIR)).toBeNull();
     });
 });

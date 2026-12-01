@@ -804,7 +804,8 @@ export class EngineRegistry {
         const key = projectKey || '__default__';
         this.styleLearnerInstances.delete(key);
         this.factIndexManagers.delete(key);
-        this.repositoryInstances.delete(key);
+        // repositoryInstances 是 Map<repoName, Map<projectKey, repo>>：直接 delete(projectKey) 删不到任何东西。
+        for (const projectMap of this.repositoryInstances.values()) projectMap.delete(key);
         if (this.currentProjectKey === key) this.currentProjectKey = null;
     }
 
@@ -1280,6 +1281,8 @@ export class EngineRegistry {
                 const source = pluginSettingsFile();
                 const adapter = plugin.app.vault.adapter;
                 if (!(await adapter.exists(source))) return;
+                // 备份失败必须上抛：调用方（SettingsService）据此放弃本次迁移回写，
+                // 否则迁移覆盖 data.json 后用户再无回退点。
                 try {
                     const raw = await adapter.read(source);
                     await adapter.write(pluginSettingsBackupFile(), raw); // write-entry-allow: 插件配置 .bak 备份，非 Markdown
@@ -1291,7 +1294,8 @@ export class EngineRegistry {
                     }
                     log.info(`[EngineRegistry] 已备份设置：${reason}`);
                 } catch (e) {
-                    log.warn('[EngineRegistry] 设置备份失败（继续迁移）:', e);
+                    log.error('[EngineRegistry] 设置备份失败，已阻止迁移回写:', e);
+                    throw e;
                 }
             },
         });

@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 365 | 149599 | 1978 | 1545 | 78% |
-| `services/` | 66 | 20059 | 298 | 206 | 69% |
+| `engine/` | 365 | 149675 | 1978 | 1545 | 78% |
+| `services/` | 66 | 20083 | 298 | 206 | 69% |
 | `shared/` | 290 | 59515 | 2505 | 1913 | 76% |
-| `core/` | 7 | 3524 | 35 | 20 | 57% |
+| `core/` | 7 | 3532 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 315 | 116520 | 1207 | 958 | 79% |
+| `ui/` | 315 | 116696 | 1208 | 959 | 79% |
 
 ## 文件清单
 
@@ -22,7 +22,7 @@
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
 | `core/provider-manager.ts` | 800 | 4 | 2 |
-| `core/settings-service.ts` | 738 | 5 | 4 |
+| `core/settings-service.ts` | 746 | 5 | 4 |
 | `core/theme-manager.ts` | 327 | 4 | 3 |
 | `domains/harness-profile-registry.ts` | 30 | 2 | 2 |
 | `domains/kernel/domain-project-factory.ts` | 170 | 2 | 0 |
@@ -42,7 +42,7 @@
 | `engine/agent/agent-types.ts` | 382 | 23 | 17 |
 | `engine/agent/conversation-engine.ts` | 1267 | 1 | 1 |
 | `engine/agent/harness/agent-adapter.ts` | 83 | 2 | 1 |
-| `engine/agent/harness/agent-loop.ts` | 643 | 6 | 6 |
+| `engine/agent/harness/agent-loop.ts` | 647 | 6 | 6 |
 | `engine/agent/harness/attachment-tools.ts` | 63 | 1 | 1 |
 | `engine/agent/harness/context-fit.ts` | 137 | 6 | 6 |
 | `engine/agent/harness/context-tools.ts` | 75 | 1 | 1 |
@@ -58,7 +58,7 @@
 | `engine/agent/harness/mcp-runtime-stats.ts` | 122 | 7 | 6 |
 | `engine/agent/harness/mcp-stdio-transport.ts` | 135 | 2 | 2 |
 | `engine/agent/harness/mcp-tools.ts` | 98 | 3 | 3 |
-| `engine/agent/harness/p2-tools.ts` | 176 | 2 | 1 |
+| `engine/agent/harness/p2-tools.ts` | 178 | 2 | 1 |
 | `engine/agent/harness/plan-spec-tools.ts` | 101 | 1 | 1 |
 | `engine/agent/harness/prompt-sections.ts` | 170 | 2 | 2 |
 | `engine/agent/harness/repair-telemetry.ts` | 140 | 10 | 4 |
@@ -71,7 +71,7 @@
 | `engine/agent/harness/tool-result-pruner.ts` | 67 | 5 | 5 |
 | `engine/ai-api-client-shared.ts` | 86 | 6 | 5 |
 | `engine/ai-api-client.ts` | 1187 | 2 | 2 |
-| `engine/ai-api-stream.ts` | 1132 | 3 | 2 |
+| `engine/ai-api-stream.ts` | 1135 | 3 | 2 |
 | `engine/ai-batch-entity-generator.ts` | 577 | 1 | 1 |
 | `engine/ai-chapter-helpers.ts` | 89 | 1 | 1 |
 | `engine/ai-character-generator.ts` | 426 | 1 | 1 |
@@ -90,13 +90,13 @@
 | `engine/bases-generator.ts` | 325 | 9 | 7 |
 | `engine/batch-import-manager.ts` | 907 | 9 | 9 |
 | `engine/beat-verifier.ts` | 70 | 3 | 1 |
-| `engine/body-writer.ts` | 763 | 10 | 10 |
+| `engine/body-writer.ts` | 768 | 10 | 10 |
 | `engine/cache/index.ts` | 17 | 2 | 0 |
 | `engine/canon-vector-indexer.ts` | 156 | 9 | 6 |
 | `engine/chapter-brief.ts` | 343 | 9 | 6 |
 | `engine/chapter-context-builder.ts` | 142 | 3 | 3 |
 | `engine/chapter-snapshot-builder.ts` | 146 | 2 | 1 |
-| `engine/chapter-state-snapshot-service.ts` | 176 | 2 | 2 |
+| `engine/chapter-state-snapshot-service.ts` | 174 | 2 | 2 |
 | `engine/chapter-utils.ts` | 491 | 21 | 19 |
 | `engine/character-arc.ts` | 141 | 9 | 9 |
 | `engine/character-consistency-checker.ts` | 520 | 3 | 3 |
@@ -186,7 +186,7 @@
 | `engine/emotion-curve-analyzer.ts` | 220 | 1 | 1 |
 | `engine/emotion-planner.ts` | 212 | 7 | 4 |
 | `engine/ending-traction-engine.ts` | 441 | 1 | 1 |
-| `engine/engine-registry.ts` | 1617 | 13 | 3 |
+| `engine/engine-registry.ts` | 1621 | 13 | 3 |
 | `engine/entity-context-engine.ts` | 1096 | 10 | 2 |
 | `engine/entity-graph.ts` | 199 | 6 | 6 |
 | `engine/entity-link-migrator.ts` | 168 | 5 | 5 |
@@ -196,8 +196,8 @@
 | `engine/export/epub-builder.ts` | 420 | 7 | 7 |
 | `engine/export/manuscript-compiler.ts` | 288 | 12 | 12 |
 | `engine/export/zip-writer.ts` | 157 | 4 | 4 |
-| `engine/fact-index-manager.ts` | 226 | 9 | 2 |
-| `engine/fact-index-vault.ts` | 125 | 3 | 2 |
+| `engine/fact-index-manager.ts` | 247 | 9 | 2 |
+| `engine/fact-index-vault.ts` | 152 | 3 | 2 |
 | `engine/fingerprint-extractor.ts` | 599 | 5 | 5 |
 | `engine/fingerprint-stats.ts` | 127 | 4 | 4 |
 | `engine/foreshadow-config-manager.ts` | 310 | 2 | 1 |
@@ -224,7 +224,7 @@
 | `engine/harness/trend-research-service.ts` | 335 | 9 | 9 |
 | `engine/harness/true-random.ts` | 8 | 0 | 0 |
 | `engine/heavy-task-worker-manager.ts` | 315 | 2 | 2 |
-| `engine/image-generation-service.ts` | 149 | 4 | 2 |
+| `engine/image-generation-service.ts` | 155 | 4 | 2 |
 | `engine/incremental-result-aggregator.ts` | 1707 | 3 | 3 |
 | `engine/knowledge-base-config.ts` | 524 | 5 | 5 |
 | `engine/knowledge-injector.ts` | 2261 | 13 | 7 |
@@ -268,7 +268,7 @@
 | `engine/preference-memory.ts` | 293 | 0 | 0 |
 | `engine/project-migration-service.ts` | 259 | 5 | 5 |
 | `engine/promise-ledger.ts` | 270 | 12 | 11 |
-| `engine/prompt-builder.ts` | 1491 | 2 | 1 |
+| `engine/prompt-builder.ts` | 1497 | 2 | 1 |
 | `engine/prompt-cache.ts` | 81 | 3 | 2 |
 | `engine/prompt-hash.ts` | 51 | 1 | 1 |
 | `engine/prompt-resolver.ts` | 164 | 4 | 2 |
@@ -406,7 +406,7 @@
 | `engine/zhuque-detector.ts` | 259 | 5 | 2 |
 | `services/api-connectivity-service.ts` | 454 | 9 | 9 |
 | `services/assertion-context-service.ts` | 78 | 3 | 2 |
-| `services/attachment-service.ts` | 122 | 2 | 1 |
+| `services/attachment-service.ts` | 128 | 2 | 1 |
 | `services/backup-center-service.ts` | 182 | 4 | 1 |
 | `services/baseline-probe-service.ts` | 226 | 4 | 1 |
 | `services/canon-research-service.ts` | 876 | 12 | 10 |
@@ -431,14 +431,14 @@
 | `services/knowledge-original-chunker.ts` | 135 | 4 | 4 |
 | `services/ledger-migration-service.ts` | 295 | 4 | 1 |
 | `services/local-model-probe.ts` | 185 | 6 | 5 |
-| `services/memory-graph-service.ts` | 246 | 2 | 2 |
+| `services/memory-graph-service.ts` | 260 | 2 | 2 |
 | `services/model-discovery.ts` | 442 | 5 | 5 |
 | `services/performance-monitor.ts` | 846 | 9 | 9 |
 | `services/plan-spec-service.ts` | 147 | 3 | 2 |
 | `services/planning-store.ts` | 76 | 1 | 1 |
 | `services/post-generation-check-service.ts` | 221 | 2 | 2 |
 | `services/project-health-service.ts` | 221 | 5 | 2 |
-| `services/project-index-service.ts` | 242 | 1 | 1 |
+| `services/project-index-service.ts` | 246 | 1 | 1 |
 | `services/project-rename-service.ts` | 149 | 2 | 2 |
 | `services/project-scoped-state-service.ts` | 505 | 3 | 3 |
 | `services/project-standard-service.ts` | 68 | 3 | 1 |
@@ -762,7 +762,7 @@
 | `shared/yield.ts` | 47 | 2 | 2 |
 | `ui/add-fanfic-setting-modal.ts` | 805 | 1 | 1 |
 | `ui/advanced-maintenance-modal.ts` | 222 | 1 | 1 |
-| `ui/agent-workbench-view.ts` | 1873 | 1 | 1 |
+| `ui/agent-workbench-view.ts` | 1878 | 1 | 1 |
 | `ui/agent-workbench/stage-panel.ts` | 140 | 6 | 6 |
 | `ui/ai-builder-modal.ts` | 1164 | 1 | 1 |
 | `ui/appearance-settings.ts` | 605 | 3 | 3 |
@@ -779,7 +779,7 @@
 | `ui/chapter-version-modal.ts` | 549 | 2 | 2 |
 | `ui/character-recognition-modal.ts` | 282 | 1 | 1 |
 | `ui/co-write/logic-check-format.ts` | 92 | 6 | 4 |
-| `ui/co-writing-view.ts` | 3997 | 3 | 2 |
+| `ui/co-writing-view.ts` | 4008 | 3 | 2 |
 | `ui/co-writing/asset-status.ts` | 167 | 7 | 5 |
 | `ui/co-writing/brief-panel.ts` | 248 | 9 | 8 |
 | `ui/co-writing/chapter-context.ts` | 273 | 15 | 11 |
@@ -803,7 +803,7 @@
 | `ui/co-writing/metrics-panel.ts` | 229 | 5 | 3 |
 | `ui/co-writing/metrics-refresh.ts` | 122 | 3 | 2 |
 | `ui/co-writing/metrics-render.ts` | 168 | 7 | 6 |
-| `ui/co-writing/monitor-cards.ts` | 323 | 7 | 4 |
+| `ui/co-writing/monitor-cards.ts` | 325 | 7 | 4 |
 | `ui/co-writing/quality-fix.ts` | 136 | 6 | 4 |
 | `ui/co-writing/quality-highlight.ts` | 102 | 3 | 2 |
 | `ui/co-writing/quality-popup.ts` | 150 | 6 | 5 |
@@ -862,7 +862,7 @@
 | `ui/export-manuscript-modal.ts` | 705 | 4 | 4 |
 | `ui/fact-store-edit.ts` | 153 | 9 | 8 |
 | `ui/fact-store-format.ts` | 121 | 8 | 7 |
-| `ui/fact-store-modal.ts` | 247 | 1 | 1 |
+| `ui/fact-store-modal.ts` | 267 | 1 | 1 |
 | `ui/fanfic-prompt-notice.ts` | 20 | 1 | 1 |
 | `ui/fanfic-review-modal.ts` | 432 | 1 | 1 |
 | `ui/fingerprint-blend-modal.ts` | 615 | 2 | 2 |
@@ -872,7 +872,7 @@
 | `ui/fingerprint-library-modal.ts` | 319 | 1 | 1 |
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
-| `ui/full-writer-view.ts` | 2899 | 2 | 2 |
+| `ui/full-writer-view.ts` | 2909 | 2 | 2 |
 | `ui/full-writer/batch-pipeline-runner.ts` | 519 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 28 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |
@@ -891,11 +891,11 @@
 | `ui/full-writer/full-writer-utils.ts` | 116 | 6 | 6 |
 | `ui/full-writer/intervention-controller.ts` | 414 | 3 | 3 |
 | `ui/full-writer/next-step.ts` | 152 | 2 | 1 |
-| `ui/full-writer/project-selector-controller.ts` | 1225 | 3 | 3 |
+| `ui/full-writer/project-selector-controller.ts` | 1234 | 3 | 3 |
 | `ui/full-writer/quick-tools-panel.ts` | 152 | 3 | 3 |
 | `ui/full-writer/recent-projects.ts` | 133 | 6 | 4 |
-| `ui/full-writer/scene-outline-controller.ts` | 1211 | 2 | 1 |
-| `ui/full-writer/scene-outline-format.ts` | 141 | 4 | 4 |
+| `ui/full-writer/scene-outline-controller.ts` | 1213 | 2 | 1 |
+| `ui/full-writer/scene-outline-format.ts` | 170 | 5 | 5 |
 | `ui/full-writer/setting-lib-controller.ts` | 64 | 1 | 1 |
 | `ui/full-writer/settings-menu.ts` | 85 | 4 | 3 |
 | `ui/full-writer/status-bar-controller.ts` | 106 | 2 | 2 |
@@ -906,7 +906,7 @@
 | `ui/full-writer/title-bar-controller.ts` | 217 | 2 | 2 |
 | `ui/full-writer/tool-catalog.ts` | 12 | 1 | 1 |
 | `ui/full-writer/unit-tab.ts` | 57 | 2 | 2 |
-| `ui/full-writer/unit-writer-controller.ts` | 925 | 2 | 2 |
+| `ui/full-writer/unit-writer-controller.ts` | 936 | 2 | 2 |
 | `ui/full-writer/wizard-controller.ts` | 421 | 1 | 1 |
 | `ui/full-writer/wizard-results-store.ts` | 82 | 1 | 1 |
 | `ui/full-writer/wizard-step-executors.ts` | 369 | 1 | 1 |
@@ -921,7 +921,7 @@
 | `ui/generate-location-modal.ts` | 376 | 1 | 1 |
 | `ui/generate-worldview-modal.ts` | 305 | 1 | 1 |
 | `ui/golden-opening-modal.ts` | 1473 | 1 | 1 |
-| `ui/home-view.ts` | 263 | 2 | 1 |
+| `ui/home-view.ts` | 284 | 2 | 1 |
 | `ui/humanize-report-modal.ts` | 217 | 2 | 2 |
 | `ui/ideation-modal.ts` | 884 | 1 | 1 |
 | `ui/job-center-modal.ts` | 124 | 1 | 1 |
@@ -980,8 +980,8 @@
 | `ui/rewrite-suggestion-modal.ts` | 230 | 1 | 1 |
 | `ui/scene-confirm-modal.ts` | 514 | 5 | 2 |
 | `ui/services/agent-attachment-store.ts` | 172 | 10 | 6 |
-| `ui/services/agent-port.ts` | 845 | 3 | 3 |
-| `ui/services/agent-session-store.ts` | 215 | 5 | 5 |
+| `ui/services/agent-port.ts` | 865 | 3 | 3 |
+| `ui/services/agent-session-store.ts` | 224 | 5 | 5 |
 | `ui/services/agent-spill-store.ts` | 123 | 4 | 3 |
 | `ui/services/co-write-facade.ts` | 907 | 2 | 2 |
 | `ui/services/flow-diagnosis-collectors.ts` | 209 | 1 | 1 |
@@ -1017,7 +1017,7 @@
 | `ui/story-linkage-modal.ts` | 390 | 1 | 1 |
 | `ui/story-settings-form.ts` | 274 | 2 | 2 |
 | `ui/story-settings-modal.ts` | 117 | 1 | 1 |
-| `ui/style-distiller-modal.ts` | 496 | 1 | 1 |
+| `ui/style-distiller-modal.ts` | 513 | 1 | 1 |
 | `ui/support-author-modal.ts` | 43 | 1 | 0 |
 | `ui/svg-charts.ts` | 2358 | 49 | 49 |
 | `ui/template-manager.ts` | 721 | 5 | 2 |
@@ -1063,7 +1063,7 @@
 | `ui/views/memory-graph-view.ts` | 306 | 3 | 2 |
 | `ui/views/planning-canvas-view.ts` | 955 | 4 | 3 |
 | `ui/views/writing-fingerprint-view.ts` | 2015 | 3 | 3 |
-| `ui/volume-intro-modal.ts` | 468 | 1 | 1 |
+| `ui/volume-intro-modal.ts` | 478 | 1 | 1 |
 | `ui/welcome-modal.ts` | 232 | 1 | 1 |
 | `ui/wizard-checker.ts` | 598 | 3 | 2 |
 | `ui/workspace-manager.ts` | 139 | 2 | 2 |

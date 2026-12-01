@@ -1,5 +1,6 @@
 import { App, Modal, Notice, TFile } from 'obsidian';
 import NovelWriterPlugin from '@/main';
+import { t } from '@/i18n';
 import { AIEngine } from '@/engine/ai-engine';
 import { ensureWritingStyleFolder, findWritingStyleFile, getWritingStyleBackupPath, getWritingStyleWritePath } from './writing-style-paths';
 import { OperationConfirmModal } from './components/progress/operation-confirm-modal';
@@ -270,7 +271,15 @@ export class StyleDistillerModal extends Modal {
                 void this.showSaveTargetModal(input.label, styleContent, activeProject);
             } else {
                 this.progressEmitter.setStepProgress(70, '正在保存到文笔风格库...');
-                await this.saveToStyleLib(input.label, styleContent);
+                const saved = await this.saveToStyleLib(input.label, styleContent);
+                if (!saved) {
+                    // 保存失败：不报「保存完成」也不自动关闭，让用户看到错误后重试
+                    this.progressEmitter.fail(t('styleDistill.saveFailed'));
+                    this.hideLoadingOverlay();
+                    this.setButtonLoading(false);
+                    this.isAnalyzing = false;
+                    return;
+                }
                 this.progressEmitter.setStepProgress(100, '保存完成');
                 this.progressEmitter.complete();
                 window.setTimeout(() => {
@@ -405,8 +414,12 @@ ${analysis}
             cls: 'nw-btn nw-btn-primary',
         });
         projectBtn.onclick = async () => {
+            const ok = await this.saveToProject(activeProject, preview.value);
+            if (!ok) {
+                // 保存失败：保留弹窗和已改内容，允许用户重试，不要 markClean/close
+                return;
+            }
             modal.close();
-            await this.saveToProject(activeProject, preview.value);
             this.dirtyGuard.markClean();
             this.close();
         };
@@ -415,16 +428,17 @@ ${analysis}
             cls: 'nw-btn nw-btn-secondary',
         });
         libBtn.onclick = async () => {
+            const ok = await this.saveToStyleLib(novelName, preview.value);
+            if (!ok) return;
             modal.close();
-            await this.saveToStyleLib(novelName, preview.value);
             this.dirtyGuard.markClean();
             this.close();
         };
         modal.open();
     }
 
-    /** 写入当前项目的文笔风格.md（自动备份旧文件） */
-    private async saveToProject(projectName: string, styleContent: string): Promise<void> {
+    /** 写入当前项目的文笔风格.md（自动备份旧文件；返回是否成功，失败时调用方不得关闭弹窗） */
+    private async saveToProject(projectName: string, styleContent: string): Promise<boolean> {
         const wsPath = getWritingStyleWritePath(projectName);
         try {
             await ensureWritingStyleFolder(this.app, projectName);
@@ -448,13 +462,15 @@ ${analysis}
             showSuccessNotice(`文笔风格已写入「${projectName}」`, { timeout: 5000 });
             const wsFile = this.app.vault.getAbstractFileByPath(wsPath);
             if (wsFile instanceof TFile) await this.plugin.safeOpenFile(wsFile);
+            return true;
         } catch (e) {
             showErrorNotice((e as Error).message, { title: '写入项目失败', timeout: 5000 });
+            return false;
         }
     }
 
-    /** 存入文笔风格库 */
-    private async saveToStyleLib(novelName: string, styleContent: string): Promise<void> {
+    /** 存入文笔风格库（返回是否成功，失败时调用方不得关闭弹窗） */
+    private async saveToStyleLib(novelName: string, styleContent: string): Promise<boolean> {
         const safeName = novelName.replace(/[<>:"/\\|?*\s]/g, '_').slice(0, 60);
         const fileName = `${safeName}.md`;
         const styleDir = '文笔风格库';
@@ -471,11 +487,12 @@ ${analysis}
             }
         } catch (e) {
             showErrorNotice((e as Error).message, { title: '保存失败', timeout: 5000 });
-            return;
+            return false;
         }
         const savedFile = this.app.vault.getAbstractFileByPath(filePath);
         if (savedFile instanceof TFile) await this.plugin.safeOpenFile(savedFile);
         showSuccessNotice(`文笔风格已存入文笔风格库 → ${fileName}`, { timeout: 6000 });
+        return true;
     }
 
     /**

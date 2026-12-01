@@ -292,7 +292,17 @@ export class VolumeIntroModal extends Modal {
                 await this.store.saveVariant(projectAtStart, variant, { model: config.model });
             }
             await this.store.saveDraft(projectAtStart, variants[0].text);
+            // 保存循环有多处 await：期间用户可能已切项目。若此时把旧项目快照写进 this，
+            // 新项目页面会显示旧项目简介，saveAsVersion 还会把它写进新项目。
+            if (generationSeq !== this.generationSeq || this.currentProject !== projectAtStart) {
+                showError(t('volumeIntro.projectSwitched'));
+                return;
+            }
             this.snapshot = await this.store.load(projectAtStart);
+            if (generationSeq !== this.generationSeq || this.currentProject !== projectAtStart) {
+                showError(t('volumeIntro.projectSwitched'));
+                return;
+            }
             this.editorText = variants[0].text;
             this.selectedStyle = variants[0].style;
             this.selectedVersionId = this.snapshot.versions[0]?.id || '';

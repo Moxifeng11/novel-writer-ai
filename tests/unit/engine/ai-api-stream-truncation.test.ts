@@ -267,4 +267,24 @@ describe('流式请求头与真实调用同源', () => {
         const init = fetchMock.mock.calls[0]?.[1];
         expect((init?.headers as Record<string, string> | undefined)?.['x-opencode-session']).toBe('nw-fixed');
     });
+
+    it('加密 Key 解锁后，认证头必须用明文而不是 aes256v2 密文', async () => {
+        const fetchMock = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => sseResponse([
+            'data: {"choices":[{"delta":{"content":"好"},"finish_reason":"stop"}]}\n\n',
+            'data: [DONE]\n\n',
+        ]));
+        vi.stubGlobal('fetch', fetchMock);
+        const host = makeHost();
+        // 内存里的 settings.apiKey 仍是密文（启动时未解锁），只有 resolveApiKey 能解出明文
+        (host.plugin.settings as { apiKey: string }).apiKey = 'aes256v2:1:s:i:ct';
+        (host.resolveApiKey as unknown as ReturnType<typeof vi.fn>)
+            .mockResolvedValue({ key: 'plain-secret' });
+
+        await callAIStream(host, 'sys', 'user', 'test-model', 0.7, 4096);
+
+        const init = fetchMock.mock.calls[0]?.[1];
+        const auth = (init?.headers as Record<string, string> | undefined)?.Authorization;
+        expect(auth).toBe('Bearer plain-secret');
+        expect(auth).not.toContain('aes256v2:');
+    });
 });

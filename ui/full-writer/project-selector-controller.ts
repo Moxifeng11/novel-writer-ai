@@ -160,6 +160,15 @@ export class ProjectSelectorController {
     }
 
     /**
+     * 预设进入时选中的创作模式（首页「进入模式」直达对应分类）。
+     *
+     * @param mode - 创作模式
+     */
+    setPreferredMode(mode: CreationMode): void {
+        this.selectedMode = mode;
+    }
+
+    /**
      * 渲染项目选择器到指定容器
      *
      * 布局：左侧项目卡片网格（自适应），右侧常驻快捷工具面板。

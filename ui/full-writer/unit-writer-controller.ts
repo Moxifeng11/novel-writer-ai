@@ -107,7 +107,12 @@ export class UnitWriterController {
         // 控制器会跨单元/跨页签复用：先落盘，否则重新 render 会用磁盘旧内容
         // 覆盖未保存的编辑，或让旧定时器把正文写到错误路径。
         if (this.ctx && this.editorEl && (this.dirty || this.saveTimer !== null)) {
-            await this.flushSave();
+            const saved = await this.flushSave();
+            if (!saved) {
+                // 落盘失败还继续 render，会用磁盘旧内容顶掉未保存的正文；取消本次切换
+                new Notice(t('fullwriter.uw.saveFailedBlockSwitch'), 5000);
+                return;
+            }
         }
         this.hostEl = container;
         this.tab = tab;
@@ -876,8 +881,9 @@ export class UnitWriterController {
             bodyText: body,
             onApply: async (nextText: string) => {
                 this.setBody(nextText);
-                await this.flushSave();
-                showSuccessNotice(t('fullwriter.uw.rearranged'), { timeout: 3000 });
+                const saved = await this.flushSave();
+                // 保存失败时 flushSave 已提示错误，这里不能再报「已重排」
+                if (saved) showSuccessNotice(t('fullwriter.uw.rearranged'), { timeout: 3000 });
             },
         }).open();
     }
@@ -905,7 +911,12 @@ export class UnitWriterController {
         if (!this.ctx || !this.tab) return;
         if (targetNumber === this.ctx.unitNumber) return;
         this.abortController?.abort();
-        await this.flushSave();
+        const saved = await this.flushSave();
+        if (!saved) {
+            // 当前单元未落盘就切走，旧编辑会永远丢失；提示后停在原单元
+            new Notice(t('fullwriter.uw.saveFailedBlockSwitch'), 5000);
+            return;
+        }
 
         const mode = this.ctx.mode;
         const unitName = modeUnitDisplay(targetNumber, mode);

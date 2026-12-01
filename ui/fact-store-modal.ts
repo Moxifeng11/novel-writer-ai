@@ -14,12 +14,14 @@
 
 import { Modal, Notice, type App } from 'obsidian';
 import type NovelWriterPlugin from '@/main';
+import { t } from '@/i18n';
 import { ObsidianFileSystem } from '@/shared/file-system-port';
+import { withWriteLock } from '@/shared/write-lock';
 import { pjFactStoreFile } from '@/shared/paths';
 import { createFactStore, loadFactStore, saveFactStore, type FactStore } from '@/engine/consistency/fact-store';
 import { listProjectIds } from '@/shared/project-catalog';
 import type { FactMetadata } from '@/engine/context/knowledge-fact-nodes';
-import { removeFact, setIgnored, summarizeEditState, updateFact, validateFactList } from './fact-store-edit';
+import { removeFact, sameFact, setIgnored, summarizeEditState, updateFact, validateFactList } from './fact-store-edit';
 import {
     emptyStateHint,
     formatFactLine,
@@ -27,6 +29,12 @@ import {
     formatTypeBadge,
     groupBySubject,
 } from './fact-store-format';
+
+/** 弹窗内一次编辑意图（保存时在锁内重放到最新库，而不是整表覆盖） */
+type FactEditOperation =
+    | { kind: 'update'; target: FactMetadata; patch: Parameters<typeof updateFact>[2] }
+    | { kind: 'ignore'; target: FactMetadata; ignored: boolean }
+    | { kind: 'remove'; target: FactMetadata };
 
 /**
  * 事实库浏览/编辑弹窗。
@@ -159,14 +167,12 @@ export class FactStoreModal extends Modal {
 
         const ignoreBtn = controls.createEl('button', { text: fact.ignored ? '恢复' : '忽略' });
         ignoreBtn.addEventListener('click', () => {
-            this.store.facts = setIgnored(this.store.facts, fact, !fact.ignored);
-            void this.persistThenRender();
+            void this.applyOperation({ kind: 'ignore', target: fact, ignored: !fact.ignored });
         });
 
         const removeBtn = controls.createEl('button', { text: '删除' });
         removeBtn.addEventListener('click', () => {
-            this.store.facts = removeFact(this.store.facts, fact);
-            void this.persistThenRender();
+            void this.applyOperation({ kind: 'remove', target: fact });
         });
 
         if (fact.quote) {
@@ -181,43 +187,57 @@ export class FactStoreModal extends Modal {
      * @param patch - 修改字段
      */
     private async applyEdit(fact: FactMetadata, patch: Parameters<typeof updateFact>[2]): Promise<void> {
-        const next = updateFact(this.store.facts, fact, patch);
-        const candidate = next.find(item => item.chapter === fact.chapter
-            && item.subject === fact.subject
-            && item.predicate === fact.predicate);
-        if (candidate) {
-            const check = validateFactList([candidate]);
-            if (!check.ok) {
-                new Notice(`未保存：${check.reason}`);
-                return;
-            }
-        }
-        this.store.facts = next;
-        await this.persistThenRender();
+        await this.applyOperation({ kind: 'update', target: fact, patch });
     }
 
     /**
-     * 保存并重绘；保存失败给出提示且不吞错。
+     * 在路径锁内重读最新库、应用单条编辑意图后再写回。
+     *
+     * 不能把打开弹窗时的整表快照直接覆盖：结算/拆解可能已在锁内新增本章事实，
+     * 整表写回会把这些新事实静默删掉。这里只重放用户这次操作（改值/忽略/删除）。
+     *
+     * @param op - 编辑操作
      */
-    private async persistThenRender(): Promise<void> {
-        const check = validateFactList(this.store.facts);
-        if (!check.ok) {
-            new Notice(`未保存：${check.reason}`);
-            return;
-        }
+    private async applyOperation(op: FactEditOperation): Promise<void> {
+        const path = pjFactStoreFile(this.project);
+        const fs = new ObsidianFileSystem(this.app);
         try {
-            const fs = new ObsidianFileSystem(this.app);
-            const saved = await saveFactStore(fs, pjFactStoreFile(this.project), this.store);
-            if (!saved) {
-                new Notice('保存失败：事实库不可写');
+            const outcome = await withWriteLock(path, async (): Promise<{
+                ok: boolean;
+                reason?: string;
+                store?: FactStore;
+            }> => {
+                const latest = await loadFactStore(fs, path);
+                if (latest.status === 'read-failed') {
+                    return { ok: false, reason: t('factEdit.reasonReadFailed') };
+                }
+                const exists = latest.store.facts.some(fact => sameFact(fact, op.target));
+                if (!exists && op.kind !== 'remove') {
+                    return { ok: false, reason: t('factEdit.reasonStaleRow') };
+                }
+                const facts = op.kind === 'update'
+                    ? updateFact(latest.store.facts, op.target, op.patch)
+                    : op.kind === 'ignore'
+                        ? setIgnored(latest.store.facts, op.target, op.ignored)
+                        : removeFact(latest.store.facts, op.target);
+                const check = validateFactList(facts);
+                if (!check.ok) return { ok: false, reason: check.reason };
+                const next: FactStore = { ...latest.store, facts, updatedAt: new Date().toISOString() };
+                const saved = await saveFactStore(fs, path, next);
+                return saved ? { ok: true, store: next } : { ok: false, reason: t('factEdit.reasonReadOnly') };
+            });
+            if (!outcome.ok) {
+                new Notice(t('factEdit.notSaved', { reason: outcome.reason ?? '' }));
+                // 刷新为磁盘最新，避免用户继续在旧视图上重复操作
+                await this.reload();
                 return;
             }
-            new Notice(`已保存（${summarizeEditState(this.store.facts).active} 条参与判定）`);
+            this.store = outcome.store ?? this.store;
+            new Notice(t('factEdit.saved', { count: summarizeEditState(this.store.facts).active }));
+            this.renderBody();
         } catch (error) {
-            new Notice(`保存失败：${error instanceof Error ? error.message : String(error)}`);
-            return;
+            new Notice(t('factEdit.saveFailed', { error: error instanceof Error ? error.message : String(error) }));
         }
-        this.renderBody();
     }
 
     /**

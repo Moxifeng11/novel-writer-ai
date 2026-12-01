@@ -23,7 +23,7 @@ import { SceneGenerator } from '@/engine/ai-scene-generator';
 import { AIApiClient } from '@/engine/ai-api-client';
 import { ContextManager } from '@/engine/context-manager';
 import { stripFrontmatter } from '@/utils/helpers';
-import { appendScenesToContent, serializeScenes } from '@/ui/full-writer/scene-outline-format';
+import { appendScenesToContent, parseStepChapterPath, serializeScenes } from '@/ui/full-writer/scene-outline-format';
 import { AUTOSAVE_DELAY_MS } from '@/shared/interaction-timing';
 
 
@@ -751,11 +751,9 @@ export class SceneOutlineController {
         const targets: Array<{ volNum: number; chapNum: number; label: string }> = [];
         const stepDir = `${project}/03-大纲与章节/步骤结果`;
         for (const file of this.app.vault.getFiles()) {
-            if (!file.path.startsWith(stepDir)) continue;
-            const match = file.path.match(/第(\d+)卷第(\d+)章/);
-            if (!match) continue;
-            const volNum = Number(match[1]);
-            const chapNum = Number(match[2]);
+            const parsed = parseStepChapterPath(file.path, stepDir);
+            if (!parsed) continue;
+            const { volNum, chapNum } = parsed;
             if (chapNum === current) continue;
             const key = `${volNum}-${chapNum}`;
             if (seen.has(key)) continue;
@@ -873,8 +871,12 @@ export class SceneOutlineController {
             });
             this.currentSceneIndex = 0;
             this.markDirty();
-            await this.saveScenes();
+            const saved = await this.saveScenes();
             this.refreshAll();
+            if (!saved) {
+                // 保存失败时 saveScenes 已弹失败提示；这里不能再报「生成完成」，否则用户以为已落盘
+                return;
+            }
             new Notice(t('fullwriter.scene.genDone', { count: this.scenes.length }), 3000);
         } catch (e) {
             log.warn('[SceneOutline] 场景生成失败:', e);

@@ -8,6 +8,7 @@
 
 import type { FileSystemPort } from '@/shared/file-system-port';
 import { createLogger } from '@/shared/logger';
+import { withWriteLock } from '@/shared/write-lock';
 import {
     pjFactIndexFile,
     pjCharFile,
@@ -87,17 +88,43 @@ export class VaultFactWriter implements FactWriter {
      */
     async writeFact(fact: PendingFact): Promise<void> {
         const path = this.targetPath(fact);
-        // 不存在才允许从空串起步；读取失败必须抛错，不能把人物卡/世界观覆盖成只剩一条事实。
-        const existing = (await this.fs.exists(path)) ? await this.fs.read(path) : '';
-        const section = [
-            '',
-            `## 已确认事实：${fact.name}`,
-            `- 类别：${CATEGORY_LABELS[fact.category]}`,
-            `- 内容：${fact.content}`,
-            `- 来源：${fact.source}`,
-            '',
-        ].join('\n');
-        await this.fs.write(path, (existing ?? '') + section);
+        // 同一人物的两条待确认事实可能被连续点击确认：exists → read → write 若不加锁，
+        // 后写会用旧内容覆盖前写（丢一条）；重复确认同一 id 也会追加两遍。
+        // 锁粒度取目标文件（人物卡/世界观/叙事总览），锁内重新读取并去重。
+        await withWriteLock(path, async () => {
+            // 不存在才允许从空串起步；读取失败必须抛错，不能把人物卡/世界观覆盖成只剩一条事实。
+            const existing = (await this.fs.exists(path)) ? await this.fs.read(path) : '';
+            if (this.alreadyWritten(existing ?? '', fact)) return;
+            const section = [
+                '',
+                `## 已确认事实：${fact.name}`,
+                `- 类别：${CATEGORY_LABELS[fact.category]}`,
+                `- 内容：${fact.content}`,
+                `- 来源：${fact.source}`,
+                '',
+            ].join('\n');
+            await this.fs.write(path, (existing ?? '') + section);
+        });
+    }
+
+    /**
+     * 正式库里是否已存在同一条事实（幂等重试用）。
+     *
+     * @param content - 目标文件现有内容
+     * @param fact - 事实
+     * @returns 是否已写入
+     */
+    private alreadyWritten(content: string, fact: PendingFact): boolean {
+        const heading = `## 已确认事实：${fact.name}`;
+        const valueLine = `- 内容：${fact.content}`;
+        let from = content.indexOf(heading);
+        while (from >= 0) {
+            const next = content.indexOf('## 已确认事实：', from + heading.length);
+            const block = content.slice(from, next < 0 ? undefined : next);
+            if (block.includes(valueLine)) return true;
+            from = next;
+        }
+        return false;
     }
 
     private targetPath(fact: PendingFact): string {

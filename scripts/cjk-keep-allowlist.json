@@ -32,11 +32,6 @@
       "reclassifiedAs": "ai-prompt"
     },
     {
-      "path": "engine/cache/preload-manager.ts",
-      "reason": "缓存预热失败的日志文本，开发者可见",
-      "reclassifiedAs": "log-message"
-    },
-    {
       "path": "shared/provider-ui-model.ts",
       "reason": "供应商展示模型的兜底名（供应商名本身是数据，见 i18n.md §4）",
       "reclassifiedAs": "enum-value"
@@ -222,10 +217,6 @@
       "reason": "状态建议文本；应返回结构化建议（ZC-20261120-12）"
     },
     {
-      "path": "engine/context/state-advice-wiring.ts",
-      "reason": "同上，接线层的展示文本（ZC-20261120-12）"
-    },
-    {
       "path": "services/model-discovery.ts",
       "reason": "模型发现失败的用户提示；应返回结构化结果（ZC-20261120-12）"
     },
@@ -313,10 +304,6 @@
     {
       "path": "engine/style/fingerprint-migrator.ts",
       "reason": "指纹迁移的报告文本；应结构化（ZC-20261120-12）"
-    },
-    {
-      "path": "services/checkpoint-manager.ts",
-      "reason": "检查点的提示文本；应走 key（ZC-20261120-12）"
     },
     {
       "path": "engine/consistency/assertion-store.ts",

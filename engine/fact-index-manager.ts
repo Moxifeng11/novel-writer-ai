@@ -71,11 +71,26 @@ export class FactIndexManager {
     private pending: PendingFact[] = [];
     private confirmed: ConfirmedFact[] = [];
     private loaded = false;
+    /** 串行队列：确认/忽略/入队都会改内存并 persist，交错执行会让后写覆盖前写 */
+    private mutationQueue: Promise<unknown> = Promise.resolve();
 
     constructor(
         private readonly storage: FactStoragePort,
         private readonly writer: FactWriter,
     ) {}
+
+    /**
+     * 把一次变更排进串行队列。
+     *
+     * @param task - 变更任务
+     * @returns 任务结果
+     */
+    private serialize<T>(task: () => Promise<T>): Promise<T> {
+        const run = this.mutationQueue.then(task, task);
+        // 失败不能毒化队列：后续变更仍要执行
+        this.mutationQueue = run.then(() => undefined, () => undefined);
+        return run;
+    }
 
     /** 启动时从落盘恢复（幂等） */
     async load(): Promise<void> {
@@ -133,14 +148,16 @@ export class FactIndexManager {
      */
     async enqueue(facts: PendingFact[]): Promise<void> {
         if (facts.length === 0) return;
-        const start = this.pending.length;
-        this.pending.push(...facts);
-        try {
-            await this.persist();
-        } catch (e) {
-            this.pending.length = start;
-            throw e;
-        }
+        return this.serialize(async () => {
+            const start = this.pending.length;
+            this.pending.push(...facts);
+            try {
+                await this.persist();
+            } catch (e) {
+                this.pending.length = start;
+                throw e;
+            }
+        });
     }
 
     /**
@@ -166,31 +183,33 @@ export class FactIndexManager {
      * @returns 是否成功
      */
     async confirm(id: string): Promise<boolean> {
-        const idx = this.pending.findIndex((f) => f.id === id);
-        if (idx < 0) return false;
+        return this.serialize(async () => {
+            const idx = this.pending.findIndex((f) => f.id === id);
+            if (idx < 0) return false;
 
-        const fact = this.pending[idx];
-        // 写库失败抛异常，fact 留在 pending 可重试
-        await this.writer.writeFact(fact);
+            const fact = this.pending[idx];
+            // 写库失败抛异常，fact 留在 pending 可重试
+            await this.writer.writeFact(fact);
 
-        this.pending.splice(idx, 1);
-        const confirmed = {
-            id: fact.id,
-            category: fact.category,
-            name: fact.name,
-            content: fact.content,
-            source: fact.source,
-            confirmedAt: Date.now(),
-        };
-        this.confirmed.push(confirmed);
-        try {
-            await this.persist();
-        } catch (e) {
-            this.confirmed.pop();
-            this.pending.splice(idx, 0, fact);
-            throw e;
-        }
-        return true;
+            this.pending.splice(idx, 1);
+            const confirmed = {
+                id: fact.id,
+                category: fact.category,
+                name: fact.name,
+                content: fact.content,
+                source: fact.source,
+                confirmedAt: Date.now(),
+            };
+            this.confirmed.push(confirmed);
+            try {
+                await this.persist();
+            } catch (e) {
+                this.confirmed.pop();
+                this.pending.splice(idx, 0, fact);
+                throw e;
+            }
+            return true;
+        });
     }
 
     /**
@@ -200,17 +219,19 @@ export class FactIndexManager {
      * @returns 是否成功
      */
     async ignore(id: string): Promise<boolean> {
-        const idx = this.pending.findIndex((f) => f.id === id);
-        if (idx < 0) return false;
+        return this.serialize(async () => {
+            const idx = this.pending.findIndex((f) => f.id === id);
+            if (idx < 0) return false;
 
-        const [removed] = this.pending.splice(idx, 1);
-        try {
-            await this.persist();
-        } catch (e) {
-            this.pending.splice(idx, 0, removed);
-            throw e;
-        }
-        return true;
+            const [removed] = this.pending.splice(idx, 1);
+            try {
+                await this.persist();
+            } catch (e) {
+                this.pending.splice(idx, 0, removed);
+                throw e;
+            }
+            return true;
+        });
     }
 
     private async persist(): Promise<void> {

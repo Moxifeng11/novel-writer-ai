@@ -51,7 +51,9 @@ describe('ProjectIndexService：缓存命中不再全量扫描', () => {
     it('第二次 ensure 直接返回缓存，scan 只跑一次', async () => {
         const app = {
             vault: {
-                getAbstractFileByPath: () => null,
+                // 项目身份标记存在，ensure 才会走真实扫描/缓存路径
+                // （非项目目录现在直接返回空索引、不落盘，见 ensure 的空项目守卫）。
+                getAbstractFileByPath: (path: string) => path.endsWith('/.project') ? {} : null,
                 create: async () => undefined,
                 modify: async () => undefined,
             },
@@ -65,6 +67,28 @@ describe('ProjectIndexService：缓存命中不再全量扫描', () => {
         await service.ensure('长篇小说/书甲');
 
         expect(scanSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('非项目目录不扫描、不落盘（避免写到库根 04-项目总控/索引.json）', async () => {
+        const create = vi.fn(async () => undefined);
+        const app = {
+            vault: {
+                getAbstractFileByPath: () => null,
+                create,
+                createFolder: async () => undefined,
+                modify: async () => undefined,
+            },
+            metadataCache: { getFileCache: () => null, resolvedLinks: {} },
+        } as never;
+        const service = new ProjectIndexService(app);
+        const scanSpy = vi.spyOn(service as unknown as { scan(project: string): unknown[] }, 'scan')
+            .mockReturnValue([]);
+
+        const index = await service.ensure('');
+
+        expect(index.entries).toEqual([]);
+        expect(scanSpy).not.toHaveBeenCalled();
+        expect(create).not.toHaveBeenCalled();
     });
 });
 

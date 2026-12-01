@@ -837,12 +837,23 @@ describe('EngineRegistry — embedding provider 热切换', () => {
         expect(coWriter.refreshEmbeddingProvider).toHaveBeenCalledWith(provider);
     });
 
-    it('forgetProjectCaches 清掉项目缓存并解除活跃项目标记', async () => {
+    it('forgetProjectCaches 清掉项目级 Repository 缓存并解除活跃项目标记', async () => {
         const registry = new EngineRegistry();
         registry.register('p1', { dispose: vi.fn() }, { scope: EngineScope.ProjectScoped });
         await registry.setActiveProject('p1');
+        (registry as unknown as {
+            repositoryInstances: Map<string, Map<string, unknown>>;
+        }).repositoryInstances = new Map([
+            ['character', new Map<string, unknown>([['p1', { id: 'old' }], ['p2', { id: 'keep' }]])],
+        ]);
         registry.forgetProjectCaches('p1');
         expect((registry as unknown as { currentProjectKey: string | null }).currentProjectKey).toBeNull();
+        expect((registry as unknown as {
+            repositoryInstances: Map<string, Map<string, unknown>>;
+        }).repositoryInstances.get('character')?.has('p1')).toBe(false);
+        expect((registry as unknown as {
+            repositoryInstances: Map<string, Map<string, unknown>>;
+        }).repositoryInstances.get('character')?.has('p2')).toBe(true);
     });
 });
 

@@ -1817,6 +1817,17 @@ export const enUS: MessageTree = {
         refresh: 'Refresh',
         loading: 'Loading…',
     },
+    factEdit: {
+        reasonReadFailed: 'The fact store is unreadable; refusing to overwrite',
+        reasonStaleRow: 'This fact was already deleted; refreshed to the latest state',
+        reasonReadOnly: 'The fact store is not writable',
+        notSaved: 'Not saved: {reason}',
+        saved: 'Saved ({count} facts in effect)',
+        saveFailed: 'Save failed: {error}',
+    },
+    styleDistill: {
+        saveFailed: 'Save failed',
+    },
     emptyState: {
         noProject: {
             title: 'No project yet',
@@ -5017,6 +5028,7 @@ export const enUS: MessageTree = {
             stateEditing2: 'Editing…',
             stateSaveFailed: 'Save failed',
             saveFailedTitle: 'Save failed',
+            saveFailedBlockSwitch: 'Save failed; switch cancelled to avoid losing unsaved edits',
             regenConfirmTitle: 'Regenerate this section?',
             regenConfirmDesc: 'The current body will be cleared and regenerated. Existing content is not backed up automatically; copy it first.',
             regenConfirmOk: 'Clear & rewrite',
@@ -6497,6 +6509,7 @@ export const enUS: MessageTree = {
             imageUnsupported: "Only PNG/JPEG/WebP/GIF images under 10 MB are supported",
             imageSaveFailed: "Failed to save the image",
             noProjectForStory: "Select or create a project before adjusting the story structure",
+            projectGone: "⚠️ Project \"{project}\" no longer exists; session scope cleared — please pick a project again",
             harnessFallback: "AI guidance failed to start; switched to the offline step-by-step guide",
             busyNewSession: "The current turn is still running; start a new session later",
             busySend: "The current turn is still running; send again later",

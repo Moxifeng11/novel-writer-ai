@@ -2642,6 +2642,16 @@ export default class NovelWriterPlugin extends Plugin {
         // 导致「考据 Key 永久解不开」。补进统一处理，解不开即清空并提示。
         settings.canonResearch = settings.canonResearch || { provider: 'manual' };
         settings.canonResearch.apiKey = await handle('同人考据密钥', settings.canonResearch.apiKey || '');
+        // 与 settings-service 的解密清单保持同源：落掉任何一个字段，
+        // 「重置口令」后它仍是旧口令密文，表现为永久解不开（且提示说全部已重加密）。
+        settings.makersModelsKey = await handle('朱雀检测 Makers Key', settings.makersModelsKey || '');
+        for (const provider of settings.customProviders || []) {
+            if (!provider.headers) continue;
+            for (const name of Object.keys(provider.headers)) {
+                const label = `供应商 ${provider.id || provider.name || '?'} 请求头 ${name}`;
+                provider.headers[name] = await handle(label, provider.headers[name] || '');
+            }
+        }
 
         await this.saveSettings();
         return { reencrypted, cleared };
