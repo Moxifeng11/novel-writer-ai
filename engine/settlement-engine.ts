@@ -1955,9 +1955,11 @@ ${ni.description || '暂无描述'}
                         log.info(`[SettlementEngine] V2 关系幂等跳过 ${outcome.skipped} 条（同章同原因，重跑结算不二次累加）`);
                     }
                 });
-                // 队列已成功写入权威文件后清空；保存失败会走 catch，队列保留可重试
+                // 队列已成功写入权威文件后清空；保存失败会走 catch，队列保留可重试。
+                // 只移除本次真正应用的这一批：锁外读取期间协同可能又追加了新变更，
+                // 整表清空会把它们一并丢掉。
                 if (pending.length > 0) {
-                    await consumePendingRelationshipChanges(this.app, ctx.project);
+                    await consumePendingRelationshipChanges(this.app, ctx.project, pending);
                 }
                 log.info(`[SettlementEngine] V2 关系更新: ${v2RelationCount}/${changes.length} 条变更已写入关系状态.md`);
             }

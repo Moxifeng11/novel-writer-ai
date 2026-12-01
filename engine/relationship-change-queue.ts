@@ -127,11 +127,19 @@ export async function loadPendingRelationshipChanges(app: App, project: string):
 /**
  * 消费队列（结算成功写入 V2 后清空；返回被消费的条目）
  *
+ * 传 `applied` 时只移除这一批（按去重键）：结算在锁外读到队列后，
+ * 期间协同可能又追加了新的变更，整表清空会把它们一并丢掉。
+ *
  * @param app - Obsidian 应用
  * @param project - 项目
- * @returns 变更列表
+ * @param applied - 本次已写入权威文件的条目；省略时清空整队并返回全部
+ * @returns 被消费的变更列表
  */
-export async function consumePendingRelationshipChanges(app: App, project: string): Promise<PendingRelationshipChange[]> {
+export async function consumePendingRelationshipChanges(
+    app: App,
+    project: string,
+    applied?: readonly PendingRelationshipChange[],
+): Promise<PendingRelationshipChange[]> {
     const path = pjRelationChangeQueue(project);
     const fs = new ObsidianFileSystem(app);
     // 读取与清空必须在同一把锁内：旧实现先在锁外 load、再在锁内清空，
@@ -139,8 +147,20 @@ export async function consumePendingRelationshipChanges(app: App, project: strin
     return withWriteLock(path, async (): Promise<PendingRelationshipChange[]> => {
         const changes = await loadPendingRelationshipChanges(app, project);
         if (changes.length === 0) return [];
-        await fs.write(path, HEADER);
-        return changes;
+        if (!applied) {
+            await fs.write(path, HEADER);
+            return changes;
+        }
+        const doneKeys = new Set(applied.map(keyOf));
+        const remaining = changes.filter(change => !doneKeys.has(keyOf(change)));
+        const consumed = changes.filter(change => doneKeys.has(keyOf(change)));
+        await fs.write(
+            path,
+            remaining.length === 0
+                ? HEADER
+                : `${HEADER}${remaining.map(formatRow).join('\n')}\n`,
+        );
+        return consumed;
     });
 }
 

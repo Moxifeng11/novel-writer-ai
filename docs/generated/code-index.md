@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 365 | 149742 | 1979 | 1546 | 78% |
+| `engine/` | 365 | 149764 | 1979 | 1546 | 78% |
 | `services/` | 66 | 20131 | 298 | 206 | 69% |
 | `shared/` | 291 | 59647 | 2509 | 1916 | 76% |
 | `core/` | 7 | 3532 | 35 | 20 | 57% |
@@ -303,7 +303,7 @@
 | `engine/quality/rewrite-suggestion-engine.ts` | 626 | 2 | 2 |
 | `engine/quality/rewrite-types.ts` | 235 | 13 | 13 |
 | `engine/rag/retrieval-service.ts` | 298 | 6 | 6 |
-| `engine/relationship-change-queue.ts` | 236 | 7 | 6 |
+| `engine/relationship-change-queue.ts` | 256 | 7 | 6 |
 | `engine/relationship-engine.ts` | 469 | 12 | 7 |
 | `engine/repository/base-markdown-repository.ts` | 461 | 1 | 1 |
 | `engine/repository/chapter-repository.ts` | 275 | 1 | 1 |
@@ -347,7 +347,7 @@
 | `engine/segment-aware-breakdown.ts` | 161 | 3 | 3 |
 | `engine/semantic-analyzer.ts` | 1342 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
-| `engine/settlement-engine.ts` | 2404 | 3 | 3 |
+| `engine/settlement-engine.ts` | 2406 | 3 | 3 |
 | `engine/settlement/markdown-table-utils.ts` | 125 | 6 | 6 |
 | `engine/settlement/report-parser.ts` | 214 | 4 | 4 |
 | `engine/settlement/settle-context.ts` | 136 | 2 | 2 |

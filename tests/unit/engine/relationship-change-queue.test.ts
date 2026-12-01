@@ -82,4 +82,24 @@ describe('relationship-change-queue — 追加/读取/消费', () => {
         const remaining = await loadPendingRelationshipChanges(app, PROJECT);
         expect(remaining.some(item => item.chapter === '第2章')).toBe(true);
     });
+
+    it('按已应用批次消费：只移除本批，锁外期间新增的变更保留', async () => {
+        const app = new App();
+        await appendRelationshipChanges(app, PROJECT, '第1章', [
+            { charA: '林惊鸿', charB: '苏雪', dimension: 'trust' as const, delta: 3, reason: '并肩作战' },
+        ]);
+        // 结算在锁外读到的批次
+        const applied = await loadPendingRelationshipChanges(app, PROJECT);
+        // 期间协同又追加了一条
+        await appendRelationshipChanges(app, PROJECT, '第2章', [
+            { charA: '林惊鸿', charB: '苏雪', dimension: 'dependence' as const, delta: 2, reason: '依赖加深' },
+        ]);
+
+        const consumed = await consumePendingRelationshipChanges(app, PROJECT, applied);
+
+        expect(consumed).toHaveLength(1);
+        expect(consumed[0].chapter).toBe('第1章');
+        const remaining = await loadPendingRelationshipChanges(app, PROJECT);
+        expect(remaining.map(item => item.chapter)).toEqual(['第2章']);
+    });
 });
