@@ -16,72 +16,28 @@ import type { KnowledgeVectorStore, KnowledgeVectorSample } from './knowledge-ve
 import type { CanonSource } from '@/shared/canon-source';
 import { isAuthoritativeSource, isReferenceSource } from '@/shared/canon-source';
 import { createLogger } from '@/shared/logger';
+import {
+    CANON_BOOK_PREFIX,
+    canonBookIdFor,
+    canonVectorStorageId,
+    isCanonBookId,
+    projectPathFromCanonBookId,
+} from '@/shared/canon-book';
 
 const log = createLogger('CanonVectorIndexer');
 
-/** canon 虚拟书的 bookId 前缀（检索侧据此识别） */
-export const CANON_BOOK_PREFIX = 'canon:';
+// 命名/识别口径唯一真源在 shared/canon-book.ts（services 层也要用，
+// 而分层门禁禁止 services → engine）；这里 re-export 保持既有导入路径。
+export {
+    CANON_BOOK_PREFIX,
+    canonBookIdFor,
+    canonVectorStorageId,
+    isCanonBookId,
+    projectPathFromCanonBookId,
+};
 
 /** canon 样本使用的维度名（与拆解维度区分，便于遥测与展示） */
 export const CANON_DIMENSION = 'canon';
-
-/**
- * 项目对应的 canon 虚拟书 id。
- *
- * @param projectPath - 项目路径
- * @returns 形如 `canon:长篇小说/书A`
- *
- * @example
- * canonBookIdFor('长篇小说/书A') // => 'canon:长篇小说/书A'
- */
-export function canonBookIdFor(projectPath: string): string {
-    const normalized = String(projectPath || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-    return `${CANON_BOOK_PREFIX}${normalized || 'default'}`;
-}
-
-/**
- * 判断 bookId 是否为 canon 虚拟书。
- *
- * @param bookId - 书籍 id
- * @returns 布尔值
- */
-export function isCanonBookId(bookId: string): boolean {
-    return String(bookId || '').startsWith(CANON_BOOK_PREFIX);
-}
-
-/**
- * canon bookId 对应的向量文件名（稳定哈希，单段且 Windows 合法）。
- *
- * `canon:<项目路径>` 含 `:` 与 `/`：直接拼 `${bookId}.json` 在 Windows
- * 无法创建，`/` 还会把文件名变成多级目录。向量文件内已有 `bookId` 字段，
- * 文件名只是存储定位，用稳定哈希即可，加载时仍按内容里的 bookId 归位。
- *
- * @param bookId - canon 虚拟书 id
- * @returns 形如 `canon_1a2b3c4d` 的安全文件名（不含扩展名）
- *
- * @example
- * canonVectorStorageId('canon:长篇小说/书A') // => 'canon_xxxxxxxx'
- */
-export function canonVectorStorageId(bookId: string): string {
-    const raw = String(bookId || '');
-    // FNV-1a 32bit：无依赖、跨会话稳定；碰撞由文件内 bookId 兜底。
-    let hash = 0x811c9dc5;
-    for (let i = 0; i < raw.length; i++) {
-        hash ^= raw.charCodeAt(i);
-        hash = Math.imul(hash, 0x01000193) >>> 0;
-    }
-    return `canon_${hash.toString(16).padStart(8, '0')}`;
-}
-
-/**
- * 从 canon bookId 反解项目路径。
- *
- * @param bookId - 书籍 id
- * @returns 项目路径；非 canon 书返回空串
- */
-export function projectPathFromCanonBookId(bookId: string): string {
-    return isCanonBookId(bookId) ? bookId.slice(CANON_BOOK_PREFIX.length) : '';
-}
 
 /** 索引结果 */
 export interface CanonIndexOutcome {

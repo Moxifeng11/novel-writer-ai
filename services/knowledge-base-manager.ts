@@ -42,6 +42,7 @@ import { LruCache } from '@/shared/lru-cache';
 import { withWriteLock, KNOWLEDGE_VECTOR_STATE_LOCK } from '@/shared/write-lock';
 import type { MultiLayerCache } from '@/shared/multi-layer-cache';
 import { createLogger } from '@/shared/logger';
+import { isCanonBookId } from '@/shared/canon-book';
 
 
 const log = createLogger('KnowledgeBaseManager');
@@ -654,6 +655,10 @@ export class KnowledgeBaseManager {
                     const base = path.split('/').pop() || '';
                     if (!base.endsWith('.json') || base === 'index.json') continue;
                     const size = Number((file as unknown as { stat?: { size?: number } }).stat?.size ?? 0);
+                    // canon 虚拟书（`canon:<项目>`）永远不在知识库索引里，但它是合法数据：
+                    // 文件名是稳定哈希、bookId 只在内容里，必须读一遍才能判定。删掉它
+                    // 用户在「语料库」攒的素材会在下次启动全部消失（P0–P3 实机验收踩到）。
+                    if (await this.isCanonVectorFile(path)) continue;
                     await fsPort.delete(path);
                     removed += 1;
                     freed += Number.isFinite(size) ? size : 0;
@@ -718,6 +723,7 @@ export class KnowledgeBaseManager {
         // 完全不在索引里的向量文件：历史遗留孤儿
         for (const [id, vector] of vectorIds) {
             if (indexIds.has(id) || folderBookIds.has(id)) continue;
+            if (await this.isCanonVectorFile(vector.path)) continue;
             try {
                 await fsPort.delete(vector.path);
                 removedFiles += 1;
@@ -733,6 +739,25 @@ export class KnowledgeBaseManager {
             log.info(`[KnowledgeBaseManager] 已移除 ${staleIds.length} 条失效书籍索引`);
         }
         return { removedFiles, removedBooks: staleIds.length, bytes };
+    }
+
+    /**
+     * 判断向量文件是否属于 canon 虚拟书（`canon:<项目>`）。
+     *
+     * canon 书的向量文件名是稳定哈希，bookId 只在文件内容里；孤儿清理与知识库索引
+     * 对账都触及不到它，因此必须读一遍内容再决定要不要删。读不出来按普通文件处理
+     * （保持原有清理口径，避免坏文件永远清不掉）。
+     *
+     * @param filePath - 向量文件路径
+     * @returns 是否为 canon 书向量
+     */
+    private async isCanonVectorFile(filePath: string): Promise<boolean> {
+        try {
+            const data = JSON.parse(await this.getFS().read(filePath)) as { bookId?: unknown };
+            return typeof data.bookId === 'string' && isCanonBookId(data.bookId);
+        } catch {
+            return false;
+        }
     }
 
     /**

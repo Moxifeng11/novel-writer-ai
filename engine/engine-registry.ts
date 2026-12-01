@@ -125,6 +125,7 @@ import { ReviewAgent } from './review-agent';
 import { CommandRegistry } from '@/core/command-registry';
 import { KnowledgeTagManager } from './knowledge-tags';
 import { KnowledgeBaseManager } from '@/services/knowledge-base-manager';
+import { CorpusStore } from '@/services/corpus-store';
 import { KnowledgeVectorStore } from './knowledge-vector-store';
 import { VectorEnhancer } from './vector-enhancer';
 import { TokenBucketRateLimiter } from './token-bucket-rate-limiter';
@@ -1517,6 +1518,7 @@ export class EngineRegistry {
         const knowledgeInjector = new KnowledgeInjector(plugin.app, {
             vectorEnhancer: vectorEnhancer,
             foreshadowManager: foreshadowManager,
+            corpusStore: new CorpusStore(plugin.app),
             // 注入共享的 WritingProfileManager，避免 KnowledgeInjector 内部 new 出多实例
             profileManager: writingProfileManager,
         });

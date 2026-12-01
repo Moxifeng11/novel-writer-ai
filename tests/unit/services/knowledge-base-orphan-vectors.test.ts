@@ -82,6 +82,33 @@ describe('KnowledgeBaseManager.sweepOrphanVectorArtifacts', () => {
         expect(fs.deleted.some(path => path.includes('book-a.json'))).toBe(true);
     });
 
+    it('索引为空且书籍目录也空：canon 虚拟书向量不被当孤儿删掉', async () => {
+        // canon 书（`canon:<项目>`）永远不在知识库索引里，文件名是稳定哈希；
+        // 删掉它用户在「语料库」攒的素材会在下次启动全部消失（P0–P3 实机验收踩到）
+        const { fs, manager } = make([]);
+        const dir = kbVectorsDir();
+        fs.files.set(`${dir}/canon_deadbeef.json`, '{"bookId":"canon:长篇小说/书A","samples":[]}');
+        fs.files.set(`${dir}/book-a.json`, '{"bookId":"book-a","samples":[]}');
+        const result = await manager.sweepOrphanVectorArtifacts();
+        expect(result.removedFiles).toBe(1);
+        expect(fs.deleted.some(path => path.includes('book-a.json'))).toBe(true);
+        expect(fs.deleted.some(path => path.includes('canon_deadbeef.json'))).toBe(false);
+        expect(fs.files.has(`${dir}/canon_deadbeef.json`)).toBe(true);
+    });
+
+    it('索引非空：canon 书向量同样不参与孤儿清理', async () => {
+        const { fs, manager } = make([{ id: 'book-1', name: '有效书' }]);
+        const dir = kbVectorsDir();
+        fs.files.set(`${dir}/book-1.json`, '{"bookId":"book-1","samples":[]}');
+        fs.files.set(`${dir}/canon_cafebabe.json`, '{"bookId":"canon:长篇小说/书B","samples":[]}');
+        fs.files.set(`${dir}/book-orphan.json`, '{"bookId":"book-orphan","samples":[]}');
+        fs.folders = [`${kbKnowledgeBaseDir()}/有效书`];
+        const result = await manager.sweepOrphanVectorArtifacts();
+        expect(result.removedFiles).toBe(1);
+        expect(fs.deleted.some(path => path.includes('book-orphan.json'))).toBe(true);
+        expect(fs.deleted.some(path => path.includes('canon_cafebabe.json'))).toBe(false);
+    });
+
     it('全部有效时零删除', async () => {
         const { fs, manager } = make([{ id: 'book-1', name: '有效书' }]);
         const dir = kbVectorsDir();

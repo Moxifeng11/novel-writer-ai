@@ -302,6 +302,15 @@ export class KnowledgeVectorStore {
     }
 
     /**
+     * 读取全部向量样本（只读快照，供语料库构建使用）。
+     *
+     * @returns 所有已加载书籍的样本数组
+     */
+    getAllSamples(): KnowledgeVectorSample[] {
+        return [...this.samples.values()].flat();
+    }
+
+    /**
      * 向量库是否已完成首次加载（阶段 B2）。
      *
      * 界面判断「检索能不能用」必须区分两种「库里没书」：
@@ -846,6 +855,31 @@ export class KnowledgeVectorStore {
                 throw new Error(`[KnowledgeVectorStore] 清空时 ${failed.length} 个向量文件删除失败：${failed.join(', ')}`);
             }
         });
+    }
+
+    /**
+     * 编码查询文本为向量（复用查询向量 LRU 缓存）。
+     *
+     * 与 {@link search} 的退化口径一致：嵌入模型不可用时返回 null，由调用方自行
+     * 退化到关键词检索，而不是让整条链路失败。语料库语义检索即用它取查询向量。
+     *
+     * @param text - 查询文本
+     * @returns 查询向量；空文本或嵌入不可用时为 null
+     * @example
+     * const vector = await store.embedQueryText('雨夜追逐');
+     */
+    async embedQueryText(text: string): Promise<number[] | null> {
+        const query = (text || '').trim();
+        if (!query) return null;
+        try {
+            return await this.embedQuery(query);
+        } catch (e) {
+            log.warn(
+                '[KnowledgeVectorStore] 查询向量化不可用，语料库语义检索退化到关键词:',
+                e instanceof Error ? e.message : String(e),
+            );
+            return null;
+        }
     }
 
     /**

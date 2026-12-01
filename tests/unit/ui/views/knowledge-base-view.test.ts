@@ -68,14 +68,14 @@ describe('KnowledgeBaseView 外壳', () => {
         expect(root.findAll('nw-kb-main-layout')).toHaveLength(1);
         expect(root.findAll('nw-kb-left-sidebar')).toHaveLength(1);
         expect(root.findAll('nw-kb-right-panel')).toHaveLength(1);
-        expect(root.findAll('nw-kb-nav-item')).toHaveLength(4);
+        expect(root.findAll('nw-kb-nav-item')).toHaveLength(5);
         // 空知识库：书籍页签 + 渠道筛选仍在（空态由列表区承担）
         expect(root.findAll('nw-kb-channel-tab')).toHaveLength(4);
 
         await view.onClose();
     });
 
-    it('四个主页签都可切换，最终回到书籍页签', async () => {
+    it('五个主页签都可切换，最终回到书籍页签', async () => {
         const { view, root } = mount();
         await view.onOpen();
 
@@ -105,8 +105,8 @@ describe('KnowledgeBaseView 外壳', () => {
 });
 
 describe('知识库页签构建器（i18n）', () => {
-    it('主页签固定四项且键稳定', () => {
-        expect(mainTabs().map((tab) => tab.key)).toEqual(['books', 'config', 'tasks', 'stats']);
+    it('主页签固定五项且键稳定', () => {
+        expect(mainTabs().map((tab) => tab.key)).toEqual(['books', 'config', 'tasks', 'stats', 'corpus']);
         expect(mainTabs().every((tab) => tab.icon.length > 0 && tab.label.length > 0)).toBe(true);
     });
 
@@ -124,11 +124,27 @@ describe('知识库页签构建器（i18n）', () => {
         ]);
     });
 
+    it('语料库构建前先对齐向量库：懒加载未就绪时也能拿到样本', async () => {
+        const order: string[] = [];
+        const { view } = mount();
+        const plugin = (view as unknown as { plugin: Record<string, unknown> }).plugin;
+        plugin.knowledgeVectorStore = {
+            reloadIfChanged: vi.fn(async () => { order.push('reload'); return true; }),
+            getAllSamples: vi.fn(() => { order.push('samples'); return []; }),
+        };
+
+        // 走真实构建入口：先 reloadIfChanged 再读内存快照，否则本次会话没检索过就会空手而归
+        await (view as unknown as { buildCorpusFromVectors: (b: unknown) => Promise<void> })
+            .buildCorpusFromVectors({ disabled: false });
+
+        expect(order).toEqual(['reload', 'samples']);
+    });
+
     it('英文资源下页签可正确解析', () => {
         setLocale('en-US');
         const labels = bookDetailTabs();
         expect(labels.overview.length).toBeGreaterThan(0);
         expect(labels.overview).not.toBe('knowledgebase.dim.overview');
-        expect(mainTabs().map((tab) => tab.key)).toEqual(['books', 'config', 'tasks', 'stats']);
+        expect(mainTabs().map((tab) => tab.key)).toEqual(['books', 'config', 'tasks', 'stats', 'corpus']);
     });
 });

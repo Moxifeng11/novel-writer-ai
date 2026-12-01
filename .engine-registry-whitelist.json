@@ -410,6 +410,18 @@
       "reason": "分析会话按需读写插件数据目录 .sessions：步骤快照与角色识别审核各自创建实例，无跨调用可变状态，共享反而会串会话",
       "category": "transient",
       "allowedInstances": -1
+    },
+    {
+      "className": "CorpusStore",
+      "reason": "语料库落盘无状态：注入器、协同写作视图、知识库视图各自构造并读写同一 data/knowledge-corpus/index.json，withWriteLock 串行化写，无跨实例内存态",
+      "category": "service",
+      "allowedInstances": 3
+    },
+    {
+      "className": "ReaderInteractionStore",
+      "reason": "读者互动点存储无状态：编辑弹窗与读者预览视图各自构造并读写同一 05-读者互动 目录，withWriteLock 串行化写",
+      "category": "service",
+      "allowedInstances": 2
     }
   ],
   "notes": {

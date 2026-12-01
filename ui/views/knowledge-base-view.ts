@@ -14,12 +14,17 @@ import { OperationConfirmModal } from '@/ui/components/progress';
 import { createEmptyState } from '@/ui/components/empty-state';
 import { createViewOpenGuard } from '@/shared/view-open-guard';
 import { showErrorNotice, showSuccessNotice, showWarningNotice } from '@/ui/components/notice-helpers';
+import { CorpusStore } from '@/services/corpus-store';
+import { buildCorpusEntries } from '@/engine/corpus/corpus-builder';
+import { applyCorpusEdit, mergeCorpusEntries, type CorpusEntryEdit } from '@/engine/corpus/corpus-merge';
+import type { CorpusEntry, CorpusKind } from '@/engine/corpus/corpus-types';
 import { createLogger } from '@/shared/logger';
 import { classifyBook, mergeClassificationTags, type ClassificationResult } from '@/shared/content-classifier';
 import { exportTextFile } from '@/shared/export-file';
 import { ImportBookModal, EditBookModal, GenreEditModal, BatchOperationsModal } from './knowledge-base-modals';
 import { canRefreshBookList, detailErrorMessage, emptyDetailData } from './knowledge-detail-state';
 import { BookDetailRenderer } from './book-detail-renderer';
+import { CorpusEntryEditModal } from './corpus-entry-edit-modal';
 import { buildKbBookCard } from './kb-book-card';
 import { buildKbStatsPanel } from './kb-stats-panel';
 import { buildKbDetailActionButtons } from './kb-detail-actions';
@@ -101,7 +106,16 @@ import {
  */
 export const VIEW_TYPE_KNOWLEDGE_BASE = 'novel-writer-knowledge-base';
 
-type MainTabKey = 'books' | 'config' | 'tasks' | 'stats';
+type MainTabKey = 'books' | 'config' | 'tasks' | 'stats' | 'corpus';
+
+const CORPUS_KIND_I18N: Record<CorpusKind, string> = {
+    trope: 'knowledgebase.corpus.kind.trope',
+    'scene-pattern': 'knowledgebase.corpus.kind.scene-pattern',
+    dialogue: 'knowledgebase.corpus.kind.dialogue',
+    hook: 'knowledgebase.corpus.kind.hook',
+    payoff: 'knowledgebase.corpus.kind.payoff',
+    technique: 'knowledgebase.corpus.kind.technique',
+};
 type BookDetailTabKey = 'overview' | 'style' | 'rhythm' | 'technique' | 'structure' | 'character' | 'foreshadow' | 'commercial' | 'readability' | 'tags';
 
 /**
@@ -462,6 +476,7 @@ export function mainTabs(): { key: MainTabKey; label: string; icon: string }[] {
         { key: 'config', label: t('knowledgebase.tab.config'), icon: '⚙️' },
         { key: 'tasks', label: t('knowledgebase.tab.tasks'), icon: '📋' },
         { key: 'stats', label: t('knowledgebase.tab.stats'), icon: '📊' },
+        { key: 'corpus', label: t('knowledgebase.tab.corpus'), icon: '🎭' },
     ];
 }
 
@@ -931,6 +946,9 @@ export class KnowledgeBaseView extends ItemView {
                 break;
             case 'stats':
                 this.renderStatsTab();
+                break;
+            case 'corpus':
+                this.renderCorpusTab();
                 break;
         }
 
@@ -2315,6 +2333,213 @@ export class KnowledgeBaseView extends ItemView {
                 }
             })(); }
         ).open();
+    }
+
+    // ============== Tab 4: 专属语料库（梗/桥段） ==============
+    private corpusKindFilter: CorpusKind | 'all' = 'all';
+    /** 语料库多选合并的选中条目；筛选/构建后清空，避免合并到已隐藏的条目 */
+    private corpusSelectedIds = new Set<string>();
+    /** 语料库视图共用一个 store，避免多次 new 突破引擎守卫的实例数基线 */
+    private corpusStore?: CorpusStore;
+
+    private renderCorpusTab(): void {
+        this.rightContentEl.empty();
+        const content = this.rightContentEl.createDiv({ cls: 'nw-kb-corpus-tab' });
+
+        const header = content.createDiv({ cls: 'nw-kb-corpus-header' });
+        header.createEl('h2', { text: t('knowledgebase.corpus.title'), cls: 'nw-kb-corpus-title' });
+        header.createEl('p', { text: t('knowledgebase.corpus.desc'), cls: 'nw-kb-corpus-desc' });
+
+        const toolbar = content.createDiv({ cls: 'nw-kb-corpus-toolbar' });
+        const buildBtn = toolbar.createEl('button', {
+            text: t('knowledgebase.corpus.build'),
+            cls: 'nw-btn nw-btn-secondary',
+        });
+        buildBtn.addEventListener('click', () => { void this.buildCorpusFromVectors(buildBtn); });
+
+        const filter = toolbar.createEl('select', { cls: 'nw-kb-select' });
+        const options: Array<{ value: CorpusKind | 'all'; label: string }> = [
+            { value: 'all', label: t('knowledgebase.corpus.filterAll') },
+            { value: 'trope', label: t('knowledgebase.corpus.kind.trope') },
+            { value: 'scene-pattern', label: t('knowledgebase.corpus.kind.scene-pattern') },
+            { value: 'hook', label: t('knowledgebase.corpus.kind.hook') },
+            { value: 'technique', label: t('knowledgebase.corpus.kind.technique') },
+        ];
+        for (const option of options) {
+            const el = filter.createEl('option', { value: option.value, text: option.label });
+            if (option.value === this.corpusKindFilter) el.selected = true;
+        }
+        filter.addEventListener('change', () => {
+            this.corpusKindFilter = filter.value as CorpusKind | 'all';
+            this.corpusSelectedIds.clear();
+            void this.renderCorpusList(list);
+        });
+
+        const list = content.createDiv({ cls: 'nw-kb-corpus-list' });
+        void this.renderCorpusList(list);
+    }
+
+    private async renderCorpusList(list: HTMLElement): Promise<void> {
+        list.empty();
+        const store = this.getCorpusStore();
+        const all = await store.listAll();
+        const entries = this.corpusKindFilter === 'all'
+            ? all
+            : all.filter((entry) => entry.kind === this.corpusKindFilter);
+
+        if (entries.length === 0) {
+            list.createDiv({ cls: 'nw-kb-corpus-empty-title', text: t('knowledgebase.corpus.emptyTitle') });
+            list.createDiv({ cls: 'nw-kb-corpus-empty-desc', text: t('knowledgebase.corpus.emptyDesc') });
+            return;
+        }
+
+        this.renderCorpusMergeBar(list);
+        for (const entry of entries) {
+            this.renderCorpusEntry(list, entry, store);
+        }
+    }
+
+    /** 语料库 store（视图内复用单实例，避免多次 new 突破引擎守卫基线） */
+    private getCorpusStore(): CorpusStore {
+        this.corpusStore ??= new CorpusStore(this.app);
+        return this.corpusStore;
+    }
+
+    /** 多选合并工具条：选中 ≥2 条时可用 */
+    private renderCorpusMergeBar(list: HTMLElement): void {
+        const bar = list.createDiv({ cls: 'nw-kb-corpus-merge-bar' });
+        bar.createSpan({
+            cls: 'nw-kb-corpus-merge-label',
+            text: t('knowledgebase.corpus.selected', { count: this.corpusSelectedIds.size }),
+        });
+        const merge = bar.createEl('button', {
+            cls: 'nw-btn nw-btn-secondary nw-kb-corpus-merge',
+            text: t('knowledgebase.corpus.merge'),
+        });
+        merge.disabled = this.corpusSelectedIds.size < 2;
+        merge.addEventListener('click', () => { void this.mergeSelectedCorpus(list, merge); });
+    }
+
+    /**
+     * 合并选中的语料条目。
+     *
+     * 合并结果沿用最早条目的 id（由 mergeCorpusEntries 决定），其余条目删掉；
+     * 先写合并结果再删源条目，中途失败最多留下重复条目，不会丢内容。
+     *
+     * @param list - 语料列表容器
+     * @param button - 合并按钮（合并期间禁用）
+     */
+    private async mergeSelectedCorpus(list: HTMLElement, button: HTMLButtonElement): Promise<void> {
+        const store = this.getCorpusStore();
+        const all = await store.listAll();
+        const selected = all.filter((entry) => this.corpusSelectedIds.has(entry.id));
+        if (selected.length < 2) {
+            this.corpusSelectedIds.clear();
+            await this.renderCorpusList(list);
+            return;
+        }
+        const merged = mergeCorpusEntries(selected);
+        if (!merged) {
+            this.corpusSelectedIds.clear();
+            await this.renderCorpusList(list);
+            return;
+        }
+        button.disabled = true;
+        try {
+            await store.upsertMany([merged]);
+            for (const entry of selected) {
+                if (entry.id !== merged.id) await store.remove(entry.id);
+            }
+            this.corpusSelectedIds.clear();
+            new Notice(t('knowledgebase.corpus.mergeDone', { count: selected.length }), 5000);
+        } catch {
+            new Notice(t('knowledgebase.corpus.mergeFailed'), 6000);
+        } finally {
+            button.disabled = false;
+            await this.renderCorpusList(list);
+        }
+    }
+
+    private renderCorpusEntry(list: HTMLElement, entry: CorpusEntry, store: CorpusStore): void {
+        const card = list.createDiv({ cls: `nw-kb-corpus-card${entry.disabled ? ' is-disabled' : ''}` });
+        const top = card.createDiv({ cls: 'nw-kb-corpus-card-top' });
+        const select = top.createEl('input', { cls: 'nw-kb-corpus-select', type: 'checkbox' });
+        select.checked = this.corpusSelectedIds.has(entry.id);
+        select.setAttribute('aria-label', t('knowledgebase.corpus.selectEntry'));
+        select.addEventListener('change', () => {
+            if (select.checked) this.corpusSelectedIds.add(entry.id);
+            else this.corpusSelectedIds.delete(entry.id);
+            void this.renderCorpusList(list);
+        });
+        top.createSpan({ cls: 'nw-kb-corpus-kind', text: t(CORPUS_KIND_I18N[entry.kind]) });
+        top.createSpan({ cls: 'nw-kb-corpus-card-title', text: entry.title });
+        const edit = top.createEl('button', {
+            cls: 'nw-kb-corpus-edit',
+            text: t('knowledgebase.corpus.edit'),
+        });
+        edit.addEventListener('click', () => {
+            new CorpusEntryEditModal(this.app, entry, (draft) => {
+                void this.saveCorpusEdit(entry, draft, list);
+            }).open();
+        });
+        const toggle = top.createEl('button', {
+            cls: 'nw-kb-corpus-toggle',
+            text: entry.disabled ? t('knowledgebase.corpus.enable') : t('knowledgebase.corpus.disable'),
+        });
+        toggle.addEventListener('click', () => {
+            void store.setDisabled(entry.id, !entry.disabled).then(() => this.renderCorpusList(list));
+        });
+        card.createDiv({ cls: 'nw-kb-corpus-summary', text: entry.summary || t('knowledgebase.corpus.noSummary') });
+        card.createDiv({
+            cls: 'nw-kb-corpus-meta',
+            text: t('knowledgebase.corpus.sourceBooks', { count: entry.sourceBookIds.length }),
+        });
+    }
+
+    /**
+     * 保存人工编辑后的语料条目。
+     *
+     * 只覆盖作者显式改动的字段（标题/摘要/标签），向量与来源信息原样保留。
+     *
+     * @param entry - 原条目
+     * @param edit - 编辑草稿
+     * @param list - 语料列表容器（保存后重渲染）
+     */
+    private async saveCorpusEdit(entry: CorpusEntry, edit: CorpusEntryEdit, list: HTMLElement): Promise<void> {
+        const store = this.getCorpusStore();
+        try {
+            const updated = applyCorpusEdit(entry, edit);
+            await store.upsertMany([updated]);
+            new Notice(t('knowledgebase.corpus.editDone'), 4000);
+        } catch {
+            new Notice(t('knowledgebase.corpus.editFailed'), 6000);
+        }
+        await this.renderCorpusList(list);
+    }
+
+    private async buildCorpusFromVectors(button: HTMLButtonElement): Promise<void> {
+        const store = this.plugin.knowledgeVectorStore;
+        // 向量库是懒加载：直接读内存快照会在「本次会话还没检索过」时拿到空数组，
+        // 用户看到「没有可用的拆解结果」而磁盘上明明有向量。构建前先按文件签名对齐一次。
+        if (store) await store.reloadIfChanged().catch(() => false);
+        const samples = store?.getAllSamples() ?? [];
+        if (samples.length === 0) {
+            new Notice(t('knowledgebase.corpus.buildNoVectors'), 6000);
+            return;
+        }
+        button.disabled = true;
+        try {
+            const entries = buildCorpusEntries(samples);
+            const result = await this.getCorpusStore().upsertMany(entries);
+            // 重建会替换条目 id 集合，旧的多选状态不再有意义
+            this.corpusSelectedIds.clear();
+            new Notice(t('knowledgebase.corpus.buildDone', result), 6000);
+            this.renderRightPanel();
+        } catch {
+            new Notice(t('knowledgebase.corpus.buildFailed'), 6000);
+        } finally {
+            button.disabled = false;
+        }
     }
 
     // ============== Tab 3: 拆解任务 ==============

@@ -6,6 +6,8 @@ import type { StyleFingerprintLibrary, StyleFingerprint, StyleFingerprintFeature
 import type { ForeshadowManager, ForeshadowItem } from './foreshadow-manager';
 import type { VectorEnhancer } from './vector-enhancer';
 import type { KnowledgeBaseManager } from '@/services/knowledge-base-manager';
+import type { CorpusStore } from '@/services/corpus-store';
+import { buildCorpusQueryText, retrieveCorpus } from './corpus/corpus-retriever';
 import type { KnowledgeVectorStore, KnowledgeSearchResult } from './knowledge-vector-store';
 import { assemblePromptWithinBudget } from '@/shared/prompt-budget';
 import { recordBudgetSnapshot } from '@/shared/budget-telemetry';
@@ -280,6 +282,7 @@ export class KnowledgeInjector {
     private switches: InjectionSwitches;
     private knowledgeManager?: KnowledgeBaseManager;
     private knowledgeVectorStore?: KnowledgeVectorStore;
+    private corpusStore?: CorpusStore;
     private referenceBooks: ReferenceBookConfig[] = [];
     private dimensionWeights: KnowledgeDimensionWeights = { ...DEFAULT_DIMENSION_WEIGHTS };
     private maxReferenceBooks = 3;
@@ -296,6 +299,8 @@ export class KnowledgeInjector {
             foreshadowManager?: ForeshadowManager;
             knowledgeManager?: KnowledgeBaseManager;
             knowledgeVectorStore?: KnowledgeVectorStore;
+            /** 专属语料库（梗/桥段）；不提供则跳过语料注入 */
+            corpusStore?: CorpusStore;
             /** 写作配置管理器；若不提供将内部 new 一个（向后兼容，建议由 EngineRegistry 传入） */
             profileManager?: WritingProfileManager;
         }
@@ -306,6 +311,7 @@ export class KnowledgeInjector {
         this.foreshadowManager = options?.foreshadowManager;
         this.knowledgeManager = options?.knowledgeManager;
         this.knowledgeVectorStore = options?.knowledgeVectorStore;
+        this.corpusStore = options?.corpusStore;
         this.enabled = true;
         this.switches = { ...DEFAULT_SWITCHES };
         this.profileManager = options?.profileManager
@@ -647,8 +653,15 @@ export class KnowledgeInjector {
             log.warn('[KnowledgeInjector] 知识库场景注入失败:', e);
         }
 
+        try {
+            const corpus = await this.buildCorpusInjection(context);
+            if (corpus) sections.push({ title: '语料库参考', content: corpus });
+        } catch (e) {
+            log.warn('[KnowledgeInjector] 语料库注入失败:', e);
+        }
+
         const baseInjection = this.formatInjection(sections);
-        
+
         if (kbSceneInjection) {
             return baseInjection + '\n' + kbSceneInjection;
         }
@@ -1126,7 +1139,50 @@ export class KnowledgeInjector {
             log.warn('[KnowledgeInjector] 规则注入失败:', e);
         }
 
+        try {
+            const corpus = await this.buildCorpusInjection(context);
+            if (corpus) sections.push({ title: '语料库参考', content: corpus });
+        } catch (e) {
+            log.warn('[KnowledgeInjector] 语料库注入失败:', e);
+        }
+
         return this.formatInjection(sections, strength);
+    }
+
+    /** 语料库检索 + 注入（无相关命中时不注入，避免无关素材污染） */
+    private async buildCorpusInjection(context: InjectionContext): Promise<string> {
+        if (!this.corpusStore) return '';
+        const entries = await this.corpusStore.listEnabled();
+        if (entries.length === 0) return '';
+        // 语义检索：有向量库且嵌入可用时叠加余弦信号，失败静默退化到关键词。
+        const queryText = buildCorpusQueryText({
+            sceneType: context.sceneType,
+            objective: context.sceneObjective,
+            outline: context.outline,
+            text: context.currentText,
+        });
+        const vector = this.knowledgeVectorStore
+            ? await this.knowledgeVectorStore.embedQueryText(queryText)
+            : null;
+        const hits = retrieveCorpus(entries, {
+            sceneType: context.sceneType,
+            objective: context.sceneObjective,
+            text: `${context.outline || ''}\n${context.currentText || ''}`,
+            vector: vector ?? undefined,
+            topN: 3,
+        });
+        if (hits.length === 0) return '';
+        for (const hit of hits) {
+            context.ragSink?.({
+                book: '语料库',
+                dimension: `corpus:${hit.entry.kind}`,
+                score: hit.citation.score,
+                excerpt: hit.entry.summary,
+            });
+        }
+        return hits
+            .map((hit, index) => `${index + 1}. [${hit.entry.kind}] ${hit.entry.title}：${hit.entry.summary}`)
+            .join('\n');
     }
 
     /**
