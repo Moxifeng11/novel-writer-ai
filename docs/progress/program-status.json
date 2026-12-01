@@ -1235,6 +1235,12 @@
       "group": "G7",
       "summary": "第158轮 P3 第二批：启动关键路径瘦身（拆解恢复延后、桌宠/供应商清理后台化）、parseModeUnitPath 统一单元路径口径（body-path 与 Agent write_chapter 复用）、buildContextVars 复用 vault 快照、性能测试改行为断言、补变体回归",
       "evidence": "54678a3f; 1084 测试文件 / 11168 用例；preflight 全绿"
+    },
+    {
+      "date": "2026-12-01",
+      "group": "G7",
+      "summary": "第159轮规划/大纲 UI 细节复审：画布检查器改挂网格直接子节点修复宽屏空列、Ctrl/Cmd+滚轮缩放改为画布创建后绑定、坐标换算计入 scrollLeft/scrollTop（中心落点同步）、画布保存失败提示并回滚拖动快照、撤销/重做保存成功后才移动栈指针、搜索命中数重绘后恢复、视图关闭清理键盘监听与删除定时器、点选节点补回焦点、大纲树空态新增「现在做全书规划」入口（动态导入避开循环依赖）",
+      "evidence": "33301abe; 1084 测试文件 / 11170 用例；47 项门禁 + build + release 全绿"
     }
   ],
   "version": "4.97.5"
