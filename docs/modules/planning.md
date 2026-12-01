@@ -196,4 +196,4 @@
 | 1 | 画布工具单测 | ✅ `planning-canvas-tools` 新增 5 条坐标换算用例（滚动/缩放/叠加/负坐标），相关 4 个文件 72 条全绿 |
 | 2 | 类型 / 构建 | ✅ `npm run typecheck`、`npm run build` 通过 |
 | 3 | Lint / 体积 | ✅ `npm run lint` 0 error；`check:bundle` 通过（体积增量来自既有未构建源码，非本轮功能） |
-| 4 | 全量门禁 | ✅ 1084 测试文件 / 11170 用例通过（3 skipped）；47 项门禁 + build + release 全绿（首跑被 `docs/generated` 漂移拦下，`gen:docs` 后通过） |
+| 4 | 全量门禁 | ✅ 1084 测试文件 / 11170 用例通过（3 skipped）；全量门禁 + build + release 全绿（首跑被 `docs/generated` 漂移拦下，`gen:docs` 后通过） |

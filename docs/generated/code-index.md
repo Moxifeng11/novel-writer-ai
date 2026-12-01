@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 365 | 149826 | 1979 | 1546 | 78% |
 | `services/` | 66 | 20131 | 298 | 206 | 69% |
-| `shared/` | 292 | 59710 | 2510 | 1917 | 76% |
+| `shared/` | 292 | 59749 | 2512 | 1919 | 76% |
 | `core/` | 7 | 3532 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 315 | 117061 | 1210 | 960 | 79% |
+| `ui/` | 315 | 117077 | 1210 | 960 | 79% |
 
 ## 文件清单
 
@@ -601,10 +601,10 @@
 | `shared/maintenance-model.ts` | 80 | 2 | 2 |
 | `shared/manuscript-precheck.ts` | 430 | 12 | 9 |
 | `shared/map-image-prompt.ts` | 53 | 2 | 1 |
-| `shared/mcp-config.ts` | 125 | 9 | 5 |
+| `shared/mcp-config.ts` | 147 | 10 | 6 |
 | `shared/mcp-example-server.ts` | 123 | 2 | 1 |
 | `shared/mcp-file-browse.ts` | 184 | 7 | 5 |
-| `shared/mcp-launch.ts` | 173 | 8 | 5 |
+| `shared/mcp-launch.ts` | 190 | 9 | 6 |
 | `shared/memory-rank.ts` | 104 | 4 | 4 |
 | `shared/mode-content.ts` | 541 | 24 | 24 |
 | `shared/mode-unit-outline.ts` | 87 | 2 | 2 |
@@ -935,8 +935,8 @@
 | `ui/manage-providers-modal.ts` | 647 | 1 | 1 |
 | `ui/manuscript-precheck-modal.ts` | 199 | 2 | 2 |
 | `ui/mcp-file-picker-modal.ts` | 174 | 2 | 2 |
-| `ui/mcp-manager-modal.ts` | 332 | 1 | 1 |
-| `ui/mcp-server-form-modal.ts` | 322 | 3 | 3 |
+| `ui/mcp-manager-modal.ts` | 347 | 1 | 1 |
+| `ui/mcp-server-form-modal.ts` | 323 | 3 | 3 |
 | `ui/memory-preview.ts` | 158 | 2 | 1 |
 | `ui/metrics-format.ts` | 103 | 6 | 4 |
 | `ui/mini-settings-modal.ts` | 190 | 1 | 0 |
