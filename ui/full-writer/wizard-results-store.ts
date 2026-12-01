@@ -19,8 +19,7 @@ const log = createLogger('WizardResultsStore');
  */
 export function createPersistentWizardResults(
     getProject: () => string
-): Record<string, string> {
-    const storageKey = (): string => projectScopedKey(STORAGE_KEY_PREFIXES.wizardResults, getProject());
+): Record<string, string> {    const storageKey = (): string => projectScopedKey(STORAGE_KEY_PREFIXES.wizardResults, getProject());
     let loadedKey = '';
     let bucket: Record<string, string> = {};
 

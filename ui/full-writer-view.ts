@@ -716,6 +716,8 @@ export class FullWriterView extends ItemView {
             (tab, skipAutoAdvance) => { void this.renderWizardTabContent(tab, skipAutoAdvance); },
             (project) => this.checkChaptersComplete(project),
             () => this.tabContent,
+            // 向导结果的存储桶按「当前项目」解析：异步生成完成后用它复核是否已切项目
+            () => this.project,
         );
         this.wizardController = new WizardController(
             this as unknown as WizardViewAccess,

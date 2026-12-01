@@ -41,6 +41,8 @@ export class WizardStepExecutors {
     private renderTab: (tab: WizardTab, skipAutoAdvance?: boolean) => void;
     private checkChaptersComplete: (project: string) => Promise<boolean>;
     private getTabContent: () => HTMLDivElement;
+    /** 当前界面选中的项目：异步生成期间用户可能已切项目，写结果前要复核 */
+    private getCurrentProject: () => string;
 
     constructor(
         app: App,
@@ -52,6 +54,7 @@ export class WizardStepExecutors {
         renderTab: (tab: WizardTab, skipAutoAdvance?: boolean) => void,
         checkChaptersComplete: (project: string) => Promise<boolean>,
         getTabContent: () => HTMLDivElement,
+        getCurrentProject: () => string = () => '',
     ) {
         this.app = app;
         this.plugin = plugin;
@@ -62,6 +65,25 @@ export class WizardStepExecutors {
         this.renderTab = renderTab;
         this.checkChaptersComplete = checkChaptersComplete;
         this.getTabContent = getTabContent;
+        this.getCurrentProject = getCurrentProject;
+    }
+
+    /**
+     * 写入向导结果前复核项目身份。
+     *
+     * 向导结果 Proxy 按**当前项目**解析存储桶：世界观/设定库生成是长 await，
+     * 期间用户切到项目 B 后，旧任务的回调会把 A 的结果写进 B 的桶。
+     *
+     * @param project - 发起任务时的项目
+     * @param key - 结果键
+     * @param value - 结果内容
+     * @returns 是否写入
+     */
+    private setResultFor(project: string, key: string, value: string): boolean {
+        const current = this.getCurrentProject();
+        if (current && project && current !== project) return false;
+        this.wizardStepResults[key] = value;
+        return true;
     }
 
     /**
@@ -209,7 +231,7 @@ export class WizardStepExecutors {
                 this.app,
                 tab.project,
                 (phase: string) => {
-                    this.wizardStepResults['_worldviewProgress'] = phase;
+                    this.setResultFor(tab.project, '_worldviewProgress', phase);
                     updateProgress(phase);
                 }
             );
@@ -221,10 +243,10 @@ export class WizardStepExecutors {
                 (phase: string, module?: string) => {
                     if (module) {
                         const text = t('cowrite.wiz.generatingModule', { module });
-                        this.wizardStepResults['_worldviewProgress'] = text;
+                        this.setResultFor(tab.project, '_worldviewProgress', text);
                         updateProgress(text);
                     } else {
-                        this.wizardStepResults['_worldviewProgress'] = phase;
+                        this.setResultFor(tab.project, '_worldviewProgress', phase);
                         updateProgress(phase);
                     }
                 }
@@ -235,9 +257,15 @@ export class WizardStepExecutors {
 
         delete this.wizardStepResults['_worldviewProgress'];
 
+        // 生成长 await 期间用户可能已切项目：结果属于发起任务的项目，不能写进新项目桶。
+        // 失败（result 为空）时不写结果，但仍要在原步骤上标 retry 提示重试。
+        if (result && !this.setResultFor(tab.project, 'worldview', result)) {
+            log.warn('[Wizard:worldview] project switched during generation, discarding result');
+            return;
+        }
+
         if (result) {
             const validation = validateWorldviewOutput(result);
-            this.wizardStepResults['worldview'] = result;
             if (validation.valid) {
                 step.status = 'done';
                 showSuccessNotice(t('cowrite.wiz.wvSavedValidated'), { timeout: 3000 });
@@ -260,8 +288,11 @@ export class WizardStepExecutors {
         log.warn('[Wizard:setting_lib] AI 返回, content 长度:', content?.length || 0);
 
         if (content) {
+            if (!this.setResultFor(tab.project, 'setting_lib', content)) {
+                log.warn('[Wizard:setting_lib] project switched during generation, discarding result');
+                return;
+            }
             const validation = validateSettingLibOutput(content);
-            this.wizardStepResults['setting_lib'] = content;
             if (validation.valid) {
                 step.status = 'done';
                 log.warn('[Wizard:setting_lib] step.status 设为 done, tab.currentStepIdx=', tab.currentStepIdx);

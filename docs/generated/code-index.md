@@ -11,7 +11,7 @@
 | `shared/` | 290 | 59516 | 2505 | 1913 | 76% |
 | `core/` | 7 | 3532 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 315 | 116800 | 1208 | 959 | 79% |
+| `ui/` | 315 | 116832 | 1208 | 959 | 79% |
 
 ## 文件清单
 
@@ -872,7 +872,7 @@
 | `ui/fingerprint-library-modal.ts` | 319 | 1 | 1 |
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
-| `ui/full-writer-view.ts` | 2909 | 2 | 2 |
+| `ui/full-writer-view.ts` | 2911 | 2 | 2 |
 | `ui/full-writer/batch-pipeline-runner.ts` | 519 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 28 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |
@@ -908,8 +908,8 @@
 | `ui/full-writer/unit-tab.ts` | 57 | 2 | 2 |
 | `ui/full-writer/unit-writer-controller.ts` | 936 | 2 | 2 |
 | `ui/full-writer/wizard-controller.ts` | 421 | 1 | 1 |
-| `ui/full-writer/wizard-results-store.ts` | 82 | 1 | 1 |
-| `ui/full-writer/wizard-step-executors.ts` | 369 | 1 | 1 |
+| `ui/full-writer/wizard-results-store.ts` | 81 | 1 | 1 |
+| `ui/full-writer/wizard-step-executors.ts` | 400 | 1 | 1 |
 | `ui/full-writer/wizard-step-logic.ts` | 78 | 6 | 5 |
 | `ui/full-writer/wizard-step-renderers.ts` | 947 | 1 | 1 |
 | `ui/full-writer/wizard-step-validators.ts` | 152 | 2 | 2 |
