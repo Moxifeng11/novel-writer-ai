@@ -4,6 +4,7 @@ import { pjBodyDir, pjBodyFile } from '@/shared/paths';
 import { ObsidianFileSystem, ObsidianVaultMeta } from '@/shared/file-system-port';
 import { listFolderFiles } from '@/shared/vault-tree';
 import { createLogger } from '@/shared/logger';
+import { isWrittenOrSettledStatus, readFrontmatterStatus } from '@/shared/chapter-status';
 
 
 const log = createLogger('ChapterUtils');
@@ -153,7 +154,7 @@ export async function migrateLegacyFile(
             // 从内容关键词推断（字数不再作为正文判断依据——大纲等信息规划文件也可能很长）
             if (!detectedType) {
                 if (content.includes('核心冲突') || content.includes('关键场景')) detectedType = '大纲摘要';
-                else if (content.includes('status: 已完稿') || content.includes('status: written') || content.includes('status: settled')) detectedType = '正文';
+                else if (isWrittenOrSettledStatus(readFrontmatterStatus(content))) detectedType = '正文';
                 else if (content.includes('字数')) detectedType = '正文';
                 else if (content.includes('信息规划') || content.includes('章节编号')) detectedType = '信息规划';
                 else if (content.includes('UPDATE_') || content.includes('NEW_')) detectedType = '分析报告';

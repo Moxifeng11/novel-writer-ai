@@ -21,6 +21,7 @@ import {
     modeBodyDir,
     modeUnitDisplay,
     modeUnitFileName,
+    parseModeUnitPath,
 } from '@/shared/mode-content';
 import { extractUnitOutlineSection } from '@/shared/mode-unit-outline';
 import { loadModeRuntimeContext, modeOutlineLabel } from './mode-runtime';
@@ -533,9 +534,10 @@ export function createBodyWriterUnitFilePort(
         write: async (path: string, content: string) => {
             // 单元文件是 `第01节.md` / `第01集.md`：不传章身份时 BodyWriter
             // 既不会做覆盖前版本备份，也会把骨架里的 `# 第1节` 标题剥掉不补回。
-            const unitMatch = path.match(/第(\d+)(节|集)/);
-            const chapterNum = unitMatch ? parseInt(unitMatch[1], 10) : undefined;
-            const chapterLabel = unitMatch ? unitMatch[2] : (options.mode === 'short' ? '节' : '集');
+            // 单元路径解析必须与 listModeUnits / 正文明细共用同一口径
+            const parsedUnit = parseModeUnitPath(path, options.mode);
+            const chapterNum = parsedUnit?.number;
+            const chapterLabel = options.mode === 'short' ? '节' : '集';
             await writer.write({
                 path,
                 raw: content,

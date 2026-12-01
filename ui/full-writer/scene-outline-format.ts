@@ -176,8 +176,6 @@ export interface CopyTarget {
     volNum: number;
     /** 章号 */
     chapNum: number;
-    /** 展示名（第N卷 · 第M章） */
-    label: string;
 }
 
 /**
@@ -188,15 +186,12 @@ export interface CopyTarget {
  * 此前逻辑内联在私有方法里，只能手工验证。
  *
  * @param paths - 仓库内全部文件路径（调用方传 `vault.getFiles().map(f => f.path)`）
- * @param stepDir - 步骤结果根目录（如 `项目/03-大纲与章节/步骤结果`）
+ * @param stepDir - 步骤结果根目录（如 `<项目>/03-大纲与章节/步骤结果`）
  * @param currentChapterNum - 当前章号（从目标列表排除）
  * @returns 去重并排序后的目标章节
  * @example
- * listCopyTargets([
- *   '书/03-大纲与章节/步骤结果/第1卷/第2章/第2章_Scene展开.md',
- *   '书/03-大纲与章节/步骤结果/第1卷/第2章/第2章_大纲摘要.md',
- * ], '书/03-大纲与章节/步骤结果', 3);
- * // => [{ volNum: 1, chapNum: 2, label: '第1卷 · 第2章' }]
+ * listCopyTargets(['<项目>/03-大纲与章节/步骤结果/第1卷/第2章/第2章_Scene展开.md'], '<项目>/03-大纲与章节/步骤结果', 3);
+ * // => [{ volNum: 1, chapNum: 2 }]
  */
 export function listCopyTargets(
     paths: readonly string[],
@@ -213,7 +208,7 @@ export function listCopyTargets(
         const key = `${volNum}-${chapNum}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        targets.push({ volNum, chapNum, label: `第${volNum}卷 · 第${chapNum}章` });
+        targets.push({ volNum, chapNum });
     }
     return targets.sort((a, b) => a.volNum - b.volNum || a.chapNum - b.chapNum);
 }

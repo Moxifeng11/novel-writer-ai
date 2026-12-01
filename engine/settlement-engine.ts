@@ -2196,7 +2196,7 @@ ${ni.description || '暂无描述'}
                     const cache = this.app.metadataCache.getFileCache(f);
                     const fm = cache?.frontmatter;
                     const status = fm?.status;
-                    if (status === 'written' || status === 'settled') {
+                    if (isWrittenOrSettledStatus(typeof status === 'string' ? status : '')) {
                         completedChaps.add(f.name);
                     }
                 } catch (e) { log.warn("[小说工坊] 操作异常:", e instanceof Error ? e.message : e); }

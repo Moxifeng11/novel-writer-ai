@@ -31,6 +31,7 @@ import {
     type CreationFlowSnapshot,
 } from '@/shared/creation-flow';
 import { isChapterWritten } from '@/shared/chapter-progress';
+import { isSettledStatus } from '@/shared/chapter-status';
 import { EXPORT_FALLBACK_DIR } from '@/shared/export-file';
 import { listFolderFiles } from '@/shared/vault-tree';
 import { getChaptersForProject, sortChaptersByNumber } from '@/ui/project-utils';
@@ -162,7 +163,7 @@ function summarizeUnits(units: ModeUnitInfo[]): UnitTotals {
     const writtenFlags = units.map(unit =>
         isChapterWritten(unit.status, true, unit.file?.stat?.size ?? 0));
     const written = writtenFlags.filter(Boolean).length;
-    const settled = units.filter(unit => (unit.status || '').trim().toLowerCase() === 'settled').length;
+    const settled = units.filter(unit => isSettledStatus(unit.status)).length;
 
     const byNumber = new Map<number, boolean>();
     units.forEach((unit, index) => byNumber.set(unit.number, writtenFlags[index]));

@@ -10,6 +10,7 @@ import { RE_VOLUME_HEADER, RE_OUTLINE_TABLE_ROW } from '@/shared/format-constant
 import { pjBodyDir, pjBodyFile, pjStepDir, pjVolumeOutlineFile, SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT, pjVolumeOutlineDir } from '@/shared/paths';
 import { resolveBodyFilePath } from '@/engine/chapter-utils';
 import { BodyWriter } from '@/engine/body-writer';
+import { isWrittenOrSettledStatus } from '@/shared/chapter-status';
 import { describeBodyFormat } from '@/shared/body-format';
 import { listFolderFiles } from '@/shared/vault-tree';
 import { createLogger } from '@/shared/logger';
@@ -133,7 +134,7 @@ export class ContinueChaptersModal extends Modal {
                     try {
                         const cache = this.app.metadataCache.getFileCache(bodyFile);
                         const status = cache?.frontmatter?.status;
-                        if (status === 'written' || status === 'settled') {
+                        if (isWrittenOrSettledStatus(status)) {
                             lastCompleteChapter = chapter.num;
                         }
                     } catch (e) { log.warn('[小说工坊] 操作失败:', e); }
@@ -318,7 +319,7 @@ export class ContinueChaptersModal extends Modal {
                             try {
                                 const cache = this.app.metadataCache.getFileCache(bodyFile);
                                 const status = cache?.frontmatter?.status;
-                                if (status === 'written' || status === 'settled') {
+                                if (isWrittenOrSettledStatus(status)) {
                                     lastComplete = chapter.num;
                                 }
                             } catch (e) { log.warn('[小说工坊] 操作失败:', e); }

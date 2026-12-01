@@ -5,6 +5,7 @@ import { validateStepResult, isTemplateSkeleton, StepLevel } from '@/engine/step
 import { createLogger } from '@/shared/logger';
 import { STEP_KEYS } from '@/shared/step-keys';
 import { describeBodyBelowTarget } from '@/shared/thresholds';
+import { isSettledStatus, isWrittenOrSettledStatus } from '@/shared/chapter-status';
 
 
 const log = createLogger('ChapterStateManager');
@@ -155,7 +156,7 @@ export class ChapterStateManager {
                     const raw = await this.app.vault.read(bodyFileForStatus);
                     status = raw.match(/^status:\s*(.+)$/m)?.[1]?.trim();
                 }
-                bodySettled = status === 'settled' || status === '已完稿';
+                bodySettled = isSettledStatus(typeof status === 'string' ? status : '');
             } catch (e) {
                 log.warn('[ChapterStateManager] 读取正文 status 失败（结算识别回退为未完成）:', e instanceof Error ? e.message : String(e));
             }
@@ -266,7 +267,7 @@ export class ChapterStateManager {
                         new Notice('ChapterState：数据读取异常，部分功能可能受限');
                     }
                 }
-                if (bodyStatus === 'written' || bodyStatus === 'settled' || bodyStatus === '已完稿') {
+                if (isWrittenOrSettledStatus(typeof bodyStatus === 'string' ? bodyStatus : '')) {
                     // status 只证明「写过盘」，不能抵消字数门禁：短章重启后仍应是 partial，
                     // 否则一键流程会直接跳过正文、拿短稿去结算。
                     if (this.minBodyWords > 0 && pureBody.length < this.minBodyWords) {

@@ -9,6 +9,7 @@ import { TFile } from 'obsidian';
 import type { CreationMode } from './creation-mode';
 import { resolveProjectRoot } from '@/shared/project-root';
 import { writeVaultText } from './file-system-port';
+import { isWrittenOrSettledStatus } from './chapter-status';
 
 /**
  * 短篇内容根目录。
@@ -482,7 +483,7 @@ export function listModeUnits(app: App, project: string, mode: CreationMode, fil
             if (!numMatch) return null;
             const number = parseInt(numMatch[1], 10);
             const cache = app.metadataCache.getFileCache(file);
-            const title = (cache?.frontmatter?.['标题'] || '').toString().trim();
+            const title = (cache?.frontmatter?.['标题'] || cache?.frontmatter?.['title'] || '').toString().trim();
             const status = (cache?.frontmatter?.['status'] || '').toString().trim();
             return {
                 unitName: modeUnitDisplay(number, mode),
@@ -506,7 +507,7 @@ export function listModeUnits(app: App, project: string, mode: CreationMode, fil
  * @returns 单元或 null
  */
 export function findNextModeUnit(units: ModeUnitInfo[]): ModeUnitInfo | null {
-    return units.find(unit => unit.status !== 'written' && unit.status !== 'settled') || units[units.length - 1] || null;
+    return units.find(unit => !isWrittenOrSettledStatus(unit.status)) || units[units.length - 1] || null;
 }
 
 /**

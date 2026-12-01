@@ -71,6 +71,7 @@
 | R-A2 | 跨层共享的**纯常量/纯类型**下沉 `shared/`；services 不得运行时 import engine | 门禁 `check:deps` | 同上 |
 | R-A3 | 共享态（引擎实例）必须经 `EngineRegistry` 注册，不得各处 `new` | 门禁 `check-engines` | 状态分裂、内存翻倍 |
 | R-A4 | 命令必须三处同步：命令定义 + 内部注册 + 命令面板注册 | 门禁 `check:command-handlers` | 命令面板点了没反应 |
+| R-A5 | 跨模块数据格式单一真源：章/节/集身份只经 `shared/mode-content.ts#parseModeUnitPath`；章节/单元状态只经 `shared/chapter-status.ts`；禁止字面量 `status === 'written' \|\| 'settled'`、全文 `includes('status: …')`、自写 `第(\d+)[章节集]` 正则 | 门禁 `check:format-contracts`（`.format-contract-baseline.json` 棘轮，只许下降） | 列表可见但读不出、已完成仍显示待写 |
 
 ### C 类型与代码质量
 
@@ -215,6 +216,7 @@ L2 全部 + 以下：
 | `check:deps` | R-A1 分层不反向依赖 | 提交前 |
 | `check-engines` | R-A3 共享态走注册表 | 提交前 |
 | `check:command-handlers` | R-A4 命令三处同步 | 提交前 |
+| `check:format-contracts` | R-A5 跨模块格式单一真源 | 提交前 |
 | `check:write-entry` | R-D1 正文唯一写入口 | 提交前 |
 | `check:relationship-authority` | R-D6 关系权威源唯一 | 提交前 |
 | `check:any` | R-C2 any 预算棘轮 | 提交前 |

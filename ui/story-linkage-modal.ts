@@ -17,6 +17,7 @@ import type { StoryLinkage } from '@/engine/story-linkage';
 import type { LinkageForeshadow, LinkageTimelineEvent } from '@/engine/story-linkage';
 import { getChaptersForProject, sortChaptersByNumber, type ChapterListEntry } from './project-utils';
 import { isImeComposing } from '@/shared/keyboard';
+import { isWrittenOrSettledStatus } from '@/shared/chapter-status';
 
 const EMPTY_FORESHADOW_TEXT = '无';
 const EMPTY_TIMELINE_TEXT = '本章暂无时间线事件';
@@ -154,7 +155,7 @@ export class StoryLinkageModal extends Modal {
 
     private chapterLabel(entry: ChapterListEntry | null): string {
         if (!entry) return this.chapterName || '选择章节';
-        const isDone = entry.hasBody && (entry.status === 'written' || entry.status === 'settled');
+        const isDone = entry.hasBody && isWrittenOrSettledStatus(entry.status);
         const title = entry.title ? ` · ${entry.title}` : '';
         return `${entry.chapter}${title} ${isDone ? '✅' : '📝'}`;
     }

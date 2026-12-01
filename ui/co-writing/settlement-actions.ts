@@ -10,6 +10,7 @@ import type NovelWriterPlugin from '@/main';
 import { ChapterSnapshotBuilder } from '@/engine/chapter-snapshot-builder';
 import { ConflictDetector } from '@/engine/conflict-detector';
 import { ObsidianFrontmatter } from '@/shared/file-system-port';
+import { isChapterSettledText, isSettledStatus, isWrittenOrSettledStatus, readFrontmatterStatus } from '@/shared/chapter-status';
 import { createLogger } from '@/shared/logger';
 import { showErrorNotice, showSuccessNotice, showWarningNotice } from '@/ui/components/notice-helpers';
 import { emptyMetrics } from '@/ui/cowrite/cowrite-mappers';
@@ -62,9 +63,10 @@ export interface SettlementActionsHost {
  * ```
  */
 export function shouldShowSettlementBadge(content: string): boolean {
-    const isSettled = content.includes('status: settled');
-    const isWritten = content.includes('status: written') || content.includes('status: 已完稿');
-    return isWritten && !isSettled;
+    // 状态词汇唯一口径：已完稿/已结算 都属于 settled，不能再用子串判断
+    // （旧实现只认 'status: settled'，`status: 已完稿` 会永远显示「待结算」，
+    // 且正文里出现同名字样会误判）。
+    return isWrittenOrSettledStatus(readFrontmatterStatus(content)) && !isChapterSettledText(content);
 }
 
 /**
@@ -126,7 +128,7 @@ export async function markAsWritten(host: SettlementActionsHost): Promise<void> 
         const file = host.app.vault.getAbstractFileByPath(bodyPath);
         if (file instanceof TFile) {
             await new ObsidianFrontmatter(host.app).processFrontmatter(file, (fm) => {
-                if (fm["status"] !== "settled") {
+                if (!isSettledStatus(String(fm["status"] ?? ""))) {
                     fm["status"] = "written";
                 }
             });

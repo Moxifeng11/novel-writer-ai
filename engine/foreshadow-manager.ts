@@ -9,6 +9,7 @@ import { CHAPTER_FILE_TYPES } from './chapter-utils';
 import { getInfoDebtMax, FORCED_REVEAL_OVER_20, FORCED_REVEAL_OVER_15, FORCED_REVEAL_OVER_10, FORCED_REVEAL_OVER_5, FORCED_REVEAL_WINDOW_FORWARD, FORCED_REVEAL_WINDOW_BACKWARD, FORESHADOW_APPROACHING_CHAPTERS, NOTICE_ERROR, NOTICE_SUCCESS } from '@/shared/thresholds';
 import { pjForeshadowDB, pjForeshadowTracker, pjTimelineDir, pjInfoDebtBoard, pjControlDir } from '@/shared/paths';
 import type { Notifier } from '@/shared/types';
+import { isWrittenOrSettledStatus } from '@/shared/chapter-status';
 import { withWriteLock } from '@/shared/write-lock';
 import { writeInfoDebtBoard } from '@/shared/info-debt-board';
 import { NOOP_NOTIFIER } from '@/shared/types';
@@ -126,7 +127,7 @@ export class ForeshadowManager {
                 const cache = this.app.metadataCache.getFileCache(f);
                 const fm = cache?.frontmatter;
                 const status = fm?.status;
-                if (status === 'written' || status === 'settled') {
+                if (isWrittenOrSettledStatus(typeof status === 'string' ? status : '')) {
                     completedChaps.add(f.name);
                 }
             } catch (e) { log.warn('[小说工坊] 操作失败:', e); }

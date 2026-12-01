@@ -4,6 +4,7 @@ import {
     buildShortUnitSkeleton,
     collectModeManuscript,
     ensureModeContentStructure,
+    findNextModeUnit,
     listModeUnits,
     parseModeUnitPath,
     modeBodyDir,
@@ -86,6 +87,16 @@ describe('短篇/剧本独立内容结构', () => {
             { path: '短篇A/短篇创作/03-正文/第0节.md', name: '第0节.md', content: 'z' },
         ]);
         expect(listModeUnits(app as never, '短篇A', 'short').map(u => u.number)).toEqual([0, 3, 1000]);
+    });
+
+    it('findNextModeUnit 用规范状态词汇，旧中文结算值不算待写', () => {
+        const app = fakeApp([
+            { path: '短篇A/短篇创作/03-正文/第01节.md', name: '第01节.md', content: 'x', status: '已完稿' },
+            { path: '短篇A/短篇创作/03-正文/第02节.md', name: '第02节.md', content: 'y', status: '已结算' },
+            { path: '短篇A/短篇创作/03-正文/第03节.md', name: '第03节.md', content: 'z', status: 'pending' },
+        ]);
+        const next = findNextModeUnit(listModeUnits(app as never, '短篇A', 'short'));
+        expect(next?.unitName).toBe('第3节');
     });
 
     it('parseModeUnitPath 接受全部命名变体（与扫描口径一致）', () => {

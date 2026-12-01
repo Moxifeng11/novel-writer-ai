@@ -103,7 +103,7 @@ describe('listCopyTargets', () => {
             `${STEP_DIR}/第1卷/第2章/第2章_Scene展开.md`,
             `${STEP_DIR}/第1卷/第2章/第2章_大纲摘要.md`,
         ], STEP_DIR, 9);
-        expect(targets).toEqual([{ volNum: 1, chapNum: 2, label: '第1卷 · 第2章' }]);
+        expect(targets).toEqual([{ volNum: 1, chapNum: 2 }]);
     });
 
     it('按卷号→章号升序排列', () => {

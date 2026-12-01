@@ -38,7 +38,7 @@ import { PreResearchModal } from './pre-research-modal';
 import { ModeDocumentModal } from './mode-document-modal';
 import { ExportManuscriptModal } from './export-manuscript-modal';
 import { listModeUnits, modeUnitLabel } from '@/shared/mode-content';
-import { isChapterWrittenRecord } from '@/shared/chapter-status';
+import { isChapterWrittenRecord, isWrittenOrSettledStatus } from '@/shared/chapter-status';
 import type { CreationMode } from '@/shared/creation-mode';
 import { InterventionController } from './full-writer/intervention-controller';
 import type { WizardViewAccess } from './full-writer/wizard-view-access';
@@ -1766,7 +1766,7 @@ export class FullWriterView extends ItemView {
             const mode = await resolveProjectMode(this.app, project);
             if (mode !== 'long') {
                 const units = listModeUnits(this.app, project, mode);
-                const nextUnit = units.find(unit => unit.status !== 'written' && unit.status !== 'settled');
+                const nextUnit = units.find(unit => !isWrittenOrSettledStatus(unit.status));
                 if (nextUnit) {
                     await this.openUnitTab(project, nextUnit.number, mode);
                 } else if (units.length > 0) {

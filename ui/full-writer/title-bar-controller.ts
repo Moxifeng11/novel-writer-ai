@@ -3,6 +3,7 @@ import { t } from '@/i18n';
 import NovelWriterPlugin from '@/main';
 import { ContextManager } from '@/engine/context-manager';
 import type { ChapterListEntry } from '@/ui/project-utils';
+import { isWrittenOrSettledStatus } from '@/shared/chapter-status';
 import { openWorkbenchSettingsMenu } from './settings-menu';
 import { FullWriterStore } from './full-writer-store';
 import { renderQuickToolsPanel } from './quick-tools-panel';
@@ -97,7 +98,7 @@ export class TitleBarController {
             const chapters = this.deps.getChaptersForProject(this.deps.state.project);
             const sortedChapters = this.deps.sortChaptersByNumber(chapters);
             for (const ch of sortedChapters) {
-                const isDone = ch.hasBody && (ch.status === 'written' || ch.status === 'settled');
+                const isDone = ch.hasBody && isWrittenOrSettledStatus(ch.status);
                 const statusIcon = isDone ? ' ✅' : ' 📝';
                 const label = `${ch.chapter} ${ch.title || ''}${statusIcon}`.replace(/\s+/g, ' ').trim();
                 const option = chapterSelectEl.createEl('option', {

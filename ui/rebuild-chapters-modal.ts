@@ -10,6 +10,7 @@ import { ENGINE_NAMES } from '@/shared/engine-names';
 import { getChapterFileName, CHAPTER_FILE_TYPES, normalizeChapterFiles, getChapterFile, findBodyFileByChapterNum } from '@/engine/chapter-utils';
 import { readMergedVolumeOutline } from '@/utils/helpers';
 import { pjBodyDir, pjBodyFile, pjStepDir, SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT, pjForeshadowDB, pjTimelineBoard } from '@/shared/paths';
+import { isWrittenOrSettledStatus, readFrontmatterStatus } from '@/shared/chapter-status';
 import { createLogger } from '@/shared/logger';
 import { showSuccessNotice, showWarningNotice, showErrorNotice } from './components/notice-helpers';
 import { OperationConfirmModal } from './components/progress/operation-confirm-modal';
@@ -265,7 +266,7 @@ export class RebuildChaptersModal extends Modal {
                 if (bodyFile) {
                     const bodyContent = await this.app.vault.read(bodyFile);
                     const bodyBody = bodyContent.replace(/^---[\s\S]*?---/, '').trim();
-                    const hasWrittenStatus = bodyContent.includes('status: 已完稿') || bodyContent.includes('status: written') || bodyContent.includes('status: settled');
+                    const hasWrittenStatus = isWrittenOrSettledStatus(readFrontmatterStatus(bodyContent));
                     if (hasWrittenStatus) {
                         bodyExists = true;
                         preserved++;

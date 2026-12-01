@@ -57,6 +57,16 @@ export function isWrittenOrSettledStatus(raw: string | undefined | null): boolea
 }
 
 /**
+ * 是否「已结算」状态（含中文旧值）。
+ *
+ * @param raw - 原始状态值
+ * @returns 是否已结算
+ */
+export function isSettledStatus(raw: string | undefined | null): boolean {
+    return normalizeChapterStatus(raw) === 'settled';
+}
+
+/**
  * 单章是否已写（状态优先，无状态时按体量兜底）——全仓唯一判定口径。
  *
  * @param status - 原始状态

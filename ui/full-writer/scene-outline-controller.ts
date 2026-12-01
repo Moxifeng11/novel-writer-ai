@@ -751,7 +751,7 @@ export class SceneOutlineController {
             this.app.vault.getFiles().map(file => file.path),
             stepDir,
             this.deps.getChapterNum(),
-        );
+        ).map(item => ({ ...item, label: `第${item.volNum}卷 · 第${item.chapNum}章` }));
     }
 
     /**

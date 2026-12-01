@@ -6,7 +6,7 @@
  */
 
 import { App, Modal, Notice, Setting, TFile, type DropdownComponent } from 'obsidian';
-import { isChapterSettledText, isChapterWrittenRecord } from '@/shared/chapter-status';
+import { isChapterSettledText, isChapterWrittenRecord, isWrittenOrSettledStatus } from '@/shared/chapter-status';
 import type NovelWriterPlugin from '@/main';
 import {
     compileManuscript,
@@ -474,7 +474,7 @@ export class ExportManuscriptModal extends Modal {
             const bodyByPath = new Map(chapters.map(ch => [ch.path, ch.content]));
             const unfinished = units
                 .filter(unit => {
-                    const done = unit.status === 'written' || unit.status === 'settled';
+                    const done = isWrittenOrSettledStatus(unit.status);
                     const body = bodyByPath.get(unit.file.path) ?? '';
                     const empty = body.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim().length === 0;
                     return !done || empty;

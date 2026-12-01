@@ -23,6 +23,7 @@ import { HumanizeReportModal } from '@/ui/humanize-report-modal';
 import { evaluateModeUnitQuality, saveUnitQualityReport } from '@/engine/mode-unit-quality';
 import { settleModeUnit } from '@/engine/mode-unit-settlement';
 import { evaluateRevision } from '@/engine/revision/revision-guard';
+import { isWrittenOrSettledStatus } from '@/shared/chapter-status';
 import { modeRevisionOptions } from '@/shared/quality-profile';
 import { namesFromEntitySummary } from '@/engine/mode-runtime';
 import { resolveAssociations } from '@/engine/context/association-resolver';
@@ -230,13 +231,13 @@ export class UnitWriterController {
         const list = sidebar.createEl('ul', { cls: 'nw-unit-list' });
         for (const unit of this.units) {
             const item = list.createEl('li', {
-                cls: `nw-unit-list-item${unit.number === this.ctx.unitNumber ? ' nw-is-active' : ''}${unit.status === 'written' || unit.status === 'settled' ? ' nw-is-written' : ''}`,
+                cls: `nw-unit-list-item${unit.number === this.ctx.unitNumber ? ' nw-is-active' : ''}${isWrittenOrSettledStatus(unit.status) ? ' nw-is-written' : ''}`,
             });
             item.createSpan({ cls: 'nw-unit-list-num', text: unit.unitName });
             item.createSpan({ cls: 'nw-unit-list-title', text: unit.title || t('fullwriter.uw.untitled') });
             item.createSpan({
                 cls: 'nw-unit-list-words',
-                text: unit.words > 0 ? t('fullwriter.uw.wordCount', { count: unit.words }) : (unit.status === 'written' ? t('fullwriter.uw.written') : t('fullwriter.uw.pendingWrite')),
+                text: unit.words > 0 ? t('fullwriter.uw.wordCount', { count: unit.words }) : (isWrittenOrSettledStatus(unit.status) ? t('fullwriter.uw.written') : t('fullwriter.uw.pendingWrite')),
             });
             item.onclick = () => {
                 if (unit.number !== this.ctx?.unitNumber) void this.switchUnit(unit.number);
@@ -423,7 +424,7 @@ export class UnitWriterController {
         if (!this.headerMetaEl || !this.ctx) return;
         const words = countUnitWords(this.getBody());
         const unit = this.units.find(item => item.number === this.ctx?.unitNumber);
-        const written = unit?.status === 'written' || unit?.status === 'settled';
+        const written = isWrittenOrSettledStatus(unit?.status);
         this.headerMetaEl.setText(
             t('fullwriter.uw.summaryLine', { unit: this.ctx.unitName, words, state: written ? t('fullwriter.uw.written') : t('fullwriter.uw.pendingWrite') }),
         );
