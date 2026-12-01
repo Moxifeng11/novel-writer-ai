@@ -169,3 +169,31 @@
 - 本轮功能大部分在 **Modal 里**（大纲树、扩写、跨章复制选择、全书规划）。当前 CLI 环境 `obsidian eval` 打开的 Modal 不进入 DOM（同环境其它插件命令同样如此），因此这几项只做了：纯函数单测 + 编译/lint + 代码路径核对，**没有实机点击验证**。
 - 场景细纲面板依赖工作台进入「场景展开」步骤，示例项目未生成该步骤产物，未能实机渲染验证。
 - 规划画布/协同写作（上轮实机验证过的部分）本轮无回归：构建与门禁通过。
+
+## 7. UI 细节复审（第159轮，2026-12-01）
+
+### 7.1 复审范围
+
+画布视图 `ui/views/planning-canvas-view.ts`、画布工具 `ui/planning/canvas-tools.ts`、分卷大纲树 `ui/chapter-outline-tree-modal.ts` 的空态与保存路径；其余弹窗（场景细纲、扩写、全书规划）核对后未发现新的 P0/P1。
+
+### 7.2 问题与修复
+
+| 编号 | 级别 | 问题 | 修复 |
+| --- | --- | --- | --- |
+| UI-01 | P1 | 宽屏布局第二列永远为空：检查器被渲染进 `.nw-planning-body`，而 `grid-column:2` 规则只对网格直接子元素生效，导致画布被挤在 1fr 列、右侧空出 280px | 检查器改为直接挂在网格容器下；窄屏（≤900px）限制检查器高度为 45%，避免把画布挤没 |
+| UI-02 | P1 | Ctrl/Cmd + 滚轮缩放完全无效：监听绑定在 `renderToolbar` 里，执行时 `this.canvasEl` 还是 null（首次）或上一次的已卸载元素 | 改为在画布元素创建后绑定 wheel |
+| UI-03 | P1 | 平移/滚动后双击新建节点落点偏移：坐标换算只减元素边界，没算 `scrollLeft/scrollTop` | 抽出纯函数 `clientPointToCanvas` 统一换算（含缩放），`centerPoint` 同步计入滚动 |
+| UI-04 | P1 | 画布保存失败时 `mutate/undo/redo` 无 catch，产生未处理 rejection，界面看似成功但未落盘 | 保存失败提示 + 回滚拖动快照；撤销/重做改为保存成功后才移动栈指针 |
+| UI-05 | P2 | 任意编辑/撤销后搜索命中数消失（`render` 重建了计数节点但没重算） | 重绘末尾重算命中并刷新计数 |
+| UI-06 | P2 | 视图重开时键盘监听可能重复绑定；关闭后删除二次确认定时器仍在跑 | `onClose` 移除 keydown 并清理定时器，`bindKeyboard` 幂等 |
+| UI-07 | P2 | 鼠标点选节点后无法用方向键微调：`pointerdown.preventDefault()` 拦掉了默认聚焦 | 点击时补 `el.focus({ preventScroll: true })`；便签拖动只响应左键 |
+| UI-08 | P1 | 大纲树缺少分卷大纲时只有一行警告，用户找不到「全书规划」入口（历史 P-04 同类断头） | 空态增加「现在做全书规划」按钮，动态导入 `PlanBookModal` 避开循环依赖；中英文案补齐 |
+
+### 7.3 验证
+
+| # | 项目 | 结果 |
+| --- | --- | --- |
+| 1 | 画布工具单测 | ✅ `planning-canvas-tools` 新增 5 条坐标换算用例（滚动/缩放/叠加/负坐标），相关 4 个文件 72 条全绿 |
+| 2 | 类型 / 构建 | ✅ `npm run typecheck`、`npm run build` 通过 |
+| 3 | Lint / 体积 | ✅ `npm run lint` 0 error；`check:bundle` 通过（体积增量来自既有未构建源码，非本轮功能） |
+| 4 | 全量门禁 | ✅ 1084 测试文件 / 11170 用例通过（3 skipped）；47 项门禁 + build + release 全绿（首跑被 `docs/generated` 漂移拦下，`gen:docs` 后通过） |

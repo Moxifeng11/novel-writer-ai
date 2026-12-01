@@ -11,7 +11,7 @@
 | `shared/` | 292 | 59710 | 2510 | 1917 | 76% |
 | `core/` | 7 | 3532 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 315 | 116941 | 1208 | 959 | 79% |
+| `ui/` | 315 | 117061 | 1210 | 960 | 79% |
 
 ## 文件清单
 
@@ -776,7 +776,7 @@
 | `ui/batch-novels-modal.ts` | 236 | 1 | 1 |
 | `ui/button-busy.ts` | 37 | 1 | 1 |
 | `ui/changelog-modal.ts` | 207 | 1 | 1 |
-| `ui/chapter-outline-tree-modal.ts` | 1437 | 1 | 1 |
+| `ui/chapter-outline-tree-modal.ts` | 1455 | 1 | 1 |
 | `ui/chapter-settlement-modal.ts` | 444 | 1 | 1 |
 | `ui/chapter-version-modal.ts` | 549 | 2 | 2 |
 | `ui/character-recognition-modal.ts` | 282 | 1 | 1 |
@@ -958,7 +958,7 @@
 | `ui/pet-image-settings.ts` | 469 | 3 | 3 |
 | `ui/plan-book-modal.ts` | 621 | 1 | 1 |
 | `ui/planning/canvas-link.ts` | 108 | 3 | 2 |
-| `ui/planning/canvas-tools.ts` | 99 | 8 | 5 |
+| `ui/planning/canvas-tools.ts` | 139 | 10 | 6 |
 | `ui/planning/outline-bridge.ts` | 128 | 5 | 3 |
 | `ui/plot-canvas-modal.ts` | 367 | 2 | 2 |
 | `ui/plot-canvas-parser.ts` | 91 | 4 | 2 |
@@ -1063,7 +1063,7 @@
 | `ui/views/knowledge-detail-state.ts` | 80 | 6 | 5 |
 | `ui/views/link-status.ts` | 130 | 2 | 1 |
 | `ui/views/memory-graph-view.ts` | 306 | 3 | 2 |
-| `ui/views/planning-canvas-view.ts` | 955 | 4 | 3 |
+| `ui/views/planning-canvas-view.ts` | 1017 | 4 | 3 |
 | `ui/views/writing-fingerprint-view.ts` | 2015 | 3 | 3 |
 | `ui/volume-intro-modal.ts` | 478 | 1 | 1 |
 | `ui/welcome-modal.ts` | 232 | 1 | 1 |

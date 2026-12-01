@@ -35,6 +35,7 @@ import {
 import { PlanningStore } from '@/services/planning-store';
 import {
     clampZoom,
+    clientPointToCanvas,
     filterPlanningNodes,
     formatZoom,
     nextMatch,
@@ -119,6 +120,8 @@ export class PlanningCanvasView extends ItemView {
     private inspectorHost: HTMLElement | null = null;
     private edgeLayer: SVGSVGElement | null = null;
     private store: PlanningStore | null = null;
+    /** 绑定在 containerEl 上的键盘处理器（关闭时移除，避免重开重复绑定） */
+    private keyboardHandler: ((event: KeyboardEvent) => void) | null = null;
 
     constructor(leaf: WorkspaceLeaf, plugin: NovelWriterPlugin) {
         super(leaf);
@@ -168,8 +171,17 @@ export class PlanningCanvasView extends ItemView {
         return projects.length === 1 ? projects[0] : '';
     }
 
-    /** 关闭视图时清空 DOM */
+    /** 关闭视图时清空 DOM，并清理定时器与键盘监听 */
     async onClose(): Promise<void> {
+        if (this.pendingDeleteTimer !== null) {
+            window.clearTimeout(this.pendingDeleteTimer);
+            this.pendingDeleteTimer = null;
+        }
+        this.pendingDeleteId = null;
+        if (this.keyboardHandler) {
+            this.containerEl.removeEventListener('keydown', this.keyboardHandler);
+            this.keyboardHandler = null;
+        }
         this.contentEl.empty();
     }
 
@@ -255,6 +267,12 @@ export class PlanningCanvasView extends ItemView {
         });
         // 平移：中键拖动空白处（左键保留给选择/拖动节点，双击新建）
         this.bindPan(canvasEl);
+        // Ctrl/Cmd + 滚轮缩放：必须绑在当前 canvasEl 上（renderToolbar 执行时它还没创建）
+        canvasEl.addEventListener('wheel', (event: WheelEvent) => {
+            if (!event.ctrlKey && !event.metaKey) return;
+            event.preventDefault();
+            this.setZoom(stepZoom(this.zoom, event.deltaY > 0 ? -1 : 1));
+        }, { passive: false });
 
         const svg = createSvg('svg');
         svg.addClass('nw-planning-edges');
@@ -263,8 +281,12 @@ export class PlanningCanvasView extends ItemView {
         this.renderEdges();
         for (const note of this.canvas.notes ?? []) this.renderNote(zoomEl, note);
         for (const node of this.canvas.nodes) this.renderNode(zoomEl, node);
+        // 节点可能已增删，重算命中并恢复命中数（否则每次编辑后计数被清空）
+        this.searchMatches = filterPlanningNodes(this.canvas.nodes, this.searchQuery);
         this.applySearchHighlight();
-        this.renderInspector(body);
+        this.renderSearchCount();
+        // 检查器必须是网格容器的直接子节点，否则第二列永远是空的（宽屏布局）
+        this.renderInspector(container);
     }
 
     /** 渲染顶部工具栏（新建/便签/撤销/重做/布局/搜索/缩放） */
@@ -321,12 +343,6 @@ export class PlanningCanvasView extends ItemView {
         zoomLabel.addEventListener('click', () => this.setZoom(1));
         const zoomIn = zoomWrap.createEl('button', { cls: 'nw-planning-zoom-btn', text: '＋', attr: { title: '放大画布（滚轮配合修饰键）' } });
         zoomIn.addEventListener('click', () => this.setZoom(stepZoom(this.zoom, 1)));
-
-        this.canvasEl?.addEventListener('wheel', (event: WheelEvent) => {
-            if (!event.ctrlKey && !event.metaKey) return;
-            event.preventDefault();
-            this.setZoom(stepZoom(this.zoom, event.deltaY > 0 ? -1 : 1));
-        }, { passive: false });
     }
 
     /** 刷新搜索命中数 */
@@ -350,20 +366,27 @@ export class PlanningCanvasView extends ItemView {
         });
     }
 
-    /** 屏幕坐标 → 画布坐标（考虑缩放） */
+    /** 屏幕坐标 → 画布坐标（考虑滚动与缩放） */
     private surfaceToCanvas(clientX: number, clientY: number): { x: number; y: number } {
-        const rect = (this.canvasEl ?? this.contentEl).getBoundingClientRect();
-        return {
-            x: Math.max(0, (clientX - rect.left) / this.zoom),
-            y: Math.max(0, (clientY - rect.top) / this.zoom),
-        };
+        const el = this.canvasEl ?? this.contentEl;
+        const rect = el.getBoundingClientRect();
+        return clientPointToCanvas(clientX, clientY, {
+            rectLeft: rect.left,
+            rectTop: rect.top,
+            scrollLeft: el.scrollLeft,
+            scrollTop: el.scrollTop,
+            zoom: this.zoom,
+        });
     }
 
     /** 画布中央坐标（新节点落点） */
     private centerPoint(): { x: number; y: number } {
         const el = this.canvasEl;
         if (!el) return { x: 120, y: 120 };
-        return { x: Math.round(el.clientWidth / 2 / this.zoom), y: Math.round(el.clientHeight / 2 / this.zoom) };
+        return {
+            x: Math.round((el.scrollLeft + el.clientWidth / 2) / this.zoom),
+            y: Math.round((el.scrollTop + el.clientHeight / 2) / this.zoom),
+        };
     }
 
     /**
@@ -480,6 +503,7 @@ export class PlanningCanvasView extends ItemView {
         let originX = 0;
         let originY = 0;
         el.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0) return;
             event.stopPropagation();
             startX = event.clientX;
             startY = event.clientY;
@@ -593,8 +617,22 @@ export class PlanningCanvasView extends ItemView {
         options: { snapshot?: string; skipUndo?: boolean } = {},
     ): Promise<void> {
         if (!this.store || !this.project) return;
-        if (!options.skipUndo) this.pushUndo(options.snapshot);
-        this.canvas = await this.store.save(this.project, updater(this.canvas));
+        // 先算出变更前快照；保存成功后才入撤销栈，失败不会留下无法回退的空步
+        const snapshot = options.skipUndo ? null : (options.snapshot ?? JSON.stringify(this.canvas));
+        const next = updater(this.canvas);
+        try {
+            this.canvas = await this.store.save(this.project, next);
+        } catch (error) {
+            // 拖动等操作会就地改 this.canvas，失败时用快照回滚视图
+            if (options.snapshot) {
+                this.canvas = normalizeCanvas(JSON.parse(options.snapshot) as PlanningCanvas);
+            }
+            new Notice(t('planningCanvas.saveFailed'));
+            log.error('planning canvas save failed:', error);
+            this.render();
+            return;
+        }
+        if (snapshot !== null) this.pushUndo(snapshot);
         this.render();
     }
 
@@ -604,7 +642,8 @@ export class PlanningCanvasView extends ItemView {
      * 注册在视图容器上，避免全局监听影响其它视图。
      */
     private bindKeyboard(): void {
-        this.containerEl.addEventListener('keydown', (event: KeyboardEvent) => {
+        if (this.keyboardHandler) return;
+        const handler = (event: KeyboardEvent): void => {
             const mod = event.ctrlKey || event.metaKey;
             if (!mod) return;
             const key = event.key.toLowerCase();
@@ -616,15 +655,26 @@ export class PlanningCanvasView extends ItemView {
                 event.preventDefault();
                 void this.redo();
             }
-        });
+        };
+        this.keyboardHandler = handler;
+        this.containerEl.addEventListener('keydown', handler);
     }
 
     /** 撤销上一步 */
     private async undo(): Promise<void> {
         if (!this.store || !this.project || this.undoStack.length === 0) return;
-        const previous = this.undoStack.pop() as string;
+        const previous = this.undoStack[this.undoStack.length - 1];
+        let restored: PlanningCanvas;
+        try {
+            restored = await this.store.save(this.project, normalizeCanvas(JSON.parse(previous) as PlanningCanvas));
+        } catch (error) {
+            new Notice(t('planningCanvas.undoFailed'));
+            log.error('planning canvas undo failed:', error);
+            return;
+        }
+        this.undoStack.pop();
         this.redoStack.push(JSON.stringify(this.canvas));
-        this.canvas = await this.store.save(this.project, normalizeCanvas(JSON.parse(previous) as PlanningCanvas));
+        this.canvas = restored;
         if (this.selectedId && !this.canvas.nodes.some(node => node.id === this.selectedId)) this.selectedId = null;
         this.render();
     }
@@ -632,9 +682,19 @@ export class PlanningCanvasView extends ItemView {
     /** 重做 */
     private async redo(): Promise<void> {
         if (!this.store || !this.project || this.redoStack.length === 0) return;
-        const next = this.redoStack.pop() as string;
+        const next = this.redoStack[this.redoStack.length - 1];
+        let restored: PlanningCanvas;
+        try {
+            restored = await this.store.save(this.project, normalizeCanvas(JSON.parse(next) as PlanningCanvas));
+        } catch (error) {
+            new Notice(t('planningCanvas.redoFailed'));
+            log.error('planning canvas redo failed:', error);
+            return;
+        }
+        this.redoStack.pop();
         this.undoStack.push(JSON.stringify(this.canvas));
-        this.canvas = await this.store.save(this.project, normalizeCanvas(JSON.parse(next) as PlanningCanvas));
+        this.canvas = restored;
+        if (this.selectedId && !this.canvas.nodes.some(node => node.id === this.selectedId)) this.selectedId = null;
         this.render();
     }
 
@@ -680,6 +740,8 @@ export class PlanningCanvasView extends ItemView {
         el.addEventListener('pointerdown', (event) => this.beginDrag(event, node, el));
         el.addEventListener('click', (event) => {
             event.stopPropagation();
+            // pointerdown 里 preventDefault 会拦掉默认聚焦，这里补回，保证点选后方向键可用
+            el.focus({ preventScroll: true });
             if (this.pendingEdge) {
                 void this.connectTo(node);
                 return;

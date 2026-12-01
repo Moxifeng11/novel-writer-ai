@@ -136,6 +136,12 @@ export class ChapterOutlineTreeModal extends Modal {
 
         if (this.volumes.length === 0) {
             contentEl.createEl('p', { text: t('outlineTree.empty'), cls: 'nw-ot-warning' });
+            // 空态给出真实入口：旧实现只提示「先执行全书规划」却没有按钮（P-04 同类断头）
+            const planBtn = contentEl.createEl('button', {
+                cls: 'nw-btn nw-btn-primary',
+                text: t('outlineTree.emptyAction'),
+            });
+            planBtn.addEventListener('click', () => { void this.openPlanBook(); });
             return;
         }
 
@@ -149,6 +155,18 @@ export class ChapterOutlineTreeModal extends Modal {
     onClose() {
         const { contentEl } = this;
         contentEl.empty();
+    }
+
+    /**
+     * 空态跳转：直接打开全书规划，生成后再回到大纲树。
+     *
+     * 用动态导入避开 plan-book-modal → 本文件 的循环依赖。
+     */
+    private async openPlanBook(): Promise<void> {
+        if (!this.project) return;
+        const { PlanBookModal } = await import('./plan-book-modal');
+        this.close();
+        new PlanBookModal(this.app, this.plugin, this.project).open();
     }
 
     private async loadOutline(): Promise<void> {

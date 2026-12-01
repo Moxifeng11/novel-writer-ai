@@ -11,10 +11,16 @@
 export type MessageTree = { [key: string]: string | MessageTree };
 
 export const zhCN: MessageTree = {
+    planningCanvas: {
+        saveFailed: '❌ 规划画布保存失败，请重试',
+        undoFailed: '❌ 撤销失败：规划画布保存失败',
+        redoFailed: '❌ 重做失败：规划画布保存失败',
+    },
     outlineTree: {
         title: '📖 分卷大纲 · 章节冲突预览',
         noProject: '请先打开一个长篇项目，再查看章节大纲树',
         empty: '⚠️ 未找到分卷大纲，请先执行"全书规划"步骤。',
+        emptyAction: '📋 现在做全书规划',
         range: {
             fromPrefix: '【',
             between: '章 ——【',

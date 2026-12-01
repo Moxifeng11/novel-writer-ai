@@ -20040,6 +20040,9 @@ body.nw-panel-resizing .nw-awb-center iframe {
 
   .nw-planning-inspector {
     align-self: stretch;
+    /* 窄屏改为上下堆叠后限制高度，避免把画布挤没 */
+    max-height: 45%;
+    overflow: auto;
   }
 }
 

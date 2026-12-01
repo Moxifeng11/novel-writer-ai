@@ -8,10 +8,16 @@
 import type { MessageTree } from './zh-CN';
 
 export const enUS: MessageTree = {
+    planningCanvas: {
+        saveFailed: '❌ Failed to save the planning canvas. Please retry.',
+        undoFailed: '❌ Undo failed: the planning canvas could not be saved.',
+        redoFailed: '❌ Redo failed: the planning canvas could not be saved.',
+    },
     outlineTree: {
         title: '📖 Volume outline · chapter conflict preview',
         noProject: 'Open a long-form project first to view the chapter outline tree',
         empty: '⚠️ No volume outline found. Run "Plan the whole book" first.',
+        emptyAction: '📋 Plan the whole book now',
         range: {
             fromPrefix: 'Ch. [',
             between: '] – [',

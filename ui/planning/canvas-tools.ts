@@ -56,6 +56,46 @@ export function formatZoom(zoom: number): string {
     return `${Math.round(clampZoom(zoom) * 100)}%`;
 }
 
+/** 屏幕坐标换算画布坐标所需的视口信息 */
+export interface CanvasPointContext {
+    /** 画布元素相对视口的左边界 */
+    rectLeft: number;
+    /** 画布元素相对视口的上边界 */
+    rectTop: number;
+    /** 画布横向滚动量 */
+    scrollLeft: number;
+    /** 画布纵向滚动量 */
+    scrollTop: number;
+    /** 当前缩放 */
+    zoom: number;
+}
+
+/**
+ * 屏幕坐标 → 画布坐标（同时扣除滚动量与缩放）。
+ *
+ * 只减去元素边界会忽略 scrollLeft/scrollTop：画布平移或缩放后，
+ * 双击落点会偏到左上角，所以统一收口到这里。
+ *
+ * @param clientX - 屏幕横坐标
+ * @param clientY - 屏幕纵坐标
+ * @param ctx - 画布视口信息
+ * @returns 画布坐标（不小于 0）
+ * @example
+ * clientPointToCanvas(300, 200, { rectLeft: 100, rectTop: 50, scrollLeft: 40, scrollTop: 0, zoom: 2 });
+ * // { x: 120, y: 75 }
+ */
+export function clientPointToCanvas(
+    clientX: number,
+    clientY: number,
+    ctx: CanvasPointContext,
+): { x: number; y: number } {
+    const zoom = clampZoom(ctx.zoom);
+    return {
+        x: Math.max(0, (clientX - ctx.rectLeft + ctx.scrollLeft) / zoom),
+        y: Math.max(0, (clientY - ctx.rectTop + ctx.scrollTop) / zoom),
+    };
+}
+
 /**
  * 搜索节点：标题或摘要包含关键字（不区分大小写）。
  *
