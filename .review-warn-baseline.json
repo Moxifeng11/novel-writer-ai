@@ -1,16 +1,16 @@
 {
   "updatedAt": "2026-12-01",
-  "note": "第158轮：单元路径正则去掉多余转义（no-useless-escape 归零）",
-  "total": 119,
+  "note": "修复 Document#createEl/createDiv 运行时崩溃：新增 createDetachedElement 统一走 createElement；prefer-create-el 1→2 为游离节点必要例外",
+  "total": 120,
   "byRule": {
     "@typescript-eslint/no-unnecessary-type-assertion": 56,
     "obsidianmd/ui/sentence-case": 50,
     "obsidianmd/no-tfile-tfolder-cast": 4,
     "obsidianmd/rule-custom-message": 3,
+    "obsidianmd/prefer-create-el": 2,
     "obsidianmd/hardcoded-config-path": 2,
     "no-restricted-globals": 1,
     "no-alert": 1,
-    "obsidianmd/prefer-create-el": 1,
     "obsidianmd/settings-tab/prefer-setting-definitions": 1
   }
 }

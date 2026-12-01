@@ -55,12 +55,15 @@ function fakeDoc(): {
     createSpan: () => FakeEl;
 } {
     const make = (tag: string) => new FakeEl(tag);
+    // 真实 Obsidian 的 Document#createEl/createDiv 会把节点挂到 Document 上并抛
+    // HierarchyRequestError；播放条必须走 createElement + body.appendChild。
+    const documentLevel = (): FakeEl => { throw new Error('Only one element on document allowed'); };
     return {
         body: new FakeEl('body'),
         createElement: make,
-        createEl: make,
-        createDiv: () => new FakeEl('div'),
-        createSpan: () => new FakeEl('span'),
+        createEl: documentLevel,
+        createDiv: documentLevel,
+        createSpan: documentLevel,
     };
 }
 

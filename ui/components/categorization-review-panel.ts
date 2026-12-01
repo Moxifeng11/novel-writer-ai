@@ -1,5 +1,5 @@
 import { SuggestionManager } from '@/engine/suggestion-manager';
-import { onNodeDoc, resolveNodeWindow } from '@/shared/dom-window';
+import { createDetachedElement, onNodeDoc, resolveNodeWindow } from '@/shared/dom-window';
 import { setSanitizedHtml } from '@/ui/rendering/safe-html';
 import type { AnalysisSuggestion, SuggestionType } from '@/engine/types/analysis-suggestion';
 
@@ -148,7 +148,7 @@ export class CategorizationReviewPanel {
     }
 
     private renderSuggestionItem(suggestion: AnalysisSuggestion, index: number): HTMLElement {
-        const item = (this.container.doc ?? document).createDiv();
+        const item = createDetachedElement(this.container.doc ?? document, 'div');
         item.className = 'nw-cat-item';
         item.dataset.id = suggestion.id;
         item.dataset.status = suggestion.status;

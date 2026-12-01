@@ -66,7 +66,10 @@ const makeDoc = (input: FakeInput, parent: FakeParent) => {
     const createElement = makeElement(input);
     return {
         createElement,
-        createEl: createElement,
+        // 真实 Obsidian 的 Document#createEl 会把节点挂到 Document 本身；
+        // Document 只允许一个根元素，因此它必然抛 HierarchyRequestError。
+        // 用抛错替身锁住「不能对 Document 调 createEl」这条约束。
+        createEl: () => { throw new Error('Only one element on document allowed'); },
         body: parent,
         documentElement: parent,
     };
@@ -90,6 +93,7 @@ describe('pickLocalImage — 文件选择器', () => {
 
         expect(order).toEqual(['append', 'showPicker']);
         expect(parent.children).toHaveLength(1);
+        expect(input.parentNode).toBe(parent);
         expect(input.accept).toContain('image/png');
         expect(input.className).toBe('nw-file-input-probe');
     });

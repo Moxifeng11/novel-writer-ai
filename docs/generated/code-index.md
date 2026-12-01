@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 369 | 150239 | 1984 | 1548 | 78% |
 | `services/` | 70 | 20536 | 303 | 209 | 69% |
-| `shared/` | 298 | 60329 | 2542 | 1934 | 76% |
+| `shared/` | 298 | 60354 | 2543 | 1935 | 76% |
 | `core/` | 7 | 3535 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 319 | 118377 | 1219 | 964 | 79% |
+| `ui/` | 319 | 118381 | 1219 | 964 | 79% |
 
 ## 文件清单
 
@@ -541,7 +541,7 @@
 | `shared/distill-status.ts` | 114 | 5 | 2 |
 | `shared/divergence-trend.ts` | 44 | 2 | 2 |
 | `shared/document-scopes.ts` | 51 | 4 | 4 |
-| `shared/dom-window.ts` | 77 | 4 | 3 |
+| `shared/dom-window.ts` | 102 | 5 | 4 |
 | `shared/edit-history.ts` | 155 | 8 | 6 |
 | `shared/embedding-provider.ts` | 43 | 4 | 4 |
 | `shared/emotion-plan-parse.ts` | 78 | 2 | 2 |
@@ -970,7 +970,7 @@
 | `ui/panel-resizer.ts` | 268 | 4 | 3 |
 | `ui/password-modal.ts` | 152 | 1 | 1 |
 | `ui/pending-bodies-modal.ts` | 155 | 1 | 1 |
-| `ui/pet-image-settings.ts` | 469 | 3 | 3 |
+| `ui/pet-image-settings.ts` | 472 | 3 | 3 |
 | `ui/plan-book-modal.ts` | 621 | 1 | 1 |
 | `ui/planning/canvas-link.ts` | 108 | 3 | 2 |
 | `ui/planning/canvas-tools.ts` | 139 | 10 | 6 |
@@ -1041,7 +1041,7 @@
 | `ui/svg-charts.ts` | 2358 | 49 | 49 |
 | `ui/template-manager.ts` | 721 | 5 | 2 |
 | `ui/tomato-rank-modal.ts` | 132 | 1 | 1 |
-| `ui/tts/tts-player.ts` | 483 | 4 | 2 |
+| `ui/tts/tts-player.ts` | 484 | 4 | 2 |
 | `ui/tts/tts-speech.ts` | 164 | 5 | 1 |
 | `ui/unified-entity-generate-modal.ts` | 917 | 1 | 1 |
 | `ui/unified-entity-manager-modal.ts` | 755 | 1 | 1 |

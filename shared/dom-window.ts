@@ -32,6 +32,31 @@ export function resolveNodeDoc(anchor: DocAnchor | null | undefined): Document |
 }
 
 /**
+ * createDetachedElement：在指定 document 上创建**游离**元素（不挂到 Document）。
+ *
+ * 不能用 `doc.createEl()` / `doc.createDiv()` / `doc.createSpan()`：Obsidian 的
+ * Document 级 create* 会把节点 append 到 Document 本身，而 Document 只允许一个
+ * 根元素，运行时必然抛 `HierarchyRequestError: Only one element on document allowed`。
+ * 需要挂载时由调用方显式 `parent.appendChild(el)`。
+ *
+ * @param doc - 元素所属 document（popout 安全）
+ * @param tag - 标签名
+ * @returns 游离元素
+ *
+ * @example
+ * ```ts
+ * const input = createDetachedElement(doc, 'input');
+ * doc.body.appendChild(input);
+ * ```
+ */
+export function createDetachedElement<K extends keyof HTMLElementTagNameMap>(
+    doc: Document,
+    tag: K,
+): HTMLElementTagNameMap[K] {
+    return doc.createElement(tag);
+}
+
+/**
  * resolveNodeWindow：解析宿主元素当前所属窗口（兼容 1.4.4 无 el.win）。
  *
  * @param anchor - 宿主元素

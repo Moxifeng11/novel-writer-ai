@@ -20,6 +20,7 @@ import {
     type PetImageConfig,
 } from '@/shared/pet-image-model';
 import '@/shared/pet-image-store';
+import { createDetachedElement } from '@/shared/dom-window';
 
 /**
  * 图片选择器：列出 vault 内的图片文件。
@@ -313,7 +314,8 @@ export function pickLocalImage(
         notify(t('fullwriter.pet.noFilePicker'));
         return;
     }
-    const input = doc.createEl('input');
+    // 必须创建游离节点，再在下方挂到 doc.body（Document 级 createEl 会抛错）。
+    const input = createDetachedElement(doc, 'input');
     input.type = 'file';
     input.accept = 'image/png,image/jpeg,image/webp,image/gif';
     // 用 CSS 类隐藏（仓库禁止内联 style）；类名见 styles-src/16-writing-stats-pet.css
@@ -435,7 +437,8 @@ function downscaleToDataUrl(image: HTMLImageElement, doc?: Document): string {
     const width = Math.max(1, Math.round(image.width * scale));
     const height = Math.max(1, Math.round(image.height * scale));
     const targetDoc = doc ?? document;
-    const canvas = targetDoc.createEl('canvas');
+    // 同上：canvas 必须是游离节点，不能 append 到 Document。
+    const canvas = createDetachedElement(targetDoc, 'canvas');
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d');

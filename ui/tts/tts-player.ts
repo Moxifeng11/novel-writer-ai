@@ -24,6 +24,7 @@ import { createTtsSpeechEngine, type TtsSpeechEngine } from './tts-speech';
 import { distillRecordPathForBody } from '@/shared/paths';
 import { parseDistillRecord } from '@/shared/distill-records';
 import { DISTILL_UNKNOWN_SPEAKER } from '@/shared/distill-protocol';
+import { createDetachedElement } from '@/shared/dom-window';
 
 /** 构造依赖（测试注入假引擎 / 假 document / 假插件） */
 export interface TtsPlayerDeps {
@@ -287,7 +288,7 @@ export class TtsPlayer {
 
     private buildBar(): void {
         if (this.root) return;
-        const root = this.doc.createDiv();
+        const root = createDetachedElement(this.doc, 'div');
         root.className = 'nw-tts-bar nw-scope';
         root.setAttribute('role', 'region');
         root.setAttribute('aria-label', t('tts.title'));

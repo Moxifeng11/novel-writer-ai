@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { onNodeDoc, resolveNodeDoc, resolveNodeWindow } from '../../../shared/dom-window';
+import { createDetachedElement, onNodeDoc, resolveNodeDoc, resolveNodeWindow } from '../../../shared/dom-window';
 
 /**
  * 跨窗口（popout）安全的 document 监听（v4.77.0）。
@@ -53,6 +53,23 @@ describe('resolveNodeWindow', () => {
         expect(resolveNodeWindow({})).toBe(fallback);
         expect(resolveNodeWindow(null)).toBe(fallback);
         expect(resolveNodeWindow(undefined)).toBe(fallback);
+    });
+});
+
+describe('createDetachedElement', () => {
+    it('只走 createElement，绝不对 Document 调 createEl（后者会抛 Only one element）', () => {
+        const el = { parentNode: null as unknown };
+        const doc = {
+            createElement: vi.fn(() => el),
+            createEl: vi.fn(() => { throw new Error('Only one element on document allowed'); }),
+        } as unknown as Document;
+
+        const result = createDetachedElement(doc, 'input');
+
+        expect(result).toBe(el);
+        expect(doc.createElement).toHaveBeenCalledWith('input');
+        expect(doc.createEl).not.toHaveBeenCalled();
+        expect(el.parentNode).toBeNull();
     });
 });
 

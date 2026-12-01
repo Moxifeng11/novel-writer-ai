@@ -20,7 +20,7 @@ import type { RhythmAnalysis } from '@/shared/co-writer-types';
 import { StyleFingerprintLibrary, StyleFingerprint } from '@/engine/style-fingerprint-library';
 import { getStyleIntensityEngine } from '@/engine/style/style-intensity-engine';
 import { createLogger } from '@/shared/logger';
-import { resolveNodeWindow } from '@/shared/dom-window';
+import { createDetachedElement, resolveNodeWindow } from '@/shared/dom-window';
 import { escapeHtml as escapeHtmlText } from '@/utils/helpers';
 import { t } from '@/i18n';
 import { STEP_KEYS } from '@/shared/step-keys';
@@ -84,7 +84,7 @@ export function buildEntityMarkedFragment(
             fragment.appendChild(doc.createTextNode(name));
         } else {
             const typeLabel = typeLabels[info.type] || info.type;
-            const span = doc.createSpan();
+            const span = createDetachedElement(doc, 'span');
             span.className = `nw-entity-tag nw-entity-${info.type}`;
             span.contentEditable = 'false';
             span.dataset.entityType = info.type;
