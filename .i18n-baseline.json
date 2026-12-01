@@ -55,14 +55,14 @@
     "ui/cowrite/suggestion-history-store.ts": 5,
     "ui/create-project-modal.ts": 55,
     "ui/cross-volume-state-modal.ts": 40,
-    "ui/diagnose-writer-modal.ts": 61,
+    "ui/diagnose-writer-modal.ts": 60,
     "ui/draggable-panel.ts": 2,
     "ui/existing-entity-manager.ts": 70,
     "ui/expand-text-modal.ts": 36,
     "ui/export-manuscript-modal.ts": 87,
     "ui/fact-store-edit.ts": 10,
     "ui/fact-store-format.ts": 21,
-    "ui/fact-store-modal.ts": 22,
+    "ui/fact-store-modal.ts": 21,
     "ui/fanfic-review-modal.ts": 74,
     "ui/fingerprint-blend-modal.ts": 37,
     "ui/fingerprint-intensity-modal.ts": 35,
@@ -203,7 +203,7 @@
     "ui/writing-style-paths.ts": 5,
     "ui/writing-style-presets.ts": 33
   },
-  "total": 5000,
+  "total": 4998,
   "updatedAt": "2026-12-01",
   "note": ""
 }

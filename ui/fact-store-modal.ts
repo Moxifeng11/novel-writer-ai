@@ -20,6 +20,7 @@ import { withWriteLock } from '@/shared/write-lock';
 import { pjFactStoreFile } from '@/shared/paths';
 import { createFactStore, loadFactStore, saveFactStore, type FactStore } from '@/engine/consistency/fact-store';
 import { listProjectIds } from '@/shared/project-catalog';
+import { CommandIds } from '@/shared/command-ids';
 import type { FactMetadata } from '@/engine/context/knowledge-fact-nodes';
 import { removeFact, sameFact, setIgnored, summarizeEditState, updateFact, validateFactList } from './fact-store-edit';
 import {
@@ -129,7 +130,9 @@ export class FactStoreModal extends Modal {
         });
         const rebuild = footer.createEl('button', { text: '重建本章事实（需某章已选中）' });
         rebuild.addEventListener('click', () => {
-            new Notice('请在「一致性审核」中运行，或使用开发脚本按章重建');
+            // 只弹「请去别处运行」等于死按钮：这里直接打开真正能按章重拆的质量面板
+            this.close();
+            void this.plugin.executeCommand?.(CommandIds.QUALITY_DASHBOARD);
         });
     }
 

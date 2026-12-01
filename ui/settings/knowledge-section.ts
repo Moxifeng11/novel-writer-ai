@@ -440,6 +440,8 @@ export class KnowledgeSection extends SettingsSection {
                     new KnowledgeDetailModal(this.app, book.id, this.knowledgeBaseManager!, {
                         deconstructionScheduler: this.deconstructionScheduler!,
                         plugin: this.plugin,
+                        // 从这里删书也要刷新设置页列表，否则卡片仍留在页面上
+                        onDeleted: () => { void this.loadKnowledgeBooks().then(() => this.refresh()); },
                     }).open();
                 }
             }
@@ -448,7 +450,7 @@ export class KnowledgeSection extends SettingsSection {
 
     private showKnowledgeMonitorModal(): void {
         if (!this.deconstructionScheduler || !this.knowledgeBaseManager) return;
-        new KnowledgeMonitorModal(this.app, this.deconstructionScheduler, this.knowledgeBaseManager).open();
+        new KnowledgeMonitorModal(this.app, this.deconstructionScheduler, this.knowledgeBaseManager, this.plugin).open();
     }
 
     private vectorConnectionStatus: 'idle' | 'checking' | 'connected' | 'disconnected' = 'idle';

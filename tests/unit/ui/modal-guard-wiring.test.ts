@@ -79,10 +79,14 @@ describe('高危表单弹窗的 ModalDirtyGuard 接线（第一百三十一轮 +
         });
     }
 
-    it('知识库两个编辑弹窗的成功/取消出口都有 markClean（≥8 处）', () => {
+    it('知识库两个编辑弹窗的成功/取消出口都有 markClean', () => {
         const src = stripComments(source('ui/views/knowledge-base-modals.ts'));
+        // GenreEditModal 的三个保存出口合并到 commitSave（成功才 markClean + close），
+        // 因此按「出口」而不是字面量条数断言：commitSave 内必须 markClean，
+        // 两个弹窗的取消出口各自 markClean，总处数不少于 6。
+        expect(src).toMatch(/private async commitSave\([\s\S]*?dirtyGuard\.markClean\(\);[\s\S]*?this\.close\(\);/);
         const count = src.match(/markClean\(\)/g)?.length ?? 0;
-        expect(count).toBeGreaterThanOrEqual(8);
+        expect(count).toBeGreaterThanOrEqual(6);
         // 两个 Modal 各一份 guard
         expect(src.match(/new ModalDirtyGuard\(\)/g)?.length).toBe(2);
     });

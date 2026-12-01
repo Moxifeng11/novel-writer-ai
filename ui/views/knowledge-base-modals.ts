@@ -562,7 +562,7 @@ export class EditBookModal extends Modal {
 export class GenreEditModal extends Modal {
     private mode: 'create' | 'edit' | 'view';
     private genre: GenreConfig;
-    private onSave?: (genre: GenreConfig) => void;
+    private onSave?: (genre: GenreConfig) => void | Promise<void>;
     private onDelete?: (id: string) => void;
 
     private tempGenre: GenreConfig;
@@ -574,7 +574,7 @@ export class GenreEditModal extends Modal {
         app: App,
         mode: 'create' | 'edit' | 'view',
         genre: GenreConfig,
-        onSave?: (genre: GenreConfig) => void,
+        onSave?: (genre: GenreConfig) => void | Promise<void>,
         onDelete?: (id: string) => void
     ) {
         super(app);
@@ -990,9 +990,7 @@ export class GenreEditModal extends Modal {
                     isCustom: true,
                     name: t('knowledgebase.modal.genre.copyName', { name: this.tempGenre.name }),
                 };
-                this.onSave?.(newGenre);
-                this.dirtyGuard.markClean();
-                this.close();
+                void this.commitSave(newGenre);
             });
 
             const closeBtn = actions.createEl('button', {
@@ -1036,9 +1034,7 @@ export class GenreEditModal extends Modal {
             saveBtn.addEventListener('click', () => {
                 if (this.validate()) {
                     this.tempGenre.isCustom = true;
-                    this.onSave?.(this.tempGenre);
-                    this.dirtyGuard.markClean();
-                    this.close();
+                    void this.commitSave(this.tempGenre);
                 }
             });
         } else {
@@ -1059,12 +1055,29 @@ export class GenreEditModal extends Modal {
                 if (this.validate()) {
                     this.tempGenre.id = `custom_${Date.now()}`;
                     this.tempGenre.isCustom = true;
-                    this.onSave?.(this.tempGenre);
-                    this.dirtyGuard.markClean();
-                    this.close();
+                    void this.commitSave(this.tempGenre);
                 }
             });
         }
+    }
+
+    /**
+     * 保存并关闭。
+     *
+     * 落盘是异步的：旧实现 `onSave?.(...)` 不等待就 markClean + close，
+     * 写盘失败时弹窗已关、脏状态已清，用户的题材修改无处可恢复。
+     * 失败时调用方负责提示；这里保留弹窗与脏标记，允许直接重试。
+     *
+     * @param genre - 要保存的题材
+     */
+    private async commitSave(genre: GenreConfig): Promise<void> {
+        try {
+            await this.onSave?.(genre);
+        } catch {
+            return;
+        }
+        this.dirtyGuard.markClean();
+        this.close();
     }
 
     private validate(): boolean {

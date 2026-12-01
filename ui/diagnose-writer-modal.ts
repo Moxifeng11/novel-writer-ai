@@ -7,6 +7,7 @@ import { pjStepDir, SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT, pjForeshadowDB } from '@
 import { sanitizeEndpointForDisplay } from '@/shared/api-error-display';
 import { diagnoseOutline } from '@/shared/info-debt';
 import { createLogger } from '@/shared/logger';
+import { t } from '@/i18n';
 import { getDegradationNotifier } from '@/shared/degradation-notifier';
 import { exportTextFile } from '@/shared/export-file';
 import { getBudgetSnapshots } from '@/shared/budget-telemetry';
@@ -254,13 +255,16 @@ export class DiagnoseWriterModal extends Modal {
                 await this.app.vault.create(rp, report.join('\n'));
             }
         } catch (e) {
-            log.warn('[小说工坊] 操作失败:', e);
+            // 写失败还继续「打开旧文件 + 报已生成」会让用户拿上次的报告当本次结论
+            log.error('[小说工坊] 诊断报告写入失败:', e);
+            new Notice(`❌ ${t('diagnoseWriter.reportWriteFailed', { error: e instanceof Error ? e.message : String(e) })}`, 6000);
+            return;
         }
 
         const f = this.app.vault.getAbstractFileByPath(rp);
         if (f instanceof TFile) { await this.plugin.safeOpenFile(f); }
 
-        new Notice('✅ 诊断报告已生成', 5000);
+        new Notice(`✅ ${t('diagnoseWriter.reportGenerated')}`, 5000);
         this.close();
     }
 

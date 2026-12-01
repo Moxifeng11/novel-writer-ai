@@ -3658,7 +3658,8 @@ ${text}`;
     new KnowledgeMonitorModal(
       this.app,
       this.plugin.deconstructionScheduler,
-      this.facade.knowledgeBaseManager
+      this.facade.knowledgeBaseManager,
+      this.plugin,
     ).open();
   }
 

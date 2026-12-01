@@ -2073,15 +2073,17 @@ export class KnowledgeBaseView extends ItemView {
             this.app,
             'create',
             defaultGenre,
-            (genre) => { void (async () => {
+            async (genre) => {
                 try {
                     await this.saveCustomGenre(genre);
                     this.renderRightPanel();
                 } catch (e) {
+                    // 提示后必须继续上抛：弹窗据此保留输入与脏标记，允许直接重试
                     log.error('保存题材失败:', e);
                     showErrorNotice(e instanceof Error ? e.message : String(e), { title: t('knowledgebase.genre.saveFailed') });
+                    throw e;
                 }
-            })(); }
+            }
         ).open();
     }
 
@@ -2294,19 +2296,16 @@ export class KnowledgeBaseView extends ItemView {
             this.app,
             mode,
             genre,
-            (updatedGenre) => { void (async () => {
+            async (updatedGenre) => {
                 try {
-                    if (mode === 'view') {
-                        await this.saveCustomGenre(updatedGenre);
-                    } else {
-                        await this.saveCustomGenre(updatedGenre);
-                    }
+                    await this.saveCustomGenre(updatedGenre);
                     this.renderRightPanel();
                 } catch (e) {
                     log.error('保存题材失败:', e);
                     showErrorNotice(e instanceof Error ? e.message : String(e), { title: t('knowledgebase.genre.saveFailed') });
+                    throw e;
                 }
-            })(); },
+            },
             (id) => { void (async () => {
                 try {
                     await this.handleDeleteGenre(id);

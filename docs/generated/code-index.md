@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 365 | 149689 | 1978 | 1545 | 78% |
+| `engine/` | 365 | 149714 | 1978 | 1545 | 78% |
 | `services/` | 66 | 20083 | 298 | 206 | 69% |
 | `shared/` | 290 | 59516 | 2505 | 1913 | 76% |
 | `core/` | 7 | 3532 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 315 | 116702 | 1208 | 959 | 79% |
+| `ui/` | 315 | 116800 | 1208 | 959 | 79% |
 
 ## 文件清单
 
@@ -122,7 +122,7 @@
 | `engine/conflict-detector.ts` | 315 | 4 | 1 |
 | `engine/consistency/assertion-extract.ts` | 310 | 3 | 2 |
 | `engine/consistency/assertion-model.ts` | 300 | 13 | 8 |
-| `engine/consistency/assertion-store.ts` | 196 | 9 | 5 |
+| `engine/consistency/assertion-store.ts` | 221 | 9 | 5 |
 | `engine/consistency/audit-pipeline.ts` | 341 | 13 | 8 |
 | `engine/consistency/candidate-judge.ts` | 240 | 9 | 6 |
 | `engine/consistency/causal-rules.ts` | 164 | 3 | 2 |
@@ -779,7 +779,7 @@
 | `ui/chapter-version-modal.ts` | 549 | 2 | 2 |
 | `ui/character-recognition-modal.ts` | 282 | 1 | 1 |
 | `ui/co-write/logic-check-format.ts` | 92 | 6 | 4 |
-| `ui/co-writing-view.ts` | 4008 | 3 | 2 |
+| `ui/co-writing-view.ts` | 4009 | 3 | 2 |
 | `ui/co-writing/asset-status.ts` | 167 | 7 | 5 |
 | `ui/co-writing/brief-panel.ts` | 248 | 9 | 8 |
 | `ui/co-writing/chapter-context.ts` | 273 | 15 | 11 |
@@ -855,14 +855,14 @@
 | `ui/cowrite/suggestion-history-store.ts` | 111 | 1 | 1 |
 | `ui/create-project-modal.ts` | 501 | 2 | 2 |
 | `ui/cross-volume-state-modal.ts` | 226 | 1 | 1 |
-| `ui/diagnose-writer-modal.ts` | 364 | 1 | 1 |
+| `ui/diagnose-writer-modal.ts` | 368 | 1 | 1 |
 | `ui/draggable-panel.ts` | 379 | 2 | 2 |
 | `ui/existing-entity-manager.ts` | 556 | 1 | 1 |
 | `ui/expand-text-modal.ts` | 226 | 1 | 1 |
 | `ui/export-manuscript-modal.ts` | 705 | 4 | 4 |
 | `ui/fact-store-edit.ts` | 153 | 9 | 8 |
 | `ui/fact-store-format.ts` | 121 | 8 | 7 |
-| `ui/fact-store-modal.ts` | 267 | 1 | 1 |
+| `ui/fact-store-modal.ts` | 270 | 1 | 1 |
 | `ui/fanfic-prompt-notice.ts` | 20 | 1 | 1 |
 | `ui/fanfic-review-modal.ts` | 432 | 1 | 1 |
 | `ui/fingerprint-blend-modal.ts` | 615 | 2 | 2 |
@@ -927,8 +927,8 @@
 | `ui/job-center-modal.ts` | 124 | 1 | 1 |
 | `ui/knowledge-detail-format.ts` | 46 | 4 | 4 |
 | `ui/knowledge-detail-modal.ts` | 757 | 1 | 1 |
-| `ui/knowledge-folder-navigation.ts` | 15 | 1 | 1 |
-| `ui/knowledge-monitor-modal.ts` | 507 | 1 | 1 |
+| `ui/knowledge-folder-navigation.ts` | 45 | 1 | 1 |
+| `ui/knowledge-monitor-modal.ts` | 513 | 1 | 1 |
 | `ui/knowledge-rebuild-action.ts` | 48 | 1 | 1 |
 | `ui/manage-providers-modal.ts` | 647 | 1 | 1 |
 | `ui/manuscript-precheck-modal.ts` | 199 | 2 | 2 |
@@ -954,7 +954,7 @@
 | `ui/password-modal.ts` | 152 | 1 | 1 |
 | `ui/pending-bodies-modal.ts` | 155 | 1 | 1 |
 | `ui/pet-image-settings.ts` | 469 | 3 | 3 |
-| `ui/plan-book-modal.ts` | 608 | 1 | 1 |
+| `ui/plan-book-modal.ts` | 621 | 1 | 1 |
 | `ui/planning/canvas-link.ts` | 108 | 3 | 2 |
 | `ui/planning/canvas-tools.ts` | 99 | 8 | 5 |
 | `ui/planning/outline-bridge.ts` | 128 | 5 | 3 |
@@ -998,10 +998,10 @@
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
 | `ui/settings/deconstruction-section.ts` | 518 | 1 | 1 |
-| `ui/settings/fingerprint-section.ts` | 447 | 1 | 1 |
+| `ui/settings/fingerprint-section.ts` | 474 | 1 | 1 |
 | `ui/settings/foreshadow-section.ts` | 294 | 1 | 1 |
 | `ui/settings/general-sections.ts` | 1246 | 5 | 5 |
-| `ui/settings/knowledge-section.ts` | 790 | 1 | 1 |
+| `ui/settings/knowledge-section.ts` | 792 | 1 | 1 |
 | `ui/settings/locale-setting.ts` | 55 | 2 | 2 |
 | `ui/settings/mcp-section.ts` | 76 | 1 | 1 |
 | `ui/settings/mode-section.ts` | 115 | 1 | 1 |
@@ -1055,8 +1055,8 @@
 | `ui/views/kb-stats-panel.ts` | 158 | 2 | 2 |
 | `ui/views/kb-task-panel.ts` | 305 | 25 | 20 |
 | `ui/views/kb-view-logic.ts` | 117 | 7 | 4 |
-| `ui/views/knowledge-base-modals.ts` | 1304 | 5 | 5 |
-| `ui/views/knowledge-base-view.ts` | 3285 | 13 | 13 |
+| `ui/views/knowledge-base-modals.ts` | 1317 | 5 | 5 |
+| `ui/views/knowledge-base-view.ts` | 3284 | 13 | 13 |
 | `ui/views/knowledge-capability.ts` | 116 | 3 | 1 |
 | `ui/views/knowledge-detail-state.ts` | 80 | 6 | 5 |
 | `ui/views/link-status.ts` | 130 | 2 | 1 |

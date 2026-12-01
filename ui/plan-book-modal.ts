@@ -201,6 +201,19 @@ export class PlanBookModal extends Modal {
                 const chapWords = parseInt(chapWordsInput.value) || 2500;
                 const customPrompt = customPromptInput.value.trim();
 
+                // 回填的数据必须真的写回：此前只读 planBookLastParams 从不赋值，
+                // 「记住上次参数」永远是默认值。
+                this.plugin.settings.planBookLastParams = {
+                    totalChars: totalCharsInput.value,
+                    volCount: volCountInput.value,
+                    chapWords: chapWordsInput.value,
+                };
+                try {
+                    await this.plugin.saveSettings();
+                } catch (e) { // silent-ok: 记住参数是便利功能，保存失败不应阻断生成
+                    log.warn('[NovelWriter] failed to remember plan-book params:', e);
+                }
+
                 await this.generatePlan(project, totalChars, volCount, chapWords, customPrompt);
             });
         };

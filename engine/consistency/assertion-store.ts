@@ -111,18 +111,37 @@ export async function saveAssertions(
     now: () => Date = () => new Date(),
 ): Promise<void> {
     const path = pjAssertionsFile(project);
-    await withWriteLock(path, async () => {
-        // silent-ok: 目录已存在是正常情况（mkdir 会抛 EEXIST）；真正的创建/写权限问题会在下面的 write 抛错
-        await fs.mkdir(pjConsistencyDir(project)).catch(() => undefined);
-        const payload: PersistedAssertions = {
-            version: ASSERTIONS_FORMAT_VERSION,
-            updatedAt: now().toISOString(),
-            assertions: [...assertions],
-        };
-        // 复用统一原子写：目标已存在时必须覆盖（直接 rename 会抛
-        // `Destination file already exists!`，实测第二次运行就崩在这）
-        await writeTextAtomic(fs, path, JSON.stringify(payload, null, 2));
-    });
+    await withWriteLock(path, () => writeAssertionsUnlocked(fs, project, assertions, now));
+}
+
+/**
+ * 无锁写入断言库：只允许「已经持有该路径写锁」的调用方使用。
+ *
+ * mergeAndSaveAssertions 在锁内读-合并-写，若再调 saveAssertions 会二次抢同一把锁
+ * 而自锁（withWriteLock 是链式队列，同 key 嵌套必然等待自己）。
+ *
+ * @param fs - 文件系统端口
+ * @param project - 项目路径
+ * @param assertions - 断言列表
+ * @param now - 时间戳（测试可注入）
+ */
+async function writeAssertionsUnlocked(
+    fs: FileSystemPort,
+    project: string,
+    assertions: readonly FactAssertion[],
+    now: () => Date,
+): Promise<void> {
+    const path = pjAssertionsFile(project);
+    // silent-ok: 目录已存在是正常情况（mkdir 会抛 EEXIST）；真正的创建/写权限问题会在下面的 write 抛错
+    await fs.mkdir(pjConsistencyDir(project)).catch(() => undefined);
+    const payload: PersistedAssertions = {
+        version: ASSERTIONS_FORMAT_VERSION,
+        updatedAt: now().toISOString(),
+        assertions: [...assertions],
+    };
+    // 复用统一原子写：目标已存在时必须覆盖（直接 rename 会抛
+    // `Destination file already exists!`，实测第二次运行就崩在这）
+    await writeTextAtomic(fs, path, JSON.stringify(payload, null, 2));
 }
 
 /** 增量合并结果 */
@@ -152,14 +171,20 @@ export async function mergeAndSaveAssertions(
     project: string,
     incoming: readonly FactAssertion[],
 ): Promise<MergeAssertionsResult> {
-    const loaded = await loadAssertions(fs, project);
-    if (loaded.status === 'read-failed') {
-        return { total: incoming.length, added: 0, saved: false, reason: loaded.reason };
-    }
-    const existing = loaded.status === 'ok' ? loaded.assertions : [];
-    const merged = mergeAssertions(existing, incoming);
-    await saveAssertions(fs, project, merged);
-    return { total: merged.length, added: merged.length - existing.length, saved: true };
+    const path = pjAssertionsFile(project);
+    // 读-合并-写必须在同一把路径锁内：否则两次并发抽断言的「读」都基于旧库，
+    // 后写会用少一条的合并结果覆盖前写（静默丢断言）。
+    return withWriteLock(path, async (): Promise<MergeAssertionsResult> => {
+        const loaded = await loadAssertions(fs, project);
+        if (loaded.status === 'read-failed') {
+            return { total: incoming.length, added: 0, saved: false, reason: loaded.reason };
+        }
+        const existing = loaded.status === 'ok' ? loaded.assertions : [];
+        const merged = mergeAssertions(existing, incoming);
+        // 锁内调用无锁写：saveAssertions 会二次抢同一把锁而自锁
+        await writeAssertionsUnlocked(fs, project, merged, () => new Date());
+        return { total: merged.length, added: merged.length - existing.length, saved: true };
+    });
 }
 
 /**

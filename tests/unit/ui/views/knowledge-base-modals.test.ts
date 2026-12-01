@@ -93,7 +93,7 @@ describe('GenreEditModal', () => {
         expect(root.querySelectorAll<FakeEl>('button').length).toBeGreaterThan(0);
     });
 
-    it('编辑模式保存：校验通过后回调 onSave 并关闭', () => {
+    it('编辑模式保存：校验通过后回调 onSave 并关闭', async () => {
         const onSave = vi.fn();
         const modal = new GenreEditModal(new App() as never, 'edit', genre(), onSave);
         modal.onOpen();
@@ -103,10 +103,30 @@ describe('GenreEditModal', () => {
             .find((button) => button.textContent === t('knowledgebase.modal.genre.save'));
         expect(saveBtn).toBeDefined();
         saveBtn!.dispatch('click');
+        // 保存是异步的：现在必须等 onSave 落盘成功后才 close
+        await Promise.resolve();
+        await Promise.resolve();
 
         expect(onSave).toHaveBeenCalledTimes(1);
         expect(onSave.mock.calls[0][0]).toMatchObject({ name: '都市异能', isCustom: true });
         expect(close).toHaveBeenCalled();
+    });
+
+    it('编辑模式保存：onSave 失败时保留弹窗（不清脏、不关闭）', async () => {
+        const onSave = vi.fn(async () => { throw new Error('磁盘只读'); });
+        const modal = new GenreEditModal(new App() as never, 'edit', genre(), onSave);
+        modal.onOpen();
+        const close = vi.spyOn(modal, 'close').mockImplementation(() => {});
+        const root = modal.contentEl as unknown as FakeEl;
+        const saveBtn = root.querySelectorAll<FakeEl>('button')
+            .find((button) => button.textContent === t('knowledgebase.modal.genre.save'));
+        saveBtn!.dispatch('click');
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(close).not.toHaveBeenCalled();
     });
 
     it('编辑模式删除：确认后回调 onDelete，取消则不回调', async () => {

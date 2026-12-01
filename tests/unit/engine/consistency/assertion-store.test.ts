@@ -156,6 +156,27 @@ describe('断言库 · 增量合并（关键回归锁）', () => {
         // 关键：磁盘内容必须原样保留
         expect(await fs.read(pjAssertionsFile(PROJECT))).toBe(corrupted);
     });
+
+    it('并发合并两条不同断言：都在最终库里（读-合并-写同锁）', async () => {
+        const fs = new MockFileSystem();
+        await Promise.all([
+            mergeAndSaveAssertions(fs, PROJECT, [makeAssertion()]),
+            mergeAndSaveAssertions(fs, PROJECT, [
+                makeAssertion({
+                    id: 'quantitative|张三|年龄|第40章',
+                    chapterKey: '第40章',
+                    chapterNum: 40,
+                    value: '20',
+                    numericValue: 20,
+                    quote: '张三今年二十岁',
+                }),
+            ]),
+        ]);
+
+        const loaded = await loadAssertions(fs, PROJECT);
+        expect(loaded.status).toBe('ok');
+        expect(loaded.status === 'ok' ? loaded.assertions.length : 0).toBe(2);
+    });
 });
 
 describe('isPersistedAssertion · 运行时校验', () => {

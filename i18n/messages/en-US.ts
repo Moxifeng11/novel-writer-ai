@@ -1829,6 +1829,10 @@ export const enUS: MessageTree = {
     styleDistill: {
         saveFailed: 'Save failed',
     },
+    diagnoseWriter: {
+        reportWriteFailed: 'Failed to write the diagnosis report: {error}',
+        reportGenerated: 'Diagnosis report generated',
+    },
     emptyState: {
         noProject: {
             title: 'No project yet',
@@ -3047,6 +3051,7 @@ export const enUS: MessageTree = {
             deleteConfirmOk: 'Delete',
             deletedNotice: 'Deleted "{name}"',
             noActiveProjectNotice: 'Open a project first',
+            saveExtractedFailed: 'Fingerprint extracted, but writing it to the library failed: {error}',
             scopeTemplate: 'template',
             scopeGlobal: 'global',
             scopeProject: 'project',

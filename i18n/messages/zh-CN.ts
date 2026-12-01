@@ -1832,6 +1832,10 @@ export const zhCN: MessageTree = {
     styleDistill: {
         saveFailed: '保存失败',
     },
+    diagnoseWriter: {
+        reportWriteFailed: '诊断报告写入失败：{error}',
+        reportGenerated: '诊断报告已生成',
+    },
     emptyState: {
         noProject: {
             title: '还没有项目',
@@ -3050,6 +3054,7 @@ export const zhCN: MessageTree = {
             deleteConfirmOk: '确认删除',
             deletedNotice: '已删除「{name}」',
             noActiveProjectNotice: '请先打开一个项目',
+            saveExtractedFailed: '指纹已提取，但写入指纹库失败：{error}',
             scopeTemplate: '模板',
             scopeGlobal: '全局',
             scopeProject: '项目',

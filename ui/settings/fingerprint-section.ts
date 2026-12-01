@@ -313,7 +313,16 @@ export class FingerprintSection extends SettingsSection {
             extractor,
             onCompleted: (fingerprint, analysis) => { void (async () => {
                 if (!this.fingerprintLibrary) return;
-                await this.fingerprintLibrary.addTemplate(fingerprint, analysis);
+                try {
+                    await this.fingerprintLibrary.addTemplate(fingerprint, analysis);
+                } catch (e) {
+                    // 提取成功但入库失败时弹窗已关闭并提示「提取完成」；这里必须显式告警
+                    log.error('[SettingsTab] fingerprint save failed:', e);
+                    new Notice(t('settings.fingerprint.saveExtractedFailed', {
+                        error: e instanceof Error ? e.message : String(e),
+                    }), 6000);
+                    return;
+                }
                 await this.loadTemplateFingerprints();
                 this.refresh();
             })(); }
@@ -383,7 +392,16 @@ export class FingerprintSection extends SettingsSection {
             extractor,
             onCompleted: (fingerprint, analysis) => { void (async () => {
                 if (!this.fingerprintLibrary) return;
-                await this.fingerprintLibrary.addGlobal(fingerprint, analysis);
+                try {
+                    await this.fingerprintLibrary.addGlobal(fingerprint, analysis);
+                } catch (e) {
+                    // 提取成功但入库失败时弹窗已关闭并提示「提取完成」；这里必须显式告警
+                    log.error('[SettingsTab] fingerprint save failed:', e);
+                    new Notice(t('settings.fingerprint.saveExtractedFailed', {
+                        error: e instanceof Error ? e.message : String(e),
+                    }), 6000);
+                    return;
+                }
                 await this.loadGlobalFingerprints();
                 this.refresh();
             })(); }
@@ -406,7 +424,16 @@ export class FingerprintSection extends SettingsSection {
             extractor,
             onCompleted: (fingerprint, analysis) => { void (async () => {
                 if (!this.fingerprintLibrary) return;
-                await this.fingerprintLibrary.addProject(fingerprint, analysis);
+                try {
+                    await this.fingerprintLibrary.addProject(fingerprint, analysis);
+                } catch (e) {
+                    // 提取成功但入库失败时弹窗已关闭并提示「提取完成」；这里必须显式告警
+                    log.error('[SettingsTab] fingerprint save failed:', e);
+                    new Notice(t('settings.fingerprint.saveExtractedFailed', {
+                        error: e instanceof Error ? e.message : String(e),
+                    }), 6000);
+                    return;
+                }
                 await this.loadProjectFingerprints();
                 this.refresh();
             })(); }

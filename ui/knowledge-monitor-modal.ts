@@ -2,6 +2,7 @@ import { App, Modal, Notice } from 'obsidian';
 import { DeconstructionScheduler, BreakdownProgress, BreakdownTask, BreakdownDimension } from '@/engine/deconstruction-scheduler';
 import { KnowledgeBaseManager } from '@/services/knowledge-base-manager';
 import { KnowledgeDetailModal } from './knowledge-detail-modal';
+import type NovelWriterPlugin from '@/main';
 import { t } from '@/i18n';
 import { createLogger } from '@/shared/logger';
 
@@ -31,6 +32,8 @@ const STATUS_ICONS: Record<string, string> = {
 export class KnowledgeMonitorModal extends Modal {
     private scheduler: DeconstructionScheduler;
     private knowledgeManager: KnowledgeBaseManager;
+    /** 详情页需要插件实例（覆盖弹窗/删除按钮/向量增强）；旧实现未注入，详情页降级 */
+    private plugin: NovelWriterPlugin | null;
     private activeTab: 'current' | 'history' = 'current';
     private refreshTimer: number | null = null;
     private currentProgress: BreakdownProgress | null = null;
@@ -41,11 +44,13 @@ export class KnowledgeMonitorModal extends Modal {
     constructor(
         app: App,
         scheduler: DeconstructionScheduler,
-        knowledgeManager: KnowledgeBaseManager
+        knowledgeManager: KnowledgeBaseManager,
+        plugin?: NovelWriterPlugin | null,
     ) {
         super(app);
         this.scheduler = scheduler;
         this.knowledgeManager = knowledgeManager;
+        this.plugin = plugin ?? null;
     }
 
     /**
@@ -460,6 +465,7 @@ export class KnowledgeMonitorModal extends Modal {
             }
             new KnowledgeDetailModal(this.app, bookId, this.knowledgeManager, {
                 deconstructionScheduler: this.scheduler,
+                plugin: this.plugin ?? undefined,
             }).open();
             this.close();
         } catch (e) {
