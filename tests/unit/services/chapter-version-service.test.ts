@@ -153,6 +153,24 @@ describe('ChapterVersionService — 版本列表查询', () => {
     await expect(service.rollbackToVersion(evil as never, 'current')).rejects.toThrow('版本索引路径非法');
   });
 
+  it('rollbackToVersion 用锁内重读的最新正文做回滚前备份（并发自动保存不丢）', async () => {
+    const v1 = await service.saveVersion(
+      TEST_PROJECT, 'chapter', TEST_CHAPTER, TEST_PATH, '第一版正文', { type: 'manual' },
+    );
+    // 模拟「打开弹窗后协同自动保存又写入了新内容」：调用方手里的快照是旧的
+    const staleSnapshot = '旧快照';
+    vault._seedFile(TEST_PATH, '自动保存写进来的最新正文');
+
+    const result = await service.rollbackToVersion(v1, staleSnapshot);
+
+    expect(result.autoSavedVersion).not.toBeNull();
+    const autoContent = await service.getVersionContent(result.autoSavedVersion!);
+    // 备份必须是锁内重读到的最新内容，而不是调用方的旧快照
+    expect(autoContent).toBe('自动保存写进来的最新正文');
+    // 正文已回滚到目标版本
+    expect(await vault.adapter.read(TEST_PATH)).toBe('第一版正文');
+  });
+
   it('partialRollback 只回滚选中行、走锁写回正文并生成 rollback 版本（C-2）', async () => {
     const original = '第一行\n第二行\n第三行';
     const v1 = await service.saveVersion(

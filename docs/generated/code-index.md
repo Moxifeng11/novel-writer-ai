@@ -7,7 +7,7 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 365 | 149714 | 1978 | 1545 | 78% |
-| `services/` | 66 | 20083 | 298 | 206 | 69% |
+| `services/` | 66 | 20097 | 298 | 206 | 69% |
 | `shared/` | 290 | 59516 | 2505 | 1913 | 76% |
 | `core/` | 7 | 3532 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
@@ -411,7 +411,7 @@
 | `services/baseline-probe-service.ts` | 226 | 4 | 1 |
 | `services/canon-research-service.ts` | 876 | 12 | 10 |
 | `services/chapter-recognizer.ts` | 289 | 5 | 5 |
-| `services/chapter-version-service.ts` | 762 | 4 | 4 |
+| `services/chapter-version-service.ts` | 776 | 4 | 4 |
 | `services/constraint-block-service.ts` | 172 | 5 | 2 |
 | `services/context-metrics-service.ts` | 179 | 2 | 1 |
 | `services/context-session-service.ts` | 150 | 2 | 1 |

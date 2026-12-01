@@ -30,8 +30,11 @@ import {
     generateVersionId,
 } from '@/shared/diff-utils';
 import { withWriteLock, withWriteLocks } from '@/shared/write-lock';
+import { createLogger } from '@/shared/logger';
 import type { FileTxService } from './file-tx';
 import { trashVaultEntry } from '@/shared/file-removal';
+
+const log = createLogger('ChapterVersion');
 
 /**
  * 保存版本选项列表结构定义。
@@ -407,28 +410,39 @@ export class ChapterVersionService {
             throw new Error('版本索引路径非法，已拒绝回滚');
         }
 
-        let autoSavedVersion: VersionMeta | null = null;
-
-        if (currentContent && currentContent.trim().length > 0) {
-            autoSavedVersion = await this.saveVersion(
-                project,
-                contentType,
-                contentKey,
-                sourcePath,
-                currentContent,
-                {
-                    type: 'rollback',
-                    note: `回滚前自动保存（回滚到 v${targetVersion.version}）`,
-                },
-            );
-        }
-
         const rolledBackContent = await this.getVersionContent(targetVersion);
 
         // P1-2（v4.27）：回滚与协同自动保存/流水线写正文共用同一路径，必须走同一把锁，
         // 否则回滚刚写完就被并行的自动保存覆盖。
-        await withWriteLock(sourcePath, async () => {
+        //
+        // 2026-12-01：回滚前备份也必须用**锁内重读**的最新正文。调用方传进来的
+        // currentContent 是打开弹窗时/锁外读到的快照；期间自动保存写入的内容会
+        // 既没进备份、又被回滚覆盖，永久丢失。
+        const autoSavedVersion = await withWriteLock(sourcePath, async (): Promise<VersionMeta | null> => {
+            let latest = '';
+            try {
+                latest = await this.readFile(sourcePath);
+            } catch (e) { // silent-ok: 正文不存在时回滚按「无内容可备份」继续，写入本身仍会失败关闭
+                log.warn('[ChapterVersion] 回滚前读取最新正文失败，按调用方快照备份:', e);
+                latest = currentContent;
+            }
+            const backupContent = latest.trim().length > 0 ? latest : currentContent;
+            let saved: VersionMeta | null = null;
+            if (backupContent && backupContent.trim().length > 0) {
+                saved = await this.saveVersion(
+                    project,
+                    contentType,
+                    contentKey,
+                    sourcePath,
+                    backupContent,
+                    {
+                        type: 'rollback',
+                        note: `回滚前自动保存（回滚到 v${targetVersion.version}）`,
+                    },
+                );
+            }
             await this.writeFile(sourcePath, rolledBackContent);
+            return saved;
         });
         // 回滚是「正文被整体替换」：广播专用事件，让打开中的工作台重载正文
         // 并失效质控/分析/结算；旧实现只写盘，后续一键/润色仍用回滚前正文。
