@@ -8,7 +8,7 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 369 | 150239 | 1984 | 1548 | 78% |
 | `services/` | 70 | 20536 | 303 | 209 | 69% |
-| `shared/` | 298 | 60354 | 2543 | 1935 | 76% |
+| `shared/` | 298 | 60337 | 2543 | 1935 | 76% |
 | `core/` | 7 | 3535 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 319 | 118381 | 1219 | 964 | 79% |
@@ -500,7 +500,7 @@
 | `shared/budget-telemetry.ts` | 81 | 6 | 6 |
 | `shared/canon-book.ts` | 62 | 5 | 4 |
 | `shared/canon-source.ts` | 375 | 21 | 20 |
-| `shared/changelog-data.ts` | 209 | 3 | 3 |
+| `shared/changelog-data.ts` | 192 | 3 | 3 |
 | `shared/chapter-four-checks-model.ts` | 403 | 31 | 14 |
 | `shared/chapter-production-state.ts` | 59 | 5 | 1 |
 | `shared/chapter-progress.ts` | 144 | 7 | 6 |

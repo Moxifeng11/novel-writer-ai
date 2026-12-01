@@ -21,6 +21,17 @@ export interface ChangelogEntry {
  */
 export const BUILTIN_CHANGELOG: ChangelogEntry[] = [
     {
+        version: '4.98.0',
+        date: '2026-12-02',
+        title: '全插件审阅与写作闭环加固',
+        sections: [
+            { type: 'fixed', label: '🛠️ 运行时与闭环', items: ['桌宠选图、TTS 播放条等入口不再因 Document 级 createEl 崩溃', '字数、格式、视角、钩子失败会真正阻止正文标记完成', '修订写盘失败、结算为空、逐场未完成时不再提示完成'] },
+            { type: 'improved', label: '🔍 生成与大纲', items: ['逐场生成不用部分正文覆盖整章，确认写入需二次确认', '大纲树保存保留 POV、地点、在场人物等未展示字段', '全书规划读取故事结构与一句话故事，注入全局与逐卷提示词'] },
+            { type: 'breaking', label: '⚠ 兼容性', items: ['移除 minWordCount / maxWordCount，字数门禁改由 defaultWordCount × wordMinRatio 决定', '正文完成判定收紧，已保存的短章会显示未完成，需要补写'] },
+            { type: 'added', label: '📊 设置与质量', items: ['角色识别层设置收敛为规则、向量、LLM 三开关，拆解增强模型改为云端下拉', '质量面板汇总四项校验，语料库支持语义检索与人工编辑、合并'] },
+        ],
+    },
+    {
         version: '4.97.5',
         date: '2026-11-24',
         title: '正文四项校验补强',
@@ -155,34 +166,6 @@ export const BUILTIN_CHANGELOG: ChangelogEntry[] = [
                 type: 'added',
                 label: '📚 词表治理',
                 items: ['A 类语义词表统一注册表，支持用户扩展词'],
-            },
-        ],
-    },
-    {
-        version: '4.92.0',
-        date: '2026-11-13',
-        title: '拆解结构化 + 规则统一匹配',
-        sections: [
-            {
-                type: 'added',
-                label: '🧩 拆解结构化',
-                items: [
-                    '谓词改为规范枚举，新增 isCurrentState 回溯标记与 event 事件锚',
-                    '规则层统一谓词匹配器（前缀锚定 + 别名表）',
-                ],
-            },
-            {
-                type: 'fixed',
-                label: '🛠️ 修复',
-                items: [
-                    'R5 按事件锚分组，修复同一主体不同事件被判时长矛盾',
-                    '引文回溯与 0 值噪声不再参与比对',
-                ],
-            },
-            {
-                type: 'added',
-                label: '📐 体检',
-                items: ['项目标准校验接入体检视图'],
             },
         ],
     },
