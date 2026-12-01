@@ -1247,6 +1247,12 @@
       "group": "G7",
       "summary": "第160轮 MCP/Agent 复审：参数空格路径表单往返改 stringifyMcpArgs、编辑改 ID 冲突走 hasMcpServerIdCollision、管理中心保存失败回滚并提示（i18n 双语文案）、去掉「全部测试」假汇总、连接计数只算当前启用项、删除清理探测态、重绘保留滚动位置、状态徽标语义配色、关窗后停止探测；补模块页 mcp-agent.md",
       "evidence": "469b39f9; 1085 测试文件 / 11176 用例；全量门禁 + build + release 全绿"
+    },
+    {
+      "date": "2026-12-01",
+      "group": "G7",
+      "summary": "第161轮 质量闭环/审稿复审：生成后校验与伏笔计划改走 shared/chapter-ref（中文数字章不再静默假通过）、仪表盘加刷新代次防切范围旧结果覆盖、单章读/评分失败跳过不拖垮整盘、闭环面板 busy 禁切章/项目防结果挂错、只列有正文章节防骨架章假通过、导出前确保已评分、面板脏记录按 0 兜底、修订确认前先占 busy；补模块页 quality-loop.md",
+      "evidence": "cd73c0f9; 54 定向用例通过；typecheck/lint 0 error；build 通过"
     }
   ],
   "version": "4.97.5"

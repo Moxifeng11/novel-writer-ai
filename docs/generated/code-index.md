@@ -7,11 +7,11 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 365 | 149826 | 1979 | 1546 | 78% |
-| `services/` | 66 | 20131 | 298 | 206 | 69% |
-| `shared/` | 292 | 59749 | 2512 | 1919 | 76% |
+| `services/` | 66 | 20139 | 298 | 206 | 69% |
+| `shared/` | 292 | 59752 | 2512 | 1919 | 76% |
 | `core/` | 7 | 3532 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 315 | 117077 | 1210 | 960 | 79% |
+| `ui/` | 315 | 117113 | 1210 | 960 | 79% |
 
 ## 文件清单
 
@@ -436,7 +436,7 @@
 | `services/performance-monitor.ts` | 846 | 9 | 9 |
 | `services/plan-spec-service.ts` | 147 | 3 | 2 |
 | `services/planning-store.ts` | 76 | 1 | 1 |
-| `services/post-generation-check-service.ts` | 221 | 2 | 2 |
+| `services/post-generation-check-service.ts` | 229 | 2 | 2 |
 | `services/project-health-service.ts` | 221 | 5 | 2 |
 | `services/project-index-service.ts` | 246 | 1 | 1 |
 | `services/project-rename-service.ts` | 149 | 2 | 2 |
@@ -664,7 +664,7 @@
 | `shared/quality-grade.ts` | 117 | 9 | 9 |
 | `shared/quality-history.ts` | 314 | 15 | 14 |
 | `shared/quality-loop-model.ts` | 155 | 8 | 7 |
-| `shared/quality-panel-model.ts` | 149 | 6 | 3 |
+| `shared/quality-panel-model.ts` | 152 | 6 | 3 |
 | `shared/quality-profile.ts` | 98 | 5 | 2 |
 | `shared/rag-sources.ts` | 182 | 10 | 10 |
 | `shared/rag/budget-pack.ts` | 86 | 4 | 3 |
@@ -971,8 +971,8 @@
 | `ui/prompt-manager-logic.ts` | 76 | 4 | 3 |
 | `ui/prompt-manager-settings.ts` | 1361 | 1 | 1 |
 | `ui/protect-yuan-modal.ts` | 88 | 1 | 1 |
-| `ui/quality-dashboard-modal.ts` | 521 | 2 | 2 |
-| `ui/quality-loop-modal.ts` | 411 | 1 | 1 |
+| `ui/quality-dashboard-modal.ts` | 541 | 2 | 2 |
+| `ui/quality-loop-modal.ts` | 427 | 1 | 1 |
 | `ui/rebuild-chapters-modal.ts` | 391 | 1 | 1 |
 | `ui/refill-modal.ts` | 668 | 1 | 1 |
 | `ui/rename-project-modal.ts` | 109 | 1 | 1 |
