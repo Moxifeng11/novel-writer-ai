@@ -31,6 +31,7 @@ import {
 import { vaultClear, vaultLoad, vaultSave } from '@/shared/local-storage';
 import { withWriteLock } from '@/shared/write-lock';
 import { removeProjectDirectory } from '@/shared/project-catalog';
+import { rewriteSessionLineProjectPaths } from '@/shared/session-path-rewrite';
 /**
  * 项目级状态清理/迁移的外部端口；缺省时只处理磁盘与 localStorage。
  */
@@ -292,7 +293,7 @@ export class ProjectScopedStateService {
         }
     }
 
-    /** Agent 会话：目标不存在则改名；存在则追加旧内容 */
+    /** Agent 会话：目标不存在则改名；存在则追加旧内容（改写项目路径后再落盘） */
     private async migrateAgentSession(oldProject: string, newProject: string, report: ProjectScopedStateReport): Promise<void> {
         const adapter = this.app.vault.adapter;
         const to = agentSessionPathFor(newProject);
@@ -302,14 +303,20 @@ export class ProjectScopedStateService {
             try {
                 if (!(await adapter.exists(from))) continue;
                 await this.ensureParent(to);
+                // 会话 JSONL 里的 context.projects/activeProject 仍是旧路径：
+                // 原样搬运会让 snapshotMatchesContext 拒绝恢复（用户看起来像会话丢失），
+                // 事件里的 spill/附件定位符也指向已迁走的旧目录。
+                const oldRaw = await this.rewriteAgentSessionRaw(
+                    await adapter.read(from), oldProject, newProject,
+                );
                 if (!(await adapter.exists(to))) {
-                    await adapter.rename(from, to);
+                    await adapter.write(to, oldRaw); // write-entry-allow: Agent 会话 JSONL 位于插件数据目录，不在 vault 索引内
+                    await adapter.remove(from).catch(() => undefined); // silent-ok: 旧会话清理失败不影响新会话
+                } else if (oldRaw.trim()) {
+                    const newRaw = await adapter.read(to);
+                    await adapter.write(to, `${newRaw.trimEnd()}\n${oldRaw.trim()}\n`); // write-entry-allow: Agent 会话 JSONL 位于插件数据目录，不在 vault 索引内
+                    await adapter.remove(from).catch(() => undefined); // silent-ok: 旧会话清理失败不影响新会话
                 } else {
-                    const oldRaw = await adapter.read(from);
-                    if (oldRaw.trim()) {
-                        const newRaw = await adapter.read(to);
-                        await adapter.write(to, `${newRaw.trimEnd()}\n${oldRaw.trim()}\n`); // write-entry-allow: Agent 会话 JSONL 位于插件数据目录，不在 vault 索引内
-                    }
                     await adapter.remove(from).catch(() => undefined); // silent-ok: 旧会话清理失败不影响新会话
                 }
                 report.migrated.push({ from, to, kind: 'agent-session' });
@@ -318,6 +325,29 @@ export class ProjectScopedStateService {
             }
         }
     }
+
+    /**
+     * 逐行重写会话 JSONL 里的项目路径。
+     *
+     * 坏行（非法 JSON）原样保留：宁可少迁移字段，也不能因为一行损坏丢掉整份会话。
+     *
+     * @param raw - 原始 JSONL 文本
+     * @param oldProject - 旧项目 ID
+     * @param newProject - 新项目 ID
+     * @returns 重写后的 JSONL 文本
+     */
+    private async rewriteAgentSessionRaw(raw: string, oldProject: string, newProject: string): Promise<string> {
+        // 附件/spill 目录名是 slug+hash，和项目路径不同，必须单独做字面量替换
+        const literalReplacements: Array<[string, string]> = [
+            [agentAttachmentFolderFor(oldProject), agentAttachmentFolderFor(newProject)],
+            [legacyAgentAttachmentFolderFor(oldProject), legacyAgentAttachmentFolderFor(newProject)],
+            [agentSpillFolderFor(oldProject), agentSpillFolderFor(newProject)],
+        ];
+        return raw.split('\n')
+            .map(line => rewriteSessionLineProjectPaths(line, oldProject, newProject, literalReplacements))
+            .join('\n');
+    }
+
 
     /** 目录迁移：目标不存在则 rename；存在则逐文件合并 */
     private async migrateDir(from: string, to: string, report: ProjectScopedStateReport): Promise<void> {

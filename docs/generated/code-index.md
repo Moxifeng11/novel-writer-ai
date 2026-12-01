@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 365 | 149716 | 1978 | 1545 | 78% |
-| `services/` | 66 | 20101 | 298 | 206 | 69% |
-| `shared/` | 290 | 59516 | 2505 | 1913 | 76% |
+| `engine/` | 365 | 149742 | 1979 | 1546 | 78% |
+| `services/` | 66 | 20131 | 298 | 206 | 69% |
+| `shared/` | 291 | 59647 | 2509 | 1916 | 76% |
 | `core/` | 7 | 3532 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 315 | 116832 | 1208 | 959 | 79% |
@@ -64,7 +64,7 @@
 | `engine/agent/harness/repair-telemetry.ts` | 140 | 10 | 4 |
 | `engine/agent/harness/repair-tools.ts` | 410 | 11 | 2 |
 | `engine/agent/harness/session-log.ts` | 269 | 1 | 1 |
-| `engine/agent/harness/session-snapshot.ts` | 249 | 11 | 10 |
+| `engine/agent/harness/session-snapshot.ts` | 275 | 12 | 11 |
 | `engine/agent/harness/skill-tools.ts` | 64 | 1 | 1 |
 | `engine/agent/harness/spill-store.ts` | 112 | 6 | 6 |
 | `engine/agent/harness/tool-registry.ts` | 307 | 5 | 2 |
@@ -440,7 +440,7 @@
 | `services/project-health-service.ts` | 221 | 5 | 2 |
 | `services/project-index-service.ts` | 246 | 1 | 1 |
 | `services/project-rename-service.ts` | 149 | 2 | 2 |
-| `services/project-scoped-state-service.ts` | 509 | 3 | 3 |
+| `services/project-scoped-state-service.ts` | 539 | 3 | 3 |
 | `services/project-standard-service.ts` | 68 | 3 | 1 |
 | `services/prompt-manager.ts` | 880 | 6 | 5 |
 | `services/prompt-templates-default.ts` | 441 | 1 | 1 |
@@ -688,6 +688,7 @@
 | `shared/secret-value.ts` | 67 | 3 | 3 |
 | `shared/semantic-keywords.ts` | 124 | 11 | 3 |
 | `shared/serialized-writer.ts` | 195 | 3 | 3 |
+| `shared/session-path-rewrite.ts` | 131 | 4 | 3 |
 | `shared/session-preset-model.ts` | 144 | 9 | 6 |
 | `shared/session-retention.ts` | 186 | 6 | 6 |
 | `shared/settings-migrator.ts` | 303 | 7 | 7 |

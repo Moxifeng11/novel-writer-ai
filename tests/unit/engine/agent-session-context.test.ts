@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     buildSessionSnapshot,
     parseSessionSnapshot,
+    rewriteSnapshotProjectPaths,
     snapshotMatchesContext,
 } from '@/engine/agent/harness/session-snapshot';
 
@@ -82,5 +83,54 @@ describe('Agent 会话快照上下文校验', () => {
             plan: [],
         });
         expect(snapshotMatchesContext(snapshot, { projects: [], activeProject: null })).toBe(true);
+    });
+});
+
+describe('改名迁移：会话快照路径重写', () => {
+    it('context 与事件里的旧项目路径都换成新路径，恢复校验通过', () => {
+        const snapshot = buildSessionSnapshot({
+            events: [{
+                type: 'user_message',
+                text: '【图片附件】- .sessions/agent/attachments/书A-abc/1.png 已读取',
+            }],
+            callSeq: 1,
+            memory: {},
+            plan: [],
+            context: { projects: ['书A', '短篇小说/乙'], activeProject: '书A' },
+        });
+
+        const rewritten = rewriteSnapshotProjectPaths(snapshot, '书A', '长篇小说/书A', [[
+            '.sessions/agent/attachments/书A-abc',
+            '.sessions/agent/attachments/长篇小说-xyz',
+        ]]);
+
+        expect(rewritten.context).toEqual({
+            projects: ['长篇小说/书A', '短篇小说/乙'],
+            activeProject: '长篇小说/书A',
+        });
+        expect(rewritten.events[0]).toMatchObject({
+            text: '【图片附件】- .sessions/agent/attachments/长篇小说-xyz/1.png 已读取',
+        });
+        expect(snapshotMatchesContext(rewritten, {
+            projects: ['长篇小说/书A', '短篇小说/乙'],
+            activeProject: '长篇小说/书A',
+        })).toBe(true);
+    });
+
+    it('不改入参，也不误伤同名前缀的其它项目', () => {
+        const snapshot = buildSessionSnapshot({
+            events: [{ type: 'user_message', text: '书A续集 与 书A 都在这里' }],
+            callSeq: 1,
+            memory: {},
+            plan: [],
+            context: { projects: ['书A', '书A续集'], activeProject: '书A' },
+        });
+
+        const rewritten = rewriteSnapshotProjectPaths(snapshot, '书A', '长篇小说/书A');
+
+        expect(rewritten.context?.projects).toEqual(['长篇小说/书A', '书A续集']);
+        const firstEvent = rewritten.events[0] as { text?: string };
+        expect(String(firstEvent.text)).toContain('书A续集');
+        expect(snapshot.context?.projects).toEqual(['书A', '书A续集']);
     });
 });

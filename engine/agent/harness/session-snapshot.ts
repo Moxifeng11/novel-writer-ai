@@ -11,6 +11,10 @@ import type { AgentSessionEvent } from './harness-types';
 import { MEMORY_SLOT_KEYS } from './harness-types';
 import type { PlanStep, PlanStepStatus } from './creation-plan';
 import { PLAN_STEP_STATUSES } from './creation-plan';
+import {
+    rewriteSessionProjectPathsInSnapshot,
+    type SessionPathReplacement,
+} from '@/shared/session-path-rewrite';
 
 /** 恢复时接受的最大事件条数（防篡改存档塞入超长历史撑爆上下文） */
 export const MAX_RESTORED_EVENTS = 2000;
@@ -105,6 +109,28 @@ function sameProjectSet(a: readonly string[], b: readonly string[]): boolean {
     if (a.length !== b.length) return false;
     const set = new Set(a);
     return b.every(item => set.has(item));
+}
+
+/**
+ * 重写快照里的项目路径（改名迁移用）。
+ *
+ * 快照是按行追加的 JSONL，改名只搬文件不重写内容时，`context.projects`/
+ * `context.activeProject` 仍是旧路径 → `snapshotMatchesContext` 直接拒绝恢复，
+ * 用户看起来像「会话丢了」。事件文本里的 spill/附件定位符同理。
+ *
+ * @param snapshot - 已解析快照
+ * @param oldProject - 旧项目 ID
+ * @param newProject - 新项目 ID
+ * @param literalReplacements - 额外的字面量替换（如附件/spill 目录前缀）
+ * @returns 新快照（不改入参）；没有可替换内容时原样返回
+ */
+export function rewriteSnapshotProjectPaths(
+    snapshot: HarnessSessionSnapshot,
+    oldProject: string,
+    newProject: string,
+    literalReplacements: ReadonlyArray<SessionPathReplacement> = [],
+): HarnessSessionSnapshot {
+    return rewriteSessionProjectPathsInSnapshot(snapshot, oldProject, newProject, literalReplacements);
 }
 
 /**
