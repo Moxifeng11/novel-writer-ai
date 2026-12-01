@@ -1245,6 +1245,7 @@ export const zhCN: MessageTree = {
         stepModal: {
             noBody: '没有正文可改写',
             emptyRewrite: '改写内容不能为空',
+            saveFailed: '保存失败，未写入任何文件；正文保持原样，请检查章节绑定与磁盘权限后重试',
         },
         quality: {
             factWriteFailed: '事实写入失败',
@@ -4966,6 +4967,7 @@ export const zhCN: MessageTree = {
             contentEmpty: '内容不能为空',
             saveNoFile: '{step} 保存失败：未写入任何文件（请检查章节绑定与磁盘权限）',
             saveNoFileShort: '保存失败：未写入文件',
+            fixBodyNotWritten: '{step} 修正稿已存为步骤结果，但正文覆写失败；正文仍是旧稿，请检查正文路径与权限后重试',
             savedBelowStandard: '{step} 已保存，但未达到完成标准，缺少：{fields}',
             savedOk: '{step} 已保存',
             saveFailedWith: '保存失败: {msg}',

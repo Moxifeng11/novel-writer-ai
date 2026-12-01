@@ -53,6 +53,7 @@ export interface StepModalDeps {
 const STEP_MODAL_MSG = {
     noBody: uiMessage('engineMsg.stepModal.noBody', '没有正文可改写'),
     emptyRewrite: uiMessage('engineMsg.stepModal.emptyRewrite', '改写内容不能为空'),
+    saveFailed: uiMessage('engineMsg.stepModal.saveFailed', '保存失败，未写入任何文件；正文保持原样，请检查章节绑定与磁盘权限后重试'),
 } as const;
 
 /**
@@ -327,7 +328,12 @@ export class StepModalController {
             try {
                 log.warn('[StepModalController] AI消痕接受: chapDir=', chapDir, 'len=', finalText.length);
                 stepResults[STEP_KEYS.BODY_GENERATION] = finalText;
-                await this.deps.saveStepResult(STEP_KEYS.BODY_GENERATION, finalText, chapDir, chapterName, volume);
+                const saved = await this.deps.saveStepResult(STEP_KEYS.BODY_GENERATION, finalText, chapDir, chapterName, volume);
+                if (!saved) {
+                    // 没落盘就不能更新完成态/提示成功：否则用户以为正文已被替换
+                    this.deps.callbacks.showError(resolveUiMessage(STEP_MODAL_MSG.saveFailed));
+                    return;
+                }
                 this.invalidateAfterBodyChange(stepCompleted);
                 this.deps.callbacks.showSuccess('已接受改写版本，后续步骤已重置');
                 overlay.remove();
@@ -587,7 +593,11 @@ export class StepModalController {
             try {
                 log.warn('[StepModalController] 迭代精修接受: chapDir=', chapDir, 'len=', finalBody.length);
                 stepResults[STEP_KEYS.BODY_GENERATION] = finalBody;
-                await this.deps.saveStepResult(STEP_KEYS.BODY_GENERATION, finalBody, chapDir ?? '', chapterName ?? '', volume ?? '');
+                const saved = await this.deps.saveStepResult(STEP_KEYS.BODY_GENERATION, finalBody, chapDir ?? '', chapterName ?? '', volume ?? '');
+                if (!saved) {
+                    this.deps.callbacks.showError(resolveUiMessage(STEP_MODAL_MSG.saveFailed));
+                    return;
+                }
                 this.invalidateAfterBodyChange(stepCompleted);
                 this.deps.callbacks.showSuccess('已接受精修版本，后续步骤已重置');
                 overlay.remove();
@@ -656,7 +666,11 @@ export class StepModalController {
             useBtn.onclick = async () => {
                 try {
                     stepResults[STEP_KEYS.BODY_GENERATION] = result.roundBodies[idx];
-                    await this.deps.saveStepResult(STEP_KEYS.BODY_GENERATION, result.roundBodies[idx], chapDir ?? '', chapterName ?? '', volume ?? '');
+                    const saved = await this.deps.saveStepResult(STEP_KEYS.BODY_GENERATION, result.roundBodies[idx], chapDir ?? '', chapterName ?? '', volume ?? '');
+                    if (!saved) {
+                        this.deps.callbacks.showError(resolveUiMessage(STEP_MODAL_MSG.saveFailed));
+                        return;
+                    }
                     this.invalidateAfterBodyChange(stepCompleted);
                     this.deps.callbacks.showSuccess(`已使用${labels[idx]}，后续步骤已重置`);
                     overlay.remove();

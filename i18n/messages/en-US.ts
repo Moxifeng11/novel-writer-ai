@@ -1242,6 +1242,7 @@ export const enUS: MessageTree = {
         stepModal: {
             noBody: 'No body text to rewrite',
             emptyRewrite: 'Rewritten content cannot be empty',
+            saveFailed: 'Save failed: no file written; the body is unchanged — check the chapter binding and disk permissions, then retry',
         },
         quality: {
             factWriteFailed: 'Failed to write fact',
@@ -4963,6 +4964,7 @@ export const enUS: MessageTree = {
             contentEmpty: 'Content cannot be empty',
             saveNoFile: '{step} save failed: no file written (check chapter binding and disk permissions)',
             saveNoFileShort: 'Save failed: no file written',
+            fixBodyNotWritten: '{step}: the revision was saved as a step result, but writing it to the body failed; the body is still the old draft — check the body path and permissions, then retry',
             savedBelowStandard: '{step} saved but below the completion standard, missing: {fields}',
             savedOk: '{step} saved',
             saveFailedWith: 'Save failed: {msg}',

@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 365 | 149675 | 1978 | 1545 | 78% |
+| `engine/` | 365 | 149689 | 1978 | 1545 | 78% |
 | `services/` | 66 | 20083 | 298 | 206 | 69% |
-| `shared/` | 290 | 59515 | 2505 | 1913 | 76% |
+| `shared/` | 290 | 59516 | 2505 | 1913 | 76% |
 | `core/` | 7 | 3532 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 315 | 116696 | 1208 | 959 | 79% |
+| `ui/` | 315 | 116702 | 1208 | 959 | 79% |
 
 ## 文件清单
 
@@ -357,7 +357,7 @@
 | `engine/settlement/settlement-table-writer.ts` | 79 | 3 | 2 |
 | `engine/settlement/settlement-types.ts` | 46 | 2 | 1 |
 | `engine/step-definitions.ts` | 298 | 13 | 11 |
-| `engine/step-modal-controller.ts` | 673 | 2 | 2 |
+| `engine/step-modal-controller.ts` | 687 | 2 | 2 |
 | `engine/step-prompt-assembly.ts` | 335 | 5 | 4 |
 | `engine/step-result-saver.ts` | 1126 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
@@ -536,7 +536,7 @@
 | `shared/embedding-provider.ts` | 43 | 4 | 4 |
 | `shared/emotion-plan-parse.ts` | 78 | 2 | 2 |
 | `shared/endpoint-key.ts` | 30 | 1 | 1 |
-| `shared/engine-msg-codes.ts` | 159 | 2 | 1 |
+| `shared/engine-msg-codes.ts` | 160 | 2 | 1 |
 | `shared/engine-names.ts` | 57 | 1 | 1 |
 | `shared/entity-audit.ts` | 96 | 4 | 4 |
 | `shared/entity-field-mappings.ts` | 223 | 10 | 10 |
@@ -899,7 +899,7 @@
 | `ui/full-writer/setting-lib-controller.ts` | 64 | 1 | 1 |
 | `ui/full-writer/settings-menu.ts` | 85 | 4 | 3 |
 | `ui/full-writer/status-bar-controller.ts` | 106 | 2 | 2 |
-| `ui/full-writer/step-render-controller.ts` | 679 | 2 | 2 |
+| `ui/full-writer/step-render-controller.ts` | 685 | 2 | 2 |
 | `ui/full-writer/streamlined-nav-presenter.ts` | 294 | 12 | 12 |
 | `ui/full-writer/tab-controller.ts` | 381 | 2 | 2 |
 | `ui/full-writer/template-vars-builder.ts` | 1325 | 7 | 7 |

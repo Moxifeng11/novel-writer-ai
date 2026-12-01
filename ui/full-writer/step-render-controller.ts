@@ -455,7 +455,13 @@ export class StepRenderController {
                     if (stepKey === 'fix' || stepKey === 'finalFix') {
                         cs.stepResults[STEP_KEYS.BODY_GENERATION] = newContent;
                         cs.updateStepState(STEP_KEYS.BODY_GENERATION, newContent);
-                        await d.stepRunner.writeFixToBody(newContent, d.getChapDir(), d.getChapterName(), d.getVolume());
+                        const bodyWritten = await d.stepRunner.writeFixToBody(newContent, d.getChapDir(), d.getChapterName(), d.getVolume());
+                        // 修正稿已存进步骤结果，但正文覆写失败时不能说「已保存」：
+                        // 用户以为正文更新了，实际正文仍是旧稿。
+                        if (!bodyWritten) {
+                            showWarning(t('fullwriter.sr.fixBodyNotWritten', { step: stepKey }));
+                            return;
+                        }
                     }
                     // 正文或修正变更 → 统一失效后续步骤（completed / levels / stale 同步）
                     if (stepKey === STEP_KEYS.BODY_GENERATION || stepKey === 'fix' || stepKey === 'finalFix') {

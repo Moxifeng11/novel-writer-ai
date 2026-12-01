@@ -141,6 +141,7 @@ export const ENGINE_MSG_CODES = [
     'engineMsg.step.wordCountSlightlyLow',
     'engineMsg.stepModal.emptyRewrite',
     'engineMsg.stepModal.noBody',
+    'engineMsg.stepModal.saveFailed',
     'engineMsg.stepName.analysisReport',
     'engineMsg.stepName.bodyGeneration',
     'engineMsg.stepName.characterSoul',
