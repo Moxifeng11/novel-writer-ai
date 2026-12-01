@@ -7,7 +7,7 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 365 | 149716 | 1978 | 1545 | 78% |
-| `services/` | 66 | 20097 | 298 | 206 | 69% |
+| `services/` | 66 | 20101 | 298 | 206 | 69% |
 | `shared/` | 290 | 59516 | 2505 | 1913 | 76% |
 | `core/` | 7 | 3532 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
@@ -440,7 +440,7 @@
 | `services/project-health-service.ts` | 221 | 5 | 2 |
 | `services/project-index-service.ts` | 246 | 1 | 1 |
 | `services/project-rename-service.ts` | 149 | 2 | 2 |
-| `services/project-scoped-state-service.ts` | 505 | 3 | 3 |
+| `services/project-scoped-state-service.ts` | 509 | 3 | 3 |
 | `services/project-standard-service.ts` | 68 | 3 | 1 |
 | `services/prompt-manager.ts` | 880 | 6 | 5 |
 | `services/prompt-templates-default.ts` | 441 | 1 | 1 |

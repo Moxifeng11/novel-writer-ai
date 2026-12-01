@@ -14,7 +14,7 @@ import { InternalRegistry } from './shared/internal-registry';
 import { registerVaultStorageHost } from './shared/local-storage';
 import { Plugin, Notice, Platform, TFile, TFolder, WorkspaceLeaf } from 'obsidian';
 import { AIEngine } from './engine/ai-engine';
-import { indexCanonSources as indexCanonSourcesImpl } from './engine/canon-vector-indexer';
+import { canonBookIdFor, indexCanonSources as indexCanonSourcesImpl } from './engine/canon-vector-indexer';
 import { CoWriterEngine } from './engine/co-writer-engine';
 import { ContextManager } from './engine/context-manager';
 import { ForeshadowManager } from './engine/foreshadow-manager';
@@ -2779,6 +2779,14 @@ export default class NovelWriterPlugin extends Plugin {
                 },
                 removeWritingStats: async (project) => {
                     await this._writingStats?.removeProject(project);
+                },
+                // canon 考据向量以 `canon:<项目路径>` 虚拟书存在知识向量库里，不在项目目录内；
+                // 删除/改名不清理会留下一份仍参与 RAG 的旧项目副本（跨项目串味）。
+                // 改名只清旧 id：新 id 尚无索引，用户重新索引时会按新路径重建。
+                forgetCanonVectors: async (project) => {
+                    const store = this.knowledgeVectorStore;
+                    if (!store) return;
+                    await store.removeBook(canonBookIdFor(project)).catch(() => undefined);
                 },
             },
         };

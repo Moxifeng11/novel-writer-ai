@@ -55,6 +55,8 @@ export interface ProjectScopedStateDeps {
         evictFingerprintLibrary?(project: string): void;
         migrateWritingStats?(oldProject: string, newProject: string): void | Promise<void>;
         removeWritingStats?(project: string): void | Promise<void>;
+        /** canon 考据向量不在项目目录内：删除/改名时按项目路径清掉对应虚拟书 */
+        forgetCanonVectors?(project: string): void | Promise<void>;
     };
 }
 
@@ -125,6 +127,7 @@ export class ProjectScopedStateService {
         await this.removeDir(legacyAgentAttachmentFolderFor(project), report);
         await this.forgetLastOpened(project, report);
         await this.runBestEffort('writing-stats', () => this.deps.runtime?.removeWritingStats?.(project), report);
+        await this.runBestEffort('canon-vectors', () => this.deps.runtime?.forgetCanonVectors?.(project), report);
         await this.runBestEffort('dispose-project', () => this.deps.runtime?.disposeProject?.(project), report);
         this.deps.runtime?.forgetStyleLearner?.(project);
         this.deps.runtime?.forgetContextCache?.(project);
@@ -157,6 +160,7 @@ export class ProjectScopedStateService {
         await this.migrateDir(legacyAgentAttachmentFolderFor(oldProject), legacyAgentAttachmentFolderFor(newProject), report);
         await this.migrateLastOpened(oldProject, newProject, report);
         await this.runBestEffort('writing-stats', () => this.deps.runtime?.migrateWritingStats?.(oldProject, newProject), report);
+        await this.runBestEffort('canon-vectors', () => this.deps.runtime?.forgetCanonVectors?.(oldProject), report);
         await this.runBestEffort('dispose-old-project', () => this.deps.runtime?.disposeProject?.(oldProject), report);
         this.deps.runtime?.forgetStyleLearner?.(oldProject);
         this.deps.runtime?.forgetContextCache?.(oldProject);

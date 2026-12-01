@@ -168,10 +168,12 @@ describe('ProjectScopedStateService', () => {
                 forgetProjectIndex: (p) => { calls.push(`index:${p}`); },
                 evictFingerprintLibrary: (p) => { calls.push(`fingerprint:${p}`); },
                 onDeleted: (p) => { calls.push(`deleted:${p}`); },
+                forgetCanonVectors: async (p) => { calls.push(`canon:${p}`); },
             },
         }).purge(project);
 
         expect(calls.sort()).toEqual([
+            `canon:${project}`,
             `context:${project}`,
             `deleted:${project}`,
             `dispose:${project}`,
@@ -181,5 +183,20 @@ describe('ProjectScopedStateService', () => {
             `stats:${project}`,
             `style:${project}`,
         ].sort());
+    });
+
+    it('migrate：canon 向量按旧项目路径清理（项目目录已改名）', async () => {
+        const oldProject = '书A';
+        const newProject = '长篇小说/书A';
+        const { app } = makeApp();
+        const calls: string[] = [];
+
+        await new ProjectScopedStateService(app, {
+            runtime: {
+                forgetCanonVectors: async (p) => { calls.push(`canon:${p}`); },
+            },
+        }).migrate(oldProject, newProject);
+
+        expect(calls).toEqual([`canon:${oldProject}`]);
     });
 });
