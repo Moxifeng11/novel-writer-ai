@@ -67,8 +67,14 @@ export class FlowPanelController {
     private state: CreationFlowState | null = null;
     private refreshTimer: number | null = null;
     private renderSeq = 0;
-    /** P2-4：章节扫描短 TTL 缓存，避免自动保存期间每 400ms 重跑两次全库遍历 */
-    private chapterCache: { project: string; at: number; chapters: ChapterListEntry[] } | null = null;
+    /**
+     * 章节扫描缓存：**只在项目切换时失效**，靠 vault 事件显式清空（不是 TTL）。
+     *
+     * 旧实现用 2s TTL：自动保存期间每 2s 就重扫一次，且 TTL 到期与事件刷新
+     * 无关联，会出现「明明刚有事件却沿用旧缓存」和「无事件也重扫」两种偏差。
+     * 现在有 vault create/modify/delete/rename 就清缓存，其余时候直接复用。
+     */
+    private chapterCache: { project: string; chapters: ChapterListEntry[] } | null = null;
     private vaultRefs: EventRef[] = [];
     private unsubscribeStore: (() => void) | null = null;
     private destroyed = false;
@@ -109,7 +115,10 @@ export class FlowPanelController {
         if (!this.project) return;
         const prefix = `${this.project}/`;
         const onChange = (path: string): void => {
-            if (path.startsWith(prefix) || path === this.project) this.scheduleRefresh();
+            if (!path.startsWith(prefix) && path !== this.project) return;
+            // 章节集合可能已变（新建/删除章），缓存必须跟着失效，否则面板会长期显示旧章数
+            this.chapterCache = null;
+            this.scheduleRefresh();
         };
         try {
             this.vaultRefs.push(
@@ -165,13 +174,12 @@ export class FlowPanelController {
         try {
             let longChapters: ChapterListEntry[] | undefined;
             if (this.mode === 'long') {
-                const now = Date.now();
                 const cached = this.chapterCache;
-                if (cached && cached.project === this.project && now - cached.at < 2000) {
+                if (cached && cached.project === this.project) {
                     longChapters = cached.chapters;
                 } else {
                     longChapters = getChaptersForProject(this.deps.app, this.project);
-                    this.chapterCache = { project: this.project, at: now, chapters: longChapters };
+                    this.chapterCache = { project: this.project, chapters: longChapters };
                 }
             }
             const state = await collectCreationFlowState(this.deps.app, this.project, {

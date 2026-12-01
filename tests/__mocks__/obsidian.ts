@@ -104,7 +104,14 @@ export class Vault {
     }
 
     async createFolder(path: string): Promise<TFolder> {
-        this._folders.add(path);
+        // 忠实模拟 Obsidian：createFolder 会连同父目录一起建出来
+        // （adapter.mkdir 递归）。旧替身只登记叶子目录，导致基于
+        // getAbstractFileByPath(根) + children 的目录遍历在测试里找不到祖先，
+        // 真实环境能跑、测试恒为空。
+        const parts = path.split('/').filter(Boolean);
+        for (let i = 1; i <= parts.length; i++) {
+            this._folders.add(parts.slice(0, i).join('/'));
+        }
         const f = new TFolder();
         f.path = path;
         f.name = path.split('/').pop() || path;

@@ -99,16 +99,22 @@ export function isDirtyState(state: string): boolean {
 export function renderStatusBar(host: StatusBarHost): void {
     if (!host.statusBar) return;
     const count = host.editorText.trim().length;
-    host.statusBar.empty();
-    host.statusBar.createSpan({
-        text: formatStatusLine({
-            project: host.project,
-            volume: host.volume,
-            chapterName: host.chapterName,
-            chapterNum: host.chapterNum,
-            wordCount: count,
-        }),
+    // 原地更新文本，不做 empty() + createSpan 整栏重建：
+    // 每次自动保存会刷新 2 次（saving/saved），整栏重建既产生 DOM 抖动，
+    // 也会把「待结算」徽标等其它子节点一起抹掉（结算检查是异步追加的）。
+    const line = formatStatusLine({
+        project: host.project,
+        volume: host.volume,
+        chapterName: host.chapterName,
+        chapterNum: host.chapterNum,
+        wordCount: count,
     });
+    const existing = host.statusBar.firstElementChild;
+    if (existing) {
+        existing.setText(line);
+    } else {
+        host.statusBar.createSpan({ text: line });
+    }
     host.wordCountDisplay?.setText(String(count));
     if (host.wordGoalDisplay) {
         const progress = computeWordGoalProgress(count, host.wordGoal);

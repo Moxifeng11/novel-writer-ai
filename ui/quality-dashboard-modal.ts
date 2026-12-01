@@ -451,30 +451,35 @@ export class QualityDashboardModal extends Modal {
             const confirmBtn = row.createEl('button', { text: '确认写入', cls: 'nw-btn nw-btn-primary' });
             const ignoreBtn = row.createEl('button', { text: '忽略', cls: 'nw-btn nw-btn-secondary' });
 
-            confirmBtn.onclick = async () => {
+            // 每行独立按钮：await 期间不禁用会让用户重复点击同一行/连点其它行，
+            // 写库与索引落盘交错，出现重复写入或「已确认却仍在列表」。
+            let busy = false;
+            const run = async (action: 'confirm' | 'ignore'): Promise<void> => {
+                if (busy) return;
+                busy = true;
+                confirmBtn.disabled = true;
+                ignoreBtn.disabled = true;
                 try {
-                    await factIndex.confirm(fact.id);
+                    if (action === 'confirm') await factIndex.confirm(fact.id);
+                    else await factIndex.ignore(fact.id);
                     row.remove();
                     if (factIndex.listPending().length === 0) {
                         panel.empty();
                         panel.createEl('p', { text: '✅ 全部事实已处理' });
                     }
                 } catch (e) {
-                    showErrorNotice(e instanceof Error ? e.message : String(e), { title: resolveUiMessage(uiMessage('engineMsg.quality.factWriteFailed', 'Failed to write fact')), timeout: 8000 });
+                    const title = action === 'confirm'
+                        ? resolveUiMessage(uiMessage('engineMsg.quality.factWriteFailed', 'Failed to write fact'))
+                        : resolveUiMessage(uiMessage('engineMsg.quality.factStateSaveFailed', 'Failed to save fact state'));
+                    showErrorNotice(e instanceof Error ? e.message : String(e), { title, timeout: 8000 });
+                    // 失败后恢复可重试（行还在列表里）
+                    busy = false;
+                    confirmBtn.disabled = false;
+                    ignoreBtn.disabled = false;
                 }
             };
-            ignoreBtn.onclick = async () => {
-                try {
-                    await factIndex.ignore(fact.id);
-                    row.remove();
-                    if (factIndex.listPending().length === 0) {
-                        panel.empty();
-                        panel.createEl('p', { text: '✅ 全部事实已处理' });
-                    }
-                } catch (e) {
-                    showErrorNotice(e instanceof Error ? e.message : String(e), { title: resolveUiMessage(uiMessage('engineMsg.quality.factStateSaveFailed', 'Failed to save fact state')), timeout: 8000 });
-                }
-            };
+            confirmBtn.onclick = () => { void run('confirm'); };
+            ignoreBtn.onclick = () => { void run('ignore'); };
         }
     }
 

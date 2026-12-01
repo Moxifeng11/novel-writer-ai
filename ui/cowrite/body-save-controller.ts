@@ -114,6 +114,12 @@ export class BodySaveController {
      * 规则：磁盘正文既不是本视图上次写的、也不是当前要写的 → 判定外部修改，拒绝覆盖。
      */
     private lastWritten = new Map<string, string>();
+    /**
+     * 每个正文路径「本视图写入后磁盘的 mtime+size」。外部覆盖检测先用它做
+     * 廉价判定：mtime/size 与写入后一致即说明文件没被别的入口改过，直接跳过
+     * 整章读取；只有确实变了才读内容做精确比较（自动保存每次省一次整章 I/O）。
+     */
+    private lastWrittenStat = new Map<string, { mtime: number; size: number }>();
     /** 已提示过冲突的路径，避免自动保存反复弹窗 */
     private conflictNotified = new Set<string>();
     /**
@@ -137,6 +143,7 @@ export class BodySaveController {
      */
     rememberBaseline(identity: ChapterSaveIdentity, body: string): void {
         this.lastWritten.set(identity.bodyPath, body);
+        this.lastWrittenStat.delete(identity.bodyPath);
         this.conflictNotified.delete(identity.bodyPath);
     }
 
@@ -268,6 +275,18 @@ export class BodySaveController {
                 writingMode: "co-writer",
             }), SAVE_TIMEOUT_MS, t('cowrite.save.labelSaveBody'));
             this.lastWritten.set(identity.bodyPath, body);
+            // 记下写入后的 mtime/size，供下一次保存走快路径（避免重复读整章）
+            // 测试宿主/极简替身可能没有 app.vault.adapter：缺失时跳过 stat 快路径，
+            // 下次保存退回整章读取（行为与旧实现一致）。
+            const adapter = this.host.app?.vault?.adapter;
+            const writtenStat = adapter && typeof adapter.stat === 'function'
+                ? await adapter.stat(identity.bodyPath).catch(() => null)
+                : null;
+            if (writtenStat) {
+                this.lastWrittenStat.set(identity.bodyPath, { mtime: writtenStat.mtime, size: writtenStat.size });
+            } else {
+                this.lastWrittenStat.delete(identity.bodyPath);
+            }
             this.conflictNotified.delete(identity.bodyPath);
             this.lastFailureValue = null;
             this.trail.push({ event: 'ok', bodyLen: body.length });
@@ -314,6 +333,13 @@ export class BodySaveController {
         try {
             const adapter = this.host.app.vault.adapter;
             if (!(await adapter.exists(bodyPath))) return false;
+            // 快路径：文件大小与 mtime 都等于「本视图上次写入后」的快照 →
+            // 没有任何外部写入，无需读整章（自动保存每次省一次全文 I/O）。
+            const knownStat = this.lastWrittenStat.get(bodyPath);
+            if (knownStat && typeof adapter.stat === 'function') {
+                const stat = await adapter.stat(bodyPath).catch(() => null);
+                if (stat && stat.mtime === knownStat.mtime && stat.size === knownStat.size) return false;
+            }
             const raw = await adapter.read(bodyPath);
             const diskBody = stripBodyForCompare(raw);
             if (diskBody === stripBodyForCompare(baseline)) return false;

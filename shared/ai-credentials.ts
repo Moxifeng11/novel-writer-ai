@@ -10,6 +10,7 @@
  */
 
 import { resolveProviderSourceType } from './model-source';
+import { normalizeEndpointKey } from './endpoint-key';
 import { isStoredCiphertext } from './secret-value';
 
 /**
@@ -50,7 +51,11 @@ export function resolveProviderApiKey(
 ): string {
     const trimmed = (endpoint || '').trim();
     if (!settings || !trimmed) return '';
-    const provider = settings.customProviders?.find(p => (p.endpoint || '').trim() === trimmed);
+    // 与覆盖表/渠道匹配同源做归一化：用户把渠道存成 `…/v1`、调用传 `…/v1/chat/completions`
+    // 时，旧实现的严格字符串相等会查不到 providerKeys，表现为「配了密钥却报未配置」。
+    const target = normalizeEndpointKey(trimmed);
+    const provider = settings.customProviders?.find(p => normalizeEndpointKey(p.endpoint) === target)
+        ?? settings.customProviders?.find(p => (p.endpoint || '').trim() === trimmed);
     const providerKey = provider?.id ? settings.providerKeys?.[provider.id] : undefined;
     return (providerKey || '').trim();
 }
@@ -79,8 +84,9 @@ export function resolveRequestApiKey(
     const target = String(endpoint || '').trim();
     const current = String(settings?.apiEndpoint || '').trim();
     const providerKey = resolveProviderApiKey(settings, target);
-    const normalize = (value: string): string => value.replace(/\/+$/, '').toLowerCase();
-    const sameEndpoint = !!current && !!target && normalize(current) === normalize(target);
+    // 与 provider 匹配/覆盖表同一口径（normalizeEndpointKey）：只去掉尾斜杠会让
+    // `…/v1` 与 `…/v1/chat/completions` 被判成两个端点，从而误进 fail-closed 分支。
+    const sameEndpoint = !!current && !!target && normalizeEndpointKey(current) === normalizeEndpointKey(target);
     if (!sameEndpoint) {
         // 另一端点：显式空串必须保持空（fail-closed），未指定则只认该供应商自己的 Key。
         return explicit !== undefined ? explicit : providerKey;

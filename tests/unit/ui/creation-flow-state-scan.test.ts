@@ -5,8 +5,9 @@
  * collectCreationFlowState 单次采集含 3 次整库遍历：
  * hasExportArtifact 的 getFiles() + getChaptersForProject 的 getFiles()/getAllLoadedFiles()；
  * 短篇/剧本的 listModeUnits 还会 own + legacy 各扫一次。
- * 本轮收敛为「导出目录局部遍历 + own/legacy 共用一次扫描」，用 fake vault 计数锁定
- * 「长篇 2、短篇/剧本 1」的上限，同时锁定导出判定四种语义不变。
+ * 第 157 轮 P3：getChaptersForProject 改为目录局部遍历后，长篇也降为 0 次全库扫描；
+ * 短篇/剧本的 listModeUnits 仍会全库取一次文件快照（入口未传 files）。
+ * 本文件因此锁定「长篇 0、短篇/剧本 1」的当前上限，同时锁定导出判定四种语义不变。
  */
 import { describe, expect, it } from 'vitest';
 import { App } from '../../__mocks__/obsidian';
@@ -50,16 +51,18 @@ async function makeApp(): Promise<App> {
 }
 
 describe('collectCreationFlowState — 整库遍历预算', () => {
-    it('长篇单次采集只做 2 次整库遍历（章节统计），导出检查走目录局部遍历', async () => {
+    it('长篇单次采集 0 次整库遍历（章节与导出都走目录局部遍历）', async () => {
         const app = await makeApp();
         app.vault._seedFile(LONG_META_PATH, LONG_META);
         app.vault._seedFile('长篇小说/示例/03-大纲与章节/正文/第1卷/第1章_正文.md', '# 第1章\n正文');
         await app.vault.createFolder('长篇小说/示例/05-导出');
 
         const scans = trackVaultScans(app);
-        await collectCreationFlowState(app as never, '长篇小说/示例', { mode: 'long' });
+        const state = await collectCreationFlowState(app as never, '长篇小说/示例', { mode: 'long' });
 
-        expect(scans()).toBe(2);
+        expect(scans()).toBe(0);
+        // 目录局部遍历不能把章节数扫丢
+        expect(state.facts.unitTotal).toBe(1);
     });
 
     it('短篇新结构单次采集只做 1 次整库遍历（own 与 legacy 共用扫描）', async () => {

@@ -80,7 +80,7 @@
 | R-C2 | `any` 只能减少不能增加；新增需显式理由 | 门禁 `check:any` | 类型逃逸 |
 | R-C3 | 公开导出必须有 JSDoc（含 `@example` 的公共入口） | 门禁 `check:jsdoc` | 接口不可发现 |
 | R-C4 | catch 块不得静默吞错：要么处理、要么 `// silent-ok: 理由` 显式豁免 | 门禁 `check:silent-failures` | 故障不可见 |
-| R-C5 | 热路径（`getFiles`/全库遍历等）不得在每次调用重复全扫描 | 门禁 `check:hotpaths` | 卡顿 |
+| R-C5 | 热路径（`getFiles`/全库遍历等）不得在每次调用重复全扫描；清单外全库扫描走 `.hotpath-scan-baseline.json` 棘轮（只许下降） | 门禁 `check:hotpaths` | 卡顿 |
 | R-C6 | 不新增工具类/巨型文件；超限需拆分 | 门禁 `check:utility` | 维护成本 |
 | R-C7 | 大视图（>200 行逻辑）必须有对应测试导入 | 门禁 `check:view-tests` | 回归无保护 |
 

@@ -97,4 +97,23 @@ describe('resolveRequestApiKey — 凭据必须跟随端点', () => {
     it('显式非空 Key 始终优先', () => {
         expect(resolveRequestApiKey(settings, B.endpoint, 'sk-explicit')).toBe('sk-explicit');
     });
+
+    it('端点写法不同（base/full URL）仍按同一端点处理，不走 fail-closed', () => {
+        // 当前渠道存 `…/v1`，调用方传 `…/v1/chat/completions`
+        expect(resolveRequestApiKey(settings, `${A.endpoint}/chat/completions`)).toBe('sk-a');
+        // 反过来：当前存完整 URL，调用传 base
+        expect(resolveRequestApiKey({ ...settings, apiEndpoint: `${A.endpoint}/chat/completions` }, A.endpoint))
+            .toBe('sk-a');
+    });
+
+    it('渠道 endpoint 与请求 endpoint 写法不同也能取到该渠道 Key', () => {
+        const verbose = { ...B, endpoint: `${B.endpoint}/chat/completions` };
+        const s2 = {
+            apiKey: 'sk-a',
+            apiEndpoint: A.endpoint,
+            providerKeys: { a: 'sk-a', b: 'sk-b' },
+            customProviders: [A, verbose],
+        };
+        expect(resolveRequestApiKey(s2, B.endpoint)).toBe('sk-b');
+    });
 });

@@ -151,6 +151,31 @@ describe('VaultFactWriter — 并发与幂等', () => {
         expect(content).toContain('成为剑修');
     });
 
+    it('confirm 落索引失败会撤销正式库写入（重试不产生重复小节）', async () => {
+        const fs = new MockFileSystem();
+        const storage = new VaultFactStorage(fs, INDEX_PATH);
+        const writer = new VaultFactWriter(fs, PROJECT);
+        const mgr = new FactIndexManager(storage, writer);
+        const fact = makeFact({ content: '左臂受伤' });
+        await mgr.enqueue([fact]);
+
+        // 模拟索引落盘失败
+        const originalSave = storage.save.bind(storage);
+        storage.save = async () => { throw new Error('EACCES'); };
+        await expect(mgr.confirm(fact.id)).rejects.toThrow('EACCES');
+        storage.save = originalSave;
+
+        // 正式库里不应留下这条事实
+        const path = `${PROJECT}/01-世界架构/人物/林晚.md`;
+        const afterFail = (await fs.exists(path)) ? await fs.read(path) : '';
+        expect(afterFail).not.toContain('左臂受伤');
+
+        // 重试成功后只出现一次
+        await mgr.confirm(fact.id);
+        const content = await fs.read(path);
+        expect(content.match(/左臂受伤/g)?.length).toBe(1);
+    });
+
     it('重复确认同一事实不会重复追加（persist 失败重试幂等）', async () => {
         const fs = new MockFileSystem();
         const writer = new VaultFactWriter(fs, PROJECT);

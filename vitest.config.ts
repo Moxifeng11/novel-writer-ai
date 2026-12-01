@@ -38,6 +38,9 @@ export default defineConfig({
                 // 纯类型声明文件（零运行时代码，无可覆盖语句）：
                 'ui/full-writer/wizard-view-access.ts',
                 'domains/kernel/tool-catalog-types.ts',
+                // 测试替身（2026-12-01）：MockFileSystem 只在测试里使用，
+                // 计入覆盖率会把「替身没被走到」算成「生产代码缺测试」。
+                'shared/file-system-port.mock.ts',
             ],
             // 阈值按域分别设定（FR-E-05）。
             // 2026-11-03：Vitest 1.6 → 4.1 后 @vitest/coverage-v8 改用 AST-aware

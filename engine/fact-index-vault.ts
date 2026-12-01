@@ -108,6 +108,52 @@ export class VaultFactWriter implements FactWriter {
     }
 
     /**
+     * 撤销一次已写入的事实（confirm 落盘失败时补偿）。
+     *
+     * confirm 的顺序是「先写正式库、再落索引」：索引写入失败时若不撤销，
+     * 用户重试会把同一小节再追加一遍，库里出现重复的「已确认事实」。
+     *
+     * @param fact - 要撤销的事实
+     * @returns 是否真的移除了内容（未找到视为已撤销）
+     */
+    async removeFact(fact: PendingFact): Promise<boolean> {
+        const path = this.targetPath(fact);
+        return withWriteLock(path, async (): Promise<boolean> => {
+            if (!(await this.fs.exists(path))) return false;
+            const existing = await this.fs.read(path);
+            const next = this.stripSection(existing ?? '', fact);
+            if (next === existing) return false;
+            await this.fs.write(path, next);
+            return true;
+        });
+    }
+
+    /**
+     * 移除某条事实对应的「已确认事实」小节。
+     *
+     * @param content - 文件现有内容
+     * @param fact - 事实
+     * @returns 移除后的内容（未命中返回原文）
+     */
+    private stripSection(content: string, fact: PendingFact): string {
+        const heading = `## 已确认事实：${fact.name}`;
+        const valueLine = `- 内容：${fact.content}`;
+        let from = content.indexOf(heading);
+        while (from >= 0) {
+            const next = content.indexOf('## 已确认事实：', from + heading.length);
+            const end = next < 0 ? content.length : next;
+            const block = content.slice(from, end);
+            if (block.includes(valueLine)) {
+                // 连同上方的空行一起删掉，避免文件尾部累积空行
+                const before = content.slice(0, from).replace(/\n+$/, '\n');
+                return `${before}${content.slice(end)}`;
+            }
+            from = next;
+        }
+        return content;
+    }
+
+    /**
      * 正式库里是否已存在同一条事实（幂等重试用）。
      *
      * @param content - 目标文件现有内容

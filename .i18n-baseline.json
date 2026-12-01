@@ -145,7 +145,7 @@
     "ui/prompt-import-preview-modal.ts": 19,
     "ui/prompt-manager-logic.ts": 5,
     "ui/protect-yuan-modal.ts": 12,
-    "ui/quality-dashboard-modal.ts": 33,
+    "ui/quality-dashboard-modal.ts": 32,
     "ui/quality-loop-modal.ts": 53,
     "ui/rebuild-chapters-modal.ts": 39,
     "ui/refill-modal.ts": 60,
@@ -203,7 +203,7 @@
     "ui/writing-style-paths.ts": 5,
     "ui/writing-style-presets.ts": 33
   },
-  "total": 4998,
+  "total": 4997,
   "updatedAt": "2026-12-01",
   "note": ""
 }

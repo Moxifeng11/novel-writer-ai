@@ -575,7 +575,9 @@ ${fmRaw}
         if (!project || !chapterName) return { ok: true };
         try {
             const service = new ChapterVersionService(this.app, new FileTxService(this.app));
-            await service.saveVersion(project, 'chapter', chapterName, req.path, await this.getFS().read(req.path), {
+            // 直接用刚读到的旧稿做备份：调用点已经为了保留 frontmatter 读过整章，
+            // 这里再 read 一次等于每次保存多一次整章 I/O（协同自动保存会放大约 2 倍读盘）。
+            await service.saveVersion(project, 'chapter', chapterName, req.path, oldRaw, {
                 type: 'manual',
                 note: `覆盖前自动备份（${req.writingMode}）`,
             });

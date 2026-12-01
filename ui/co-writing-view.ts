@@ -114,7 +114,7 @@ import {
 } from '@/ui/co-writing/chapter-context';
 import { renderGhostSuggestion, resolveGhostTrigger } from '@/ui/co-writing/ghost-association';
 import { canColdStart, renderBriefPanel, updateStartButtonState } from '@/ui/co-writing/brief-panel';
-import { renderStatusBar, updateSaveStateDisplay } from '@/ui/co-writing/dashboard-status';
+import { computeWordGoalProgress, renderStatusBar, updateSaveStateDisplay } from '@/ui/co-writing/dashboard-status';
 import {
     adjustReferenceWeight,
     setPrimaryReference,
@@ -725,7 +725,9 @@ export class CoWritingView extends ItemView {
     this.pushHistorySnapshot(true);
     this.syncHighlightSoon();
     this.refreshCursorInfo();
-    this.refreshStatusBar();
+    // 状态栏已在 updateControlState('loaded') 刷过；这里只需重绘依赖 wordGoal 的目标区，
+    // 旧实现又调一次 refreshStatusBar()，同一流程整栏重建两次。
+    this.refreshWordGoalDisplay();
     this.updateMarkdownStatus();
     void this.resolveEditorContract().then(() => this.updateMarkdownStatus());
     // initEngine 之前 facade 仍是上一章的会话：用旧 metrics 会先渲染一遍旧章完成度
@@ -3255,6 +3257,21 @@ ${text}`;
     });
     // E-02：章节流转渲染到独立槽位，且仅在章节变化时重建
     this.renderChapterNavInto();
+  }
+
+  /**
+   * 只刷新字数目标区（切章后 loadChapterWordGoal 会更新目标值）。
+   *
+   * 状态栏正文行由 refreshStatusBar 负责；这里不重建整栏，
+   * 避免切章流程里同一状态栏被连续 empty() 两次。
+   */
+  private refreshWordGoalDisplay() {
+    const display = this.wordGoalDisplay;
+    if (!display) return;
+    const count = (this.rightEditor?.value || '').trim().length;
+    const goal = (this.chapterWordGoal?.goal ?? this.facade.settings.defaultWordCount) || 3000;
+    const sourceTag = this.chapterWordGoal ? `（${describeWordGoalSource(this.chapterWordGoal.source)}）` : '';
+    display.setText(t('cowrite.dash.goalProgress', { goal, source: sourceTag, progress: computeWordGoalProgress(count, goal) }));
   }
 
   /**

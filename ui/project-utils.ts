@@ -11,7 +11,8 @@ import { App, TFile, TFolder, Notice } from 'obsidian';
 import { showErrorNotice, showSuccessNotice, showWarningNotice } from './components/notice-helpers';
 import { readTitle, CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
 import { ensureWritingStyleFolder, findWritingStyleFile, getWritingStyleWritePath } from './writing-style-paths';
-import { readProjectMeta } from '@/shared/paths';
+import { readProjectMeta, SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT } from '@/shared/paths';
+import { listFolderFiles } from '@/shared/vault-tree';
 import { isWrittenOrSettledStatus } from '@/shared/chapter-status';
 import { readMergedVolumeOutline, extractVolumeFromPath } from '@/utils/helpers';
 import { RE_VOLUME_RANGE, FIELD_TOTAL_WORDS, FIELD_TOTAL_CHAPTERS } from '@/shared/format-constants';
@@ -284,17 +285,52 @@ function buildChapterEntries(app: App, project: string, files: TFile[], folders:
 /**
  * 获取项目所有章节列表（正文 ∪ 步骤结果骨架目录），含标题、状态、卷信息
  *
+ * 2026-12-01（P3）：改为目录局部遍历。旧实现每次调用都
+ * `app.vault.getFiles()` + `getAllLoadedFiles()` 各扫一遍全库，
+ * 流程面板/标题栏/协同导航每次刷新都要付 O(全库) 固定开销；
+ * 这里只读 `项目/03-大纲与章节/{正文,步骤结果}` 两棵子树。
+ *
  * @param app - Obsidian 应用实例
  * @param project - 项目（路径或对象）
  * @returns 结果数组
  */
 export function getChaptersForProject(app: App, project: string): ChapterListEntry[] {
-    return buildChapterEntries(
-        app,
-        project,
-        app.vault.getFiles(),
-        app.vault.getAllLoadedFiles().filter((f): f is TFolder => f instanceof TFolder),
-    );
+    const bodyRoot = `${project}/${SUBDIR_BODY_ROOT}`;
+    const stepRoot = `${project}/${SUBDIR_STEP_ROOT}`;
+    const files = [
+        ...listFolderFiles<TFile>(app.vault, bodyRoot, { recursive: true }),
+        ...listFolderFiles<TFile>(app.vault, stepRoot, { recursive: true, extensions: [] }),
+    ];
+    const folders = collectFolders(app, stepRoot);
+    return buildChapterEntries(app, project, files, folders);
+}
+
+/**
+ * Collect subfolders of a directory tree (hidden dirs skipped).
+ *
+ * `listFolderFiles` yields files only; skeleton chapters are folders with no body yet,
+ * so they need a separate folder walk. Still a local walk, not a vault-wide scan.
+ *
+ * @param app - Obsidian app
+ * @param folderPath - root folder
+ * @returns folder list
+ */
+function collectFolders(app: App, folderPath: string): TFolder[] {
+    const out: TFolder[] = [];
+    const root = app.vault.getAbstractFileByPath(folderPath);
+    if (!(root instanceof TFolder)) return out;
+    const stack: TFolder[] = [root];
+    while (stack.length > 0) {
+        const current = stack.pop();
+        if (!current) continue;
+        for (const child of current.children) {
+            if (!(child instanceof TFolder)) continue;
+            if (child.name.startsWith('.')) continue;
+            out.push(child);
+            stack.push(child);
+        }
+    }
+    return out;
 }
 
 /**

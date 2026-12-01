@@ -57,6 +57,13 @@ export interface FactStoragePort {
 /** 写正式库端口（确认时调用；世界观 / 人物库写入由调用方实现） */
 export interface FactWriter {
     writeFact(fact: PendingFact): Promise<void>;
+    /**
+     * 撤销一次已写入的事实（可选）。
+     *
+     * confirm 是「先写正式库、再落索引」的两步操作：索引落盘失败时，
+     * 实现方提供本方法即可补偿掉正式库里已追加的小节，避免用户重试后重复。
+     */
+    removeFact?(fact: PendingFact): Promise<boolean>;
 }
 
 /**
@@ -206,6 +213,13 @@ export class FactIndexManager {
             } catch (e) {
                 this.confirmed.pop();
                 this.pending.splice(idx, 0, fact);
+                // 补偿：索引没落盘，正式库里刚追加的小节也要撤销，
+                // 否则用户重试会再次追加同一小节（重复的「已确认事实」）。
+                if (this.writer.removeFact) {
+                    try { // silent-ok: 补偿失败只降级为「可能重复一条事实」，不能掩盖原始 persist 错误
+                        await this.writer.removeFact(fact);
+                    } catch { /* silent-ok: 同上 */ }
+                }
                 throw e;
             }
             return true;

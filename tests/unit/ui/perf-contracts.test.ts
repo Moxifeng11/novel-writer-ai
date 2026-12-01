@@ -96,10 +96,12 @@ describe('P2-4 流程面板/agent-port 复用章节', () => {
         expect(src).toContain('longChapters: mode === \'long\' ? chapters : undefined');
     });
 
-    it('流程面板有短 TTL 章节缓存并传入 longChapters', () => {
+    it('流程面板按 vault 事件失效章节缓存（不再用 TTL 定时重扫）并传入 longChapters', () => {
         const src = read('ui/full-writer/flow-panel-controller.ts');
-        expect(src).toContain('now - cached.at < 2000');
+        // 第 157 轮：TTL 换成事件驱动失效——没有 vault 事件时不重扫，有事件时立刻失效
+        expect(src).not.toContain('cached.at <');
+        expect(src).toContain('this.chapterCache = null;');
         expect(src).toContain('longChapters,');
-        expect(src).toContain('this.chapterCache = null');
+        expect(src).toContain('onChange');
     });
 });

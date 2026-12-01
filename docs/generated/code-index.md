@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 365 | 149764 | 1979 | 1546 | 78% |
+| `engine/` | 365 | 149826 | 1979 | 1546 | 78% |
 | `services/` | 66 | 20131 | 298 | 206 | 69% |
-| `shared/` | 291 | 59647 | 2509 | 1916 | 76% |
+| `shared/` | 292 | 59669 | 2509 | 1916 | 76% |
 | `core/` | 7 | 3532 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 315 | 116832 | 1208 | 959 | 79% |
+| `ui/` | 315 | 116930 | 1208 | 959 | 79% |
 
 ## 文件清单
 
@@ -90,7 +90,7 @@
 | `engine/bases-generator.ts` | 325 | 9 | 7 |
 | `engine/batch-import-manager.ts` | 907 | 9 | 9 |
 | `engine/beat-verifier.ts` | 70 | 3 | 1 |
-| `engine/body-writer.ts` | 768 | 10 | 10 |
+| `engine/body-writer.ts` | 770 | 10 | 10 |
 | `engine/cache/index.ts` | 17 | 2 | 0 |
 | `engine/canon-vector-indexer.ts` | 156 | 9 | 6 |
 | `engine/chapter-brief.ts` | 343 | 9 | 6 |
@@ -196,8 +196,8 @@
 | `engine/export/epub-builder.ts` | 420 | 7 | 7 |
 | `engine/export/manuscript-compiler.ts` | 288 | 12 | 12 |
 | `engine/export/zip-writer.ts` | 157 | 4 | 4 |
-| `engine/fact-index-manager.ts` | 247 | 9 | 2 |
-| `engine/fact-index-vault.ts` | 152 | 3 | 2 |
+| `engine/fact-index-manager.ts` | 261 | 9 | 2 |
+| `engine/fact-index-vault.ts` | 198 | 3 | 2 |
 | `engine/fingerprint-extractor.ts` | 599 | 5 | 5 |
 | `engine/fingerprint-stats.ts` | 127 | 4 | 4 |
 | `engine/foreshadow-config-manager.ts` | 310 | 2 | 1 |
@@ -473,7 +473,7 @@
 | `shared/abortable.ts` | 40 | 1 | 1 |
 | `shared/action-contract.ts` | 311 | 14 | 13 |
 | `shared/adaptive-debounce-manager.ts` | 315 | 2 | 2 |
-| `shared/ai-credentials.ts` | 130 | 5 | 5 |
+| `shared/ai-credentials.ts` | 136 | 5 | 5 |
 | `shared/ai-task-profile.ts` | 133 | 5 | 3 |
 | `shared/annotation-marker.ts` | 130 | 5 | 4 |
 | `shared/api-error-display.ts` | 116 | 4 | 4 |
@@ -560,7 +560,8 @@
 | `shared/file-mention.ts` | 211 | 10 | 10 |
 | `shared/file-path-guard.ts` | 251 | 12 | 12 |
 | `shared/file-removal.ts` | 45 | 4 | 2 |
-| `shared/file-system-port.ts` | 798 | 8 | 8 |
+| `shared/file-system-port.mock.ts` | 240 | 1 | 1 |
+| `shared/file-system-port.ts` | 574 | 7 | 7 |
 | `shared/file-tx-model.ts` | 138 | 12 | 7 |
 | `shared/first-run-guide.ts` | 43 | 2 | 1 |
 | `shared/foreshadow-config.ts` | 112 | 4 | 4 |
@@ -780,14 +781,14 @@
 | `ui/chapter-version-modal.ts` | 549 | 2 | 2 |
 | `ui/character-recognition-modal.ts` | 282 | 1 | 1 |
 | `ui/co-write/logic-check-format.ts` | 92 | 6 | 4 |
-| `ui/co-writing-view.ts` | 4009 | 3 | 2 |
+| `ui/co-writing-view.ts` | 4026 | 3 | 2 |
 | `ui/co-writing/asset-status.ts` | 167 | 7 | 5 |
 | `ui/co-writing/brief-panel.ts` | 248 | 9 | 8 |
 | `ui/co-writing/chapter-context.ts` | 273 | 15 | 11 |
 | `ui/co-writing/chapter-match.ts` | 164 | 3 | 3 |
 | `ui/co-writing/chapter-nav.ts` | 156 | 6 | 3 |
 | `ui/co-writing/control-panel.ts` | 402 | 14 | 8 |
-| `ui/co-writing/dashboard-status.ts` | 142 | 6 | 5 |
+| `ui/co-writing/dashboard-status.ts` | 148 | 6 | 5 |
 | `ui/co-writing/editor-aux.ts` | 169 | 5 | 3 |
 | `ui/co-writing/editor-display.ts` | 128 | 10 | 6 |
 | `ui/co-writing/editor-shortcuts.ts` | 89 | 4 | 2 |
@@ -844,7 +845,7 @@
 | `ui/context-injector-modal.ts` | 210 | 1 | 1 |
 | `ui/context-metrics-modal.ts` | 82 | 1 | 1 |
 | `ui/continue-chapters-modal.ts` | 625 | 1 | 1 |
-| `ui/cowrite/body-save-controller.ts` | 369 | 6 | 3 |
+| `ui/cowrite/body-save-controller.ts` | 395 | 6 | 3 |
 | `ui/cowrite/cowrite-mappers.ts` | 111 | 6 | 6 |
 | `ui/cowrite/history-modal.ts` | 56 | 1 | 1 |
 | `ui/cowrite/insert-range.ts` | 86 | 4 | 4 |
@@ -886,7 +887,7 @@
 | `ui/full-writer/execution-panels.ts` | 392 | 4 | 4 |
 | `ui/full-writer/execution-run-store.ts` | 280 | 5 | 5 |
 | `ui/full-writer/fanfic-settings-utils.ts` | 305 | 13 | 13 |
-| `ui/full-writer/flow-panel-controller.ts` | 352 | 3 | 3 |
+| `ui/full-writer/flow-panel-controller.ts` | 360 | 3 | 3 |
 | `ui/full-writer/flow-tab.ts` | 59 | 3 | 3 |
 | `ui/full-writer/full-writer-store.ts` | 401 | 5 | 5 |
 | `ui/full-writer/full-writer-utils.ts` | 116 | 6 | 6 |
@@ -965,12 +966,12 @@
 | `ui/pre-research-modal.ts` | 738 | 2 | 2 |
 | `ui/project-health-modal.ts` | 304 | 1 | 1 |
 | `ui/project-side-panel-view.ts` | 549 | 5 | 5 |
-| `ui/project-utils.ts` | 380 | 11 | 10 |
+| `ui/project-utils.ts` | 416 | 11 | 10 |
 | `ui/prompt-import-preview-modal.ts` | 135 | 2 | 1 |
 | `ui/prompt-manager-logic.ts` | 76 | 4 | 3 |
 | `ui/prompt-manager-settings.ts` | 1361 | 1 | 1 |
 | `ui/protect-yuan-modal.ts` | 88 | 1 | 1 |
-| `ui/quality-dashboard-modal.ts` | 516 | 2 | 2 |
+| `ui/quality-dashboard-modal.ts` | 521 | 2 | 2 |
 | `ui/quality-loop-modal.ts` | 411 | 1 | 1 |
 | `ui/rebuild-chapters-modal.ts` | 391 | 1 | 1 |
 | `ui/refill-modal.ts` | 668 | 1 | 1 |

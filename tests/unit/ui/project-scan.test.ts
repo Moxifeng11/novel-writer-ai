@@ -62,15 +62,16 @@ describe('scanProjectChapters — 多项目一次扫描', () => {
         }
     });
 
-    it('全库遍历轮次与项目数无关（旧路径为每个项目各遍历一次）', async () => {
+    it('逐项目查询已不再全库扫描；批量扫描仍只做一轮', async () => {
         const app = new App();
         await seedLargeVault(app);
 
         const spy = vi.spyOn(app.vault, 'getFiles');
 
-        // 旧路径：每个项目各调一次 getChaptersForProject
+        // 第 157 轮 P3：getChaptersForProject 改为目录局部遍历后不再碰全库
         for (const project of PROJECTS) getChaptersForProject(app, project);
         const legacyCalls = spy.mock.calls.length;
+        expect(legacyCalls).toBe(0);
 
         spy.mockClear();
         scanProjectChapters(app, PROJECTS);
@@ -78,7 +79,6 @@ describe('scanProjectChapters — 多项目一次扫描', () => {
 
         // mock 的 getAllLoadedFiles 内部也会调一次 getFiles，故单轮 = 2 次
         expect(batchCalls).toBe(2);
-        expect(legacyCalls).toBe(PROJECTS.length * 2);
         spy.mockRestore();
     });
 
