@@ -63,4 +63,23 @@ describe('relationship-change-queue — 追加/读取/消费', () => {
         expect(consumed).toHaveLength(1);
         expect(await loadPendingRelationshipChanges(app, PROJECT)).toHaveLength(0);
     });
+
+    it('消费与追加并发：不吞掉新追加的变更', async () => {
+        const app = new App();
+        await appendRelationshipChanges(app, PROJECT, '第1章', [
+            { charA: '林惊鸿', charB: '苏雪', dimension: 'trust' as const, delta: 3, reason: '并肩作战' },
+        ]);
+
+        // 消费与追加同时发起：读取-清空必须在同一把锁内，否则新追加会被一并清掉
+        const [, appended] = await Promise.all([
+            consumePendingRelationshipChanges(app, PROJECT),
+            appendRelationshipChanges(app, PROJECT, '第2章', [
+                { charA: '林惊鸿', charB: '苏雪', dimension: 'dependence' as const, delta: 2, reason: '依赖加深' },
+            ]),
+        ]);
+
+        expect(appended).toBe(1);
+        const remaining = await loadPendingRelationshipChanges(app, PROJECT);
+        expect(remaining.some(item => item.chapter === '第2章')).toBe(true);
+    });
 });

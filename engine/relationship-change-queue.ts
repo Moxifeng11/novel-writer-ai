@@ -133,13 +133,15 @@ export async function loadPendingRelationshipChanges(app: App, project: string):
  */
 export async function consumePendingRelationshipChanges(app: App, project: string): Promise<PendingRelationshipChange[]> {
     const path = pjRelationChangeQueue(project);
-    const changes = await loadPendingRelationshipChanges(app, project);
-    if (changes.length === 0) return [];
     const fs = new ObsidianFileSystem(app);
-    await withWriteLock(path, async () => {
+    // 读取与清空必须在同一把锁内：旧实现先在锁外 load、再在锁内清空，
+    // 这中间 appendRelationshipChanges 追加的新变更会被一并清掉（静默丢失）。
+    return withWriteLock(path, async (): Promise<PendingRelationshipChange[]> => {
+        const changes = await loadPendingRelationshipChanges(app, project);
+        if (changes.length === 0) return [];
         await fs.write(path, HEADER);
+        return changes;
     });
-    return changes;
 }
 
 /**

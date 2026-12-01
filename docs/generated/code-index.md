@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 365 | 149714 | 1978 | 1545 | 78% |
+| `engine/` | 365 | 149716 | 1978 | 1545 | 78% |
 | `services/` | 66 | 20097 | 298 | 206 | 69% |
 | `shared/` | 290 | 59516 | 2505 | 1913 | 76% |
 | `core/` | 7 | 3532 | 35 | 20 | 57% |
@@ -303,7 +303,7 @@
 | `engine/quality/rewrite-suggestion-engine.ts` | 626 | 2 | 2 |
 | `engine/quality/rewrite-types.ts` | 235 | 13 | 13 |
 | `engine/rag/retrieval-service.ts` | 298 | 6 | 6 |
-| `engine/relationship-change-queue.ts` | 234 | 7 | 6 |
+| `engine/relationship-change-queue.ts` | 236 | 7 | 6 |
 | `engine/relationship-engine.ts` | 469 | 12 | 7 |
 | `engine/repository/base-markdown-repository.ts` | 461 | 1 | 1 |
 | `engine/repository/chapter-repository.ts` | 275 | 1 | 1 |
