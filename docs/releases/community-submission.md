@@ -1,6 +1,6 @@
 # 上架 Obsidian 社区插件目录
 
-> 最新已上架 4.97.5（2026-11-25 三项全绿，可安装）；4.98.0 已于 2026-12-02 发布，目录复审扫描已排队 · 维护：ZCode（2026-11-25 起接手）
+> 最新已上架 **4.98.0**（2026-12-02 三项全绿，可安装）· 维护：ZCode（2026-11-25 起接手）
 
 ## 〇、4.98.0 发版与目录复审（2026-12-02）
 
@@ -8,7 +8,18 @@
 - 本地门禁：`preflight:release` **EXIT 0**（1101 个测试文件、11274 通过 + 3 跳过；覆盖率 `ui` 28.01%、`ui/views` 42.85%，均高于基线）。生产冒烟：非 AI 路径 4 步通过、0 失败、1 跳过；真实 AI 冒烟受主 vault 会话口令锁定阻塞，改用显式无效密钥验证端点与 401 映射（2163ms / 553ms），未做真实内容生成。
 - tag `4.98.0` == `manifest.version`，Release workflow **success**（run 46739281401）；资产：`main.js` 6,555,348（SHA256 `BDB86B86…18D4F`）、`styles.css` 830,899（SHA256 `BE204C67…F650E`）、`manifest.json` 467、`versions.json` 2,019、zip 2,603,467、`SHA256SUMS.txt` 595。
 - `npm run check:release:remote` 通过：四资产体积与本地一致，`main.js` / `styles.css` 的 artifact attestation 校验通过。
-- 目录复审：2026-12-02 04:47 在账号页点「检查新发布」，页面返回 **「你的清单指向 4.98.0 版本。扫描已排队。」**（`/account/plugins/novel-writer-ai/check-release`）。扫描为队列异步任务，**不要轮询**；完成后以 `npm run check:published -- --expect 4.98.0` 三项判据为准。
+- 目录复审：2026-12-02 04:47 在账号页点「检查新发布」，页面返回 **「你的清单指向 4.98.0 版本。扫描已排队。」**（`/account/plugins/novel-writer-ai/check-release`）；05:16 插件管理页状态变为 **「完成」**；05:17 `npm run check:published -- --expect 4.98.0` **三项全绿**：
+
+```text
+[check:published] novel-writer-ai（manifest 4.98.0）
+  目录上次检查：40 minutes ago（Dec 1, 2026） · 下载 111
+  ✓ 插件页 Current version = 4.98.0 —— 实际 4.98.0
+  ✓ 客户端市场清单包含 novel-writer-ai —— 已收录
+  ✓ RSS 出现 4.98.0 —— 最新 4.98.0
+[check:published] 已上架：4.98.0 可通过 Obsidian 客户端安装
+```
+
+**最终状态：4.98.0 已可通过 Obsidian 客户端安装。**
 
 ## 〇之一、4.97.5 发版（2026-11-24）
 
