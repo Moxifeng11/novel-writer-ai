@@ -29,6 +29,7 @@ import { runProjectCharacterConsistency } from '@/engine/character-consistency-s
 import { findChapterFile, CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
 import { pjStepDir } from '@/shared/paths';
 import { DEVIATION_CHARACTER_INFO_TTL_MS } from '@/shared/thresholds';
+import { chapterNumber } from '@/shared/chapter-ref';
 import { stripFrontmatter } from '@/utils/helpers';
 import { createLogger } from '@/shared/logger';
 import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
@@ -79,6 +80,8 @@ export class QualityDashboardModal extends Modal {
     /** 实例级缓存：命令每次打开都新建 Modal，关闭后随实例释放；单次打开内跨范围/维度切换复用 */
     private qualityCache = new Map<string, QualityScore>();
     private currentScores: ChapterQualityEntry[] = [];
+    /** 刷新代次：切范围会并发触发多次 refreshData，旧代次完成后不得覆盖新代次的图表 */
+    private refreshSeq = 0;
     /** 人物名册按项目缓存 60s：看板一次评估多章，逐章读盘没有必要 */
     private characterNameCache: { project: string; at: number; names: string[] } | null = null;
 
@@ -167,7 +170,9 @@ export class QualityDashboardModal extends Modal {
                 return [{
                     chapter: c.chapter,
                     volume: c.volume,
-                    chapterNum: parseInt(c.chapter.match(/\d+/)?.[0] || '0', 10),
+                    // 与章节列表/四项校验同口径：支持「第十二章」这类中文数字章名，
+                    // 否则手工/导入的中文章号作品会被 parseInt 解析成 0 后整章丢弃。
+                    chapterNum: chapterNumber(c.chapter) ?? 0,
                     title: c.title,
                     file: c.file,
                 }];
@@ -204,15 +209,26 @@ export class QualityDashboardModal extends Modal {
     private async refreshData(): Promise<void> {
         if (!this.radarEl || !this.dimListEl || !this.issuesEl || !this.issuesTitleEl) return;
 
+        const seq = ++this.refreshSeq;
         const entries = this.getRangeEntries();
         const scores: ChapterQualityEntry[] = [];
         for (const e of entries) {
+            if (seq !== this.refreshSeq) return; // 已被更新的刷新取代
             const cacheKey = this.qualityCacheKey(e);
             let score = this.qualityCache.get(cacheKey);
             if (!score) {
-                const text = await this.app.vault.read(e.file);
-                // C2：与协同写作同源传上下文，否则同一段正文在看板与顶栏的人物维度不同
-                score = await this.engine.evaluate(text, await this.buildQualityContext(e));
+                let evaluated: QualityScore;
+                let text: string;
+                try {
+                    text = await this.app.vault.read(e.file);
+                    evaluated = await this.engine.evaluate(text, await this.buildQualityContext(e));
+                } catch (error) {
+                    // 单章读失败/评估异常不应让整盘刷新 reject 或停在半截：跳过该章继续。
+                    log.warn('[QualityDashboard] evaluate failed, skipping chapter', e.chapter, error);
+                    continue;
+                }
+                if (seq !== this.refreshSeq) return;
+                score = evaluated;
                 // 人物一致性：仪表盘直接使用真实 checker（不再只传姓名走 V1 统计）
                 if (this.project) {
                     try {
@@ -232,11 +248,13 @@ export class QualityDashboardModal extends Modal {
                     } catch (e) {
                         log.warn('[QualityDashboard] 人物一致性检查失败（不影响六维评分）:', e);
                     }
+                    if (seq !== this.refreshSeq) return;
                 }
                 this.qualityCache.set(cacheKey, score);
             }
             scores.push({ ...e, score });
         }
+        if (seq !== this.refreshSeq) return;
         this.currentScores = scores;
         this.renderCharts(scores);
     }
@@ -377,6 +395,8 @@ export class QualityDashboardModal extends Modal {
 
     /** 导出当前联动状态（时间范围 + 维度筛选）后的数据集 */
     private async exportData(): Promise<void> {
+        // 首次打开时图表可能还在评分：先确保当前范围已评分，否则导出会写出一批 0 分假数据。
+        await this.refreshData();
         const entries = this.getRangeEntries();
         const payload = {
             project: this.project,

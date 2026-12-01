@@ -21,6 +21,7 @@ import {
 } from '@/shared/post-generation-check-model';
 import { parseEmotionIntensities } from '@/shared/emotion-plan-parse';
 import { detectRhythmDeviations } from '@/shared/rhythm-baseline-model';
+import { chapterNumber } from '@/shared/chapter-ref';
 
 const log = createLogger('PostGenCheck');
 
@@ -128,10 +129,11 @@ export class PostGenerationCheckService {
             const cells = line.split('|').map(cell => cell.trim());
             if (cells.length < 4) continue;
             const name = cells[1];
-            const plannedMatch = cells[3]?.match(/第\s*(\d+)\s*章/);
-            if (!name || !plannedMatch) continue;
-            const planned = Number(plannedMatch[1]);
-            if (planned > 0 && planned < chapterNum) {
+            // 章节引用可能是中文数字（第八章），与 chapterNumOf 同走 shared/chapter-ref，
+            // 否则中文数字「计划回收」永远解析失败，逾期伏笔被静默漏报。
+            const planned = chapterNumber(cells[3]) ?? 0;
+            if (!name || planned <= 0) continue;
+            if (planned < chapterNum) {
                 items.push({
                     kind: 'foreshadow',
                     severity: 'warn',
@@ -174,7 +176,8 @@ export class PostGenerationCheckService {
         return items
             .filter(item => {
                 const raw = JSON.stringify(item);
-                return num > 0 && raw.includes(`第${num}章`);
+                // 章名可能是「第十二章」也可能是「第12章」：数字命中或原章名命中都算本章。
+                return num > 0 && (raw.includes(`第${num}章`) || raw.includes(chapterName));
             })
             .slice(0, 10)
             .map(item => ({
@@ -185,10 +188,15 @@ export class PostGenerationCheckService {
             }));
     }
 
-    /** 章节名 → 数字 */
+    /**
+     * 章节名 → 数字。
+     *
+     * 与章节列表/四项校验共用 `shared/chapter-ref`（支持「第十二章」这类中文数字）：
+     * 只认阿拉伯数字时，手工/导入的中文章号作品 chapterNum=0，伏笔逾期与已记录矛盾
+     * 两项检查会被直接跳过，却仍返回「通过」——对用户是假通过。
+     */
     private chapterNumOf(chapterName: string): number {
-        const match = String(chapterName ?? '').match(/第\s*(\d+)\s*章/);
-        return match ? Number(match[1]) : 0;
+        return chapterNumber(chapterName) ?? 0;
     }
 
     /** 读文本 */

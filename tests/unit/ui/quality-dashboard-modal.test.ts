@@ -12,6 +12,8 @@ vi.mock('../../../main', () => ({
 }));
 
 import { QualityDashboardModal, openFileAtLine } from '../../../ui/quality-dashboard-modal';
+import { getChaptersForProject } from '../../../ui/project-utils';
+import { TFile } from 'obsidian';
 
 // ============================================================
 // 最小 DOM 模拟（覆盖 renderCharts / exportData 用到的 API）
@@ -266,7 +268,7 @@ describe('QualityDashboardModal — 联动', () => {
             revokeObjectURL: vi.fn(),
         };
 
-        (modal as any).exportData();
+        await (modal as any).exportData();
 
         expect(captured).toBeTruthy();
         const payload = JSON.parse(captured);
@@ -303,6 +305,27 @@ describe('QualityDashboardModal — 联动', () => {
         chapters[0].file.stat.mtime = 2;
         await (modal as any).refreshData();
         expect(evaluate).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('QualityDashboardModal — 章节扫描', () => {
+    it('中文数字章名不被 parseInt 解析成 0 后丢弃', () => {
+        const mk = (chapter: string, path: string): any => {
+            const file = new TFile();
+            file.path = path;
+            file.stat = { ctime: 1, mtime: 1, size: 1 };
+            return { chapter, volume: '第1卷', title: chapter, file };
+        };
+        (getChaptersForProject as unknown as { mockReturnValueOnce(v: unknown): void }).mockReturnValueOnce([
+            mk('第十二章', 'proj/03-大纲与章节/正文/第1卷/第十二章_正文.md'),
+            mk('第2章', 'proj/03-大纲与章节/正文/第1卷/第2章_正文.md'),
+        ]);
+        const modal = new QualityDashboardModal({} as any, {} as any, fakeEngine as any);
+        (modal as any).project = 'proj';
+
+        const list = (modal as any).scanChapters();
+        expect(list.map((c: any) => c.chapter)).toEqual(['第2章', '第十二章']);
+        expect(list.map((c: any) => c.chapterNum)).toEqual([2, 12]);
     });
 });
 

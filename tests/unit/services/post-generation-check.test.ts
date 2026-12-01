@@ -60,6 +60,29 @@ describe('PostGenerationCheckService', () => {
         expect(fs[0].message).toContain('断剑来历');
     });
 
+    it('中文数字章名也能识别伏笔逾期（不应静默假通过）', async () => {
+        const { service } = make({
+            [`${PROJECT}/02-时间线与伏笔/伏笔库.md`]: '| 伏笔 | 埋设章节 | 计划回收 | 重要程度 |\n|---|---|---|---|\n| 断剑来历 | 第一章 | 第八章 | 高 |\n',
+        });
+        const report = await service.check(PROJECT, '第十二章');
+        const fs = report.items.filter(i => i.kind === 'foreshadow');
+        expect(fs.length).toBe(1);
+        expect(fs[0].message).toContain('断剑来历');
+    });
+
+    it('中文数字章的已记录矛盾也能命中', async () => {
+        const { service } = make({
+            [`${PROJECT}/04-项目总控/一致性审核/矛盾.json`]: JSON.stringify([
+                { summary: '第十二章前后境界矛盾' },
+                { summary: '第三章无关' },
+            ]),
+        });
+        const report = await service.check(PROJECT, '第十二章');
+        const consistency = report.items.filter(i => i.kind === 'consistency');
+        expect(consistency).toHaveLength(1);
+        expect(consistency[0].message).toContain('第十二章前后境界矛盾');
+    });
+
     it('节奏偏离给 warn', async () => {
         const { service } = make({
             [`${PROJECT}/03-大纲与章节/步骤结果/第1卷/第1章/第1章_情绪规划.md`]: '## 场景1\n- 强度：80\n## 场景2\n- 强度：80\n## 场景3\n- 强度：80\n',

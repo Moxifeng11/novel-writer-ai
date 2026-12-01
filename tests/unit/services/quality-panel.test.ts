@@ -55,6 +55,18 @@ describe('质量面板模型', () => {
         expect(summary.recent).toHaveLength(10);
         expect(summary.recent[0].chapterName).toBe('第12章');
     });
+
+    it('脏记录（缺 kinds/轮次/时间）不抛错，按 0 兜底', () => {
+        const dirty = [
+            { chapterName: '第1章', checkedAt: 5, passed: true, counts: { error: 0, warn: 0, info: 0 } },
+            { chapterName: '第2章', passed: false, kinds: { rhythm: 2 } },
+        ] as unknown as Parameters<typeof summarizeQualityPanel>[0];
+        const summary = summarizeQualityPanel(dirty);
+        expect(summary.total).toBe(2);
+        expect(summary.avgRevisionRounds).toBe(0);
+        expect(summary.kindRanking).toEqual([{ kind: 'rhythm', count: 2 }]);
+        expect(summary.recent.map(r => r.chapterName)).toContain('第2章');
+    });
 });
 
 describe('QualityPanelService', () => {

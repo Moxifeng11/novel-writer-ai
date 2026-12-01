@@ -86,15 +86,18 @@ export function summarizeQualityPanel(records: readonly QualityRecord[]): Qualit
     const kindTotals = new Map<CheckKind, number>();
     let revisionTotal = 0;
     for (const record of records) {
-        revisionTotal += record.revisionRounds;
-        for (const [kind, count] of Object.entries(record.kinds)) {
+        // 历史文件可能被外部编辑/旧版本写入：缺字段不能让整份面板读取抛错。
+        revisionTotal += Number.isFinite(record.revisionRounds) ? record.revisionRounds : 0;
+        for (const [kind, count] of Object.entries(record.kinds ?? {})) {
             kindTotals.set(kind as CheckKind, (kindTotals.get(kind as CheckKind) ?? 0) + (count ?? 0));
         }
     }
     const kindRanking = [...kindTotals.entries()]
         .map(([kind, count]) => ({ kind, count }))
         .sort((a, b) => b.count - a.count);
-    const recent = [...records].sort((a, b) => b.checkedAt - a.checkedAt).slice(0, 10);
+    const recent = [...records]
+        .sort((a, b) => (Number.isFinite(b.checkedAt) ? b.checkedAt : 0) - (Number.isFinite(a.checkedAt) ? a.checkedAt : 0))
+        .slice(0, 10);
     return {
         total,
         passed,

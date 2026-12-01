@@ -87,19 +87,29 @@ export class QualityLoopModal extends Modal {
         if (!this.project) this.project = this.projects[0] ?? '';
         const context = this.plugin.getWorkbenchContext();
         const preferred = context && context.project === this.project ? context.chapterName : null;
-        this.chapters = this.project
-            ? getChaptersForProject(this.app, this.project).map(entry => entry.chapter)
-            : [];
+        this.chapters = this.project ? this.loadChapterNames(this.project) : [];
         this.chapter = pickQualityChapter(this.chapters, preferred);
         this.render();
         void this.loadHistory();
     }
 
+    /**
+     * 可校验/可修订的章节列表：只取已有正文的章。
+     *
+     * 章节列表含「只建了步骤目录、还没正文」的骨架章；把这些章列进来会让用户对空章
+     * 点「运行校验」，而生成后校验对无正文的章返回 0 项问题 → 面板显示「通过」。
+     */
+    private loadChapterNames(project: string): string[] {
+        return getChaptersForProject(this.app, project)
+            .filter(entry => entry.hasBody)
+            .map(entry => entry.chapter);
+    }
+
     /** 切换项目：重建章节列表与历史 */
     private switchProject(project: string): void {
-        if (!project || project === this.project) return;
+        if (!project || project === this.project || this.busy) return;
         this.project = project;
-        this.chapters = getChaptersForProject(this.app, project).map(entry => entry.chapter);
+        this.chapters = this.loadChapterNames(project);
         this.chapter = pickQualityChapter(this.chapters, null);
         this.lastReport = null;
         this.panel = null;
@@ -167,14 +177,15 @@ export class QualityLoopModal extends Modal {
             new Notice('定向修订需要可用的 AI 凭据：请先在「连接与模型」里配置并解锁 API key', 8000);
             return;
         }
+        // 先占住 busy 再弹确认框：确认框等待期间仍可能触发其它操作，双击会并发修订。
+        this.busy = 'revise';
+        this.render();
         const confirmed = await OperationConfirmModal.confirm(this.app, {
             title: `对「${this.chapter}」做定向修订？`,
             description: `最多 ${this.maxRounds} 轮，每轮只改校验报告里的问题处；修订稿通过长度/内容守卫才落盘（否则保留原稿）。`,
             warning: `会消耗 ${this.maxRounds} 次以内的正文调用额度。`,
         });
-        if (!confirmed) return;
-        this.busy = 'revise';
-        this.render();
+        if (!confirmed) { this.busy = ''; this.render(); return; }
         try {
             const outcome = await this.plugin.autoReviseChapter(this.project, this.chapter, { maxRounds: this.maxRounds });
             this.lastReport = outcome.report;
@@ -230,6 +241,8 @@ export class QualityLoopModal extends Modal {
                 .addDropdown(dropdown => {
                     for (const item of this.projects) dropdown.addOption(item, item);
                     dropdown.setValue(this.project);
+                    // 进行中禁止切项目：旧项目的异步结果会落到新项目/新章节上
+                    dropdown.setDisabled(Boolean(this.busy));
                     dropdown.onChange(value => this.switchProject(value));
                 });
         }
@@ -241,7 +254,10 @@ export class QualityLoopModal extends Modal {
                 if (this.chapters.length === 0) dropdown.addOption('', '（无章节）');
                 for (const name of this.chapters) dropdown.addOption(name, name);
                 dropdown.setValue(this.chapter);
+                // 校验/修订进行中禁止切章：返回的报告属于旧章，不能显示在新章标题下
+                dropdown.setDisabled(Boolean(this.busy));
                 dropdown.onChange(value => {
+                    if (this.busy) return;
                     this.chapter = value;
                     this.lastReport = null;
                     this.render();
