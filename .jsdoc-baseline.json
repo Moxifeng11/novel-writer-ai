@@ -1,27 +1,27 @@
 {
-  "generatedAt": "2026-12-01T10:24:49.112Z",
+  "generatedAt": "2026-12-01T15:20:51.627Z",
   "note": "棘轮基线：已注释数不得下降、未注释数不得上升；只在覆盖率上升后 --update-baseline。",
   "layers": {
     "engine": {
-      "files": 345,
-      "exports": 1954,
-      "documented": 1952,
-      "methods": 1233,
-      "methodsDocumented": 1233,
+      "files": 348,
+      "exports": 1955,
+      "documented": 1953,
+      "methods": 1234,
+      "methodsDocumented": 1234,
       "incomplete": 0
     },
     "services": {
-      "files": 66,
-      "exports": 297,
-      "documented": 297,
-      "methods": 311,
-      "methodsDocumented": 311,
+      "files": 70,
+      "exports": 302,
+      "documented": 302,
+      "methods": 322,
+      "methodsDocumented": 322,
       "incomplete": 0
     },
     "shared": {
-      "files": 290,
-      "exports": 2513,
-      "documented": 2511,
+      "files": 295,
+      "exports": 2543,
+      "documented": 2541,
       "methods": 163,
       "methodsDocumented": 163,
       "incomplete": 0
@@ -43,11 +43,11 @@
       "incomplete": 0
     },
     "ui": {
-      "files": 313,
-      "exports": 1198,
-      "documented": 1198,
-      "methods": 693,
-      "methodsDocumented": 692,
+      "files": 316,
+      "exports": 1208,
+      "documented": 1208,
+      "methods": 704,
+      "methodsDocumented": 703,
       "incomplete": 0
     }
   },
@@ -423,8 +423,8 @@
       "examplesDocumented": 5
     },
     "engine/canon-vector-indexer.ts": {
-      "exports": 9,
-      "documented": 9,
+      "exports": 4,
+      "documented": 4,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -840,6 +840,27 @@
     "engine/context-readiness.ts": {
       "exports": 3,
       "documented": 3,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0
+    },
+    "engine/corpus/corpus-builder.ts": {
+      "exports": 1,
+      "documented": 1,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0
+    },
+    "engine/corpus/corpus-retriever.ts": {
+      "exports": 1,
+      "documented": 1,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0
+    },
+    "engine/corpus/corpus-types.ts": {
+      "exports": 4,
+      "documented": 4,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -1367,8 +1388,8 @@
     "engine/knowledge-vector-store.ts": {
       "exports": 5,
       "documented": 5,
-      "methods": 19,
-      "methodsDocumented": 19,
+      "methods": 20,
+      "methodsDocumented": 20,
       "incomplete": 0
     },
     "engine/ledger/ledger-index.ts": {
@@ -2521,6 +2542,13 @@
       "methodsDocumented": 4,
       "incomplete": 0
     },
+    "services/chapter-production-state-service.ts": {
+      "exports": 1,
+      "documented": 1,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0
+    },
     "services/chapter-recognizer.ts": {
       "exports": 5,
       "documented": 5,
@@ -2554,6 +2582,13 @@
       "documented": 2,
       "methods": 4,
       "methodsDocumented": 4,
+      "incomplete": 0
+    },
+    "services/corpus-store.ts": {
+      "exports": 1,
+      "documented": 1,
+      "methods": 5,
+      "methodsDocumented": 5,
       "incomplete": 0
     },
     "services/cowrite-snapshot-service.ts": {
@@ -2773,6 +2808,13 @@
       "methodsDocumented": 2,
       "incomplete": 0
     },
+    "services/reader-interaction-store.ts": {
+      "exports": 1,
+      "documented": 1,
+      "methods": 6,
+      "methodsDocumented": 6,
+      "incomplete": 0
+    },
     "services/relation-graph-sync-service.ts": {
       "exports": 6,
       "documented": 6,
@@ -2797,6 +2839,13 @@
       "incomplete": 0,
       "exampleTargets": 1,
       "examplesDocumented": 1
+    },
+    "services/scene-card-audit-service.ts": {
+      "exports": 2,
+      "documented": 2,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0
     },
     "services/scene-context-service.ts": {
       "exports": 2,
@@ -3085,6 +3134,13 @@
       "methodsDocumented": 0,
       "incomplete": 0
     },
+    "shared/canon-book.ts": {
+      "exports": 5,
+      "documented": 5,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0
+    },
     "shared/canon-source.ts": {
       "exports": 21,
       "documented": 21,
@@ -3102,6 +3158,13 @@
     "shared/chapter-four-checks-model.ts": {
       "exports": 31,
       "documented": 31,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0
+    },
+    "shared/chapter-production-state.ts": {
+      "exports": 5,
+      "documented": 5,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -3128,8 +3191,8 @@
       "incomplete": 0
     },
     "shared/chapter-status.ts": {
-      "exports": 11,
-      "documented": 11,
+      "exports": 12,
+      "documented": 12,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -3865,8 +3928,8 @@
       "incomplete": 0
     },
     "shared/mcp-config.ts": {
-      "exports": 9,
-      "documented": 9,
+      "exports": 10,
+      "documented": 10,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -3886,8 +3949,8 @@
       "incomplete": 0
     },
     "shared/mcp-launch.ts": {
-      "exports": 8,
-      "documented": 8,
+      "exports": 9,
+      "documented": 9,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -3900,8 +3963,8 @@
       "incomplete": 0
     },
     "shared/mode-content.ts": {
-      "exports": 23,
-      "documented": 23,
+      "exports": 24,
+      "documented": 24,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -4365,6 +4428,13 @@
       "methodsDocumented": 0,
       "incomplete": 0
     },
+    "shared/reader-interaction.ts": {
+      "exports": 8,
+      "documented": 8,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0
+    },
     "shared/rebuild-guard.ts": {
       "exports": 2,
       "documented": 2,
@@ -4417,6 +4487,20 @@
     "shared/scene-body-merge.ts": {
       "exports": 2,
       "documented": 2,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0
+    },
+    "shared/scene-card-audit.ts": {
+      "exports": 5,
+      "documented": 5,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0
+    },
+    "shared/scene-card-parser.ts": {
+      "exports": 3,
+      "documented": 3,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -5533,8 +5617,8 @@
     "ui/co-writing-view.ts": {
       "exports": 2,
       "documented": 2,
-      "methods": 96,
-      "methodsDocumented": 96,
+      "methods": 97,
+      "methodsDocumented": 97,
       "incomplete": 0
     },
     "ui/command-ui-executor.ts": {
@@ -6100,6 +6184,13 @@
       "methodsDocumented": 0,
       "incomplete": 0
     },
+    "ui/full-writer/scene-card-audit-controller.ts": {
+      "exports": 3,
+      "documented": 3,
+      "methods": 4,
+      "methodsDocumented": 4,
+      "incomplete": 0
+    },
     "ui/full-writer/scene-outline-controller.ts": {
       "exports": 2,
       "documented": 2,
@@ -6108,8 +6199,8 @@
       "incomplete": 0
     },
     "ui/full-writer/scene-outline-format.ts": {
-      "exports": 5,
-      "documented": 5,
+      "exports": 7,
+      "documented": 7,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -6535,8 +6626,8 @@
       "incomplete": 0
     },
     "ui/planning/canvas-tools.ts": {
-      "exports": 8,
-      "documented": 8,
+      "exports": 10,
+      "documented": 10,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -6637,6 +6728,20 @@
       "documented": 1,
       "methods": 2,
       "methodsDocumented": 2,
+      "incomplete": 0
+    },
+    "ui/reader-interaction-modal.ts": {
+      "exports": 1,
+      "documented": 1,
+      "methods": 2,
+      "methodsDocumented": 2,
+      "incomplete": 0
+    },
+    "ui/reader-preview-view.ts": {
+      "exports": 2,
+      "documented": 2,
+      "methods": 4,
+      "methodsDocumented": 4,
       "incomplete": 0
     },
     "ui/rebuild-chapters-modal.ts": {

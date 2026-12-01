@@ -5,8 +5,8 @@
 
 - 专项版本：v5-plan-1
 - 更新时间：2026-12-01
-- 当前基线：v4.97.5；单测 1083 文件 / 11136 用例；E2E 0 条
-- 任务进度：61/61 已完成（100%），0 进行中，0 受阻
+- 当前基线：v4.97.5；单测 1096 文件 / 11229 用例；E2E 0 条
+- 任务进度：66/66 已完成（100%），0 进行中，0 受阻
 
 ## 一、任务组总览
 
@@ -19,6 +19,7 @@
 | G5 | 交互一致性与可访问性 | v4.25.0 | ✅ 已完成 | 6/6（100%） | 实现 ZCode / 验收 用户 |
 | G6 | 性能与存储 | v4.25.0 | ✅ 已完成 | 10/10（100%） | 实现 ZCode / 验收 用户 |
 | G7 | 质量基建与可观测 | v4.25.0 | ✅ 已完成 | 11/11（100%） | 实现 ZCode / 验收 用户 |
+| G8 | AI 长期产出工作台串联 | v4.98.0 | ✅ 已完成 | 5/5（100%） | 实现 Trae / 验收 用户 |
 
 ## 二、分组明细
 
@@ -163,6 +164,23 @@
 
 > 本组是其它组的「刹车」：没有它，前面六组改快了会翻车。
 
+### G8 AI 长期产出工作台串联（✅ 已完成）
+
+- 目标：把场景卡检测、章节生产状态、协同写作入口、专属语料库与读者互动串成可长期使用的生产闭环
+- 目标版本：v4.98.0
+- 责任：实现 Trae；验收 用户
+- 依赖：G1、G6
+
+| 任务 | 内容 | 状态 | 验收标准 | 证据 / 备注 |
+|---|---|---|---|---|
+| G8-1 | 专注模式分镜卡检测板块 | ✅ 已完成 | 右栏顶部卡片 + 体检条摘要；缺必填字段给 error，缺可选给 warn；空文件不当通过 | shared/scene-card-parser.ts + shared/scene-card-audit.ts + services/scene-card-audit-service.ts + ui/full-writer/scene-card-audit-controller.ts |
+| G8-2 | 章节生产状态模型与两视图状态条 | ✅ 已完成 | empty/planned/drafted/checked/settled 五阶段；场景卡不完整只进 blockers，不阻断阶段 | shared/chapter-production-state.ts + services/chapter-production-state-service.ts + tests/unit/shared/chapter-production-state.test.ts |
+| G8-3 | 协同写作串联场景卡/质量闭环/语料命中 | ✅ 已完成 | 右栏 scenes Tab、更多工具质量闭环、状态栏阶段、知识库语料命中均可用 | ui/co-writing-view.ts + ui/co-writing/control-panel.ts + tests/unit/ui/co-writing-control-panel.test.ts |
+| G8-4 | 专属语料库构建/检索/注入/UI | ✅ 已完成 | 向量样本聚合为语料条目；关键词检索；注入段带 ragSink 归因；知识库页签可构建/启停/删除 | engine/corpus/* + services/corpus-store.ts + engine/knowledge-injector.ts + ui/views/knowledge-base-view.ts |
+| G8-5 | 读者互动点与只读预览 MVP | ✅ 已完成 | 场景卡可建互动点；读者预览只读正文并记录选择；正文哈希不变 | shared/reader-interaction.ts + services/reader-interaction-store.ts + ui/reader-interaction-modal.ts + ui/reader-preview-view.ts |
+
+> 本轮只做 MVP：场景卡审计不阻断阶段、语料库先关键词检索、读者互动只读预览并本地记录选择。
+
 ## 三、同步对象
 
 | 对象 | 位置 | 说明 |
@@ -174,6 +192,7 @@
 
 ## 四、进度流水
 
+- 2026-12-01｜G8｜AI 长期产出工作台串联：专注模式分镜卡体检 + 章节生产状态条 + 协同写作场景卡 Tab/质量闭环入口 + 专属语料库（构建/检索/注入/归因）+ 读者互动点与只读预览 MVP（定向 vitest 33 条通过；typecheck EXIT 0；preflight 见提交）
 - 2026-12-01｜G7｜第162轮 短篇/剧本写入补验 + 跨模块格式契约审计：新增 agent-port-write-chapter 端口对拍（短篇节/剧本集写入分派、跨模式不误命中），场景跨章复制目标抽 listCopyTargets 纯函数并补跨卷排序/去重/排除当前章测试；审计确认状态词汇被 15 处旁路绕开（字面量比较、全文 includes('status:')、自写单元正则），统一收敛到 shared/chapter-status（含修复标记完稿把 已完稿/已结算 降级为 written），mode-unit-writer 改用 parseModeUnitPath；新增 R-A5 与 check:format-contracts 棘轮门禁（基线 76 文件/185 处，只降不升），审计报告与 DEVELOPMENT 不变量同步（47a78197 + b74ca333; 87 定向用例通过；typecheck/lint 0 error；check:format-contracts/check:standard-map/check:i18n 通过）
 - 2026-11-30｜G7｜第 154 轮（P2 专项）：知识库详情补齐 commercial/readability 两维（加载/Tab/环图/颜色），BookBasicInfo 新增 breakdownStartedAt/breakdownDimensions/failedDimensions 并随任务终态落盘；失败维度环图显示 0%、Tab/概览横幅标注旧报告，getDimensionStatus 返回 failed；主视图概览补 8 维与失败态。轻结算部分失败不再写 settled，协调器跳过结算表/快照（阻止 markBodySettled 反写），章节弹窗不再弹成功并记 failed，单元结算保留未结算状态并警告。API 超时/流中断改 resolveUiMessage 本地化。章节解析支持中文数字/第0章/第0起始区间，区间拒绝卷号/年份/番外；章节进度支持中文与第0章并正确给出下一章；project-utils 扫描支持中文正文名。批量建节数量夹紧上限、按任意合法单元名去重、运行中禁止重复提交/切项目；续写自动建章在任何 await 前置 running。验证：全量 1086 文件 / 11214 用例；preflight EXIT=0。（ui/knowledge-detail-modal.ts + ui/views/book-detail-renderer.ts + services/knowledge-base-manager.ts + engine/deconstruction-scheduler.ts + engine/settlement-engine.ts + engine/settlement/settlement-coordinator.ts + engine/settlement/settlement-artifacts.ts + ui/chapter-settlement-modal.ts + engine/mode-unit-settlement.ts + ui/full-writer/unit-writer-controller.ts + engine/ai-api-client.ts + engine/ai-api-stream.ts + shared/chapter-ref.ts + shared/chapter-progress.ts + ui/project-utils.ts + ui/batch-create-modal.ts + ui/continue-chapters-modal.ts + styles-src/27-knowledge-base.css + styles-src/29-knowledge-detail-modal.css + tests/unit/services/knowledge-base-integrity.test.ts + tests/unit/engine/settle-light-failures.test.ts + tests/unit/shared/chapter-ref.test.ts + tests/unit/shared/chapter-progress.test.ts + tests/unit/shared/chapter-progress-unit-label.test.ts）
 - 2026-11-30｜G7｜第 153 轮（二次审阅）：52 文件，1083+/142-。数据一致性：FileTx 恢复前逐文件比对磁盘现状，外部改动整单跳过并留 .conflict；结算 journal 增加路径越界校验与 committed 标记，附加步骤失败撤销正文 settled；切章时步骤上下文快照章身份，旧章结果不再写入新章；采用待确认正文广播 body-adopted 并降级 settled。AI 可靠性：内部超时不再自动重试/切模型，流式已交付分片后中断不重发，退避/限流等待可取消。短篇/剧本：单元写入带节/集身份，恢复覆盖前版本备份与 `# 第N节` 标题；单元识别带标题/第0/第1000；标签分析写回各自目录；导出仅已写单元且命令入口也标记导出完成；项目卡/全部单元显示已写状态。项目与工具：覆盖创建先改名备份、失败恢复；项目名拒绝下划线前缀；rename 回调传完整新路径；迁移 dry-run 不分配 ID、原文件读失败不覆盖；章节区间支持 `第10章-第20章`；frontmatter 标量序列化修复 `$&`/换行/CRLF/序列项；路径守卫拒绝 Windows 尾点与保留名；header 密钥纳入脱敏与存储形态识别；字数台账根项目改名也迁移。验证：全量 1086 文件 / 11210 用例；preflight EXIT=0；新增 FileTx 冲突/结算提交/超时不重试/单元标题/路径别名等回归。（services/file-tx.ts + services/settlement-journal-store.ts + engine/settlement-engine.ts + engine/settlement/settle-context.ts + engine/ai-api-client.ts + engine/ai-api-stream.ts + shared/abortable.ts + engine/body-writer.ts + engine/mode-unit-writer.ts + ui/full-writer-view.ts + ui/full-writer/project-selector-controller.ts + ui/full-writer/batch-pipeline-runner.ts + ui/full-writer/batch-step-retry.ts + ui/export-manuscript-modal.ts + ui/novel-tags-modal.ts + ui/rename-project-modal.ts + ui/services/project-create-service.ts + shared/frontmatter.ts + shared/file-path-guard.ts + shared/chapter-ref.ts + shared/mode-content.ts + shared/paths.ts + shared/project-name.ts + shared/secret-redaction.ts + shared/engine-msg-codes.ts + main.ts + services/ledger-migration-service.ts + tests/unit/services/file-tx-recover-happy.test.ts + tests/unit/services/settlement-journal-store.test.ts + tests/unit/engine/ai-api-client.test.ts + tests/unit/engine/ai-api-stream-truncation.test.ts + tests/unit/engine/body-writer-pending.test.ts + tests/unit/engine/mode-unit-writer-body-port.test.ts + tests/unit/shared/frontmatter-guard.test.ts + tests/unit/shared/file-path-guard.test.ts + tests/unit/shared/chapter-ref.test.ts + tests/unit/shared/mode-content.test.ts + tests/unit/shared/paths-sanitize.test.ts）

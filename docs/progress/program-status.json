@@ -5,8 +5,8 @@
   "baseline": {
     "version": "4.97.5",
     "tests": {
-      "files": 1083,
-      "cases": 11136
+      "files": 1098,
+      "cases": 11252
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑；2026-12-01 第155轮复跑 dev-vault-placeholder 3 条串行通过（并行会争用同一 data.json）",
@@ -561,6 +561,56 @@
           "evidence": "ui/views/knowledge-detail-state.ts + knowledge-detail-state.test"
         }
       ]
+    },
+    {
+      "id": "G8",
+      "name": "AI 长期产出工作台串联",
+      "objective": "把场景卡检测、章节生产状态、协同写作入口、专属语料库与读者互动串成可长期使用的生产闭环",
+      "milestone": "v4.98.0",
+      "status": "done",
+      "owner": {
+        "impl": "Trae",
+        "accept": "用户"
+      },
+      "dependsOn": ["G1", "G6"],
+      "notes": "本轮只做 MVP：场景卡审计不阻断阶段、语料库先关键词检索、读者互动只读预览并本地记录选择。",
+      "tasks": [
+        {
+          "id": "G8-1",
+          "title": "专注模式分镜卡检测板块",
+          "status": "done",
+          "acceptance": "右栏顶部卡片 + 体检条摘要；缺必填字段给 error，缺可选给 warn；空文件不当通过",
+          "evidence": "shared/scene-card-parser.ts + shared/scene-card-audit.ts + services/scene-card-audit-service.ts + ui/full-writer/scene-card-audit-controller.ts"
+        },
+        {
+          "id": "G8-2",
+          "title": "章节生产状态模型与两视图状态条",
+          "status": "done",
+          "acceptance": "empty/planned/drafted/checked/settled 五阶段；场景卡不完整只进 blockers，不阻断阶段",
+          "evidence": "shared/chapter-production-state.ts + services/chapter-production-state-service.ts + tests/unit/shared/chapter-production-state.test.ts"
+        },
+        {
+          "id": "G8-3",
+          "title": "协同写作串联场景卡/质量闭环/语料命中",
+          "status": "done",
+          "acceptance": "右栏 scenes Tab、更多工具质量闭环、状态栏阶段、知识库语料命中均可用",
+          "evidence": "ui/co-writing-view.ts + ui/co-writing/control-panel.ts + tests/unit/ui/co-writing-control-panel.test.ts"
+        },
+        {
+          "id": "G8-4",
+          "title": "专属语料库构建/检索/注入/UI",
+          "status": "done",
+          "acceptance": "向量样本聚合为语料条目；关键词检索；注入段带 ragSink 归因；知识库页签可构建/启停/删除",
+          "evidence": "engine/corpus/* + services/corpus-store.ts + engine/knowledge-injector.ts + ui/views/knowledge-base-view.ts"
+        },
+        {
+          "id": "G8-5",
+          "title": "读者互动点与只读预览 MVP",
+          "status": "done",
+          "acceptance": "场景卡可建互动点；读者预览只读正文并记录选择；正文哈希不变",
+          "evidence": "shared/reader-interaction.ts + services/reader-interaction-store.ts + ui/reader-interaction-modal.ts + ui/reader-preview-view.ts"
+        }
+      ]
     }
   ],
   "sync": {
@@ -570,6 +620,12 @@
     "audits": "docs/audits/"
   },
   "changelog": [
+    {
+      "date": "2026-12-01",
+      "group": "G8",
+      "summary": "AI 长期产出工作台串联：专注模式分镜卡体检 + 章节生产状态条 + 协同写作场景卡 Tab/质量闭环入口 + 专属语料库（构建/检索/注入/归因）+ 读者互动点与只读预览 MVP",
+      "evidence": "定向 vitest 33 条通过；typecheck EXIT 0；preflight 见提交"
+    },
     {
       "date": "2026-12-01",
       "group": "G7",

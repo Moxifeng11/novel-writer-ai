@@ -429,6 +429,26 @@ main.js 因类名缩短下降 6126）；`check:css` 唯一类 3575 → 3692（+1
   主窗口里同名卡片属于知识库管理视图，点了不弹窗。截图要 clip 到 `.modal` 里 textContent 含「概览」的那个。
 - 该弹窗模块是**懒加载**的，源码钩子挂在它自己文件里永远不会执行；`getAllBooks()` 还是 async。
 
+## 3.13 启动孤儿向量清理口径（2026-12-01）
+
+入口：`main.ts:1467` 启动期 `knowledgeBaseManager.sweepOrphanVectorArtifacts()`，
+实现 `services/knowledge-base-manager.ts:628`。
+
+| 场景 | 口径 |
+| --- | --- |
+| 索引为空 + 书籍目录也为空 | 删掉 `data/knowledge-vectors/*.json`（派生数据，书确实都删了） |
+| 索引为空 + 书籍目录还有书 | 一个都不删（索引损坏/待重建，删了会丢全部向量） |
+| 索引有条目 + 目录不在 | 删该向量 + 移除失效索引条目 |
+| 索引/目录都没有该 id | 只告警，不动（目录可能只是临时移走） |
+| **`canon:<项目>` 虚拟书** | **永不清理**：它不在知识库索引里，但「同人考据」「语料库原料」都写在它的向量文件里，删掉就再也没法重建 |
+
+- canon 向量文件名是稳定哈希（`canonVectorStorageId`），bookId 只在文件内容里，
+  所以判定要读一遍 JSON（`isCanonVectorFile`）；读不出来的按普通文件处理，保持原清理口径。
+- 踩坑记录（P0–P3 实机验收）：验收脚本种了 `canon:验收语料` 向量文件，插件启动后
+  内存里能读到 3 条样本，但磁盘文件已被清理（`seedExists:false`）；点「从拆解结果构建」时
+  `reloadIfChanged` 按新签名重载 → 读到 0 个文件 → 样本归零 → 只弹「没有可用的拆解结果」，
+  语料库永远空。单测 `tests/unit/services/knowledge-base-orphan-vectors.test.ts` 已覆盖两个分支。
+
 ## 4. 后续 slice 清单
 
 | # | Slice | 文件 | 目标 |

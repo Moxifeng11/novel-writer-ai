@@ -48,6 +48,7 @@
 - 风格/偏好记忆命令：`novel-writer-memory-manager`（长篇专属）——按当前项目组装 E1 `StyleLearner` 与 E3 `PreferenceMemory`，打开 `ui/cowrite/memory-manager-modal.ts::MemoryManagerModal`；新增偏好直接写项目偏好文件（读失败留档+串行写入），不依赖协同写作会话。此前只能从协同写作视图的「记忆管理」菜单进入。传入活动章节时，偏好按近期使用优先排序并显示本章提示（偏好本身仍是项目级共享，不做隐藏式过滤）；「近期」窗口由设置 `memoryRecentWindowDays` 控制（默认 14 天，0=不置顶）。
 - 开书探讨命令：`novel-writer-opening-explore`（长篇专属）——11 步引导（开篇/世界观/主角/金手指/核心冲突/势力/力量/货币/地图/情节脉络/自由讨论），每步带引导说明、输入占位与快速想法；答案写入 `01-世界架构/设定库.md` 的 `NW-EXPLORE` 受管块，随既有 settingLib 进入正文上下文。情节脉络前 9 步全部完成后才解锁。无项目时先进入创建项目流程。
 - 侧抽屉约定：世界地图、开书探讨、待确认正文、新建项目、脑洞构思、黄金开篇统一走 `ui/components/side-drawer.ts::prepareSideDrawer`——右侧 520px（复杂编辑器 720px）全高展示，同一窗口只保留一个侧抽屉；关闭仍走 Obsidian Modal 生命周期与既有未保存守卫。
+- 读者预览命令：`novel-writer-reader-preview`（长篇专属）——打开 `ui/reader-preview-view.ts::ReaderPreviewView`，左栏章节、右栏只读正文与互动点；选择记录写 `<项目>/05-读者互动/responses/<章节>.json`，互动点定义写 `05-读者互动/interactions.json`，均不修改章节正文。互动点由场景卡工具栏 🎯 打开 `ui/reader-interaction-modal.ts` 编辑。
 - 只读守卫：命令路由（同步/异步）、命令面板、项目速览、世界地图统一走 `shared/read-only-guard.ts::isReadOnlyBlocked`——`read` 放行、`write-prose`/`write-setting` 阻止、`admin` 默认放行（命令面板显式 `blockAdmin` 保持历史语义）；新增写入口不得再手写 `settings.readOnlyMode` 判定。
 
 ### 2.4 事件

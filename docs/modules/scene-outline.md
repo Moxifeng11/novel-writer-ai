@@ -1,6 +1,6 @@
 # 场景细纲面板（scene-outline-controller）
 
-> 状态：stable（视觉重构 Slice T 完成 2026-11-17）　｜　最后更新：2026-11-17　｜　Owner：dsh
+> 状态：stable（视觉重构 Slice T 完成 2026-11-17；分镜卡体检 2026-12-01）　｜　最后更新：2026-12-01　｜　Owner：dsh
 
 ## 1. 定位
 
@@ -9,7 +9,7 @@
   - 控制器：`ui/full-writer/scene-outline-controller.ts`（1209 行），`export class SceneOutlineController`，依赖见 `SceneOutlineControllerDeps`（`:43`）。
   - 挂载点：`ui/full-writer/step-render-controller.ts:603-605`——先建 `.nw-scene-editor-wrap` 容器，再 `new SceneOutlineController({...})` 并 `render(sceneEditorWrap)`；`onSceneChange` 把保存结果回写 `stepResults['sceneExpand']` 并触发 `invalidateBodyAfterPlanningChange`。
   - 主入口：`render(container)`（`:82`）→ 早退空态 / 根节点 `nw-scene-outline-container nw-so-root`（`:99`）→ `renderHeader`（`:108`）/ `renderMainContent`（`:145`）/ `renderFooter`（`:549`）。
-  - 序列化：`ui/full-writer/scene-outline-format.ts`（`serializeScenes` / `appendScenesToContent`）；解析走 `parseSceneHeadings`（`engine/scene-expander`）与自带 `parseScenes`（`:929`）/ `extractField`（`:992`）。
+  - 序列化：`ui/full-writer/scene-outline-format.ts`（`serializeScenes` / `appendScenesToContent`）；解析统一走 `shared/scene-card-parser.ts#parseSceneCards`（控制器 `parseScenes` 只做字段映射，不再维护第二套标题/字段正则）。
 - **数据来源**：章节 md 的 Scene 字段，映射为 `ExtendedSceneData`（`shared/types`）；自动保存防抖 1s（`markDirty` `:999` → `saveScenes` `:1028`），脏数据带章节目标 `pendingSaveTarget`（切章后不会写错文件）。
 - **样式**：新建 `styles-src/37-scene-outline.css`（6034 字节 / 275 行，样式源 42 → 43），前缀 `nw-so-*`，作用域统一 `.nw-scene-outline-container`。外壳类 `.nw-scene-outline-btn` / `.nw-scene-outline-input` / `.nw-scene-outline-input-sm` 仍留在 `styles-src/25-planning-outline-controls.css`（未改名，与 Slice O 的外壳策略一致）。
 
@@ -70,7 +70,39 @@
 - [ ] 拖拽排序没有任何单测，可先抽「索引重排」纯函数（`moveScene` `:644` / `reindexScenes` `:705`）。
 - [ ] `nw-scene-outline-input` / `-btn` 外壳类留在 25 号文件，命名与 `nw-so-*` 两套并存，未来统一。
 
-## 8. 交接备注
+## 8. 分镜卡体检与生产状态（2026-12-01）
+
+### 8.1 问题
+
+专注模式此前只有编辑器 + 步骤卡，场景卡是否齐全只能切到 `sceneExpand` 步骤逐张看；章节「规划/正文/质检/结算」状态也只能靠用户自己拼。
+
+### 8.2 实现事实
+
+| 能力 | 代码入口 | 行为 |
+| --- | --- | --- |
+| 场景卡解析 | `shared/scene-card-parser.ts` | `parseSceneCards` 统一识别 `## 场景N：名称` 与字段别名；`extractSceneField` 复用 `shared/scene-card.ts#parseSceneField` |
+| 审计模型 | `shared/scene-card-audit.ts` | 必填 7 项（pov/time/location/objective/conflict/turn/exit_state）、可选 5 项；缺必填记 error，缺可选记 warn；`coverage` 0–100 |
+| 读盘服务 | `services/scene-card-audit-service.ts` | 读 `pjStepFile(project, vol, chap, 'Scene展开')`；文件不存在返回 `empty`，不把「没卡」当「通过」 |
+| 专注模式卡片 | `ui/full-writer/scene-card-audit-controller.ts` | 挂在右栏 `.novel-writer-fw-context-panel` 顶部；问题行点击跳 `STEP_KEYS.SCENE_EXPAND`；切章/保存后 `refresh()` |
+| 体检条摘要 | `ui/full-writer/checkup-bar-controller.ts` | 新增 `.nw-fw-checkup-scene` 一行，展示完整度与问题数；详情区列缺失字段 |
+| 生产状态 | `shared/chapter-production-state.ts`、`services/chapter-production-state-service.ts` | `empty → planned → drafted → checked → settled`；场景卡不完整只进 `blockers:['scene-cards']`，不阻断阶段 |
+| 状态条 | `ui/full-writer-view.ts#refreshProductionStage` | 追加 `.nw-fw-stage`；协同写作复用 `.nw-cowrite-stage` |
+
+### 8.3 验收记录
+
+| 日期 | 操作 | 结果 | 证据 |
+| --- | --- | --- | --- |
+| 2026-12-01 | `npx vitest run` 定向 8 文件 | 33 条通过（解析 5 / 审计 5 / 生产状态 5 / 审计服务 2 / 语料 7 / 读者互动 6 等） | vitest |
+| 2026-12-01 | `npm run preflight` | 见本轮收口结果；新增 JSDoc、静默失败、写入入口、样式拼接门禁均已过 | preflight 日志 |
+| 2026-12-01 | 实机 | 待 dev vault 打开专注模式，检查右栏卡片与体检条摘要 | 待补 |
+
+### 8.4 已知边界
+
+- 场景卡真实落点是 `第N章_Scene展开.md`，不是正文 frontmatter；审计只读该文件。
+- 审计结果不落盘，每次 `refresh()` 回源；Scene 保存后由 `step-render-controller` 的 `onSceneCardsChanged` 触发刷新。
+- 生产状态条是「事实展示」，不代替步骤门禁；`settled` 仍以结算状态文件/`isSettledStatus` 为准。
+
+## 9. 交接备注
 
 - **下一轮从哪开始**：`nw-u-*` 存量大户剩 `ui/settings/knowledge-section.ts`（108）、`ui/polish-editor.ts`（104）、`ui/refill-modal.ts`（97）、`ui/views/kb-stats-panel.ts`（81）、`ui/settings/deconstruction-section.ts`（47）。用户已同意「只做前三个 + lint 冻结」，本轮（Slice T）是第三个，方案 B 的三连到此结束。
 - **已知坑（本轮新踩）**

@@ -15,8 +15,8 @@
 | 左栏（可折叠） | 📋 本章简报（目标/冲突/感官钩子/身体反应/情绪节奏等）+ 正文预览 |
 | 中栏 | 字体选择 + Markdown 工具条（B I H ❝ • ― ⇥ ↹ ⇤ ¶ ↵ 引号 ⚡一键排版）+ textarea 编辑器 + 幽灵建议层 + Markdown 状态栏（格式/字数/段落/Ctrl+Alt+F） |
 | 中栏右 | AI 建议面板（候选卡 + 流式预览 + 校验结果 + 关闭） |
-| 右栏 Tab | 📊 概览（剧情完成度 / 情节牵引 / 字数 / 人工率 / 风格四项 / 控制台 / 监控卡）/ 📚 知识库（参考书 / 引用 / 技法 / 匹配） |
-| 控制台 | 🎯 核心创作（本地/云端切换、⏭ 节点、⇥ 建议、🎬 场景描写、📊 结算）· ✨ 辅助润色（✨ 联想、✍️ 扩写、✂ 改写）· ⚙ 更多工具（🕘 历史 / 🧠 记忆 / 📥 批量导入 / 📊 监控 / 🔬 分析 / 🛡 检查 / 📋 质检 / 💾 保存 / ✅ 标记完稿） |
+| 右栏 Tab | 📊 概览（剧情完成度 / 情节牵引 / 字数 / 人工率 / 风格四项 / 控制台 / 监控卡）/ 🎬 场景卡（复用 SceneOutlineController）/ 📚 知识库（参考书 / 引用 / 技法 / 匹配 / 语料命中） |
+| 控制台 | 🎯 核心创作（本地/云端切换、⏭ 节点、⇥ 建议、🎬 场景描写、📊 结算）· ✨ 辅助润色（✨ 联想、✍️ 扩写、✂ 改写）· ⚙ 更多工具（🕘 历史 / 🧠 记忆 / 📥 批量导入 / 📊 监控 / 🔬 分析 / 🛡 检查 / 📋 质检 / 🔁 质量闭环 / 💾 保存 / ✅ 标记完稿） |
 
 实机观测（示例项目第 1 章）：状态栏「📍 示例项目 · 第一卷 · 第1章 · 字数 125」；概览「125/2600 字、场景目标 0%、人物弧 0%、伏笔 0%、综合 0%、人工率 0%、风格未评估」；Markdown 状态栏「字数 113 · 段落 6」；简报因缺 Scene 展开显示「未找到 Scene 展开…去工作台」。
 
@@ -282,7 +282,40 @@
 | 17 | 清空绑定 | ✅ 正文/镜像/导航/状态全部清空 |
 | 18 | 门禁 | `preflight` EXIT=0 |
 
-### 8.3 未能实机验证的部分
+### 8.3 未能实机验证的部分（历史）
 
 - 弹窗类（版本历史 / 记忆管理）：CLI 环境下 `obsidian eval` 打开的 Modal 不进入 DOM（同环境其他命令的弹窗同样不出现），属验证手段限制，非插件缺陷；已通过代码路径审查确认调用无异常。
 - 真实 AI 生成链路（建议生成、质检、分析）：需 API 与积分，仅验证到「假数据渲染 + 差异展示」这一层。
+
+## 9. 模块串联（2026-12-01）
+
+### 9.1 本轮补上的断点
+
+| 断点 | 实现 | 代码入口 |
+| --- | --- | --- |
+| 协同写作看不到场景卡 | 右栏新增 `scenes` Tab，复用 `SceneOutlineController`（与本视图同项目/章节），修改后刷新简报/预览并自动保存 | `ui/co-writing-view.ts#renderScenesTab`、`ui/co-writing/control-panel.ts#getRightTabSpecs` |
+| 质量闭环只能回工作台 | 「更多工具」新增「🔁 质量闭环」，直接带当前章节打开 `QualityLoopModal` | `ui/co-writing-view.ts#openQualityLoop`、`ui/quality-loop-modal.ts#preferredChapter` |
+| 写作时看不到章节阶段 | 状态栏追加 `.nw-cowrite-stage`（empty/planned/drafted/checked/settled），与全屏写作同源 | `shared/chapter-production-state.ts`、`services/chapter-production-state-service.ts` |
+| 知识库只有引用、没有梗 | 知识库 Tab 末尾新增「🎭 可用梗/桥段」，从全局语料库按当前章节检索并展示命中原因 | `ui/co-writing-view.ts#renderCorpusHits`、`engine/corpus/corpus-retriever.ts` |
+
+### 9.2 串联口径
+
+- 四个入口都读同一份磁盘事实：Scene 展开文件、正文 frontmatter、质量控制文件、`data/knowledge-corpus/index.json`。
+- 场景卡 Tab 的保存仍走 `SceneOutlineController` 的 1s 防抖与 `pendingSaveTarget`，没有第二套写入路径。
+- 质量闭环入口只传章节，不预置评分；评分仍由 `QualityLoopModal` 按磁盘正文现算。
+- 语料命中不写正文，也不改知识库引用；只在右栏展示，供作者手动采纳。
+
+### 9.3 验收记录
+
+| 日期 | 操作 | 结果 | 证据 |
+| --- | --- | --- | --- |
+| 2026-12-01 | 定向 vitest | 控制面板 11 条、知识库视图 7 条、命令注册 10 条通过 | vitest |
+| 2026-12-01 | `npm run preflight` | 见本轮收口结果 | preflight 日志 |
+| 2026-12-01 | 实机（dev vault） | 协同写作打开后四个入口可用：状态条 `已起草`、更多工具 → 质量闭环弹窗（开/关）、场景卡 Tab 激活 + 场景条目可点、读者互动弹窗保存（3 条落盘）、知识库 → 语料命中区随页签切换刷新（停用条目不出现） | `tests/e2e/dev-vault-p0p3-acceptance.spec.ts` 1 passed 21.9s；截图 `D:/nw-dev-vault/_verify/p0p3-1796137244960/` 的 `B-co-writing.png`、`B-quality-loop.png`、`B-reader-interaction-modal.png`、`E-cowrite-corpus-hits.png` |
+
+### 9.4 已知边界
+
+- 场景卡 Tab 与全屏写作共用控制器，但协同视图切 Tab/切章时未显式 `dispose` 旧实例；`pendingSaveTarget` 保证不会写错章，定时器会随 DOM 移除自然结束。
+- 质量闭环当前只带章节，不带选区；定向修订范围仍由弹窗内选择。
+- 语料命中是关键词 + 语义混合检索（与注入器同口径取查询向量，嵌入不可用时退化关键词）；命中卡片仍只展示标题/摘要，不展示相似度分数。
+- 语料命中区只在切回知识库页签时重算，写作过程中不随输入实时刷新（见 `docs/modules/corpus.md` C-06 决策）。
