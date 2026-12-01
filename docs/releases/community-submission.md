@@ -1,8 +1,16 @@
 # 上架 Obsidian 社区插件目录
 
-> 最新已上架 4.97.5（2026-11-25 三项全绿，可安装）· 维护：ZCode（2026-11-25 起接手）
+> 最新已上架 4.97.5（2026-11-25 三项全绿，可安装）；4.98.0 已于 2026-12-02 发布，目录复审扫描已排队 · 维护：ZCode（2026-11-25 起接手）
 
-## 〇、4.97.5 发版（2026-11-24）
+## 〇、4.98.0 发版与目录复审（2026-12-02）
+
+- 覆盖内容：全插件验收审阅后的运行时崩溃修复（Document 级 `createEl` 回归，桌宠选图/图片压缩、TTS 播放条、润色实体高亮、分类建议面板统一改走 `shared/dom-window.ts#createDetachedElement`），以及写作闭环、语料库语义检索/人工编辑合并、读者互动按段揭示/导出等 4.97.5 之后的累积改动；非破坏性，`minAppVersion` 维持 **1.8.7**。
+- 本地门禁：`preflight:release` **EXIT 0**（1101 个测试文件、11274 通过 + 3 跳过；覆盖率 `ui` 28.01%、`ui/views` 42.85%，均高于基线）。生产冒烟：非 AI 路径 4 步通过、0 失败、1 跳过；真实 AI 冒烟受主 vault 会话口令锁定阻塞，改用显式无效密钥验证端点与 401 映射（2163ms / 553ms），未做真实内容生成。
+- tag `4.98.0` == `manifest.version`，Release workflow **success**（run 46739281401）；资产：`main.js` 6,555,348（SHA256 `BDB86B86…18D4F`）、`styles.css` 830,899（SHA256 `BE204C67…F650E`）、`manifest.json` 467、`versions.json` 2,019、zip 2,603,467、`SHA256SUMS.txt` 595。
+- `npm run check:release:remote` 通过：四资产体积与本地一致，`main.js` / `styles.css` 的 artifact attestation 校验通过。
+- 目录复审：2026-12-02 04:47 在账号页点「检查新发布」，页面返回 **「你的清单指向 4.98.0 版本。扫描已排队。」**（`/account/plugins/novel-writer-ai/check-release`）。扫描为队列异步任务，**不要轮询**；完成后以 `npm run check:published -- --expect 4.98.0` 三项判据为准。
+
+## 〇之一、4.97.5 发版（2026-11-24）
 
 - 覆盖内容：正文四项校验软聚合 / 按磁盘正文重算 / 格式偏离行号 + 视角剔除对话 / 章末钩子子短语判定；非破坏性，`minAppVersion` 维持 **1.8.7**。
 - 本地门禁：`preflight:release` 全绿（1024 个测试文件、10621 通过 + 3 跳过；覆盖率棘轮通过，`ui/views` 基线按 33 文件重锚）。生产冒烟：非 AI 路径 4 步通过；完整 AI 冒烟受开发 vault 的 API Key 401 阻塞（环境问题，与本版代码无关）。
