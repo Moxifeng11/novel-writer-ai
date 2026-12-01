@@ -691,6 +691,9 @@ export class CommandUiExecutor implements CommandUiPort {
             case CommandIds.CO_WRITING:
                 await plugin.openCoWritingFromActiveContext();
                 return true;
+            case CommandIds.READER_PREVIEW:
+                await plugin.openReaderPreview();
+                return true;
 
             // ── 设置 ──
             case CommandIds.OPEN_SETTINGS:

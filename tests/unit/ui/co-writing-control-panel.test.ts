@@ -10,10 +10,12 @@ import {
 } from '@/ui/co-writing/control-panel';
 
 describe('getRightTabSpecs', () => {
-    it('概览在前且默认激活，知识库带说明', () => {
-        const [overview, knowledge] = getRightTabSpecs();
+    it('概览在前且默认激活，场景卡与知识库均带说明', () => {
+        const [overview, scenes, knowledge] = getRightTabSpecs();
         expect(overview.id).toBe('overview');
         expect(overview.active).toBe(true);
+        expect(scenes.id).toBe('scenes');
+        expect(scenes.title).toContain('场景');
         expect(knowledge.id).toBe('knowledge');
         expect(knowledge.active).toBeUndefined();
         expect(knowledge.title).toContain('知识库');
@@ -21,9 +23,9 @@ describe('getRightTabSpecs', () => {
 });
 
 describe('getToolButtonSpecs', () => {
-    it('九个工具的文案与动作顺序固定', () => {
+    it('十个工具的文案与动作顺序固定', () => {
         const specs = getToolButtonSpecs();
-        expect(specs).toHaveLength(9);
+        expect(specs).toHaveLength(10);
         expect(specs[0]).toEqual({ text: '🕘 历史', action: 'history' });
         expect(specs[specs.length - 1]).toEqual({ text: '✅ 标记完稿', action: 'written' });
     });

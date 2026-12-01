@@ -144,6 +144,15 @@ export default defineConfig({
       fullyParallel: false,
     },
 
+    /* P0–P3 实机验收：默认 skip，需 E2E_P0P3=1 且 E2E_DEV_VAULT=<路径> 显式开启 */
+    {
+      name: 'dev-vault-p0p3',
+      testMatch: /dev-vault-p0p3-acceptance\.spec\.ts/,
+      timeout: 600_000,
+      /* 单个用例串起四个界面，共用同一个开发 vault，禁止并行 */
+      fullyParallel: false,
+    },
+
     /* 开发仓真实项目复核：默认 skip，需 E2E_DEV_VAULT=<路径> 显式开启 */
     {
       name: 'dev-vault-real',

@@ -5,6 +5,8 @@ import type { EndingTractionEngine, EndingTractionState, PlotThread } from '@/en
 import { CoWriteFacade } from '@/ui/services/co-write-facade';
 import { showErrorNotice } from '@/ui/components/notice-helpers';
 import { createLogger } from '@/shared/logger';
+import type { SceneCardAuditResult } from '@/shared/scene-card-audit';
+import { sceneCardFieldLabel } from './scene-card-audit-controller';
 
 const log = createLogger('FullWriterCheckup');
 
@@ -61,6 +63,8 @@ export interface FullWriterCheckupDeps {
     getChapterNum: () => number;
     /** 单测注入点：默认按项目新建并 initialize 真实的 EndingTractionEngine */
     createEngine?: (project: string) => Promise<EndingTractionEngine>;
+    /** 分镜卡审计（旁路）；失败只显示不可用，不影响结尾牵引力体检 */
+    getSceneAudit?: () => Promise<SceneCardAuditResult | null>;
 }
 
 /**
@@ -82,6 +86,7 @@ export class FullWriterCheckupController {
     private progressEl: HTMLElement | null = null;
     private fillEl: HTMLElement | null = null;
     private riskEl: HTMLElement | null = null;
+    private sceneAuditEl: HTMLElement | null = null;
     private tipEl: HTMLElement | null = null;
     private timeEl: HTMLElement | null = null;
     private detailBtn: HTMLElement | null = null;
@@ -91,6 +96,8 @@ export class FullWriterCheckupController {
     private engine: EndingTractionEngine | null = null;
     private engineProject = '';
     private lastState: EndingTractionState | null = null;
+    private lastSceneAudit: SceneCardAuditResult | null = null;
+    private sceneAuditError = '';
     private lastAt = 0;
     private seq = 0;
     private busy = false;
@@ -117,6 +124,7 @@ export class FullWriterCheckupController {
         this.fillEl = track.createDiv({ cls: 'nw-fw-checkup-fill' });
 
         this.riskEl = row.createSpan({ text: t('fullwriter.ck.riskNone'), cls: 'nw-fw-checkup-risk' });
+        this.sceneAuditEl = row.createSpan({ text: '', cls: 'nw-fw-checkup-scene' });
         this.tipEl = row.createSpan({ text: t('fullwriter.ck.waiting'), cls: 'nw-fw-checkup-tip' });
 
         const actions = row.createDiv({ cls: 'nw-fw-checkup-actions' });
@@ -158,6 +166,8 @@ export class FullWriterCheckupController {
             if (token !== this.seq) return;
             const state = await engine.checkTraction(volumeNum, chapterNum);
             if (token !== this.seq) return;
+            await this.refreshSceneAudit();
+            if (token !== this.seq) return;
             this.lastAt = Date.now();
             this.applyState(state);
             this.reportPlotParseFailure(engine, state);
@@ -183,6 +193,7 @@ export class FullWriterCheckupController {
         this.progressEl = null;
         this.fillEl = null;
         this.riskEl = null;
+        this.sceneAuditEl = null;
         this.tipEl = null;
         this.timeEl = null;
         this.detailBtn = null;
@@ -191,7 +202,43 @@ export class FullWriterCheckupController {
         this.engine = null;
         this.engineProject = '';
         this.lastState = null;
+        this.lastSceneAudit = null;
+        this.sceneAuditError = '';
         this.lastAt = 0;
+    }
+
+    /** 分镜卡审计是旁路：失败只记录，不影响主检查 */
+    private async refreshSceneAudit(): Promise<void> {
+        this.lastSceneAudit = null;
+        this.sceneAuditError = '';
+        if (!this.deps.getSceneAudit) return;
+        try {
+            this.lastSceneAudit = await this.deps.getSceneAudit();
+        } catch (e) {
+            this.sceneAuditError = e instanceof Error ? e.message : String(e);
+        }
+    }
+
+    private paintSceneAudit(): void {
+        const el = this.sceneAuditEl;
+        if (!el) return;
+        if (this.sceneAuditError) {
+            el.textContent = t('fullwriter.ck.sceneAuditUnavailable');
+            el.className = 'nw-fw-checkup-scene nw-fw-checkup-scene--error';
+            return;
+        }
+        const audit = this.lastSceneAudit;
+        if (!audit) {
+            el.textContent = '';
+            el.className = 'nw-fw-checkup-scene';
+            return;
+        }
+        el.textContent = audit.empty
+            ? t('fullwriter.sceneAudit.empty')
+            : t('fullwriter.ck.sceneAuditSummary', { done: audit.complete, total: audit.total });
+        el.className = audit.empty || audit.incomplete > 0
+            ? 'nw-fw-checkup-scene nw-fw-checkup-scene--warn'
+            : 'nw-fw-checkup-scene nw-fw-checkup-scene--ok';
     }
 
     private async ensureEngine(project: string): Promise<EndingTractionEngine> {
@@ -246,10 +293,14 @@ export class FullWriterCheckupController {
         const tip = state.recommendations[0] ?? t('fullwriter.ck.stableTip');
         this.paintTip(tip, false);
         if (this.timeEl) this.timeEl.textContent = t('fullwriter.ck.lastChecked', { time: formatClock(new Date()) });
+        this.paintSceneAudit();
         this.renderDetails(state);
     }
 
     private applyIdle(message: string): void {
+        this.lastSceneAudit = null;
+        this.sceneAuditError = '';
+        this.paintSceneAudit();
         if (this.progressEl) this.progressEl.textContent = '—';
         // 空态用修饰类归零进度条（门禁禁止字面量内联样式，动态值才允许写 CSS 变量）
         this.fillEl?.classList.add('nw-fw-checkup-fill--empty');
@@ -315,6 +366,35 @@ export class FullWriterCheckupController {
         }
         for (const rec of state.recommendations) {
             this.detailsEl.createDiv({ cls: 'nw-fw-checkup-detail-item', text: rec });
+        }
+
+        this.detailsEl.createDiv({ cls: 'nw-fw-checkup-detail-title', text: t('fullwriter.ck.sceneAuditTitle') });
+        if (this.sceneAuditError) {
+            this.detailsEl.createDiv({ cls: 'nw-fw-checkup-detail-item', text: t('fullwriter.ck.sceneAuditUnavailable') });
+            return;
+        }
+        const audit = this.lastSceneAudit;
+        if (!audit) {
+            this.detailsEl.createDiv({ cls: 'nw-fw-checkup-detail-item', text: t('fullwriter.ck.waiting') });
+            return;
+        }
+        if (audit.empty) {
+            this.detailsEl.createDiv({ cls: 'nw-fw-checkup-detail-item', text: t('fullwriter.sceneAudit.empty') });
+            return;
+        }
+        const errors = audit.issues.filter((issue) => issue.severity === 'error');
+        if (errors.length === 0) {
+            this.detailsEl.createDiv({
+                cls: 'nw-fw-checkup-detail-item',
+                text: t('fullwriter.sceneAudit.count', { done: audit.complete, total: audit.total }),
+            });
+            return;
+        }
+        for (const issue of errors) {
+            this.detailsEl.createDiv({
+                cls: 'nw-fw-checkup-detail-item',
+                text: `${t('fullwriter.sceneAudit.sceneLabel', { n: issue.sceneIndex })} · ${t('fullwriter.ck.sceneAuditMissing', { fields: sceneCardFieldLabel(issue.field) })}`,
+            });
         }
     }
 }

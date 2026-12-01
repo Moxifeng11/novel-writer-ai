@@ -192,6 +192,7 @@ const COMMAND_DEFINITIONS: CommandDefinition[] = [
     { id: CommandIds.REBUILD_UNIT_OUTLINE, name: '🧾 重建单元派生大纲（短篇/剧本）', group: CommandGroup.Tools, description: '以各节/各集文件为真源，重建分节/分集大纲派生视图' },
     { id: CommandIds.COMPLETE_PROPERTIES, name: '🧩 补齐笔记属性（先预览）', group: CommandGroup.Tools, description: '按插件属性模板补上缺失的必填属性（只补空值，不覆盖已有内容）' },
     { id: CommandIds.CO_WRITING, name: '✍️ 句级协同写作工作台', group: CommandGroup.Views, description: '打开句级协同写作工作台' },
+    { id: CommandIds.READER_PREVIEW, name: '📖 读者预览', group: CommandGroup.Views, description: '只读正文并体验读者互动点' },
 
     // ─── 版本管理类 ───
     { id: CommandIds.VERSION_HISTORY, name: '📜 版本历史与回滚', group: CommandGroup.Version, description: '查看版本历史与回滚' },
@@ -397,6 +398,7 @@ export class CommandRegistry {
             CommandIds.TTS_STOP,
             CommandIds.FULL_WRITER,
             CommandIds.CO_WRITING,
+            CommandIds.READER_PREVIEW,
             CommandIds.OPEN_SETTINGS,
             CommandIds.MIGRATE_ENTITY_LINKS,
             CommandIds.PROJECT_SIDE_PANEL,
@@ -625,6 +627,7 @@ export class CommandRegistry {
         addCommand({ id: CommandIds.WRITING_STATS, name: t('commands.WritingStats'), callback: exec(CommandIds.WRITING_STATS) });
         addCommand({ id: CommandIds.TOGGLE_PET, name: t('commands.TogglePet'), callback: exec(CommandIds.TOGGLE_PET) });
         addCommand({ id: CommandIds.CO_WRITING, name: t('commands.CoWriting'), checkCallback: execGuarded(CommandIds.CO_WRITING, LONG_ONLY) });
+        addCommand({ id: CommandIds.READER_PREVIEW, name: t('commands.ReaderPreview'), checkCallback: execGuarded(CommandIds.READER_PREVIEW, LONG_ONLY) });
         addCommand({ id: CommandIds.BATCH_NOVELS, name: t('commands.BatchNovels'), checkCallback: execGuarded(CommandIds.BATCH_NOVELS, LONG_ONLY) });
         addCommand({ id: CommandIds.FINGERPRINT_LIBRARY, name: t('commands.FingerprintLibrary'), callback: exec(CommandIds.FINGERPRINT_LIBRARY) });
         addCommand({ id: CommandIds.OPEN_KNOWLEDGE_BASE, name: t('commands.OpenKnowledgeBase'), callback: exec(CommandIds.OPEN_KNOWLEDGE_BASE) });

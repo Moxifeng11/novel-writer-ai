@@ -116,6 +116,7 @@ export const CommandIds = {
     REBUILD_UNIT_OUTLINE: 'novel-writer-rebuild-unit-outline',
     COMPLETE_PROPERTIES: 'novel-writer-complete-properties',
     CO_WRITING: 'novel-writer-co-writing',
+    READER_PREVIEW: 'novel-writer-reader-preview',
     /** 世界地图：地点层级 + 到访 + 生成入口 */
     WORLD_MAP: 'novel-writer-world-map',
     /** 待确认正文：查看/采用/弃用 .pending 生成结果 */

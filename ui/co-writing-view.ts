@@ -93,6 +93,12 @@ import {
 import { NovelAnalysisModal } from './novel-analysis-modal';
 import { BatchImportModal } from './batch-import-modal';
 import { KnowledgeMonitorModal } from './knowledge-monitor-modal';
+import { SceneOutlineController } from './full-writer/scene-outline-controller';
+import { QualityLoopModal } from './quality-loop-modal';
+import { readChapterProductionState } from '@/services/chapter-production-state-service';
+import { CorpusStore } from '@/services/corpus-store';
+import { buildCorpusQueryText, retrieveCorpus } from '@/engine/corpus/corpus-retriever';
+import { CHAPTER_STAGE_I18N_KEY, type ChapterProductionState } from '@/shared/chapter-production-state';
 import { UnifiedEntityManagerModal } from './unified-entity-manager-modal';
 import { SuggestionRecord, EditValidation, PlotCompletionMetrics, SentenceEditRecord } from '@/shared/types';
 import './monitor-panel-b';
@@ -376,8 +382,12 @@ export class CoWritingView extends ItemView {
   private rightTabHeaders!: HTMLElement;
   private rightTabContents!: HTMLElement;
   private overviewTabContent!: HTMLElement;
+  private sceneTabContent!: HTMLElement;
   private knowledgeTabContent!: HTMLElement;
-  private activeRightTab: 'overview' | 'knowledge' = 'overview';
+  private activeRightTab: 'overview' | 'scenes' | 'knowledge' = 'overview';
+  private sceneOutlineController: SceneOutlineController | null = null;
+  private productionState: ChapterProductionState | null = null;
+  private productionStageSeq = 0;
 
   // 知识库子 Tab
   private kbSubTabContent!: HTMLElement;
@@ -423,6 +433,7 @@ export class CoWritingView extends ItemView {
           this.renderMonitorPanel();
           // P1-4: 保存后检查是否需要结算
           this.checkSettlementDue();
+          void this.refreshProductionStage();
         }, 2000);
       },
       takePendingAutoSave: () => {
@@ -714,6 +725,7 @@ export class CoWritingView extends ItemView {
     // 切章会重建/覆写正文容器：字体设置在这里补一次，保证与下拉显示一致
     this.applyEditorFont(this.facade.settings.coWriteEditorFont || '');
     this.updateControlState('loaded');
+    if (this.activeRightTab === 'scenes') this.renderScenesTab();
     // E-02/E-03：切章后刷新章节流转列表与本章字数目标（大纲优先）
     await this.refreshChapterListAsync();
     await this.loadChapterWordGoal();
@@ -975,6 +987,7 @@ export class CoWritingView extends ItemView {
     this.rightTabHeaders = h.rightTabHeaders;
     this.rightTabContents = h.rightTabContents;
     this.overviewTabContent = h.overviewTabContent;
+    this.sceneTabContent = h.sceneTabContent;
     this.knowledgeTabContent = h.knowledgeTabContent;
     this.metricsContainer = h.metricsContainer;
     this.tractionContainer = h.tractionContainer;
@@ -1000,6 +1013,7 @@ export class CoWritingView extends ItemView {
       case 'analysis': this.openAnalysisModal(); return;
       case 'guard': void this.liveAnalysis.inspectSettingGuard('manual'); return;
       case 'quality': void this.loadQualityReport(); return;
+      case 'quality-loop': this.openQualityLoop(); return;
       case 'save': void this.saveBody(true); return;
       case 'written': void this.markAsWritten(); return;
     }
@@ -2881,7 +2895,7 @@ ${text}`;
    *
    * @param tab - 页签
    */
-  switchRightTab(tab: 'overview' | 'knowledge') {
+  switchRightTab(tab: 'overview' | 'scenes' | 'knowledge') {
     this.activeRightTab = tab;
     this.facade.syncRightPanelTab(tab);
     const headers = this.rightTabHeaders.querySelectorAll('.nw-cowrite-tab-header');
@@ -2894,7 +2908,49 @@ ${text}`;
     });
     if (tab === 'knowledge') {
       void this.loadKbBooks();
+      // 语料命中区在布局创建时只渲染一次；构建/启停语料或改完正文后切回本页签必须重算，
+      // 否则会一直显示布局创建时的空态（P2 验收时实测踩到）。
+      this.refreshCorpusHits();
     }
+    if (tab === 'scenes') {
+      this.renderScenesTab();
+    }
+  }
+
+  /** 场景卡 Tab：复用全屏写作的 SceneOutlineController，避免第二套解析/保存 */
+  renderScenesTab(): void {
+    const container = this.sceneTabContent;
+    if (!container) return;
+    container.empty();
+    if (!this.project || !this.chapterNum) {
+      container.createDiv({ cls: 'nw-cowrite-scene-empty', text: t('cowrite.needProjectChapter') });
+      return;
+    }
+    const wrap = container.createDiv({ cls: 'nw-cowrite-scene-tab' });
+    const controller = new SceneOutlineController({
+      app: this.app,
+      plugin: this.plugin,
+      getProject: () => this.project,
+      getChapterNum: () => this.chapterNum,
+      getVolume: () => this.volume,
+      getChapDir: () => '',
+      onSceneChange: () => {
+        this.renderBriefPanel();
+        void this.refreshPreview(true);
+        this.scheduleAutoSave();
+      },
+    });
+    this.sceneOutlineController = controller;
+    void controller.render(wrap);
+  }
+
+  /** 打开质量闭环面板（预填当前项目/章节） */
+  private openQualityLoop(): void {
+    if (!this.project) {
+      new Notice(t('cowrite.needProjectChapter'), 2000);
+      return;
+    }
+    new QualityLoopModal(this.plugin, this.project, this.chapterName).open();
   }
 
   /**
@@ -2926,6 +2982,47 @@ ${text}`;
     this.renderKbMatchTab();
     this.renderKbQuoteTab();
     this.renderKbAdviceTab();
+
+    const corpusSection = container.createDiv({ cls: 'nw-cowrite-corpus' });
+    corpusSection.createDiv({ cls: 'nw-cowrite-corpus-title', text: t('cowrite.panel.corpusTitle') });
+    const corpusList = corpusSection.createDiv({ cls: 'nw-cowrite-corpus-list' });
+    void this.renderCorpusHits(corpusList);
+  }
+
+  /** 重渲染知识库 Tab 底部的语料命中（页签切回时刷新） */
+  private refreshCorpusHits(): void {
+    const list = this.knowledgeTabContent?.querySelector<HTMLElement>('.nw-cowrite-corpus-list');
+    if (!list) return;
+    list.empty();
+    void this.renderCorpusHits(list);
+  }
+
+  /** 知识库 Tab 底部：本次可用的梗/桥段命中 */
+  private async renderCorpusHits(list: HTMLElement): Promise<void> {
+    try {
+      const entries = await new CorpusStore(this.app).listEnabled();
+      // 语义检索与注入器同口径：有向量库就叠加余弦信号，嵌入不可用时退化到关键词。
+      const queryText = buildCorpusQueryText({ text: this.rightEditor?.value || '' });
+      const vector = this.plugin.knowledgeVectorStore
+        ? await this.plugin.knowledgeVectorStore.embedQueryText(queryText)
+        : null;
+      const hits = retrieveCorpus(entries, {
+        text: this.rightEditor?.value || '',
+        vector: vector ?? undefined,
+        topN: 3,
+      });
+      if (hits.length === 0) {
+        list.createDiv({ cls: 'nw-cowrite-corpus-empty', text: t('cowrite.panel.corpusEmpty') });
+        return;
+      }
+      for (const hit of hits) {
+        const card = list.createDiv({ cls: 'nw-cowrite-corpus-card' });
+        card.createDiv({ cls: 'nw-cowrite-corpus-card-title', text: `[${hit.entry.kind}] ${hit.entry.title}` });
+        card.createDiv({ cls: 'nw-cowrite-corpus-card-summary', text: hit.entry.summary });
+      }
+    } catch {
+      list.createDiv({ cls: 'nw-cowrite-corpus-empty', text: t('cowrite.panel.corpusEmpty') });
+    }
   }
 
   /**
@@ -3257,6 +3354,48 @@ ${text}`;
     });
     // E-02：章节流转渲染到独立槽位，且仅在章节变化时重建
     this.renderChapterNavInto();
+    void this.refreshProductionStage();
+  }
+
+  /** 读取并绘制当前章节生产阶段（大纲→正文→质检→结算） */
+  private async refreshProductionStage(): Promise<void> {
+    const token = ++this.productionStageSeq;
+    if (!this.project || !this.chapterNum) {
+      this.productionState = null;
+      this.paintProductionStage();
+      return;
+    }
+    const volNum = parseInt(this.volume.replace(/[^\d]/g, ''), 10) || 1;
+    try {
+      const state = await readChapterProductionState(
+        this.app,
+        this.project,
+        volNum,
+        this.chapterNum,
+        this.rightEditor?.value || '',
+      );
+      if (token !== this.productionStageSeq) return;
+      this.productionState = state;
+    } catch {
+      if (token !== this.productionStageSeq) return;
+      this.productionState = null;
+    }
+    this.paintProductionStage();
+  }
+
+  private paintProductionStage(): void {
+    const bar = this.statusBar;
+    if (!bar) return;
+    bar.querySelector('.nw-cowrite-stage')?.remove();
+    if (!this.productionState) return;
+    const span = bar.createSpan({
+      cls: 'nw-cowrite-stage',
+      text: t(CHAPTER_STAGE_I18N_KEY[this.productionState.stage]),
+    });
+    if (this.productionState.blockers.length > 0) {
+      span.addClass('nw-cowrite-stage--blocked');
+      span.setAttr('title', t('common.productionStage.blocked'));
+    }
   }
 
   /**
@@ -3855,6 +3994,7 @@ ${text}`;
         if (!this.project) return;
         void this.plugin.openProjectWizard(this.project);
       },
+      openSceneTab: () => this.switchRightTab('scenes'),
       openFlowTab: () => {
         if (!this.project) return;
         void this.plugin.openCreationFlow?.(this.project);

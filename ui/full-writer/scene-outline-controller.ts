@@ -15,7 +15,8 @@ import { App, Modal, TFile, Notice } from 'obsidian';
 import { t } from '@/i18n';
 import { ExtendedSceneData, createDefaultScene, SceneStatus, ConflictType, PleasureType } from '@/shared/types';
 import { pjStepDir, pjStepFile } from '@/shared/paths';
-import { parseSceneHeadings } from '@/engine/scene-expander';
+import { parseSceneCards } from '@/shared/scene-card-parser';
+import { ReaderInteractionModal } from '@/ui/reader-interaction-modal';
 import { createLogger } from '@/shared/logger';
 import { OperationConfirmModal } from '@/ui/components/progress';
 import type NovelWriterPlugin from '@/main';
@@ -306,6 +307,7 @@ export class SceneOutlineController {
             { icon: '⬆️', title: t('fullwriter.scene.moveUp'), action: () => this.moveUp() },
             { icon: '⬇️', title: t('fullwriter.scene.moveDown'), action: () => this.moveDown() },
             { icon: '📋', title: t('fullwriter.scene.duplicate'), action: () => this.duplicateScene() },
+            { icon: '🎯', title: t('readerInteraction.open'), action: () => this.openInteractionEditor(scene) },
             { icon: '✂️', title: t('fullwriter.scene.split'), action: () => this.splitScene() },
             { icon: '🔗', title: t('fullwriter.scene.mergeNext'), action: () => this.mergeScene() },
             { icon: '🗑️', title: t('fullwriter.scene.delete'), action: () => this.deleteScene() },
@@ -319,6 +321,14 @@ export class SceneOutlineController {
             });
             el.onclick = btn.action;
         });
+    }
+
+    /** 打开当前场景的读者互动点编辑器 */
+    private openInteractionEditor(scene: ExtendedSceneData): void {
+        const project = this.deps.getProject();
+        const chapterNum = this.deps.getChapterNum();
+        if (!project || !chapterNum) return;
+        new ReaderInteractionModal(this.deps.app, project, `第${chapterNum}章`, scene.index).open();
     }
 
     /** Tab 切换栏 */
@@ -920,74 +930,57 @@ export class SceneOutlineController {
         }
     }
 
-    /** 解析场景内容 */
+    /** 解析场景内容（字段解析在 shared/scene-card-parser，避免与协同写作各写一份） */
     private parseScenes(content: string): ExtendedSceneData[] {
-        const scenes: ExtendedSceneData[] = [];
-        const headings = parseSceneHeadings(content);
-
-        for (let i = 0; i < headings.length; i++) {
-            const start = headings[i].start;
-            const end = i + 1 < headings.length ? headings[i + 1].start : content.length;
-            const sceneContent = content.slice(start, end);
-
-            const scene = createDefaultScene(headings[i].index);
-            scene.name = headings[i].name;
-            scene.pov = this.extractField(sceneContent, 'pov') || this.extractField(sceneContent, '视角');
-            scene.time = this.extractField(sceneContent, 'time') || this.extractField(sceneContent, '场景时间');
-            scene.entryState = this.extractField(sceneContent, 'entry_state') || this.extractField(sceneContent, '入场状态');
-            scene.turn = this.extractField(sceneContent, 'turn') || this.extractField(sceneContent, '场景转折');
-            scene.exitState = this.extractField(sceneContent, 'exit_state') || this.extractField(sceneContent, '离场状态');
-            scene.craftNotes = this.extractField(sceneContent, 'craft_notes') || this.extractField(sceneContent, '工艺备注');
-            scene.objective = this.extractField(sceneContent, 'objective');
-            scene.emotionArc = this.extractField(sceneContent, 'emotion_arc');
-            scene.conflict = this.extractField(sceneContent, 'conflict');
-            scene.sensoryHook = this.extractField(sceneContent, 'sensory_hook');
-            scene.memoryTrigger = this.extractField(sceneContent, 'memory_trigger');
-            scene.bodyReaction = this.extractField(sceneContent, 'body_reaction');
-            scene.subtext = this.extractField(sceneContent, 'subtext');
-            scene.relationshipShift = this.extractField(sceneContent, 'relationship_shift');
-            scene.keyScene = this.extractField(sceneContent, 'key_scene');
-            scene.dialogueFunction = this.extractField(sceneContent, 'dialogue_function');
-            scene.cliffhanger = this.extractField(sceneContent, 'cliffhanger');
+        return parseSceneCards(content).map((card) => {
+            const scene = createDefaultScene(card.index);
+            const fields = card.fields;
+            scene.name = card.name;
+            scene.pov = fields.pov || '';
+            scene.time = fields.time || '';
+            scene.entryState = fields.entry_state || '';
+            scene.turn = fields.turn || '';
+            scene.exitState = fields.exit_state || '';
+            scene.craftNotes = fields.craft_notes || '';
+            scene.objective = fields.objective || '';
+            scene.emotionArc = fields.emotion_arc || '';
+            scene.conflict = fields.conflict || '';
+            scene.sensoryHook = fields.sensory_hook || '';
+            scene.memoryTrigger = fields.memory_trigger || '';
+            scene.bodyReaction = fields.body_reaction || '';
+            scene.subtext = fields.subtext || '';
+            scene.relationshipShift = fields.relationship_shift || '';
+            scene.keyScene = fields.key_scene || '';
+            scene.dialogueFunction = fields.dialogue_function || '';
+            scene.cliffhanger = fields.cliffhanger || '';
             scene.isKeyScene = /⭐|名场面/.test(scene.keyScene);
 
-            scene.characters = this.extractField(sceneContent, 'characters') || this.extractField(sceneContent, '出场人物');
-            scene.location = this.extractField(sceneContent, 'location') || this.extractField(sceneContent, '场景地点');
-            scene.timelinePosition = this.extractField(sceneContent, 'timeline') || this.extractField(sceneContent, '时间线');
+            scene.characters = fields.characters || '';
+            scene.location = fields.location || '';
+            scene.timelinePosition = fields.timeline || '';
 
-            const conflictType = this.extractField(sceneContent, 'conflict_type') || this.extractField(sceneContent, '冲突类型');
+            const conflictType = fields.conflict_type || '';
             if (conflictType.includes('内在')) scene.conflictType = 'internal';
             else if (conflictType.includes('外在')) scene.conflictType = 'external';
             else if (conflictType.includes('人际')) scene.conflictType = 'interpersonal';
 
-            const pleasureType = this.extractField(sceneContent, 'pleasure_type') || this.extractField(sceneContent, '爽点类型');
+            const pleasureType = fields.pleasure_type || '';
             if (pleasureType.includes('打脸')) scene.pleasureType = 'face_slap';
             else if (pleasureType.includes('升级')) scene.pleasureType = 'level_up';
             else if (pleasureType.includes('揭秘')) scene.pleasureType = 'reveal';
             else if (pleasureType.includes('收获')) scene.pleasureType = 'gain';
 
-            scene.infoIncrement = this.extractField(sceneContent, 'info_increment') || this.extractField(sceneContent, '信息增量');
-            scene.foreshadowPlant = this.extractField(sceneContent, 'foreshadow_plant') || this.extractField(sceneContent, '伏笔埋设');
-            scene.foreshadowRecover = this.extractField(sceneContent, 'foreshadow_recover') || this.extractField(sceneContent, '伏笔回收');
+            scene.infoIncrement = fields.info_increment || '';
+            scene.foreshadowPlant = fields.foreshadow_plant || '';
+            scene.foreshadowRecover = fields.foreshadow_recover || '';
+            scene.wordCountEstimate = parseInt(fields.word_count || '') || 0;
 
-            const wordStr = this.extractField(sceneContent, 'word_count') || this.extractField(sceneContent, '预估字数');
-            scene.wordCountEstimate = parseInt(wordStr) || 0;
-
-            const statusStr = this.extractField(sceneContent, 'status') || this.extractField(sceneContent, '状态');
+            const statusStr = fields.status || '';
             if (statusStr.includes('完成')) scene.status = 'completed';
             else if (statusStr.includes('进行')) scene.status = 'in_progress';
 
-            scenes.push(scene);
-        }
-
-        return scenes;
-    }
-
-    /** 提取字段值 */
-    private extractField(content: string, field: string): string {
-        const regex = new RegExp(`^\\s*\\*?\\*?${field}\\s*[：:]\\s*(.+?)(?=\\n\\s*\\*?\\*?[a-z_\\u4e00-\\u9fa5]+\\s*[：:]|\\n##|$)`, 'im');
-        const match = content.match(regex);
-        return match ? match[1].trim() : '';
+            return scene;
+        });
     }
 
     /** 标记脏数据，触发防抖保存 */

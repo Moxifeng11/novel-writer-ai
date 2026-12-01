@@ -58,6 +58,8 @@ export interface StepRenderDeps {
     renderPolishEditor: (area: HTMLElement) => void | Promise<void>;
     /** 把本步的手动操作错误并入统一错误卡（未提供时沿用 Notice） */
     reportStepError?: (stepKey: string, message: string) => void;
+    /** 场景卡保存后刷新分镜卡体检（旁路，失败不影响保存） */
+    onSceneCardsChanged?: () => void;
 }
 
 /**
@@ -624,6 +626,7 @@ export class StepRenderController {
                     cs.updateStepState('sceneExpand', saved);
                 }
                 this.invalidateBodyAfterPlanningChange(cs, 'sceneExpand');
+                try { d.onSceneCardsChanged?.(); } catch { /* silent-ok: 体检刷新是旁路 */ }
                 showSuccess(t('fullwriter.sr.sceneAutosaved'));
             }
         });

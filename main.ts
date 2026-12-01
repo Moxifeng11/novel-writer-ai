@@ -55,6 +55,7 @@ import { redactSecrets } from './shared/secret-redaction';
 import { projectIdFromPath, pluginRootDirPath, resolvePluginRootDir, setPluginRootDir } from './shared/paths';
 import { CoWritingView, VIEW_TYPE_CO_WRITE } from './ui/co-writing-view';
 import { KnowledgeBaseView, VIEW_TYPE_KNOWLEDGE_BASE } from './ui/views/knowledge-base-view';
+import { ReaderPreviewView, VIEW_TYPE_READER_PREVIEW } from './ui/reader-preview-view';
 import { AgentWorkbenchView } from './ui/agent-workbench-view';
 import { VIEW_TYPE_AGENT_WORKBENCH } from './shared/view-types';
 import { detachPluginLeaves } from './shared/plugin-leaves';
@@ -1272,6 +1273,12 @@ export default class NovelWriterPlugin extends Plugin {
                 (leaf) => new KnowledgeBaseView(leaf, this)
             );
 
+            // 注册读者预览视图（只读正文 + 互动点）
+            this.registerView(
+                VIEW_TYPE_READER_PREVIEW,
+                (leaf) => new ReaderPreviewView(leaf, this)
+            );
+
             // 2026-10-28: 注册 Agent 创作工作台（交互革命主载体，取代旧对话引导弹窗）
             this.registerView(
                 VIEW_TYPE_AGENT_WORKBENCH,
@@ -2480,6 +2487,22 @@ export default class NovelWriterPlugin extends Plugin {
     }
 
     /** 打开知识库管理视图 */
+    /** 打开读者预览视图（只读正文 + 互动点） */
+    public async openReaderPreview(): Promise<void> {
+        const { workspace } = this.app;
+        const existing = workspace.getLeavesOfType(VIEW_TYPE_READER_PREVIEW);
+        let leaf: WorkspaceLeaf;
+        if (existing.length > 0) {
+            leaf = existing[0];
+            for (let i = 1; i < existing.length; i++) {
+                existing[i].detach();
+            }
+        } else {
+            leaf = workspace.getLeaf('tab');
+        }
+        await leaf.setViewState({ type: VIEW_TYPE_READER_PREVIEW, active: true });
+    }
+
     public async openKnowledgeBaseView(): Promise<void> {
         const { workspace } = this.app;
         const existing = workspace.getLeavesOfType(VIEW_TYPE_KNOWLEDGE_BASE);

@@ -12,6 +12,10 @@ import { EntityStateController } from './full-writer/entity-state-controller';
 import { TitleBarController } from './full-writer/title-bar-controller';
 import { StatusBarController } from './full-writer/status-bar-controller';
 import { FullWriterCheckupController } from './full-writer/checkup-bar-controller';
+import { SceneCardAuditController } from './full-writer/scene-card-audit-controller';
+import { readSceneCardAudit } from '@/services/scene-card-audit-service';
+import { readChapterProductionState } from '@/services/chapter-production-state-service';
+import { CHAPTER_STAGE_I18N_KEY } from '@/shared/chapter-production-state';
 import { ContextLoaderController } from './full-writer/context-loader-controller';
 import { parseChapterFromPath, estimateTotalChars as calcTotalChars, rebuildChapDir, calcResumeStepIndex as calcResumeIdx, findStepByIndex } from './full-writer/full-writer-utils';
 import { CoverPickerController } from './full-writer/cover-picker-controller';
@@ -138,6 +142,7 @@ export class FullWriterView extends ItemView {
     private titleBarController!: TitleBarController;
     private statusBarController!: StatusBarController;
     private checkupController!: FullWriterCheckupController;
+    private sceneAuditController!: SceneCardAuditController;
     private contextLoaderController!: ContextLoaderController;
 
     private context: GatheredContext | null = null;
@@ -685,6 +690,7 @@ export class FullWriterView extends ItemView {
             renderInContainer: (c) => this.renderInContainer(c),
             renderInterventionBox: (c) => this.interventionController.render(c),
             renderPolishEditor: (area) => this.renderPolishEditor(area),
+            onSceneCardsChanged: () => { void this.sceneAuditController?.refresh(); },
             reportStepError: (stepKey, message) => {
                 const step = ALL_FULL_STEPS.find(s => s.key === stepKey);
                 this.executionStore.recordFailure(createStepFailure({
@@ -899,6 +905,21 @@ export class FullWriterView extends ItemView {
             getProject: () => this.project,
             getVolume: () => this.volume,
             getChapterNum: () => this.chapterNum,
+            getSceneAudit: async () => {
+                const project = this.project;
+                const chapterNum = this.chapterNum;
+                if (!project || !chapterNum) return null;
+                const volNum = parseInt(this.volume.match(/\d+/)?.[0] || '1', 10);
+                return readSceneCardAudit(this.app, project, volNum, chapterNum);
+            },
+        });
+
+        this.sceneAuditController = new SceneCardAuditController({
+            app: this.app,
+            getProject: () => this.project,
+            getVolume: () => this.volume,
+            getChapterNum: () => this.chapterNum,
+            onOpenSceneStep: () => this.openSceneExpandStep(),
         });
 
         this.contextLoaderController = new ContextLoaderController({
@@ -1512,6 +1533,7 @@ export class FullWriterView extends ItemView {
                 // 正文变动后重算体检（情节进度依赖当前章节号，不读正文）
                 if (stepKey === STEP_KEYS.BODY_GENERATION || stepKey === 'fix' || stepKey === 'finalFix') {
                     void this.checkupController.refresh(true);
+                    void this.refreshProductionStage();
                 }
             },
 
@@ -1702,6 +1724,39 @@ export class FullWriterView extends ItemView {
             this.lastRunProgressMessage = '';
         }
         await this.tabController.selectChapter(project, chapter);
+        void this.sceneAuditController?.refresh();
+        void this.refreshProductionStage();
+    }
+
+    /** 在状态栏追加「生产阶段」（与协同写作同源） */
+    private async refreshProductionStage(): Promise<void> {
+        const bar = this.mainContainer?.querySelector<HTMLElement>('.novel-writer-fw-status-bar');
+        if (!bar) return;
+        bar.querySelector('.nw-fw-stage')?.remove();
+        if (!this.project || !this.chapterNum) return;
+        const volNum = parseInt(this.volume.match(/\d+/)?.[0] || '1', 10);
+        try {
+            const state = await readChapterProductionState(
+                this.app,
+                this.project,
+                volNum,
+                this.chapterNum,
+                this.stepResults[STEP_KEYS.BODY_GENERATION] || '',
+            );
+            const span = bar.createSpan({ cls: 'nw-fw-stage', text: t(CHAPTER_STAGE_I18N_KEY[state.stage]) });
+            if (state.blockers.length > 0) {
+                span.addClass('nw-fw-stage--blocked');
+                span.setAttr('title', t('common.productionStage.blocked'));
+            }
+        } catch { /* silent-ok: 状态条是旁路 */ }
+    }
+
+    /** 从分镜卡体检跳转到 Scene 展开步骤 */
+    private openSceneExpandStep(): void {
+        const index = ALL_FULL_STEPS.findIndex((step) => step.key === STEP_KEYS.SCENE_EXPAND);
+        if (index < 0) return;
+        this.chapterStateManager.currentStepIndex = index;
+        if (this.tabContent) void this.renderInContainer(this.tabContent);
     }
 
     /**
@@ -2061,6 +2116,8 @@ export class FullWriterView extends ItemView {
             await this.renderPromptArea(workspace);
             try {
                 this.contextPanel.render(workspace, this.context, this.project, this.chapterNum, this.plugin, () => this.estimateTotalChars());
+                const contextRoot = workspace.querySelector<HTMLElement>('.novel-writer-fw-context-panel');
+                if (contextRoot) this.sceneAuditController.render(contextRoot);
             } catch (e) { // silent-ok: 面板渲染是旁路，异常跳过不阻塞主流程
                 log.warn('[小说工坊] 上下文面板渲染异常（已跳过）:', e);
                 workspace.createDiv({ text: t('fullwriter.contextPanelFailed'), cls: 'novel-writer-fw-warning' });
@@ -2600,6 +2657,7 @@ export class FullWriterView extends ItemView {
 
     private renderStatusBar(container: HTMLElement): void {
         this.statusBarController.renderStatusBar(container);
+        void this.refreshProductionStage();
     }
 
     // ============================================================

@@ -19,13 +19,14 @@ const TOOL_BUTTON_HINTS: Record<ControlToolAction, string> = {
     analysis: t('cowrite.panel.tipAnalysis'),
     guard: t('cowrite.panel.tipGuard'),
     quality: t('cowrite.panel.tipQuality'),
+    'quality-loop': t('cowrite.panel.tipQualityLoop'),
     save: t('cowrite.panel.tipSave'),
     written: t('cowrite.panel.tipWritten'),
 };
 
 /** 右栏页签定义。 */
 export interface RightTabSpec {
-    id: 'overview' | 'knowledge';
+    id: 'overview' | 'scenes' | 'knowledge';
     label: string;
     title?: string;
     active?: boolean;
@@ -39,6 +40,7 @@ export interface RightTabSpec {
 export function getRightTabSpecs(): RightTabSpec[] {
     return [
         { id: 'overview', label: t('cowrite.panel.tabOverview'), active: true },
+        { id: 'scenes', label: t('cowrite.panel.tabScenes'), title: t('cowrite.panel.tabScenesTitle') },
         { id: 'knowledge', label: t('cowrite.panel.tabKnowledge'), title: t('cowrite.panel.tabKnowledgeTitle') },
     ];
 }
@@ -52,6 +54,7 @@ export type ControlToolAction =
     | 'analysis'
     | 'guard'
     | 'quality'
+    | 'quality-loop'
     | 'save'
     | 'written';
 
@@ -75,6 +78,7 @@ export function getToolButtonSpecs(): ToolButtonSpec[] {
         { text: t('cowrite.panel.btnAnalysis'), action: 'analysis' },
         { text: t('cowrite.panel.btnGuard'), action: 'guard' },
         { text: t('cowrite.panel.btnQuality'), action: 'quality' },
+        { text: t('cowrite.panel.btnQualityLoop'), action: 'quality-loop' },
         { text: t('cowrite.panel.btnSave'), action: 'save' },
         { text: t('cowrite.panel.btnWritten'), action: 'written' },
     ];
@@ -152,7 +156,7 @@ export function resolveModelToggleLabel(settings: ModelToggleSettings): string {
 /** 控制台装配时由视图注入的回调。 */
 export interface ControlPanelHost {
     /** 切换右栏页签 */
-    switchRightTab: (tab: 'overview' | 'knowledge') => void;
+    switchRightTab: (tab: 'overview' | 'scenes' | 'knowledge') => void;
     /** 本地/云端模型切换 */
     handleModelToggle: () => void;
     /** 推进下一剧情节点 */
@@ -185,6 +189,7 @@ export interface ControlPanelHandles {
     rightTabHeaders: HTMLElement;
     rightTabContents: HTMLElement;
     overviewTabContent: HTMLElement;
+    sceneTabContent: HTMLElement;
     knowledgeTabContent: HTMLElement;
     metricsContainer: HTMLElement;
     tractionContainer: HTMLElement;
@@ -373,7 +378,13 @@ export function renderControlPanelAssembly(
     const monitorContainer = controlPanel.createDiv({ cls: 'nw-cowrite-monitor-panel' });
     host.renderMonitorPanel();
 
-    // Tab 2: 知识库
+    // Tab 2: 场景卡
+    const sceneTabContent = rightTabContents.createDiv({
+        cls: 'nw-cowrite-tab-content',
+        attr: { 'data-tab': 'scenes' },
+    });
+
+    // Tab 3: 知识库
     const knowledgeTabContent = rightTabContents.createDiv({
         cls: 'nw-cowrite-tab-content',
         attr: { 'data-tab': 'knowledge' },
@@ -384,6 +395,7 @@ export function renderControlPanelAssembly(
         rightTabHeaders,
         rightTabContents,
         overviewTabContent,
+        sceneTabContent,
         knowledgeTabContent,
         metricsContainer: completionCard,
         tractionContainer: tractionCard,

@@ -89,6 +89,7 @@ const EXPECTED_REGISTERED_IDS: string[] = [
     CommandIds.CHARACTER_RECOGNITION,
     CommandIds.POPULATE_SETTING_LIB_INTERNAL,
     CommandIds.CO_WRITING,
+    CommandIds.READER_PREVIEW,
     CommandIds.EXPAND_TEXT,
     CommandIds.OUTLINE_EXPAND,
     CommandIds.REWRITE_SUGGESTION,

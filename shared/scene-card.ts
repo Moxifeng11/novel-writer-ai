@@ -77,8 +77,9 @@ export type SceneCardFieldKey = keyof typeof SCENE_CARD_FIELD_MAP;
  * @returns 文本结果
  */
 export function parseSceneField(block: string, field: string): string {
-    // 容忍列表前缀（历史场景卡常用 `- characters: ...` 写法）与字段名两侧加粗
-    const m = block.match(new RegExp(`^\\s*(?:[-*•]\\s+)?\\*?\\*?${field}\\*?\\*?\\s*[：:]\\s*(.+)$`, 'im'));
+    // 容忍列表前缀（历史场景卡常用 `- characters: ...` 写法）与字段名两侧加粗。
+    // 只允许行内空白：值留空时不能吞掉换行去匹配下一行字段。
+    const m = block.match(new RegExp(`^[ \\t]*(?:[-*•][ \\t]+)?\\*?\\*?${field}\\*?\\*?[ \\t]*[：:][ \\t]*(.+)$`, 'im'));
     return m ? m[1].trim() : '';
 }
 

@@ -58,6 +58,7 @@ const FOUR_CHECK_ICON: Record<FourCheckStatus, string> = {
  */
 export class QualityLoopModal extends Modal {
     private project = '';
+    private preferredChapter = '';
     private projects: string[] = [];
     private chapters: string[] = [];
     private chapter = '';
@@ -74,10 +75,12 @@ export class QualityLoopModal extends Modal {
     /**
      * @param plugin - 插件实例
      * @param project - 目标项目（省略时取当前活动项目）
+     * @param chapter - 目标章节（省略时取工作台当前章）
      */
-    constructor(private readonly plugin: NovelWriterPlugin, project?: string) {
+    constructor(private readonly plugin: NovelWriterPlugin, project?: string, chapter?: string) {
         super(plugin.app);
         this.project = String(project ?? plugin.getActiveProject() ?? '').trim();
+        this.preferredChapter = String(chapter ?? '').trim();
     }
 
     /** 打开 */
@@ -86,7 +89,8 @@ export class QualityLoopModal extends Modal {
         this.projects = listProjectIds(this.app);
         if (!this.project) this.project = this.projects[0] ?? '';
         const context = this.plugin.getWorkbenchContext();
-        const preferred = context && context.project === this.project ? context.chapterName : null;
+        const preferred = this.preferredChapter
+            || (context && context.project === this.project ? context.chapterName : null);
         this.chapters = this.project ? this.loadChapterNames(this.project) : [];
         this.chapter = pickQualityChapter(this.chapters, preferred);
         this.render();

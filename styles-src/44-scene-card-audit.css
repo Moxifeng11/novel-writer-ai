@@ -1,0 +1,408 @@
+/* 44-scene-card-audit.css — 专注模式「分镜卡体检」卡片 + 体检条摘要 */
+
+.nw-fw-scene-audit {
+    margin: 0 0 8px;
+    padding: 8px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background: var(--background-secondary);
+    font-size: 12px;
+}
+
+.nw-fw-scene-audit-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.nw-fw-scene-audit-title {
+    flex: 1;
+    font-weight: 600;
+    color: var(--text-normal);
+}
+
+.nw-fw-scene-audit-refresh,
+.nw-fw-scene-audit-open {
+    padding: 2px 8px;
+    font-size: 11px;
+    border-radius: 4px;
+    border: 1px solid var(--background-modifier-border);
+    background: var(--interactive-normal);
+    color: var(--text-normal);
+    cursor: pointer;
+}
+
+.nw-fw-scene-audit-refresh:hover,
+.nw-fw-scene-audit-open:hover {
+    background: var(--interactive-hover);
+}
+
+.nw-fw-scene-audit-summary {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: var(--text-normal);
+}
+
+.nw-fw-scene-audit-coverage {
+    color: var(--text-muted);
+}
+
+.nw-fw-scene-audit-empty,
+.nw-fw-scene-audit-hint {
+    margin-top: 4px;
+    color: var(--text-muted);
+}
+
+.nw-fw-scene-audit-open {
+    margin-top: 6px;
+}
+
+.nw-fw-scene-audit-row {
+    margin-top: 6px;
+    padding: 4px 6px;
+    border-left: 2px solid var(--text-error);
+    background: var(--background-primary);
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.nw-fw-scene-audit-row:hover {
+    background: var(--background-modifier-hover);
+}
+
+.nw-fw-scene-audit-scene {
+    color: var(--text-normal);
+    font-weight: 500;
+}
+
+.nw-fw-scene-audit-missing {
+    color: var(--text-error);
+}
+
+.nw-fw-scene-audit-optional {
+    color: var(--text-muted);
+}
+
+/* 写作体检条里的分镜卡摘要 */
+.nw-fw-checkup-scene {
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.nw-fw-checkup-scene--ok {
+    color: var(--text-success);
+}
+
+.nw-fw-checkup-scene--warn {
+    color: var(--text-warning);
+}
+
+.nw-fw-checkup-scene--error {
+    color: var(--text-error);
+}
+
+/* 两套写作面共用的生产阶段徽标 */
+.nw-fw-stage,
+.nw-cowrite-stage {
+    margin-left: 8px;
+    padding: 1px 6px;
+    border-radius: 10px;
+    background: var(--background-modifier-hover);
+    color: var(--text-muted);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.nw-fw-stage--blocked,
+.nw-cowrite-stage--blocked {
+    color: var(--text-warning);
+}
+
+/* 协同写作右栏场景卡 Tab */
+.nw-cowrite-scene-tab,
+.nw-cowrite-scene-empty {
+    height: 100%;
+    overflow: auto;
+    padding: 8px;
+}
+
+.nw-cowrite-scene-empty {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+/* 知识库 → 语料库 Tab */
+.nw-kb-corpus-tab {
+    padding: 12px;
+}
+
+.nw-kb-corpus-title {
+    margin: 0 0 4px;
+}
+
+.nw-kb-corpus-desc {
+    color: var(--text-muted);
+    font-size: 12px;
+    margin: 0 0 10px;
+}
+
+.nw-kb-corpus-toolbar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.nw-kb-corpus-card {
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    padding: 8px;
+    margin-bottom: 8px;
+    background: var(--background-secondary);
+}
+
+.nw-kb-corpus-card.is-disabled {
+    opacity: 0.55;
+}
+
+.nw-kb-corpus-card-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.nw-kb-corpus-kind {
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--background-modifier-hover);
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+.nw-kb-corpus-card-title {
+    flex: 1;
+    font-weight: 600;
+}
+
+.nw-kb-corpus-merge-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.nw-kb-corpus-merge-label {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.nw-kb-corpus-card-top .nw-kb-corpus-select {
+    margin: 0;
+}
+
+.nw-kb-corpus-edit {
+    font-size: 11px;
+    padding: 2px 8px;
+}
+
+.nw-kb-corpus-summary {
+    margin-top: 4px;
+    color: var(--text-normal);
+    font-size: 12px;
+}
+
+.nw-kb-corpus-meta {
+    margin-top: 4px;
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+.nw-kb-corpus-empty-title {
+    font-weight: 600;
+    margin-top: 8px;
+}
+
+.nw-kb-corpus-empty-desc {
+    color: var(--text-muted);
+    font-size: 12px;
+    margin-top: 4px;
+}
+
+/* 协同写作知识库 Tab 底部语料命中 */
+.nw-cowrite-corpus {
+    margin-top: 12px;
+    border-top: 1px solid var(--background-modifier-border);
+    padding-top: 8px;
+}
+
+.nw-cowrite-corpus-title {
+    font-weight: 600;
+    font-size: 12px;
+    margin-bottom: 6px;
+}
+
+.nw-cowrite-corpus-card {
+    padding: 6px;
+    margin-bottom: 6px;
+    border-radius: 4px;
+    background: var(--background-secondary);
+}
+
+.nw-cowrite-corpus-card-title {
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.nw-cowrite-corpus-card-summary {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+.nw-cowrite-corpus-empty {
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+/* 读者预览视图 */
+.nw-reader-preview {
+    padding: 12px;
+}
+
+.nw-rp-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.nw-rp-title {
+    margin: 0;
+    flex: 1;
+}
+
+.nw-rp-body {
+    display: flex;
+    gap: 12px;
+    height: calc(100% - 48px);
+}
+
+.nw-rp-chapters {
+    width: 180px;
+    overflow: auto;
+    border-right: 1px solid var(--background-modifier-border);
+}
+
+.nw-rp-chapter {
+    padding: 6px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    color: var(--text-muted);
+}
+
+.nw-rp-chapter:hover,
+.nw-rp-chapter.is-active {
+    background: var(--background-modifier-hover);
+    color: var(--text-normal);
+}
+
+.nw-rp-content {
+    flex: 1;
+    overflow: auto;
+}
+
+.nw-rp-body-text {
+    line-height: 1.8;
+}
+
+.nw-rp-paragraph {
+    margin: 0 0 0.9em;
+    white-space: pre-wrap;
+}
+
+/* 按段揭示：互动卡内联在锚点段落之后 */
+.nw-rp-body-text .nw-rp-interaction {
+    margin: 12px 0 16px;
+}
+
+.nw-rp-interaction-hint {
+    color: var(--text-warning);
+    font-size: 12px;
+    margin-bottom: 4px;
+}
+
+.nw-rp-interactions {
+    margin-top: 18px;
+    border-top: 1px solid var(--background-modifier-border);
+    padding-top: 10px;
+}
+
+.nw-rp-interaction {
+    padding: 8px;
+    margin-bottom: 8px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background: var(--background-secondary);
+}
+
+.nw-rp-interaction-prompt {
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+.nw-rp-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.nw-rp-interaction-selected {
+    color: var(--text-success);
+}
+
+.nw-rp-interaction-stats {
+    color: var(--text-muted);
+    font-size: 12px;
+    margin-bottom: 4px;
+}
+
+.nw-rp-comment {
+    width: 100%;
+    margin-bottom: 6px;
+}
+
+.nw-rp-empty {
+    color: var(--text-muted);
+    padding: 20px;
+}
+
+/* 读者互动点编辑弹窗 */
+.nw-ri-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.nw-ri-item {
+    padding: 6px;
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.nw-ri-item-title {
+    font-weight: 600;
+}
+
+.nw-ri-item-options {
+    color: var(--text-muted);
+    font-size: 12px;
+    margin: 2px 0 4px;
+}
+
+.nw-ri-empty {
+    color: var(--text-muted);
+    padding: 8px 0;
+}

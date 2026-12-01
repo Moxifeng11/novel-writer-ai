@@ -19,6 +19,8 @@ export interface BriefPanelHost {
     openFullWriterView(): void;
     /** E-09：就地打开工作台的「Scene 展开」步骤（缺规划时不用跳出视图） */
     openSceneStep?(): void;
+    /** 在协同写作内切到场景卡 Tab（不跳工作台） */
+    openSceneTab?(): void;
     /** E-09：就地打开创作流程页签 */
     openFlowTab?(): void;
     /** E-09：把焦点放到编辑器，直接手写第一句 */
@@ -179,6 +181,11 @@ export function renderBriefPanel(host: BriefPanelHost): void {
             const sceneBtn = actions.createEl('button', { text: t('cowrite.brief.genSceneBtn'), cls: 'nw-btn nw-btn-primary' });
             sceneBtn.setAttribute('title', t('cowrite.brief.genSceneTip'));
             sceneBtn.addEventListener('click', () => host.openSceneStep?.());
+        }
+        if (host.openSceneTab) {
+            const editBtn = actions.createEl('button', { text: t('cowrite.brief.editSceneBtn'), cls: 'nw-btn nw-btn-secondary' });
+            editBtn.setAttribute('title', t('cowrite.brief.editSceneTip'));
+            editBtn.addEventListener('click', () => host.openSceneTab?.());
         }
         if (host.openFlowTab) {
             const flowBtn = actions.createEl('button', { text: t('cowrite.brief.viewFlowBtn'), cls: 'nw-btn nw-btn-secondary' });
