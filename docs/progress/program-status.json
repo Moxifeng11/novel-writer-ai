@@ -1223,6 +1223,12 @@
       "group": "G7",
       "summary": "第157轮补充：rollbackToVersion 锁内重读备份、关系队列按批次消费+读清同锁、项目改名重写 Agent 会话路径、canon 向量随项目删除/改名清理、向导结果按发起项目落桶",
       "evidence": "47a20d48/ebaaf315/85235199/b3f6fd55/35a0010a/adced3b5; 1084 测试文件 / 11161 用例；preflight 全绿"
+    },
+    {
+      "date": "2026-12-01",
+      "group": "G7",
+      "summary": "第158轮 P3 第一批：状态栏原地更新与切章去重、getChaptersForProject 目录局部遍历、流程面板事件驱动缓存、外部覆盖检测 mtime 快路径、BodyWriter 备份复用旧稿、check:hotpaths 全仓棘轮、MockFileSystem 移出覆盖率、事实确认补偿回滚、质量面板事实按钮禁用、端点归一化统一",
+      "evidence": "8e42a245; 1084 测试文件 / 11164 用例；preflight 全绿"
     }
   ],
   "version": "4.97.5"
