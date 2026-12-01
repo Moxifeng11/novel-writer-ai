@@ -3261,6 +3261,7 @@ export const enUS: MessageTree = {
             checkEnvBtn: 'Check environment',
             envMobileNotice: 'Mobile device detected: stdio servers are unavailable; use HTTP endpoints instead',
             envDesktopNotice: 'Desktop detected: stdio local-program servers are available',
+            saveFailed: 'Failed to save MCP servers: {error}',
         },
         agent: {
             title: '🤖 Agent chat',

@@ -10,6 +10,7 @@ import {
     parseMcpArgs,
     quoteLaunchArg,
     resolveMcpLaunchFromPath,
+    stringifyMcpArgs,
 } from '@/shared/mcp-launch';
 
 describe('parseMcpArgs', () => {
@@ -23,6 +24,19 @@ describe('parseMcpArgs', () => {
         expect(parseMcpArgs('')).toEqual([]);
         expect(parseMcpArgs('   ')).toEqual([]);
         expect(parseMcpArgs('  a   b  ')).toEqual(['a', 'b']);
+    });
+});
+
+describe('stringifyMcpArgs', () => {
+    it('含空格的参数加引号，普通参数不加', () => {
+        expect(stringifyMcpArgs(['server.js', '--port', '3000'])).toBe('server.js --port 3000');
+        expect(stringifyMcpArgs(['C:/my app/server.js', '-v'])).toBe('"C:/my app/server.js" -v');
+    });
+
+    it('与 parseMcpArgs 往返一致（表单编辑不拆断空格路径）', () => {
+        const args = ['C:\\Users\\John Doe\\tools\\server.mjs', '--port', '3000'];
+        expect(parseMcpArgs(stringifyMcpArgs(args))).toEqual(args);
+        expect(parseMcpArgs(stringifyMcpArgs([]))).toEqual([]);
     });
 });
 

@@ -16106,6 +16106,9 @@ body.nw-panel-resizing .nw-awb-center iframe {
   border-radius: 999px;
   border: 1px solid var(--background-modifier-border);
 }
+.nw-mcp-status-badge.is-ok { color: var(--text-success); border-color: var(--text-success); }
+.nw-mcp-status-badge.is-failed { color: var(--text-error); border-color: var(--text-error); }
+.nw-mcp-status-badge.is-probing { color: var(--text-warning); border-color: var(--text-warning); }
 .nw-mcp-server-actions {
   display: flex;
   gap: 6px;

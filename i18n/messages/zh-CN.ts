@@ -3264,6 +3264,7 @@ export const zhCN: MessageTree = {
             checkEnvBtn: '检查当前环境',
             envMobileNotice: '当前是移动端：stdio 服务不可用，请改用 HTTP 端点',
             envDesktopNotice: '当前是桌面端：可使用 stdio 本地程序服务',
+            saveFailed: '保存 MCP 服务失败：{error}',
         },
         agent: {
             title: '🤖 Agent 对话',

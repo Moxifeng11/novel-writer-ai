@@ -9,11 +9,12 @@
 
 import { Modal, Notice, Setting } from 'obsidian';
 import type NovelWriterPlugin from '@/main';
-import { normalizeMcpServer, type McpServerConfig } from '@/shared/mcp-config';
+import { hasMcpServerIdCollision, normalizeMcpServer, type McpServerConfig } from '@/shared/mcp-config';
 import {
     buildMcpLaunchPreview,
     parseMcpArgs,
     resolveMcpLaunchFromPath,
+    stringifyMcpArgs,
 } from '@/shared/mcp-launch';
 import { probeMcpServer } from '@/engine/agent/harness/mcp-manager';
 import { McpFilePickerModal } from '@/ui/mcp-file-picker-modal';
@@ -58,7 +59,7 @@ export class McpServerFormModal extends Modal {
             name: server?.name ?? '',
             transport: server?.transport === 'http' ? 'http' : 'stdio',
             command: server?.command ?? '',
-            args: (server?.args ?? []).join(' '),
+            args: stringifyMcpArgs(server?.args ?? []),
             url: server?.url ?? '',
             kind: server?.kind ?? 'admin',
             enabled: server?.enabled !== false,
@@ -128,7 +129,7 @@ export class McpServerFormModal extends Modal {
                                 return;
                             }
                             this.state.command = spec.command;
-                            this.state.args = spec.args.join(' ');
+                            this.state.args = stringifyMcpArgs(spec.args);
                             if (!this.state.id) {
                                 this.state.id = defaultIdFromPath(absolutePath);
                             }
@@ -259,7 +260,7 @@ export class McpServerFormModal extends Modal {
         }
         const current = normalizeServers(this.plugin.settings.mcpServers);
         const editingId = this.options.server?.id;
-        if (!editingId && current.some(item => item.id === config.id)) {
+        if (hasMcpServerIdCollision(current, config.id, editingId)) {
             showErrorNotice(`服务 ID「${config.id}」已存在`);
             return;
         }

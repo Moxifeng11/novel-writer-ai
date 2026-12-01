@@ -7,8 +7,9 @@
 
 import { Modal, Notice, Setting } from 'obsidian';
 import type NovelWriterPlugin from '@/main';
+import { t } from '@/i18n';
 import { describeMcpServer, normalizeMcpServer, type McpServerConfig } from '@/shared/mcp-config';
-import { describeMcpResult, probeMcpServer } from '@/engine/agent/harness/mcp-manager';
+import { probeMcpServer } from '@/engine/agent/harness/mcp-manager';
 import { listMcpServerStats, resetMcpServerStats } from '@/engine/agent/harness/mcp-runtime-stats';
 import { McpServerFormModal } from '@/ui/mcp-server-form-modal';
 import { McpFilePickerModal } from '@/ui/mcp-file-picker-modal';
@@ -69,22 +70,34 @@ export class McpManagerModal extends Modal {
      * 保存服务列表。
      *
      * @param list - 新列表
+     * @returns 保存成功返回 true；失败回滚内存并提示
      */
-    private async save(list: McpServerConfig[]): Promise<void> {
+    private async save(list: McpServerConfig[]): Promise<boolean> {
+        const previous = this.plugin.settings.mcpServers;
         this.plugin.settings.mcpServers = list;
-        await this.plugin.saveSettings();
+        try {
+            await this.plugin.saveSettings();
+        } catch (error) {
+            this.plugin.settings.mcpServers = previous;
+            showErrorNotice(t('settings.mcp.saveFailed', {
+                error: error instanceof Error ? error.message : String(error),
+            }), { timeout: 8000 });
+            return false;
+        }
         this.render();
+        return true;
     }
 
     /** 渲染整个面板 */
     private render(): void {
         const { contentEl } = this;
+        const scrollTop = contentEl.scrollTop;
         contentEl.empty();
         const list = this.servers();
         const enabled = list.filter(item => item.enabled !== false).length;
-        const connected = this.probes.size > 0
-            ? [...this.probes.values()].filter(state => state.status === 'ok').length
-            : 0;
+        const connected = list
+            .filter(item => item.enabled !== false && this.probes.get(item.id)?.status === 'ok')
+            .length;
 
         contentEl.createEl('h3', { text: '🔌 MCP 服务管理中心' });
         contentEl.createEl('p', {
@@ -153,6 +166,7 @@ export class McpManagerModal extends Modal {
             text: '提示：stdio 服务需要本机能启动对应运行时（node / python）；HTTP 服务填 http(s) 端点即可，无需子进程。',
             cls: 'setting-item-description',
         });
+        contentEl.scrollTop = scrollTop;
     }
 
     /**
@@ -165,7 +179,7 @@ export class McpManagerModal extends Modal {
         const state = this.probes.get(server.id) ?? { status: 'idle' as const, tools: [] };
         const card = parent.createDiv({ cls: 'nw-mcp-server-card' });
         const head = card.createDiv({ cls: 'nw-mcp-server-head' });
-        const badge = head.createSpan({ cls: 'nw-mcp-status-badge' });
+        const badge = head.createSpan({ cls: `nw-mcp-status-badge is-${state.status}` });
         badge.setText(
             state.status === 'ok' ? '✅ 已连接'
                 : state.status === 'failed' ? '❌ 连接失败'
@@ -244,9 +258,9 @@ export class McpManagerModal extends Modal {
 
         const delBtn = actions.createEl('button', { text: '删除', cls: 'nw-btn nw-btn-warning' });
         delBtn.addEventListener('click', () => {
-            void this.save(this.servers().filter(item => item.id !== server.id)).then(() => {
-                this.probes.delete(server.id);
-            });
+            this.probes.delete(server.id);
+            this.expandedTools.delete(server.id);
+            void this.save(this.servers().filter(item => item.id !== server.id));
         });
     }
 
@@ -292,7 +306,7 @@ export class McpManagerModal extends Modal {
                 return;
             }
             const current = this.servers().filter(item => item.id !== config.id);
-            await this.save([...current, config]);
+            if (!(await this.save([...current, config]))) return;
             showSuccessNotice(`已生成示例服务：${MCP_EXAMPLE_SERVER_PATH}；点「测试连接」验证`, { timeout: 8000 });
             await this.probeOne(config);
         } catch (error) {
@@ -309,6 +323,7 @@ export class McpManagerModal extends Modal {
         this.probes.set(server.id, { status: 'probing', tools: [] });
         this.render();
         const result = await probeMcpServer(server);
+        if (!this.contentEl.isConnected) return;
         this.probes.set(server.id, {
             status: result.ok ? 'ok' : 'failed',
             tools: result.tools,
@@ -323,9 +338,9 @@ export class McpManagerModal extends Modal {
     private async probeAll(): Promise<void> {
         const list = this.servers().filter(item => item.enabled !== false);
         if (list.length === 0) return;
-        for (const server of list) await this.probeOne(server);
-        const ok = [...this.probes.values()].filter(state => state.status === 'ok').length;
-        const failed = [...this.probes.values()].filter(state => state.status === 'failed').length;
-        new Notice(describeMcpResult({ tools: new Array(ok).fill({}), failures: new Array(failed).fill({ id: 'x', reason: '' }) }), 6000);
+        for (const server of list) {
+            await this.probeOne(server);
+            if (!this.contentEl.isConnected) return;
+        }
     }
 }

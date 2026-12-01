@@ -78,6 +78,23 @@ export function quoteLaunchArg(arg: string): string {
 }
 
 /**
+ * 把参数数组还原成可编辑的命令行文本（与 parseMcpArgs 互逆；含空格/引号时加引号）。
+ *
+ * @param args - 参数数组
+ * @returns 命令行文本
+ * @example
+ * ```ts
+ * stringifyMcpArgs(['C:/my app/server.js', '--port', '3000']);
+ * // '"C:/my app/server.js" --port 3000'
+ * ```
+ */
+export function stringifyMcpArgs(args: readonly string[]): string {
+    return (Array.isArray(args) ? args : [])
+        .map(arg => quoteLaunchArg(String(arg ?? '')))
+        .join(' ');
+}
+
+/**
  * 生成可读的启动命令预览。
  *
  * @param command - 可执行程序

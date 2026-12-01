@@ -99,6 +99,28 @@ export function normalizeMcpServers(raw: unknown): McpServerConfig[] {
 }
 
 /**
+ * 检查 id 是否与其他服务冲突（编辑时忽略自身）。
+ *
+ * @param servers - 现有服务列表
+ * @param id - 目标 id
+ * @param editingId - 正在编辑的服务 id（新建时省略）
+ * @returns 冲突返回 true
+ * @example
+ * ```ts
+ * hasMcpServerIdCollision([{ id: 'a', name: 'A', transport: 'http', url: 'http://x' }], 'a'); // true
+ * hasMcpServerIdCollision([{ id: 'a', name: 'A', transport: 'http', url: 'http://x' }], 'a', 'a'); // false
+ * ```
+ */
+export function hasMcpServerIdCollision(
+    servers: readonly McpServerConfig[],
+    id: string,
+    editingId?: string,
+): boolean {
+    const target = String(id ?? '').trim();
+    return servers.some(item => item.id === target && item.id !== editingId);
+}
+
+/**
  * MCP 工具名 → Harness 工具名（`mcp__<server>__<tool>`）。
  *
  * @param serverId - 服务 id
