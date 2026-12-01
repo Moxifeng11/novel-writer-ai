@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 365 | 149826 | 1979 | 1546 | 78% |
+| `engine/` | 365 | 149830 | 1979 | 1546 | 78% |
 | `services/` | 66 | 20139 | 298 | 206 | 69% |
-| `shared/` | 292 | 59752 | 2512 | 1919 | 76% |
+| `shared/` | 292 | 59763 | 2513 | 1920 | 76% |
 | `core/` | 7 | 3532 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 315 | 117113 | 1210 | 960 | 79% |
+| `ui/` | 315 | 117158 | 1212 | 962 | 79% |
 
 ## 文件清单
 
@@ -97,7 +97,7 @@
 | `engine/chapter-context-builder.ts` | 142 | 3 | 3 |
 | `engine/chapter-snapshot-builder.ts` | 146 | 2 | 1 |
 | `engine/chapter-state-snapshot-service.ts` | 174 | 2 | 2 |
-| `engine/chapter-utils.ts` | 491 | 21 | 19 |
+| `engine/chapter-utils.ts` | 492 | 21 | 19 |
 | `engine/character-arc.ts` | 141 | 9 | 9 |
 | `engine/character-consistency-checker.ts` | 520 | 3 | 3 |
 | `engine/character-consistency-service.ts` | 138 | 6 | 4 |
@@ -202,7 +202,7 @@
 | `engine/fingerprint-stats.ts` | 127 | 4 | 4 |
 | `engine/foreshadow-config-manager.ts` | 310 | 2 | 1 |
 | `engine/foreshadow-context.ts` | 154 | 6 | 4 |
-| `engine/foreshadow-manager.ts` | 1342 | 8 | 8 |
+| `engine/foreshadow-manager.ts` | 1343 | 8 | 8 |
 | `engine/generation-checkpoint-vault.ts` | 100 | 1 | 1 |
 | `engine/generation-checkpoint.ts` | 158 | 6 | 3 |
 | `engine/genre/genre-config-registry.ts` | 154 | 2 | 2 |
@@ -253,7 +253,7 @@
 | `engine/mode-runtime.ts` | 189 | 6 | 5 |
 | `engine/mode-unit-quality.ts` | 242 | 5 | 2 |
 | `engine/mode-unit-settlement.ts` | 107 | 2 | 1 |
-| `engine/mode-unit-writer.ts` | 610 | 17 | 17 |
+| `engine/mode-unit-writer.ts` | 612 | 17 | 17 |
 | `engine/note-properties-service.ts` | 260 | 12 | 12 |
 | `engine/novel-analyzer.ts` | 427 | 2 | 2 |
 | `engine/opening-explore-service.ts` | 126 | 4 | 4 |
@@ -496,7 +496,7 @@
 | `shared/chapter-progress.ts` | 144 | 7 | 6 |
 | `shared/chapter-ref.ts` | 215 | 7 | 5 |
 | `shared/chapter-run.ts` | 2 | 1 | 0 |
-| `shared/chapter-status.ts` | 140 | 11 | 8 |
+| `shared/chapter-status.ts` | 150 | 12 | 9 |
 | `shared/chapter-table.ts` | 115 | 7 | 7 |
 | `shared/chapter-target.ts` | 118 | 5 | 5 |
 | `shared/chapter-version-port.ts` | 23 | 1 | 1 |
@@ -606,7 +606,7 @@
 | `shared/mcp-file-browse.ts` | 184 | 7 | 5 |
 | `shared/mcp-launch.ts` | 190 | 9 | 6 |
 | `shared/memory-rank.ts` | 104 | 4 | 4 |
-| `shared/mode-content.ts` | 541 | 24 | 24 |
+| `shared/mode-content.ts` | 542 | 24 | 24 |
 | `shared/mode-unit-outline.ts` | 87 | 2 | 2 |
 | `shared/model-capabilities.ts` | 168 | 11 | 9 |
 | `shared/model-pricing.ts` | 266 | 10 | 6 |
@@ -811,7 +811,7 @@
 | `ui/co-writing/quality-popup.ts` | 150 | 6 | 5 |
 | `ui/co-writing/quality-report.ts` | 130 | 2 | 2 |
 | `ui/co-writing/save-state.ts` | 98 | 5 | 3 |
-| `ui/co-writing/settlement-actions.ts` | 190 | 6 | 5 |
+| `ui/co-writing/settlement-actions.ts` | 192 | 6 | 5 |
 | `ui/co-writing/suggest-feedback.ts` | 186 | 9 | 7 |
 | `ui/co-writing/suggestion-cards.ts` | 420 | 13 | 12 |
 | `ui/co-writing/suggestion-flow.ts` | 476 | 3 | 2 |
@@ -844,7 +844,7 @@
 | `ui/consistency-audit-modal.ts` | 278 | 2 | 1 |
 | `ui/context-injector-modal.ts` | 210 | 1 | 1 |
 | `ui/context-metrics-modal.ts` | 82 | 1 | 1 |
-| `ui/continue-chapters-modal.ts` | 625 | 1 | 1 |
+| `ui/continue-chapters-modal.ts` | 626 | 1 | 1 |
 | `ui/cowrite/body-save-controller.ts` | 395 | 6 | 3 |
 | `ui/cowrite/cowrite-mappers.ts` | 111 | 6 | 6 |
 | `ui/cowrite/history-modal.ts` | 56 | 1 | 1 |
@@ -882,7 +882,7 @@
 | `ui/full-writer/checkup-bar-controller.ts` | 327 | 3 | 3 |
 | `ui/full-writer/context-loader-controller.ts` | 275 | 2 | 2 |
 | `ui/full-writer/cover-picker-controller.ts` | 148 | 1 | 1 |
-| `ui/full-writer/creation-flow-state.ts` | 260 | 5 | 4 |
+| `ui/full-writer/creation-flow-state.ts` | 261 | 5 | 4 |
 | `ui/full-writer/entity-state-controller.ts` | 136 | 2 | 2 |
 | `ui/full-writer/execution-panels.ts` | 392 | 4 | 4 |
 | `ui/full-writer/execution-run-store.ts` | 280 | 5 | 5 |
@@ -896,8 +896,8 @@
 | `ui/full-writer/project-selector-controller.ts` | 1234 | 3 | 3 |
 | `ui/full-writer/quick-tools-panel.ts` | 152 | 3 | 3 |
 | `ui/full-writer/recent-projects.ts` | 133 | 6 | 4 |
-| `ui/full-writer/scene-outline-controller.ts` | 1213 | 2 | 1 |
-| `ui/full-writer/scene-outline-format.ts` | 170 | 5 | 5 |
+| `ui/full-writer/scene-outline-controller.ts` | 1204 | 2 | 1 |
+| `ui/full-writer/scene-outline-format.ts` | 215 | 7 | 7 |
 | `ui/full-writer/setting-lib-controller.ts` | 64 | 1 | 1 |
 | `ui/full-writer/settings-menu.ts` | 85 | 4 | 3 |
 | `ui/full-writer/status-bar-controller.ts` | 106 | 2 | 2 |
@@ -905,10 +905,10 @@
 | `ui/full-writer/streamlined-nav-presenter.ts` | 294 | 12 | 12 |
 | `ui/full-writer/tab-controller.ts` | 381 | 2 | 2 |
 | `ui/full-writer/template-vars-builder.ts` | 1337 | 7 | 7 |
-| `ui/full-writer/title-bar-controller.ts` | 217 | 2 | 2 |
+| `ui/full-writer/title-bar-controller.ts` | 218 | 2 | 2 |
 | `ui/full-writer/tool-catalog.ts` | 12 | 1 | 1 |
 | `ui/full-writer/unit-tab.ts` | 57 | 2 | 2 |
-| `ui/full-writer/unit-writer-controller.ts` | 936 | 2 | 2 |
+| `ui/full-writer/unit-writer-controller.ts` | 937 | 2 | 2 |
 | `ui/full-writer/wizard-controller.ts` | 421 | 1 | 1 |
 | `ui/full-writer/wizard-results-store.ts` | 81 | 1 | 1 |
 | `ui/full-writer/wizard-step-executors.ts` | 400 | 1 | 1 |
@@ -973,7 +973,7 @@
 | `ui/protect-yuan-modal.ts` | 88 | 1 | 1 |
 | `ui/quality-dashboard-modal.ts` | 541 | 2 | 2 |
 | `ui/quality-loop-modal.ts` | 427 | 1 | 1 |
-| `ui/rebuild-chapters-modal.ts` | 391 | 1 | 1 |
+| `ui/rebuild-chapters-modal.ts` | 392 | 1 | 1 |
 | `ui/refill-modal.ts` | 668 | 1 | 1 |
 | `ui/rename-project-modal.ts` | 109 | 1 | 1 |
 | `ui/rendering/context-panel.ts` | 820 | 1 | 1 |
@@ -1014,9 +1014,9 @@
 | `ui/settings/writing-sections.ts` | 903 | 6 | 6 |
 | `ui/settlement-recovery-modal.ts` | 149 | 1 | 1 |
 | `ui/sidebar-component.ts` | 37 | 1 | 1 |
-| `ui/states/chapter-state-manager.ts` | 422 | 1 | 1 |
+| `ui/states/chapter-state-manager.ts` | 423 | 1 | 1 |
 | `ui/step-result-viewer-modal.ts` | 442 | 1 | 1 |
-| `ui/story-linkage-modal.ts` | 390 | 1 | 1 |
+| `ui/story-linkage-modal.ts` | 391 | 1 | 1 |
 | `ui/story-settings-form.ts` | 274 | 2 | 2 |
 | `ui/story-settings-modal.ts` | 117 | 1 | 1 |
 | `ui/style-distiller-modal.ts` | 513 | 1 | 1 |
