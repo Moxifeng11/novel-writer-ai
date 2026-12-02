@@ -11,7 +11,7 @@
 | `shared/` | 299 | 60653 | 2555 | 1942 | 76% |
 | `core/` | 7 | 3538 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 321 | 119191 | 1228 | 969 | 79% |
+| `ui/` | 321 | 119231 | 1228 | 969 | 79% |
 
 ## 文件清单
 
@@ -971,7 +971,7 @@
 | `ui/opening-explore-modal.ts` | 229 | 1 | 1 |
 | `ui/outline-expand-modal.ts` | 998 | 2 | 1 |
 | `ui/panel-resizer.ts` | 268 | 4 | 3 |
-| `ui/password-modal.ts` | 152 | 1 | 1 |
+| `ui/password-modal.ts` | 192 | 1 | 1 |
 | `ui/pending-bodies-modal.ts` | 165 | 1 | 1 |
 | `ui/pet-image-settings.ts` | 472 | 3 | 3 |
 | `ui/plan-book-modal.ts` | 621 | 1 | 1 |

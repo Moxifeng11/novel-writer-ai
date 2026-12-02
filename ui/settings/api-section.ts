@@ -1141,13 +1141,13 @@ export class ApiSection extends SettingsSection {
             .setButtonText(locked > 0 ? t('settings.api.keyUnlock') : t('settings.api.keySetup'))
             .onClick(async () => {
                 if (locked > 0) {
-                    const password = await PasswordModal.ask(this.app);
+                    // 2026-12-02：校验放进弹窗内（失败就地提示、弹窗不关），
+                    // 避免旧实现「弹窗先关 → 外面报错 → 用户被迫再输一次」。
+                    const password = await PasswordModal.ask(
+                        this.app,
+                        (p) => this.plugin.verifySettingsPassword?.(p).then(v => v !== false) ?? Promise.resolve(true),
+                    );
                     if (!password) return;
-                    const ok = await this.plugin.verifySettingsPassword?.(password);
-                    if (ok === false) {
-                        showErrorNotice(t('settings.api.keyWrong'), { timeout: 6000 });
-                        return;
-                    }
                     this.plugin.setSessionPassword?.(password);
                     await this.plugin.loadSettings();
                     this.refresh();

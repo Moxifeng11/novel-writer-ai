@@ -26,8 +26,10 @@ Thumbs.db
 # Debug/logs
 *.log
 
-# Local config (user-specific)
+# Local config (user-specific) —— 含一切衍生命名（data.json.broken-test / data.json.215041 等）
+# 2026-12-02：曾因只写 `data.json` 导致 data.json.broken-test 被误提交，含密钥密文
 data.json
+data.json.*
 data/
 .sessions/
 

@@ -7,9 +7,16 @@
  *
  * 返回 Promise；用户取消或直接关闭弹窗 → resolve(null)。
  * 口令本身不经由任何持久化通道，仅由 CryptoService 存于内存（会话级）。
+ *
+ * 2026-12-02 修复「解锁要输两次」：旧实现 `finish()` 在用户点确定时**立即关闭弹窗**
+ * 并把口令交回调用方；调用方校验失败只能弹一个 Notice，弹窗早就没了，
+ * 用户必须重新点「解锁」再输一遍——这就是「连续输入两次」的真实原因。
+ * 现在 ask 模式支持传入 `verify` 回调：校验在弹窗内完成，失败就地显示错误、
+ * 弹窗保持打开，成功才关闭并把口令交回。
  */
 
 import { App, Modal } from 'obsidian';
+import { t } from '@/i18n';
 
 
 /**
@@ -17,22 +24,31 @@ import { App, Modal } from 'obsidian';
  */
 export class PasswordModal extends Modal {
     private readonly mode: 'ask' | 'set';
+    private readonly verify?: (password: string) => Promise<boolean>;
     private resolved = false;
     private resolve!: (password: string | null) => void;
+    /** 校验进行中：禁用按钮，避免重复提交 */
+    private busy = false;
 
-    private constructor(app: App, mode: 'ask' | 'set') {
+    private constructor(app: App, mode: 'ask' | 'set', verify?: (password: string) => Promise<boolean>) {
         super(app);
         this.mode = mode;
+        this.verify = verify;
     }
 
     /**
      * 询问已有口令（解密场景）；取消/关闭返回 null
      *
      * @param app - Obsidian 应用实例
-      * @returns 文本结果 或 null
+     * @param verify - 可选校验回调；返回 false 时弹窗保持打开并就地提示
+     * @returns 文本结果 或 null
+     * @example
+     * ```ts
+     * const pw = await PasswordModal.ask(app, (p) => plugin.verifySettingsPassword(p));
+     * ```
      */
-    static ask(app: App): Promise<string | null> {
-        return new PasswordModal(app, 'ask').openAndWait();
+    static ask(app: App, verify?: (password: string) => Promise<boolean>): Promise<string | null> {
+        return new PasswordModal(app, 'ask', verify).openAndWait();
     }
 
     /**
@@ -105,7 +121,8 @@ export class PasswordModal extends Modal {
             this.close();
         };
 
-        const submit = () => {
+        const submit = async () => {
+            if (this.busy) return;
             const value = inputEl.value;
             if (!value) {
                 errorEl.setText('口令不能为空');
@@ -121,17 +138,40 @@ export class PasswordModal extends Modal {
                     return;
                 }
             }
+            // ask + verify：在弹窗内校验，失败就地提示且**不关闭**（2026-12-02 修复）
+            if (this.mode === 'ask' && this.verify) {
+                this.busy = true;
+                okButton.disabled = true;
+                errorEl.setText(t('settings.api.keyValidating'));
+                let ok = false;
+                try {
+                    ok = await this.verify(value);
+                } catch {
+                    ok = false;
+                }
+                this.busy = false;
+                okButton.disabled = false;
+                if (!ok) {
+                    errorEl.setText(t('settings.api.keyRetry'));
+                    inputEl.select();
+                    inputEl.focus();
+                    return;
+                }
+                errorEl.setText('');
+                finish(value);
+                return;
+            }
             finish(value);
         };
 
-        okButton.onclick = submit;
+        okButton.onclick = () => { void submit(); };
         cancelButton.onclick = () => finish(null);
         inputEl.addEventListener('keydown', e => {
-            if (e.key === 'Enter') submit();
+            if (e.key === 'Enter') void submit();
         });
         if (confirmEl) {
             confirmEl.addEventListener('keydown', e => {
-                if (e.key === 'Enter') submit();
+                if (e.key === 'Enter') void submit();
             });
         }
         inputEl.focus();

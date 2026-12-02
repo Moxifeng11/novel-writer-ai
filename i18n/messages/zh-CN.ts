@@ -2196,6 +2196,8 @@ export const zhCN: MessageTree = {
             keyUnlock: '🔓 输入口令解锁',
             keySetup: '🔐 设定口令',
             keyWrong: '口令不正确，密钥仍未解锁',
+            keyValidating: '正在校验口令…',
+            keyRetry: '口令不正确，请重新输入',
             keyMismatched: '口令正确，但 {count} 项密钥与当前口令不匹配（旧口令或已损坏），请在这些供应商处重新填写密钥',
             keyUnlocked: '已解锁，密钥可正常读取',
             keyEnabled: '已启用密钥加密',

@@ -2193,6 +2193,8 @@ export const enUS: MessageTree = {
             keyUnlock: '🔓 Unlock with passphrase',
             keySetup: '🔐 Set passphrase',
             keyWrong: 'Incorrect passphrase — keys are still locked',
+            keyValidating: 'Verifying passphrase…',
+            keyRetry: 'Incorrect passphrase, please try again',
             keyMismatched: 'Passphrase accepted, but {count} key(s) do not match it (old passphrase or corrupted). Please re-enter the keys for those providers.',
             keyUnlocked: 'Unlocked — keys are readable now',
             keyEnabled: 'Key encryption enabled',
