@@ -54,6 +54,7 @@ import { ContextManager, GatheredContext } from '@/engine/context-manager';
 import './existing-entity-manager';
 import { applyNwScope } from '@/utils/helpers';
 import { resolveStepPrompt } from '@/engine/prompt-resolver';
+import { applyPromptExperiments } from '@/shared/prompt-experiments';
 import '@/engine/template-service';
 import '@/engine/foreshadow-manager';
 import '@/engine/chapter-context-builder';
@@ -2373,8 +2374,16 @@ export class FullWriterView extends ItemView {
         // 结果优先展示：先让用户看到本步实际产出，再决定是否展开提示词编辑。
         this.renderResultArea(this.stepRegion(area, 'result'), stepKey);
 
-        const systemPromptValue = template.systemPrompt;
-        const userPromptValue = template.userPrompt;
+        // 正文提示词实验：只改正文步骤，开关关闭时字节级不变。预览里直接可见，
+        // 避免用户不知道发出去的 prompt 还多了一段。
+        const promptExperiments = applyPromptExperiments(
+            template.systemPrompt,
+            template.userPrompt,
+            vars,
+            { stepKey, settings: this.plugin.settings },
+        );
+        const systemPromptValue = promptExperiments.systemPrompt;
+        const userPromptValue = promptExperiments.userPrompt;
         this.systemPromptEl = this.renderPromptEditor(area, t('fullwriter.systemPrompt'), systemPromptValue, 12);
         this.userPromptEl = this.renderPromptEditor(area, t('fullwriter.userPrompt'), userPromptValue, 15);
 

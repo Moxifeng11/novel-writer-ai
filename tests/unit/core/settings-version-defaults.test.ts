@@ -25,6 +25,9 @@ describe('settings-service — 版本治理默认值（v4.23）', () => {
         expect(settings.experimentGroup).toBe('');
         // 可数硬指标默认关（实验 C9 才开）
         expect(settings.countableHumanHints).toBe(false);
+        // 正文提示词实验默认关（2026-12-02）：待兑现事项 system 段 / 尾部 L0
+        expect(settings.bodyPendingItemsSystemSection).toBe(false);
+        expect(settings.bodyTailL0Confirmation).toBe(false);
         // v4.25 用户决策：修订/复检默认自动（闸门+版本备份兜底，每章 +2 次调用）
         expect(settings.autoRevisionAfterQC).toBe(true);
         expect(settings.autoRecheckAfterRevision).toBe(true);

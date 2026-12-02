@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 369 | 150334 | 1987 | 1550 | 78% |
+| `engine/` | 369 | 150357 | 1987 | 1550 | 78% |
 | `services/` | 70 | 20537 | 303 | 209 | 69% |
-| `shared/` | 298 | 60449 | 2546 | 1937 | 76% |
-| `core/` | 7 | 3535 | 35 | 20 | 57% |
+| `shared/` | 299 | 60653 | 2555 | 1942 | 76% |
+| `core/` | 7 | 3538 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 319 | 118814 | 1219 | 964 | 79% |
+| `ui/` | 319 | 118851 | 1219 | 964 | 79% |
 
 ## 文件清单
 
@@ -22,7 +22,7 @@
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
 | `core/provider-manager.ts` | 800 | 4 | 2 |
-| `core/settings-service.ts` | 746 | 5 | 4 |
+| `core/settings-service.ts` | 749 | 5 | 4 |
 | `core/theme-manager.ts` | 327 | 4 | 3 |
 | `domains/harness-profile-registry.ts` | 30 | 2 | 2 |
 | `domains/kernel/domain-project-factory.ts` | 170 | 2 | 0 |
@@ -366,7 +366,7 @@
 | `engine/step-result-saver.ts` | 1126 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
-| `engine/step-runner.ts` | 2777 | 2 | 1 |
+| `engine/step-runner.ts` | 2800 | 2 | 1 |
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 269 | 5 | 4 |
@@ -656,6 +656,7 @@
 | `shared/project-scoped-paths.ts` | 111 | 10 | 6 |
 | `shared/project-standard.ts` | 28 | 1 | 0 |
 | `shared/prompt-budget.ts` | 575 | 19 | 17 |
+| `shared/prompt-experiments.ts` | 204 | 9 | 5 |
 | `shared/prompt-manager-import.ts` | 208 | 6 | 3 |
 | `shared/prompt-manager-types.ts` | 139 | 11 | 11 |
 | `shared/prompt-template-catalog.ts` | 51 | 3 | 0 |
@@ -888,8 +889,8 @@
 | `ui/fingerprint-library-modal.ts` | 319 | 1 | 1 |
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
-| `ui/full-writer-view.ts` | 2974 | 2 | 2 |
-| `ui/full-writer/batch-pipeline-runner.ts` | 519 | 5 | 4 |
+| `ui/full-writer-view.ts` | 2983 | 2 | 2 |
+| `ui/full-writer/batch-pipeline-runner.ts` | 526 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 28 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |
 | `ui/full-writer/chapter-orchestrator.ts` | 571 | 10 | 9 |
@@ -1028,7 +1029,7 @@
 | `ui/settings/section-factory.ts` | 125 | 4 | 1 |
 | `ui/settings/settings-search.ts` | 289 | 10 | 6 |
 | `ui/settings/setup-section.ts` | 136 | 1 | 1 |
-| `ui/settings/writing-sections.ts` | 931 | 6 | 6 |
+| `ui/settings/writing-sections.ts` | 952 | 6 | 6 |
 | `ui/settlement-recovery-modal.ts` | 149 | 1 | 1 |
 | `ui/sidebar-component.ts` | 37 | 1 | 1 |
 | `ui/states/chapter-state-manager.ts` | 423 | 1 | 1 |

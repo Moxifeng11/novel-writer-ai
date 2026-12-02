@@ -15,6 +15,7 @@ import type NovelWriterPlugin from '@/main';
 import { ALL_FULL_STEPS, StepRunner } from '@/engine/step-runner';
 import type { StepRunCtx } from '@/engine/step-definitions';
 import { resolveStepPrompt } from '@/engine/prompt-resolver';
+import { applyPromptExperiments } from '@/shared/prompt-experiments';
 import { CHAPTER_FILE_TYPES, findChapterFile } from '@/engine/chapter-utils';
 import '@/engine/settlement-engine';
 import { writeChapterStateSnapshot } from '@/engine/chapter-state-snapshot-service';
@@ -319,8 +320,14 @@ export class BatchPipelineRunner {
         if (template.unresolved.length > 0) {
             log.warn(`[BatchPipeline] ${stepKey} 模板存在未替换变量：${template.unresolved.join('、')}`);
         }
-        ctx.systemPromptEl.value = template.systemPrompt;
-        ctx.userPromptEl.value = template.userPrompt;
+        const promptExperiments = applyPromptExperiments(
+            template.systemPrompt,
+            template.userPrompt,
+            vars,
+            { stepKey, settings: this.plugin.settings },
+        );
+        ctx.systemPromptEl.value = promptExperiments.systemPrompt;
+        ctx.userPromptEl.value = promptExperiments.userPrompt;
     }
 
     private async buildCtx(

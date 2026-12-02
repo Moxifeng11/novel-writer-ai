@@ -427,6 +427,16 @@ export interface NovelWriterSettings {
      * `step-result-saver` 解析成「待确认」文件，不会直接改数据表。
      */
     structuredChangeLines?: boolean;
+    /**
+     * 实验：把待兑现事项（未回收伏笔 + 强制揭示提示）额外放进 system 头部独立区块。
+     * 默认关；开启后 user prompt 里的原段仍保留（结算依赖这些变量），属于注意力增强而非省 token。
+     */
+    bodyPendingItemsSystemSection?: boolean;
+    /**
+     * 实验：在正文 user prompt 最末尾追加 L0 最终强制确认（平台合规/POV/不泄露后章）。
+     * 默认关；必须在知识注入与预算装配之后追加，才是真正的“最后一段”。
+     */
+    bodyTailL0Confirmation?: boolean;
     /** 上下文体检自动清空重复段（保留权威版本）；默认开，串章只告警不改 */
     contextHygieneAutoFix?: boolean;
     /** 首次启动引导已完成（创建第一个项目后置 true） */

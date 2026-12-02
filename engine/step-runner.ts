@@ -50,6 +50,7 @@ import { runCharacterSoulStep, runEmotionPlanStep, runSceneExpandStep, type Step
 import { executeSettlement as executeSettlementPrimitive, type StepSettlementHost } from './step-settlement';
 import { executeStepsSequential as executeStepsSequentialPrimitive } from './step-sequential';
 import { resolveStepPrompt } from './prompt-resolver';
+import { applyPromptExperiments, ensureTailL0Confirmation } from '@/shared/prompt-experiments';
 import { RulesService } from '@/services/rules-service';
 import { hashContent } from '@/shared/versioned-registry';
 import { assembleStepPrompt, type StepPromptAssemblyHost } from './step-prompt-assembly';
@@ -1440,8 +1441,18 @@ export class StepRunner {
         ctx.setIsLoading(true);
         this.callbacks.showProgress(`⏳ 执行中: ${currentStep.label}...`);
 
-        const systemPrompt = ctx.systemPromptEl?.value || '';
-        const userPrompt = ctx.userPromptEl?.value || '';
+        const rawSystemPrompt = ctx.systemPromptEl?.value || '';
+        const rawUserPrompt = ctx.userPromptEl?.value || '';
+        // 正文提示词实验：在发送前再兜一次，保证用户没重绘页面时开关也生效；
+        // 函数幂等，预览里已有的区块不会重复。
+        const promptExperiments = applyPromptExperiments(
+            rawSystemPrompt,
+            rawUserPrompt,
+            ctx.vars || {},
+            { stepKey, settings: this.plugin.settings },
+        );
+        const systemPrompt = promptExperiments.systemPrompt;
+        const userPrompt = promptExperiments.userPrompt;
 
         // 归因用「实际发送的文本」+ resolver 的模板来源/版本；用户手改 prompt 也能追溯。
         try {
@@ -1582,7 +1593,8 @@ ${userPrompt}`),
 
             this.callbacks.showProgress(`⏳ AI 请求中: ${currentStep.label}（模型: ${stepModel}）...`);
             this.emitDiagnostic('debug', 'step', `模型=${stepModel}，输出上限=${stepMaxOutput}，温度=${temperature}`, stepKey, stepLabel, {
-                detail: `systemPrompt=${systemPrompt.length} 字；userPrompt=${userPrompt.length} 字`,
+                detail: `systemPrompt=${systemPrompt.length} 字；userPrompt=${userPrompt.length} 字`
+                    + (promptExperiments.applied.length > 0 ? `；实验=${promptExperiments.applied.join(',')}` : ''),
             });
 
             // 大纲知识注入 + prompt 预算闸门（装配逻辑见 step-prompt-assembly.ts）
@@ -1595,8 +1607,13 @@ ${userPrompt}`),
                 stepModel,
                 { maxInput: taskConfig.maxInput, maxOutput: taskConfig.maxOutput },
             );
-            const effectiveUserPrompt = promptAssembly.effectiveUserPrompt;
+            let effectiveUserPrompt = promptAssembly.effectiveUserPrompt;
             const effectiveSystemPrompt = promptAssembly.effectiveSystemPrompt;
+            // 尾部 L0 必须在知识注入/预算装配之后：否则它不是最后一段，实验假设不成立。
+            // 约 170 字，允许轻微超出预算，不因此丢弃知识注入。
+            if (promptExperiments.applied.includes('tailL0Confirmation')) {
+                effectiveUserPrompt = ensureTailL0Confirmation(effectiveUserPrompt);
+            }
 
             // v4.20 注入溯源账本：模板段（vars）+ 知识注入（injector meta）+ 组装期截断，一次性进执行时间线
             try {
@@ -2533,8 +2550,14 @@ ${userPrompt}`),
             templateVersion: template.templateVersion,
             templateHash: template.templateHash,
         });
-        ctx.systemPromptEl.value = template.systemPrompt;
-        ctx.userPromptEl.value = template.userPrompt;
+        const promptExperiments = applyPromptExperiments(
+            template.systemPrompt,
+            template.userPrompt,
+            vars,
+            { stepKey, settings: this.plugin.settings },
+        );
+        ctx.systemPromptEl.value = promptExperiments.systemPrompt;
+        ctx.userPromptEl.value = promptExperiments.userPrompt;
     }
 
     /**

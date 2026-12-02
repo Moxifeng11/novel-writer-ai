@@ -619,6 +619,9 @@ export function getDefaultSettings(): NovelWriterSettings {
         activeBodyTemplate: 'auto',
         countableHumanHints: false,
         structuredChangeLines: false,
+        // 正文提示词实验（2026-12-02）：默认关，开启后才改变 prompt，供 A/B 对照
+        bodyPendingItemsSystemSection: false,
+        bodyTailL0Confirmation: false,
         distillBackflowMode: 'parse',
         contextHygieneAutoFix: true,
         firstRunComplete: false,

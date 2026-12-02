@@ -422,6 +422,27 @@ export class WritingSection extends SettingsSection {
                     await this.plugin.saveSettings();
                 }));
 
+        // 正文提示词实验（2026-12-02，云笔运行时审计）：两项独立开关，默认关，供 A/B 对照。
+        new Setting(section)
+            .setName(t('settings.writing.pendingItemsSystemName'))
+            .setDesc(t('settings.writing.pendingItemsSystemDesc'))
+            .addToggle((toggle) => toggle
+                .setValue(this.plugin.settings.bodyPendingItemsSystemSection === true)
+                .onChange(async (value) => {
+                    this.plugin.settings.bodyPendingItemsSystemSection = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(section)
+            .setName(t('settings.writing.tailL0ConfirmationName'))
+            .setDesc(t('settings.writing.tailL0ConfirmationDesc'))
+            .addToggle((toggle) => toggle
+                .setValue(this.plugin.settings.bodyTailL0Confirmation === true)
+                .onChange(async (value) => {
+                    this.plugin.settings.bodyTailL0Confirmation = value;
+                    await this.plugin.saveSettings();
+                }));
+
         group(t('settings.writing.groupContextTitle'), t('settings.writing.groupContextDesc'));
         new Setting(section)
             .setName(t('settings.writing.storyTierName'))
