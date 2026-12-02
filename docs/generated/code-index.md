@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 369 | 150550 | 1988 | 1551 | 78% |
 | `services/` | 70 | 20537 | 303 | 209 | 69% |
-| `shared/` | 299 | 60653 | 2555 | 1942 | 76% |
+| `shared/` | 299 | 60662 | 2556 | 1943 | 76% |
 | `core/` | 7 | 3539 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 321 | 119643 | 1229 | 970 | 79% |
+| `ui/` | 321 | 119628 | 1227 | 969 | 79% |
 
 ## 文件清单
 
@@ -630,7 +630,7 @@
 | `shared/optimization-advisor.ts` | 617 | 16 | 6 |
 | `shared/paths.ts` | 2099 | 235 | 228 |
 | `shared/pet-activity.ts` | 131 | 8 | 5 |
-| `shared/pet-geometry.ts` | 118 | 9 | 3 |
+| `shared/pet-geometry.ts` | 127 | 10 | 4 |
 | `shared/pet-image-model.ts` | 192 | 11 | 7 |
 | `shared/pet-image-store.ts` | 231 | 12 | 8 |
 | `shared/plan-spec-model.ts` | 137 | 10 | 5 |
@@ -1092,7 +1092,7 @@
 | `ui/workspace-manager.ts` | 139 | 2 | 2 |
 | `ui/world-map-layout.ts` | 191 | 6 | 1 |
 | `ui/world-map-modal.ts` | 758 | 1 | 1 |
-| `ui/writing-pet.ts` | 712 | 10 | 8 |
+| `ui/writing-pet.ts` | 697 | 8 | 7 |
 | `ui/writing-stats-modal.ts` | 255 | 1 | 1 |
 | `ui/writing-stats-settings.ts` | 74 | 1 | 1 |
 | `ui/writing-style-modal.ts` | 597 | 1 | 1 |

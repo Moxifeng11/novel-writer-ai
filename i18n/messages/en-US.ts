@@ -5512,6 +5512,8 @@ export const enUS: MessageTree = {
             bubbleProgress: '{pct}% / {target} words',
             bubbleTip: 'Click me for progress',
             snapEdge: 'Snap to edge',
+            pickImage: 'Choose pet image',
+            pickImageHint: 'Click to pick an image as the pet avatar',
             edgeLeft: 'Left',
             edgeRight: 'Right',
             edgeBottom: 'Bottom',

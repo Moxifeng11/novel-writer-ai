@@ -3052,9 +3052,15 @@ export default class NovelWriterPlugin extends Plugin {
         const settings = this.settings as { petImage?: unknown };
         if (config?.source === 'file' && config.dataUrl) {
             const saved = await savePetImageToDisk(this.app, config.dataUrl, config);
+            if (!saved) {
+                // 2026-12-03 修真实缺陷：旧实现落盘失败只 log.warn，仍写 settings 元数据。
+                // 于是元数据说「有一张 file 图片」，但插件目录里并没有文件——
+                // 下次启动 hydratePetImage 读不回图片，用户看到的是「保存了但重载又没了」。
+                // 现在落盘失败直接抛错，让设置页给出明确提示，并保持原有配置不变。
+                throw new Error('pet image could not be written to the plugin folder');
+            }
             this._petImageDataUrl = config.dataUrl;
             settings.petImage = { source: 'file', cols: config.cols, rows: config.rows };
-            if (!saved) log.warn('[小说工坊] 桌宠图片写入插件目录失败（本次会话仍可用）');
         } else if (config?.source === 'vault') {
             this._petImageDataUrl = null;
             settings.petImage = { source: 'vault', path: config.path, cols: config.cols, rows: config.rows };
@@ -3104,6 +3110,9 @@ export default class NovelWriterPlugin extends Plugin {
                 getTarget: () => Number(this.settings.dailyWordTarget) || 0,
                 openStats: () => this.openWritingStats(),
                 openUsage: () => this.openUsageLedger(),
+                // 无自定义图片时点击占位块 / 右键「自定义形象」→ 直接定位到外观页
+                // （桌宠设置在「外观设置」页的写作统计与桌宠分区）。
+                openPetImageSettings: () => this.openSettingsTab('appearance'),
                 hide: () => {
                     this.setWritingPetEnabled(false);
                     void this.saveSettings();

@@ -5515,6 +5515,8 @@ export const zhCN: MessageTree = {
             bubbleProgress: '{pct}% / {target} 字',
             bubbleTip: '点我看看进度',
             snapEdge: '吸附边',
+            pickImage: '选择桌宠形象',
+            pickImageHint: '点击选择一张图片作为桌宠形象',
             edgeLeft: '左',
             edgeRight: '右',
             edgeBottom: '底',

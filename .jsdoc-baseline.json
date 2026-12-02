@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-01T15:20:51.627Z",
+  "generatedAt": "2026-12-02T17:14:54.115Z",
   "note": "棘轮基线：已注释数不得下降、未注释数不得上升；只在覆盖率上升后 --update-baseline。",
   "layers": {
     "engine": {
-      "files": 348,
-      "exports": 1955,
-      "documented": 1953,
-      "methods": 1234,
-      "methodsDocumented": 1234,
+      "files": 349,
+      "exports": 1963,
+      "documented": 1961,
+      "methods": 1236,
+      "methodsDocumented": 1236,
       "incomplete": 0
     },
     "services": {
@@ -19,9 +19,9 @@
       "incomplete": 0
     },
     "shared": {
-      "files": 295,
-      "exports": 2543,
-      "documented": 2541,
+      "files": 297,
+      "exports": 2560,
+      "documented": 2558,
       "methods": 163,
       "methodsDocumented": 163,
       "incomplete": 0
@@ -43,18 +43,18 @@
       "incomplete": 0
     },
     "ui": {
-      "files": 316,
-      "exports": 1208,
-      "documented": 1208,
-      "methods": 704,
-      "methodsDocumented": 703,
+      "files": 319,
+      "exports": 1217,
+      "documented": 1217,
+      "methods": 710,
+      "methodsDocumented": 709,
       "incomplete": 0
     }
   },
   "files": {
     "engine/agent/agent-types.ts": {
-      "exports": 23,
-      "documented": 23,
+      "exports": 24,
+      "documented": 24,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -514,8 +514,8 @@
       "incomplete": 0
     },
     "engine/co-writer/co-write-options.ts": {
-      "exports": 11,
-      "documented": 11,
+      "exports": 14,
+      "documented": 14,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -851,9 +851,16 @@
       "methodsDocumented": 0,
       "incomplete": 0
     },
+    "engine/corpus/corpus-merge.ts": {
+      "exports": 3,
+      "documented": 3,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0
+    },
     "engine/corpus/corpus-retriever.ts": {
-      "exports": 1,
-      "documented": 1,
+      "exports": 2,
+      "documented": 2,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -1388,8 +1395,8 @@
     "engine/knowledge-vector-store.ts": {
       "exports": 5,
       "documented": 5,
-      "methods": 20,
-      "methodsDocumented": 20,
+      "methods": 21,
+      "methodsDocumented": 21,
       "incomplete": 0
     },
     "engine/ledger/ledger-index.ts": {
@@ -2489,8 +2496,8 @@
     "engine/writing-quality-engine.ts": {
       "exports": 13,
       "documented": 13,
-      "methods": 8,
-      "methodsDocumented": 8,
+      "methods": 9,
+      "methodsDocumented": 9,
       "incomplete": 0
     },
     "engine/zhuque-detector.ts": {
@@ -3023,8 +3030,8 @@
       "incomplete": 0
     },
     "shared/ai-task-profile.ts": {
-      "exports": 5,
-      "documented": 5,
+      "exports": 6,
+      "documented": 6,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -3289,8 +3296,8 @@
       "incomplete": 0
     },
     "shared/context-budget.ts": {
-      "exports": 9,
-      "documented": 9,
+      "exports": 10,
+      "documented": 10,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -3436,8 +3443,8 @@
       "incomplete": 0
     },
     "shared/dom-window.ts": {
-      "exports": 4,
-      "documented": 4,
+      "exports": 5,
+      "documented": 5,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -4063,8 +4070,8 @@
       "incomplete": 0
     },
     "shared/pet-geometry.ts": {
-      "exports": 9,
-      "documented": 9,
+      "exports": 10,
+      "documented": 10,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -4235,6 +4242,13 @@
     "shared/prompt-budget.ts": {
       "exports": 19,
       "documented": 19,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0
+    },
+    "shared/prompt-experiments.ts": {
+      "exports": 9,
+      "documented": 9,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -4750,8 +4764,8 @@
       "incomplete": 0
     },
     "shared/task-model.ts": {
-      "exports": 19,
-      "documented": 19,
+      "exports": 20,
+      "documented": 20,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -4866,6 +4880,13 @@
     "shared/types.ts": {
       "exports": 47,
       "documented": 47,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0
+    },
+    "shared/typo-rules.ts": {
+      "exports": 3,
+      "documented": 3,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -5510,6 +5531,20 @@
       "incomplete": 0
     },
     "ui/co-writing/metrics-render.ts": {
+      "exports": 7,
+      "documented": 7,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0
+    },
+    "ui/co-writing/model-picker-modal.ts": {
+      "exports": 2,
+      "documented": 2,
+      "methods": 2,
+      "methodsDocumented": 2,
+      "incomplete": 0
+    },
+    "ui/co-writing/model-picker.ts": {
       "exports": 7,
       "documented": 7,
       "methods": 0,
@@ -6334,8 +6369,8 @@
     "ui/full-writer-view.ts": {
       "exports": 2,
       "documented": 2,
-      "methods": 26,
-      "methodsDocumented": 26,
+      "methods": 28,
+      "methodsDocumented": 28,
       "incomplete": 0
     },
     "ui/generate-character-modal.ts": {
@@ -6740,8 +6775,8 @@
     "ui/reader-preview-view.ts": {
       "exports": 2,
       "documented": 2,
-      "methods": 4,
-      "methodsDocumented": 4,
+      "methods": 5,
+      "methodsDocumented": 5,
       "incomplete": 0
     },
     "ui/rebuild-chapters-modal.ts": {
@@ -6978,8 +7013,8 @@
       "incomplete": 0
     },
     "ui/settings/section-factory.ts": {
-      "exports": 4,
-      "documented": 4,
+      "exports": 5,
+      "documented": 5,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0
@@ -7208,6 +7243,13 @@
       "methodsDocumented": 0,
       "incomplete": 0
     },
+    "ui/views/corpus-entry-edit-modal.ts": {
+      "exports": 1,
+      "documented": 1,
+      "methods": 2,
+      "methodsDocumented": 2,
+      "incomplete": 0
+    },
     "ui/views/fingerprint-capability.ts": {
       "exports": 3,
       "documented": 3,
@@ -7433,10 +7475,10 @@
       "incomplete": 0
     },
     "ui/writing-pet.ts": {
-      "exports": 10,
-      "documented": 10,
-      "methods": 7,
-      "methodsDocumented": 7,
+      "exports": 8,
+      "documented": 8,
+      "methods": 6,
+      "methodsDocumented": 6,
       "incomplete": 0
     },
     "ui/writing-stats-modal.ts": {

@@ -15,7 +15,6 @@ import { Notice } from 'obsidian';
 import { t } from '@/i18n';
 import type NovelWriterPlugin from '@/main';
 import { formatWords, type StatsSummary } from '@/shared/writing-stats';
-import { setSanitizedHtml } from '@/ui/rendering/safe-html';
 import {
     normalizePetImageConfig,
     poseFrameFor,
@@ -31,7 +30,9 @@ import {
 import {
     clampPetPoint,
     snapPetPoint,
+    PET_EDGE_MARGIN,
     PET_SNAP_THRESHOLD,
+    PET_SNAP_PREVIEW_THRESHOLD,
     type PetSnapEdges,
     type PetViewport,
 } from '@/shared/pet-geometry';
@@ -47,25 +48,18 @@ export interface WritingPetDeps {
     openStats: () => void;
     /** 打开用量与成本账本（快捷摘要里的成本入口） */
     openUsage?: () => void;
+    /** 打开桌宠形象设置（无自定义图片时，占位块点击进这里） */
+    openPetImageSettings?: () => void;
     hide: () => void;
 }
 
 /**
- * 宠物分层定义（图层信息唯一来源）。
+ * 宠物分层定义已移除。
  *
- * 设计依据：docs/design/desktop-pet-qstyle-layered.md §1.1。
- * 每层是独立 <g class="nw-pet-layer">，外层定位、内层动画，互不覆盖 transform。
+ * 2026-12-03 用户要求取消内置 SVG 绘制，桌宠只显示用户自定义图片。
+ * 随内置形象一并删除了：PET_LAYERS 常量、PetLayerId 类型、setLayerVisible 方法、
+ * 右键菜单的图层开关，以及 16 号样式文件里约 40 条 nw-pet-layer/nw-pet-body 等规则。
  */
-export const PET_LAYERS = [
-    { id: 'shadow', label: t('fullwriter.pet.layerShadow'), required: true, defaultVisible: true },
-    { id: 'aura', label: t('fullwriter.pet.layerAura'), required: false, defaultVisible: false },
-    { id: 'body', label: t('fullwriter.pet.layerBody'), required: true, defaultVisible: true },
-    { id: 'detail', label: t('fullwriter.pet.layerDetail'), required: true, defaultVisible: true },
-    { id: 'fx', label: t('fullwriter.pet.layerFx'), required: false, defaultVisible: true },
-] as const;
-
-/** 图层 id */
-export type PetLayerId = (typeof PET_LAYERS)[number]['id'];
 
 /**
  * 宠物状态（6 档，对齐催更姬 pet-mood）。
@@ -120,45 +114,9 @@ export function moodForPetActivity(kind: PetActivityKind | null): PetMood | null
 /**
 
 
-/** 分层 SVG：5 层，外层 <g class="nw-pet-layer"> 定位、内层 .nw-pet-anim 动画 */
-const PET_SVG = `
-<svg class="nw-pet-svg" viewBox="0 0 120 110" role="img" aria-hidden="true" focusable="false">
-    <g class="nw-pet-layer nw-pet-layer--shadow nw-is-layer-visible" data-layer="shadow">
-        <g class="nw-pet-anim nw-pet-anim--shadow"><ellipse class="nw-pet-shadow" cx="60" cy="101" rx="34" ry="6"/></g>
-    </g>
-    <g class="nw-pet-layer nw-pet-layer--aura" data-layer="aura">
-        <g class="nw-pet-anim nw-pet-anim--aura"><circle class="nw-pet-aura" cx="60" cy="62" r="44"/></g>
-    </g>
-    <g class="nw-pet-layer nw-pet-layer--body nw-is-layer-visible" data-layer="body">
-        <g class="nw-pet-anim nw-pet-anim--body">
-            <path class="nw-pet-tail" d="M92 84c14 2 20-8 16-17-3-7-12-8-15-2"/>
-            <ellipse class="nw-pet-body" cx="60" cy="78" rx="30" ry="22"/>
-            <ellipse class="nw-pet-paw" cx="44" cy="96" rx="9" ry="5"/>
-            <ellipse class="nw-pet-paw" cx="76" cy="96" rx="9" ry="5"/>
-            <path class="nw-pet-ear" d="M32 30l6-16 15 9z"/>
-            <path class="nw-pet-ear" d="M88 30l-6-16-15 9z"/>
-            <ellipse class="nw-pet-head" cx="60" cy="40" rx="30" ry="26"/>
-        </g>
-    </g>
-    <g class="nw-pet-layer nw-pet-layer--detail nw-is-layer-visible" data-layer="detail">
-        <g class="nw-pet-anim nw-pet-anim--detail">
-            <ellipse class="nw-pet-eye" cx="49" cy="38" rx="3.6" ry="4.6"/>
-            <ellipse class="nw-pet-eye" cx="71" cy="38" rx="3.6" ry="4.6"/>
-            <path class="nw-pet-mouth" d="M55 49c2 3 8 3 10 0"/>
-            <line class="nw-pet-whisker" x1="30" y1="42" x2="42" y2="44"/>
-            <line class="nw-pet-whisker" x1="30" y1="49" x2="42" y2="49"/>
-            <line class="nw-pet-whisker" x1="90" y1="42" x2="78" y2="44"/>
-            <line class="nw-pet-whisker" x1="90" y1="49" x2="78" y2="49"/>
-            <path class="nw-pet-pen" d="M84 60l9-9 5 5-9 9-6 1z"/>
-        </g>
-    </g>
-    <g class="nw-pet-layer nw-pet-layer--fx nw-is-layer-visible" data-layer="fx">
-        <g class="nw-pet-anim nw-pet-anim--fx">
-            <text class="nw-pet-zzz" x="86" y="26">z</text>
-            <text class="nw-pet-spark" x="34" y="24">✦</text>
-        </g>
-    </g>
-</svg>`;
+/* 2026-12-03 用户要求：取消内置 SVG 绘制，桌宠只显示用户自定义图片。
+ * 原 PET_SVG 常量已移除；无图片时显示「选择形象」占位块。 */
+
 
 /**
  * WritingPet 类。
@@ -312,21 +270,7 @@ export class WritingPet {
         }
         this.lastActivity = null;
     }
-    /**
-     * 设置某图层可见性。
-     *
-     * 必需层（shadow/body/detail）关掉会破坏形态，但仍允许关闭以便排查；
-     * 可选层（aura/fx）关闭不影响识别。
-     *
-     * @param layer - 图层 id
-     * @param visible - 是否可见
-     */
-    setLayerVisible(layer: PetLayerId, visible: boolean): void {
-        if (!this.root) return;
-        this.root.querySelectorAll(`.nw-pet-layer[data-layer="${layer}"]`).forEach((element) => {
-            element.toggleClass('nw-is-layer-visible', visible);
-        });
-    }
+
 
     get isMounted(): boolean {
         return !!this.root && this.root.isConnected;
@@ -367,8 +311,24 @@ export class WritingPet {
             pose.style.backgroundImage = `url(${resource})`;
             pose.style.backgroundSize = `${this.imageConfig.cols * 100}% ${this.imageConfig.rows * 100}%`;
         } else {
-            // 内置形象：代码绘制的分层 SVG（无第三方美术资源）
-            setSanitizedHtml(floatWrap, PET_SVG);
+            // 2026-12-03 用户要求：取消内置绘制，只保留图片内容。
+            // 没有自定义图片时不再画 SVG 小人，改为一个「选择形象」占位块——
+            // 点击直接打开形象设置，语义明确（旧内置形象只是代码画的示意图）。
+            const placeholder = floatWrap.createDiv({
+                cls: 'nw-pet-placeholder',
+                attr: { role: 'button', tabindex: '0', title: t('fullwriter.pet.pickImageHint') },
+            });
+            placeholder.createDiv({ cls: 'nw-pet-placeholder-icon', text: '🖼' });
+            placeholder.createDiv({ cls: 'nw-pet-placeholder-text', text: t('fullwriter.pet.pickImage') });
+            const openPicker = (event: Event): void => {
+                event.preventDefault();
+                event.stopPropagation();
+                this.deps.openPetImageSettings?.();
+            };
+            placeholder.addEventListener('click', openPicker);
+            placeholder.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' || event.key === ' ') openPicker(event);
+            });
         }
         // 窗口/可视区尺寸变化后重新钳制，避免宠物被留在屏幕外
         const handleViewportChange = (): void => {
@@ -552,6 +512,9 @@ export class WritingPet {
             disposeOutside?.();
             disposeOutside = null;
         };
+        // 2026-12-03 用户反馈「桌宠选自定义图片报错」：旧实现在没图时只弹
+        // 「请先去设置里选图片」，把用户推去翻设置——这是把内部提示当成了功能入口。
+        // 现在直接打开图片选择流程；只有宿主确实没提供该能力时才提示。
         const current = this.imageConfig ? 'custom' : 'builtin';
         for (const [value, label] of [['builtin', t('fullwriter.pet.sourceBuiltin')], ['custom', t('fullwriter.pet.sourceCustom')]] as const) {
             const item = menu.createEl('button', {
@@ -563,7 +526,10 @@ export class WritingPet {
                 event.stopPropagation();
                 if (value === 'builtin') {
                     void this.setImage(null);
-                } else if (!this.imageConfig) {
+                } else if (this.deps.openPetImageSettings) {
+                    // 交由设置页的图片选择器处理（含预览、网格切帧、落盘）
+                    this.deps.openPetImageSettings();
+                } else {
                     new Notice(t('fullwriter.pet.needCustomImage'));
                 }
                 closeMenu();
@@ -639,7 +605,10 @@ export class WritingPet {
         const dx = event.clientX - this.dragStart.x;
         const dy = event.clientY - this.dragStart.y;
         if (Math.abs(dx) > 4 || Math.abs(dy) > 4) this.moved = true;
-        this.placeAt(this.origin.x + dx, this.origin.y + dy);
+        // 2026-12-03 用户反馈「吸附边的功能还没完成」：旧实现只在**松手**时吸附，
+        // 阈值 28px——拖到边缘附近没有任何反馈，感觉「没生效」。
+        // 现在拖拽过程中就做磁吸预览（阈值放大），并给贴边态加类名做视觉提示。
+        this.placeAt(this.origin.x + dx, this.origin.y + dy, 'preview');
     }
 
     private onPointerUp(): void {
@@ -650,6 +619,7 @@ export class WritingPet {
         const rect = this.root.getBoundingClientRect();
         // 松手时应用边缘吸附（逐帧拖动不做，否则手感发粘）
         this.placeAt(rect.left, rect.top, true);
+        this.root?.removeClass('nw-pet-snap-active');
         const snapped = this.root.getBoundingClientRect();
         const settings = this.deps.plugin.settings;
         settings.petPosition = { x: Math.round(snapped.left), y: Math.round(snapped.top) };
@@ -673,9 +643,9 @@ export class WritingPet {
      *
      * @param x - 目标左上角 X（px，相对窗口）
      * @param y - 目标左上角 Y（px，相对窗口）
-     * @param snap - 是否应用边缘吸附（拖拽松手时 true，逐帧移动时 false）
+     * @param snap - 吸附模式：false=不吸附；'preview'=拖拽中磁吸预览；true=松手精确吸附
      */
-    private placeAt(x: number, y: number, snap = false): void {
+    private placeAt(x: number, y: number, snap: boolean | 'preview' = false): void {
         if (!this.root) return;
         const width = this.root.offsetWidth || 150;
         const height = this.root.offsetHeight || 170;
@@ -702,10 +672,25 @@ export class WritingPet {
         };
         const threshold = typeof stored?.threshold === 'number' ? stored.threshold : PET_SNAP_THRESHOLD;
         const point = { x: Math.round(x), y: Math.round(y) };
+        // 2026-12-03：三档吸附语义
+        // - false：逐帧跟手（旧行为，仅作向后兼容）
+        // - 'preview'：拖拽中磁吸预览，阈值放大 2.3 倍（28→64），并标记贴边态
+        // - true：松手精确吸附，沿用设置里的阈值
+        const preview = snap === 'preview';
         const resolved = snap
-            ? snapPetPoint(point, view, size, threshold, edges)
+            ? snapPetPoint(point, view, size, preview ? Math.max(threshold, PET_SNAP_PREVIEW_THRESHOLD) : threshold, edges)
             : clampPetPoint(point, view, size);
         this.root.style.left = `${resolved.x}px`;
         this.root.style.top = `${resolved.y}px`;
+        if (preview) {
+            // 视觉反馈：贴边时加类名（CSS 给一点内缩/高亮），让用户知道「已经吸住了」
+            const leftEdge = view.left + PET_EDGE_MARGIN;
+            const rightEdge = view.right - size - PET_EDGE_MARGIN;
+            const bottomEdge = view.bottom - size - PET_EDGE_MARGIN;
+            const stuck = (edges.left && resolved.x === leftEdge)
+                || (edges.right && resolved.x === rightEdge)
+                || (edges.bottom && resolved.y === bottomEdge);
+            this.root.toggleClass('nw-pet-snap-active', stuck);
+        }
     }
 }

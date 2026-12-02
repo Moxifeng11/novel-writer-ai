@@ -40,6 +40,15 @@ export const PET_DEFAULT_SNAP_EDGES: PetSnapEdges = { left: true, right: true, b
 export const PET_SNAP_THRESHOLD = 28;
 
 /**
+ * 拖拽过程中的磁吸预览距离（2026-12-03）。
+ *
+ * 为什么比松手阈值大：只在松手时吸，用户拖到边上没有任何反馈，会以为功能没生效。
+ * 预览期给约 64px 的磁吸范围，越过就贴住并高亮；松手时再按 28px 精确判定，
+ * 避免轻微抖动就锁死。
+ */
+export const PET_SNAP_PREVIEW_THRESHOLD = 64;
+
+/**
  * 把坐标钳制到可视区域内，保证桌宠完整可见。
  *
  * @param point - 目标坐标
