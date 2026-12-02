@@ -2339,6 +2339,8 @@ export class KnowledgeBaseView extends ItemView {
     private corpusKindFilter: CorpusKind | 'all' = 'all';
     /** 语料库多选合并的选中条目；筛选/构建后清空，避免合并到已隐藏的条目 */
     private corpusSelectedIds = new Set<string>();
+    /** 语料列表渲染代际：快速切筛选/勾选时丢弃迟到结果，避免旧筛选条目追加到新列表 */
+    private corpusRenderSeq = 0;
     /** 语料库视图共用一个 store，避免多次 new 突破引擎守卫的实例数基线 */
     private corpusStore?: CorpusStore;
 
@@ -2380,9 +2382,13 @@ export class KnowledgeBaseView extends ItemView {
     }
 
     private async renderCorpusList(list: HTMLElement): Promise<void> {
-        list.empty();
+        // 筛选/勾选会连续触发本方法；先清空再 await 会让旧请求迟到时把上一筛选的条目追加到新列表。
+        // 用代际号只允许最后一次请求落盘，清空也移到 await 之后。
+        const seq = ++this.corpusRenderSeq;
         const store = this.getCorpusStore();
         const all = await store.listAll();
+        if (seq !== this.corpusRenderSeq) return;
+        list.empty();
         const entries = this.corpusKindFilter === 'all'
             ? all
             : all.filter((entry) => entry.kind === this.corpusKindFilter);

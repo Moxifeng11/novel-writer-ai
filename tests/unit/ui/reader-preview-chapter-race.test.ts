@@ -76,6 +76,43 @@ describe('ReaderPreviewView 分章渲染代际', () => {
         expect(activePoints.map((item) => item.id)).toEqual(['b']);
     });
 
+    it('双击互动选项只写一条回应', async () => {
+        const pending = deferred<void>();
+        const recordResponse = vi.fn(() => pending.promise);
+        const view = Object.create(ReaderPreviewView.prototype) as ReaderPreviewView;
+        Object.assign(view as unknown as Record<string, unknown>, {
+            project: '项目甲',
+            store: { recordResponse },
+            render: vi.fn(),
+        });
+        const point: ReaderInteractionPoint = {
+            id: 'ri-1',
+            chapter: '第1章',
+            prompt: '走哪边？',
+            type: 'choice',
+            options: ['左', '右'],
+            sceneIndex: 1,
+        };
+        const container = new FakeEl('div');
+        (view as unknown as {
+            renderInteraction(
+                container: HTMLElement,
+                point: ReaderInteractionPoint,
+                responses: Array<{ interactionId: string; choice: string }>,
+            ): void;
+        }).renderInteraction(container as unknown as HTMLElement, point, []);
+
+        const button = container.querySelectorAll<FakeEl>('button')[0];
+        button.dispatch('click');
+        button.dispatch('click');
+
+        expect(recordResponse).toHaveBeenCalledTimes(1);
+        expect((button as unknown as { disabled?: boolean }).disabled).toBe(true);
+        pending.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+    });
+
     it('切章开始时立即清空上一章互动点，加载窗口内导出不会串章', async () => {
         const view = Object.create(ReaderPreviewView.prototype) as ReaderPreviewView;
         const oldPoint: ReaderInteractionPoint = {

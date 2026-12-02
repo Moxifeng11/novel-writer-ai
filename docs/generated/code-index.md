@@ -11,7 +11,7 @@
 | `shared/` | 298 | 60337 | 2543 | 1935 | 76% |
 | `core/` | 7 | 3535 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 319 | 118477 | 1219 | 964 | 79% |
+| `ui/` | 319 | 118500 | 1219 | 964 | 79% |
 
 ## 文件清单
 
@@ -988,8 +988,8 @@
 | `ui/protect-yuan-modal.ts` | 88 | 1 | 1 |
 | `ui/quality-dashboard-modal.ts` | 541 | 2 | 2 |
 | `ui/quality-loop-modal.ts` | 431 | 1 | 1 |
-| `ui/reader-interaction-modal.ts` | 155 | 1 | 0 |
-| `ui/reader-preview-view.ts` | 275 | 2 | 0 |
+| `ui/reader-interaction-modal.ts` | 170 | 1 | 0 |
+| `ui/reader-preview-view.ts` | 277 | 2 | 0 |
 | `ui/rebuild-chapters-modal.ts` | 392 | 1 | 1 |
 | `ui/refill-modal.ts` | 668 | 1 | 1 |
 | `ui/rename-project-modal.ts` | 109 | 1 | 1 |
@@ -1076,7 +1076,7 @@
 | `ui/views/kb-task-panel.ts` | 305 | 25 | 20 |
 | `ui/views/kb-view-logic.ts` | 117 | 7 | 4 |
 | `ui/views/knowledge-base-modals.ts` | 1317 | 5 | 5 |
-| `ui/views/knowledge-base-view.ts` | 3509 | 13 | 13 |
+| `ui/views/knowledge-base-view.ts` | 3515 | 13 | 13 |
 | `ui/views/knowledge-capability.ts` | 116 | 3 | 1 |
 | `ui/views/knowledge-detail-state.ts` | 80 | 6 | 5 |
 | `ui/views/link-status.ts` | 130 | 2 | 1 |

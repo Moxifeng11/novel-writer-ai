@@ -1,6 +1,6 @@
 # 专属语料库（knowledge-corpus）
 
-> 状态：stable（MVP 交付 2026-12-01；语义检索 + 人工编辑/合并 2026-12-01）　｜　最后更新：2026-12-01　｜　Owner：trae
+> 状态：stable（MVP 交付 2026-12-01；语义检索 + 人工编辑/合并 2026-12-01；列表并发防护 2026-12-02）　｜　最后更新：2026-12-02　｜　Owner：trae
 
 ## 1. 定位
 
@@ -63,6 +63,7 @@
   - `quality` 取最大、`usageCount` 求和、`createdAt` 取最早；`disabled` 取「全部停用」；
   - 向量只在所有条目维度一致时取质心，否则丢弃向量（宁可退回关键词，也不混用不同嵌入模型的向量）。
 - 落盘顺序：先 `upsertMany([merged])` 再删除其余源条目，中途失败最多留下重复条目，不丢内容。筛选切换与重新构建会清空多选状态，避免合并到已隐藏条目。
+- 列表渲染带 `corpusRenderSeq` 代际：切筛选/勾选会并发 `listAll()`，只有最后一次请求能清空并追加列表，旧筛选结果不会串进新列表；加载期间保留旧列表，避免空白闪烁。
 
 ## 3. 问题清单
 
@@ -100,6 +101,7 @@
 | 2026-12-01 | `npx vitest run tests/unit/engine/corpus-retriever.test.ts tests/unit/engine/corpus-merge.test.ts tests/unit/engine/knowledge-injector-corpus-semantic.test.ts tests/unit/services/corpus-store.test.ts` | 21 条通过（含语义召回、退化、标签优先、合并质心） | vitest |
 | 2026-12-01 | 实机（dev vault） | 语料库人工编辑：「双线并行」→「双线并行（人工改）」落盘；勾选「玉佩裂纹」+ 该条合并 → 条目数 3 → 2，合并摘要保留两段原文、来源向量 2 条 | `tests/e2e/dev-vault-p0p3-acceptance.spec.ts` 1 passed 22.8s；日志 `P0P3_CORPUS_EDIT {"id":"corpus-96249225","title":"双线并行（人工改）"}`、`P0P3_CORPUS_MERGE {"title":"玉佩裂纹","sourceVectors":2}`；截图 `D:/nw-dev-vault/_verify/p0p3-1796139205813/C2-corpus-edit-merge.png` |
 | 2026-12-01 | 实机（dev vault） | 知识库 → 语料库 → 从拆解结果构建：落盘 3 条（寒夜追逐 / 玉佩裂纹 / 双线并行）；停用「寒夜追逐」后回协同写作知识库页签，命中区只剩 `[scene-pattern] 双线并行`、`[hook] 玉佩裂纹` | `tests/e2e/dev-vault-p0p3-acceptance.spec.ts`（1 passed，21.9s）；截图 `D:/nw-dev-vault/_verify/p0p3-1796137244960/E-cowrite-corpus-hits.png`；日志 `P0P3_CORPUS_HITS ["[scene-pattern] 双线并行","[hook] 玉佩裂纹"]` |
+| 2026-12-02 | `npx vitest run tests/unit/ui/knowledge-base-corpus-race.test.ts` | 1 条通过：先切到 hook 的后发请求先返回，再返回的 all 请求结果被丢弃，列表只含新筛选条目 | vitest |
 
 ## 6. 测试清单
 
@@ -108,6 +110,7 @@
 - 注入：`tests/unit/engine/knowledge-injector-corpus-semantic.test.ts`（语义命中、嵌入不可用退化、双重不命中不注入）
 - 编辑/合并：`tests/unit/engine/corpus-merge.test.ts`（显式字段覆盖、并集、质心、停用语义）
 - 存储：`tests/unit/services/corpus-store.test.ts`（upsert 合并、停用、删除、落盘路径在插件数据目录）
+- UI 并发：`tests/unit/ui/knowledge-base-corpus-race.test.ts`（筛选/勾选并发时旧请求结果不追加到新列表）
 - 回归：`tests/unit/engine/knowledge-injector-original-dedup.test.ts`、`tests/unit/engine/co-writer-knowledge-parts.test.ts`
 - 实机：无向量样本空态 / 构建后有条目 / 停用后不注入 / 协同写作命中区 / 监控面板归因
 

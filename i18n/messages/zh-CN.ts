@@ -3637,6 +3637,7 @@ export const zhCN: MessageTree = {
         commentCount: '已有 {count} 条评论',
         commentPlaceholder: '写下你的想法…',
         send: '提交',
+        submitFailed: '提交失败，请重试',
         emptyBody: '本章还没有正文',
         anchorMissing: '未在正文找到揭示锚点，暂显示在末尾',
         exportResults: '导出互动结果',

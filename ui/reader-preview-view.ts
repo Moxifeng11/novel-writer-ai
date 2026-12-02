@@ -212,6 +212,22 @@ export class ReaderPreviewView extends ItemView {
         anchorMissing = false,
     ): void {
         const card = container.createDiv({ cls: 'nw-rp-interaction' });
+        /** 同一张卡片的提交互斥：双击时第二次点击直接丢弃，避免重复写回应 */
+        let submitting = false;
+        const submit = (choice: string, button?: HTMLButtonElement): void => {
+            if (!choice || submitting) return;
+            submitting = true;
+            if (button) button.disabled = true;
+            void this.store.recordResponse(this.project, point.chapter, {
+                interactionId: point.id,
+                choice,
+                at: Date.now(),
+            }).then(() => this.render()).catch(() => {
+                submitting = false;
+                if (button) button.disabled = false;
+                new Notice(t('readerPreview.submitFailed'), 5000);
+            });
+        };
         card.createDiv({ cls: 'nw-rp-interaction-prompt', text: point.prompt });
         if (anchorMissing) {
             card.createDiv({ cls: 'nw-rp-interaction-hint', text: t('readerPreview.anchorMissing') });
@@ -241,27 +257,13 @@ export class ReaderPreviewView extends ItemView {
                 attr: { placeholder: t('readerPreview.commentPlaceholder'), rows: '2' },
             });
             const send = card.createEl('button', { text: t('readerPreview.send') });
-            send.addEventListener('click', () => {
-                const choice = input.value.trim();
-                if (!choice) return;
-                void this.store.recordResponse(this.project, point.chapter, {
-                    interactionId: point.id,
-                    choice,
-                    at: Date.now(),
-                }).then(() => this.render());
-            });
+            send.addEventListener('click', () => submit(input.value.trim(), send));
             return;
         }
         const options = card.createDiv({ cls: 'nw-rp-options' });
         for (const option of point.options) {
             const btn = options.createEl('button', { text: option });
-            btn.addEventListener('click', () => {
-                void this.store.recordResponse(this.project, point.chapter, {
-                    interactionId: point.id,
-                    choice: option,
-                    at: Date.now(),
-                }).then(() => this.render());
-            });
+            btn.addEventListener('click', () => submit(option, btn));
         }
     }
 }

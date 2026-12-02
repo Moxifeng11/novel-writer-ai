@@ -5,8 +5,8 @@
   "baseline": {
     "version": "4.98.0",
     "tests": {
-      "files": 1101,
-      "cases": 11277
+      "files": 1107,
+      "cases": 11287
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑；2026-12-01 第155轮复跑 dev-vault-placeholder 3 条串行通过（并行会争用同一 data.json）",

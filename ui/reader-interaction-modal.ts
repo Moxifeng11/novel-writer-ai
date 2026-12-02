@@ -32,6 +32,10 @@ export class ReaderInteractionModal extends Modal {
     private readonly chapter: string;
     private readonly sceneIndex: number;
     private editingId = '';
+    /** 保存中：防止双击为同一条新互动点生成两个随机 id */
+    private saving = false;
+    /** 列表渲染代际：连续保存/删除时只允许最后一次结果落到列表 */
+    private listSeq = 0;
     private listEl: HTMLElement | null = null;
     private typeSelect!: HTMLSelectElement;
     private promptInput!: HTMLInputElement;
@@ -61,6 +65,9 @@ export class ReaderInteractionModal extends Modal {
      * @returns 无
      */
     onClose(): void {
+        // 关闭后迟到的 list 结果不再渲染到已分离的 DOM
+        this.listSeq += 1;
+        this.listEl = null;
         this.contentEl.empty();
     }
 
@@ -94,6 +101,7 @@ export class ReaderInteractionModal extends Modal {
     }
 
     private async save(): Promise<void> {
+        if (this.saving) return;
         const point: ReaderInteractionPoint = {
             id: this.editingId || `ri-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             chapter: this.chapter,
@@ -108,18 +116,25 @@ export class ReaderInteractionModal extends Modal {
             new Notice(t(ERROR_I18N[error] || 'readerInteraction.error.promptRequired'), 5000);
             return;
         }
-        await this.store.upsert(this.project, point);
-        new Notice(t('readerInteraction.saved'), 3000);
-        this.resetForm();
-        await this.refreshList();
+        this.saving = true;
+        try {
+            await this.store.upsert(this.project, point);
+            new Notice(t('readerInteraction.saved'), 3000);
+            this.resetForm();
+            await this.refreshList();
+        } finally {
+            this.saving = false;
+        }
     }
 
     private async refreshList(): Promise<void> {
         const list = this.listEl;
         if (!list) return;
-        list.empty();
+        const seq = ++this.listSeq;
         const points = (await this.store.list(this.project))
             .filter((point) => point.chapter === this.chapter && point.sceneIndex === this.sceneIndex);
+        if (seq !== this.listSeq || list !== this.listEl) return;
+        list.empty();
         if (points.length === 0) {
             list.createDiv({ cls: 'nw-ri-empty', text: t('readerInteraction.empty') });
             return;

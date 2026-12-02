@@ -1,6 +1,6 @@
 # 读者互动（reader-interaction）
 
-> 状态：stable（MVP 交付 2026-12-01，按段揭示与结果导出 2026-12-01 补齐）　｜　最后更新：2026-12-01　｜　Owner：trae
+> 状态：stable（MVP 交付 2026-12-01，按段揭示与结果导出 2026-12-01 补齐，并发防重 2026-12-02）　｜　最后更新：2026-12-02　｜　Owner：trae
 
 ## 1. 定位
 
@@ -24,13 +24,14 @@
 - 表单字段：类型（选择/投票/评论）、问题、选项（每行一个）、揭示片段（可选）。
 - 校验：章节必填、场景序号 > 0、问题必填；选择/投票至少两个选项；评论不要求选项。
 - 已有互动点可编辑 / 删除；保存走 `ReaderInteractionStore.upsert`，`withWriteLock` 串行化。
+- 保存带 `saving` 重入锁，双击只提交一次；列表渲染带 `listSeq` 代际，连续保存/删除只允许最后一次结果落到列表，关闭后迟到结果直接丢弃。
 
 ### 2.2 读者侧
 
 - 命令面板「📖 读者预览」打开独立 `ItemView`；左栏章节列表来自 `getChaptersForProject`，右栏正文只读。
 - 正文读 `vault.cachedRead`，只剥 frontmatter 展示，不回写；按空行切成 `.nw-rp-paragraph` 逐段渲染（段内单换行保留）。
 - 互动点按 `chapter` 过滤后走 `layoutInteractions` 按段揭示：`revealAfter` 命中的段落后插入该点卡片（同段多点保持原顺序）；无锚点或锚点未命中退化到正文末尾的互动区，并在卡片顶部提示「未在正文找到揭示锚点」——宁可退化到末尾也不丢点。
-- 选择/投票渲染按钮，评论渲染文本框；提交后写 `responses/<章节>.json` 并刷新为「已选择」。
+- 选择/投票渲染按钮，评论渲染文本框；提交期间用局部 `submitting` 锁并禁用按钮，防双击重复写同一回应，失败恢复按钮并提示「提交失败，请重试」；提交后写 `responses/<章节>.json` 并刷新为「已选择」。
 - 顶部「导出互动结果」按钮把本章互动点 + 回应按 `buildInteractionReport` 生成 Markdown（票数与百分比、评论逐条、揭示位置），写入 `05-读者互动/导出/`；无互动点时只提示不落盘。
 - 互动点不存在时只显示正文，不显示空互动区。
 
@@ -58,6 +59,7 @@
 - 2026-12-01：按段揭示用「段落包含锚点」匹配（`paragraphs.findIndex(p => p.includes(anchor))`），不做句内偏移。理由：作者填的是人写片段，标点/空格不稳定，精确偏移会频繁失配；退化到末尾只是位置不理想，不会丢互动点。
 - 2026-12-01：导出报告写 Markdown 到 `05-读者互动/导出/`，不写 CSV。理由：观察者要直接读，Markdown 免转义且能和 vault 内其他产物统一；`buildInteractionReport` 是纯函数，后续要 CSV 再加一层渲染即可。
 - 2026-12-01：导出不修改正文、不碰 `responses/`，只新增文件。理由：导出是只读视图的副产物，任何回写都会让「读者预览只读」的边界失效。
+- 2026-12-02：保存/列表/提交都加客户端重入保护，而不是在 `recordResponse` 按 `interactionId` 去重。理由：同一读者对同一互动点可能有多条评论，按 id 去重会误删合法记录；重入只应拦「同一次用户操作被双击」。
 
 ## 5. 验收记录
 
@@ -68,12 +70,15 @@
 | 2026-12-01 | `npm run preflight` | 见本轮收口结果 | preflight 日志 |
 | 2026-12-01 | 实机（P0–P3 验收 spec，dev vault） | 场景卡 🎯 建互动点（2→3 条）→ 读者预览点选项 → `05-读者互动/responses/第1章.json` 落盘、正文字节不变 | `P0P3_READER_RESPONSES [{"interactionId":"ri-choice","choice":"破门",...}]`，截图 `D:/nw-dev-vault/_verify/p0p3-1796137244960/D-reader-preview.png` |
 | 2026-12-01 | 实机（按段揭示 + 导出，dev vault） | 正文切 4 段、锚点在第 3 段（index 2）、选择卡片紧跟锚点段、评论点留末尾互动区且无缺失提示；导出报告 269 B 落 `05-读者互动/导出/第1章-互动结果.md`，正文零改动 | `P0P3_READER_LAYOUT {"paragraphs":4,"anchorIndex":2,"inlineCards":1,"cardRightAfterAnchor":true,"trailingCards":1,"anchorHints":0}`、`P0P3_READER_EXPORT`、1 passed 22.5s、截图 `_verify/p0p3-1796138154789/D-reader-preview-anchored.png` |
+| 2026-12-02 | `npx vitest run tests/unit/ui/reader-interaction-modal-race.test.ts tests/unit/ui/reader-preview-chapter-race.test.ts` | 5 条通过（双击保存只 upsert 一次、迟到列表不覆盖、双击选项只 recordResponse 一次、切章丢弃旧章结果、切章先清旧互动） | vitest |
+| 2026-12-02 | `npx tsc --noEmit -p tsconfig.json` | EXIT 0 | tsc |
 
 ## 6. 测试清单
 
 - 纯逻辑：`tests/unit/shared/reader-interaction.test.ts`（必填/选项/评论、空行切段、锚点命中/退化、报告票数与百分比）
 - 存储：`tests/unit/services/reader-interaction-store.test.ts`（upsert 覆盖、按章记录、删除、导出路径）
 - 契约：命令注册（`tests/unit/core/command-registry.test.ts`）、i18n 键（`check:i18n`）
+- UI 并发：`tests/unit/ui/reader-interaction-modal-race.test.ts`（保存重入、列表代际）、`tests/unit/ui/reader-preview-chapter-race.test.ts`（切章代际、旧互动清空、选项双击防重）
 - 实机：无项目空态 / 无章节空态 / 有互动点选择 / 评论提交 / 重复进入已选择态 / 正文哈希不变 / 锚点揭示位置 / 导出报告落盘
 
 ## 7. 剩余 backlog（P2/P3）

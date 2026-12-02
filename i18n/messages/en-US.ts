@@ -3634,6 +3634,7 @@ export const enUS: MessageTree = {
         commentCount: "{count} comments",
         commentPlaceholder: "Write your thoughts…",
         send: "Submit",
+        submitFailed: "Submit failed. Please try again.",
         emptyBody: "This chapter has no body text yet",
         anchorMissing: "Reveal anchor not found in the body; showing at the end for now",
         exportResults: "Export interactions",
