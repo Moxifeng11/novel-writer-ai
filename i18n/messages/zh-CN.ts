@@ -3344,6 +3344,10 @@ export const zhCN: MessageTree = {
             capsCommands: '· 执行本插件全部命令（一键成文、结算、导出、体检等，高风险操作需确认）',
         },
     },
+    inlineSuggest: {
+        foreshadowTag: '伏笔',
+        aiDetail: '// AI 续写建议 · Enter 插入',
+    },
     fingerprint: {
         cap: {
             metricFps: '指纹',

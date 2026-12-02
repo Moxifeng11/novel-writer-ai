@@ -487,6 +487,22 @@ export class ItemView extends Component {
     async onClose(): Promise<void> { await super.unload(); }
 }
 
+/**
+ * EditorSuggest 替身（2026-12-03）：内联补全的基类。
+ * 只提供子类会调用的最小面：构造函数保存 app、close/limit 等空实现。
+ */
+export abstract class EditorSuggest<T> {
+    app: App;
+    limit = 50;
+    constructor(app: App) { this.app = app; }
+    abstract onTrigger(...args: unknown[]): unknown;
+    abstract getSuggestions(...args: unknown[]): Promise<T[]>;
+    abstract renderSuggestion(value: T, el: HTMLElement): void;
+    abstract selectSuggestion(value: T, ...args: unknown[]): void;
+    close(): void { /* no-op in tests */ }
+    setInstructions(): void { /* no-op in tests */ }
+}
+
 export class Modal {
     app: App = new App();
     modalEl: HTMLElement = document.createElement('div');

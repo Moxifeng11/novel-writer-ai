@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 369 | 150550 | 1988 | 1551 | 78% |
 | `services/` | 70 | 20537 | 303 | 209 | 69% |
-| `shared/` | 299 | 60662 | 2556 | 1943 | 76% |
+| `shared/` | 300 | 60732 | 2558 | 1944 | 76% |
 | `core/` | 7 | 3539 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 321 | 119628 | 1227 | 969 | 79% |
+| `ui/` | 323 | 119991 | 1232 | 972 | 79% |
 
 ## 文件清单
 
@@ -577,6 +577,7 @@
 | `shared/foreshadow-config.ts` | 112 | 4 | 4 |
 | `shared/foreshadow-loop.ts` | 157 | 3 | 3 |
 | `shared/foreshadow-status.ts` | 61 | 3 | 2 |
+| `shared/foreshadow-table.ts` | 70 | 2 | 1 |
 | `shared/format-constants.ts` | 524 | 67 | 15 |
 | `shared/frontmatter-schema.ts` | 487 | 15 | 10 |
 | `shared/frontmatter.ts` | 215 | 6 | 5 |
@@ -944,6 +945,8 @@
 | `ui/home-view.ts` | 296 | 2 | 1 |
 | `ui/humanize-report-modal.ts` | 217 | 2 | 2 |
 | `ui/ideation-modal.ts` | 877 | 1 | 1 |
+| `ui/inline-suggest-host.ts` | 114 | 1 | 1 |
+| `ui/inline-suggest.ts` | 249 | 4 | 2 |
 | `ui/job-center-modal.ts` | 124 | 1 | 1 |
 | `ui/knowledge-detail-format.ts` | 46 | 4 | 4 |
 | `ui/knowledge-detail-modal.ts` | 757 | 1 | 1 |

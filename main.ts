@@ -112,6 +112,8 @@ import { IdRegistryService } from './services/id-registry-service';
 import { ContextSessionService } from './services/context-session-service';
 import type { SessionPresetPayload } from '@/shared/session-preset-model';
 import { PlanningCanvasView, PLANNING_CANVAS_VIEW_TYPE } from './ui/views/planning-canvas-view';
+import { NovelInlineSuggest } from '@/ui/inline-suggest';
+import { createInlineSuggestHost } from '@/ui/inline-suggest-host';
 import { MemoryGraphView, MEMORY_GRAPH_VIEW_TYPE } from './ui/views/memory-graph-view';
 import { pluginViewTabTitle } from './ui/view-tab-titles';
 import { BackupCenterModal } from './ui/backup-center-modal';
@@ -1266,6 +1268,14 @@ export default class NovelWriterPlugin extends Plugin {
             log.info('[小说工坊] 注册视图...');
         this.registerView(MEMORY_GRAPH_VIEW_TYPE, leaf => new MemoryGraphView(leaf, this));
         this.registerView(PLANNING_CANVAS_VIEW_TYPE, leaf => new PlanningCanvasView(leaf, this));
+
+        // 2026-12-03：编辑器内联补全（@设定卡 / #伏笔 / //AI 续写）。
+        // 用 Obsidian 原生 EditorSuggest，与 [[链接 同一套交互，不打断写作流。
+        try {
+            this.registerEditorSuggest(new NovelInlineSuggest(this.app, createInlineSuggestHost(this.app, this)));
+        } catch (error) {
+            log.warn('[小说工坊] 内联补全注册失败（不影响其它功能）:', error);
+        }
 
             this.registerView(
                 VIEW_TYPE_HOME,

@@ -19237,6 +19237,30 @@ body.nw-panel-resizing .nw-awb-center iframe {
         white-space: nowrap;
     }
 }
+
+
+/* 编辑器内联补全（2026-12-03，Obsidian EditorSuggest）：@设定卡 / #伏笔 / //AI 续写 */
+.nw-inline-suggest-item {
+    padding: 2px 0;
+    max-width: 520px;
+}
+
+.nw-inline-suggest-label {
+    font-size: 13px;
+    line-height: 1.45;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nw-inline-suggest-detail {
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 /* ==========================================================================
  * 22-modal-layout.css — 插件弹窗统一布局（v4.80.0 批次 B3）
  * ==========================================================================

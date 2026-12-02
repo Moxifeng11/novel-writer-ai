@@ -3341,6 +3341,10 @@ export const enUS: MessageTree = {
             capsCommands: '· Run every plugin command (draft, settle, export, health check; risky ones ask first)'
         },
     },
+    inlineSuggest: {
+        foreshadowTag: 'Foreshadow',
+        aiDetail: 'AI continuation · press Enter to insert',
+    },
     fingerprint: {
         cap: {
             metricFps: 'Fingerprints',
