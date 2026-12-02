@@ -53,6 +53,8 @@ export class ProjectHealthModal extends Modal {
     private readonly project: string;
     private bodyEl: HTMLElement | null = null;
     private loading = false;
+    /** 加载代际：关闭/重开后丢弃迟到的扫描结果，避免旧报告渲染进新弹窗 */
+    private loadSeq = 0;
 
     /**
      * @param app - Obsidian 应用实例
@@ -75,17 +77,22 @@ export class ProjectHealthModal extends Modal {
         void this.load();
     }
 
-    /** 关闭时清空。 */
+    /** 关闭时清空并让在途扫描失效。 */
     onClose(): void {
+        this.loadSeq += 1;
+        this.loading = false;
+        this.bodyEl = null;
         this.contentEl.empty();
     }
 
     private async load(): Promise<void> {
         if (!this.bodyEl || this.loading) return;
+        const bodyEl = this.bodyEl;
+        const seq = ++this.loadSeq;
         this.loading = true;
-        this.bodyEl.empty();
+        bodyEl.empty();
         if (!this.project) {
-            this.bodyEl.appendChild(createEmptyState({
+            bodyEl.appendChild(createEmptyState({
                 icon: 'folder',
                 title: t('emptyState.noProject.healthTitle'),
                 description: t('emptyState.noProject.healthDesc'),
@@ -94,7 +101,7 @@ export class ProjectHealthModal extends Modal {
             return;
         }
 
-        const loading = this.bodyEl.createDiv({ cls: 'nw-unit-loading', text: '正在扫描项目…' });
+        const loading = bodyEl.createDiv({ cls: 'nw-unit-loading', text: '正在扫描项目…' });
         try {
             const fs = new ObsidianFileSystem(this.app);
             const [report, standard, timeline, distill] = await Promise.all([
@@ -103,20 +110,22 @@ export class ProjectHealthModal extends Modal {
                 analyzeTimelineChain(fs, this.project).catch(() => null),
                 scanDistillCandidates(fs, this.project).catch(() => [] as DistillCandidate[]),
             ]);
+            if (seq !== this.loadSeq || bodyEl !== this.bodyEl) return;
             loading.remove();
             this.renderReport(report);
             if (standard) this.renderStandard(standard);
             if (timeline) this.renderTimeline(timeline);
             this.renderDistillStatus(distill);
         } catch (error) {
+            if (seq !== this.loadSeq || bodyEl !== this.bodyEl) return;
             loading.remove();
-            createErrorState(this.bodyEl, {
+            createErrorState(bodyEl, {
                 title: '体检失败',
                 detail: error instanceof Error ? error.message : String(error),
                 actions: [{ label: '重试', primary: true, onClick: () => { void this.load(); } }],
             });
         } finally {
-            this.loading = false;
+            if (seq === this.loadSeq) this.loading = false;
         }
     }
 

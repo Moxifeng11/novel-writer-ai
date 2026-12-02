@@ -116,6 +116,8 @@ export interface BatchImportProgress {
     totalTasks: number;
     completedTasks: number;
     failedTasks: number;
+    /** 已结束任务数（成功 + 失败 + 取消），用于进度文案，避免失败/取消后停在半途 */
+    finishedTasks: number;
     activeTasks: number;
     overallProgress: number;
     currentTasks: ImportTask[];
@@ -677,15 +679,25 @@ export class BatchImportManager {
         const totalTasks = allTasks.length;
         const completedTasks = allTasks.filter(t => t.status === 'completed').length;
         const failedTasks = allTasks.filter(t => t.status === 'failed').length;
+        // 失败/取消的任务不会再把 progress 推到 100，必须按终态计满，
+        // 否则批次结束后整体进度会停在取消/失败那一刻的中间值。
+        const finishedTasks = allTasks.filter(t =>
+            t.status === 'completed' || t.status === 'failed' || t.status === 'cancelled').length;
         const activeTasks = allTasks.filter(t => t.status === 'processing');
         const overallProgress = totalTasks > 0
-            ? Math.round((allTasks.reduce((sum, t) => sum + t.progress, 0) / (totalTasks * 100)) * 100)
+            ? Math.round(allTasks.reduce((sum, t) => {
+                const effective = t.status === 'completed' || t.status === 'failed' || t.status === 'cancelled'
+                    ? 100
+                    : Math.max(0, Math.min(100, t.progress));
+                return sum + effective;
+            }, 0) / totalTasks)
             : 0;
 
         return {
             totalTasks,
             completedTasks,
             failedTasks,
+            finishedTasks,
             activeTasks: activeTasks.length,
             overallProgress,
             currentTasks: activeTasks,

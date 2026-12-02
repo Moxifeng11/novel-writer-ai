@@ -125,4 +125,22 @@ describe('BatchImportManager — 卸载/取消可中断', () => {
         expect((Reflect.get(harness.manager, 'queue') as string[]).length).toBe(0);
         expect(harness.scheduler.addTask).not.toHaveBeenCalled();
     });
+
+    it('取消 processing 任务后整体进度按完成计，不停在取消时的半途', async () => {
+        const harness = makeHarness();
+        harness.manager.startImport();
+        await waitFor(() => harness.addBook.mock.calls.length > 0);
+        expect(harness.manager.getProgress().overallProgress).toBe(10);
+
+        const task = harness.manager.getAllTasks()[0];
+        harness.manager.cancelTask(task.id);
+        harness.resolveAddBook({ id: 'book-cancelled', name: '取消测试' });
+        await waitFor(() => harness.manager.getAllTasks()[0]?.status === 'cancelled');
+
+        const progress = harness.manager.getProgress();
+        expect(progress.totalTasks).toBe(1);
+        expect(progress.completedTasks).toBe(0);
+        expect(progress.finishedTasks).toBe(1);
+        expect(progress.overallProgress).toBe(100);
+    });
 });

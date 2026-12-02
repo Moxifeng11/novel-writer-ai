@@ -794,7 +794,7 @@ export class BatchImportModal extends Modal {
         const totalHeader = this.totalProgressEl.createDiv({ cls: 'nw-bi-list-header' });
         totalHeader.createSpan({ text: t('batchImport.progress.total'), cls: 'nw-bi-list-title' });
         this.totalProgressTextEl = totalHeader.createSpan({
-            text: `${progress.completedTasks}/${progress.totalTasks} (${progress.overallProgress}%)`,
+            text: `${progress.finishedTasks}/${progress.totalTasks} (${progress.overallProgress}%)`,
             cls: 'nw-bi-hint'
         });
         const totalBarBg = this.totalProgressEl.createDiv({ cls: 'nw-bi-progress-bar' });
@@ -860,7 +860,7 @@ export class BatchImportModal extends Modal {
     private updateProgressView(): void {
         const progress = this.batchManager.getProgress();
         if (this.totalProgressTextEl) {
-            this.totalProgressTextEl.textContent = `${progress.completedTasks}/${progress.totalTasks} (${progress.overallProgress}%)`;
+            this.totalProgressTextEl.textContent = `${progress.finishedTasks}/${progress.totalTasks} (${progress.overallProgress}%)`;
         }
         if (this.totalProgressBarEl) {
             this.totalProgressBarEl.style.setProperty('--nw-bi-pct', `${progress.overallProgress}%`);

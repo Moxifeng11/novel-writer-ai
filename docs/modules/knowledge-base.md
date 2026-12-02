@@ -388,6 +388,13 @@ after 构建里八个页签的 `nw-u-` 工具类引用均为 **0**（before：�
 带元素限定符，单类权重(0,1,0)永远输。弹窗内构件要么挂 `.nw-scope`（(0,0,2,0)），要么用双类，
 否则会被静默覆盖，且截图差异看起来像「设计改动」。
 
+**进度口径修复（2026-12-02）**：`engine/batch-import-manager.ts#getProgress()` 原先把 cancelled/failed 任务的
+中途 `progress`（常见 10/50/80）计入分子，批次取消或失败后整体进度停在半途；现在按终态计满，
+新增 `finishedTasks`（completed + failed + cancelled），`overallProgress` 对每个任务取有效进度
+（终态 100，其余 clamp 到 0–100）再求平均。`ui/batch-import-modal.ts` 的总进度文案改用
+`finishedTasks/totalTasks`，统计卡里的 `completedTasks` 仍表示成功数。回归用例见
+`tests/unit/engine/batch-import-cancel.test.ts` 第 3 条。
+
 ### 3.12 Slice I：读书拆解详情弹窗（`nw-kd-*`）
 
 **范围**：`ui/knowledge-detail-modal.ts`（1707 行，7 个页签：概览 / 风格 / 节奏 / 技巧 / 结构 / 人设 / 伏笔）。

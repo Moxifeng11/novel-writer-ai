@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 369 | 150239 | 1984 | 1548 | 78% |
+| `engine/` | 369 | 150251 | 1984 | 1548 | 78% |
 | `services/` | 70 | 20536 | 303 | 209 | 69% |
 | `shared/` | 298 | 60337 | 2543 | 1935 | 76% |
 | `core/` | 7 | 3535 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 319 | 118500 | 1219 | 964 | 79% |
+| `ui/` | 319 | 118530 | 1219 | 964 | 79% |
 
 ## 文件清单
 
@@ -88,7 +88,7 @@
 | `engine/anti-ai-detector.ts` | 483 | 6 | 6 |
 | `engine/asset-registry.ts` | 238 | 6 | 1 |
 | `engine/bases-generator.ts` | 325 | 9 | 7 |
-| `engine/batch-import-manager.ts` | 907 | 9 | 9 |
+| `engine/batch-import-manager.ts` | 919 | 9 | 9 |
 | `engine/beat-verifier.ts` | 70 | 3 | 1 |
 | `engine/body-writer.ts` | 770 | 10 | 10 |
 | `engine/cache/index.ts` | 17 | 2 | 0 |
@@ -783,7 +783,7 @@
 | `ui/ai-builder-modal.ts` | 1164 | 1 | 1 |
 | `ui/appearance-settings.ts` | 605 | 3 | 3 |
 | `ui/asset-registry-modal.ts` | 154 | 1 | 1 |
-| `ui/backup-center-modal.ts` | 248 | 1 | 1 |
+| `ui/backup-center-modal.ts` | 269 | 1 | 1 |
 | `ui/backup-yuan-modal.ts` | 134 | 1 | 1 |
 | `ui/batch-create-modal.ts` | 553 | 1 | 1 |
 | `ui/batch-import-modal.ts` | 1756 | 1 | 1 |
@@ -979,7 +979,7 @@
 | `ui/plot-canvas-parser.ts` | 91 | 4 | 2 |
 | `ui/polish-editor.ts` | 933 | 5 | 5 |
 | `ui/pre-research-modal.ts` | 738 | 2 | 2 |
-| `ui/project-health-modal.ts` | 304 | 1 | 1 |
+| `ui/project-health-modal.ts` | 313 | 1 | 1 |
 | `ui/project-side-panel-view.ts` | 549 | 5 | 5 |
 | `ui/project-utils.ts` | 416 | 11 | 10 |
 | `ui/prompt-import-preview-modal.ts` | 135 | 2 | 1 |

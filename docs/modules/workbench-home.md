@@ -142,3 +142,12 @@ INDEX 旧登记的代码入口是 `ui/full-writer-view.ts`，但实际有两个�
 - 创作主页（`ui/home-view.ts`）的 H-02 hero 分组、H-04 短篇/剧本进入入口、H-05 最近行进度：留待 A1 范围或后续。
 - W-04 项目搜索/过滤、W-05 下拉说明。
 - 正文三栏、步骤导航、执行面板（属「正文编辑器」模块）。
+
+## 6. 关联弹窗生命周期（2026-12-02）
+
+`ui/project-health-modal.ts` 与 `ui/backup-center-modal.ts` 的 `onOpen()` 都是 `void this.load()`；
+`onClose()` 原先只 `contentEl.empty()`，在途扫描返回后仍向已分离 DOM 写报告。现在两处均持有
+`loadSeq` 代际，关闭时自增并清空 `bodyEl`，`load()` 在 await 后同时校验代际与 `bodyEl` 身份。
+备份中心的回滚/版本历史另加 `actionBusy` 防重入，避免双击弹两个确认框或两个历史弹窗。
+回归用例：`tests/unit/ui/project-health-modal.test.ts` 与
+`tests/unit/ui/backup-center-modal-lifecycle.test.ts`。

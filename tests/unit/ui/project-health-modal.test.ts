@@ -8,6 +8,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubDocument } from './support/fake-dom';
 
+/** 可控的项目体检返回：默认立即返回，测试可 hold 住以复现关闭后的迟到结果 */
+const healthGate = vi.hoisted(() => {
+    let pending: Promise<unknown> | null = null;
+    let resolvePending: ((value: unknown) => void) | null = null;
+    return {
+        hold(): void {
+            pending = new Promise((resolve) => { resolvePending = resolve; });
+        },
+        take(): Promise<unknown> | null {
+            const current = pending;
+            pending = null;
+            return current;
+        },
+        release(value: unknown): void {
+            resolvePending?.(value);
+            resolvePending = null;
+        },
+    };
+});
+
 /** 极简元素桩 */
 interface FakeEl {
     tag: string;
@@ -115,9 +135,11 @@ vi.mock('obsidian', () => {
 vi.mock('@/shared/project-catalog', () => ({ listProjectIds: () => [] }));
 vi.mock('@/domains/kernel/project-locator', () => ({ projectDisplayName: (p: string) => p }));
 vi.mock('@/services/project-health-service', () => ({
-    analyzeProjectHealth: async () => ({
-        project: '项目A', mode: 'long', checkedBodies: 0, issues: [], summary: {},
-    }),
+    analyzeProjectHealth: async () => {
+        const held = healthGate.take();
+        if (held) return held;
+        return { project: '项目A', mode: 'long', checkedBodies: 0, issues: [], summary: {} };
+    },
 }));
 vi.mock('@/shared/distill-status', () => ({
     scanDistillCandidates: async () => [
@@ -173,6 +195,22 @@ describe('ProjectHealthModal · 有项目', () => {
 });
 
 describe('ProjectHealthModal · onClose', () => {
+    it('关闭重开后旧扫描结果不会写入新弹窗', async () => {
+        healthGate.hold();
+        const modal = new ProjectHealthModal({ vault: {} } as never, { getActiveProject: () => '项目A' } as never, '项目A');
+        (modal as unknown as { onOpen: () => void }).onOpen();
+        (modal as unknown as { onClose: () => void }).onClose();
+        (modal as unknown as { onOpen: () => void }).onOpen();
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        healthGate.release({ project: '旧项目', mode: 'legacy', checkedBodies: 0, issues: [], summary: {} });
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        const text = (modal as unknown as { bodyEl: FakeEl }).bodyEl.textContent;
+        expect(text).toContain('项目A');
+        expect(text).not.toContain('旧项目');
+    });
+
     it('关闭时清空内容', () => {
         const modal = new ProjectHealthModal({ vault: {} } as never, { getActiveProject: () => '' } as never, '');
         const contentEl = (modal as unknown as { contentEl: FakeEl }).contentEl;

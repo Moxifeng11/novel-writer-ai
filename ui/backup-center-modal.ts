@@ -33,6 +33,10 @@ export class BackupCenterModal extends Modal {
     private readonly project: string;
     private bodyEl: HTMLElement | null = null;
     private loading = false;
+    /** 加载代际：关闭/重开后丢弃迟到的扫描结果，避免旧报告渲染进新弹窗 */
+    private loadSeq = 0;
+    /** 回滚/历史按钮的防重入锁，避免双击弹两个确认框或两个历史弹窗 */
+    private actionBusy = false;
 
     /**
      * @param app - Obsidian 应用实例
@@ -55,17 +59,22 @@ export class BackupCenterModal extends Modal {
         void this.load();
     }
 
-    /** 关闭时清空。 */
+    /** 关闭时清空并让在途扫描失效。 */
     onClose(): void {
+        this.loadSeq += 1;
+        this.loading = false;
+        this.bodyEl = null;
         this.contentEl.empty();
     }
 
     private async load(): Promise<void> {
         if (!this.bodyEl || this.loading) return;
+        const bodyEl = this.bodyEl;
+        const seq = ++this.loadSeq;
         this.loading = true;
-        this.bodyEl.empty();
+        bodyEl.empty();
         if (!this.project) {
-            this.bodyEl.appendChild(createEmptyState({
+            bodyEl.appendChild(createEmptyState({
                 icon: 'folder',
                 title: t('emptyState.noProject.title'),
                 description: t('emptyState.noProject.backupDesc'),
@@ -73,18 +82,20 @@ export class BackupCenterModal extends Modal {
             this.loading = false;
             return;
         }
-        const loading = this.bodyEl.createDiv({ cls: 'nw-unit-loading', text: '正在扫描版本与备份…' });
+        const loading = bodyEl.createDiv({ cls: 'nw-unit-loading', text: '正在扫描版本与备份…' });
         try {
             const report = await collectBackupCenter(this.app, this.project);
+            if (seq !== this.loadSeq || bodyEl !== this.bodyEl) return;
             loading.remove();
             this.render(report);
         } catch (error) {
+            if (seq !== this.loadSeq || bodyEl !== this.bodyEl) return;
             loading.remove();
-            const box = this.bodyEl.createDiv({ cls: 'nw-flow-error' });
+            const box = bodyEl.createDiv({ cls: 'nw-flow-error' });
             box.createDiv({ cls: 'nw-flow-error-title', text: '备份扫描失败' });
             box.createDiv({ cls: 'nw-flow-error-detail', text: error instanceof Error ? error.message : String(error) });
         } finally {
-            this.loading = false;
+            if (seq === this.loadSeq) this.loading = false;
         }
     }
 
@@ -153,32 +164,37 @@ export class BackupCenterModal extends Modal {
 
     private async rollback(entry: BackupCenterEntry): Promise<void> {
         const version = entry.version;
-        if (!version?.sourcePath) return;
-        const confirmed = await OperationConfirmModal.confirm(this.app, {
-            title: `回滚到 ${version.contentKey} v${version.version}`,
-            description: '当前内容会自动保存为一个 rollback 版本，然后再写入目标版本。',
-            warning: '回滚会覆盖当前文件内容；如需保留请先手动保存版本。',
-            confirmText: '继续回滚',
-            cancelText: '取消',
-        });
-        if (!confirmed) return;
-        const service = this.plugin.engineRegistry.getOrNull(ENGINE_NAMES.CHAPTER_VERSION_SERVICE)
-            ?? null as ChapterVersionService | null;
-        if (!service) {
-            new Notice('版本服务未初始化，请重启插件后再试', 6000);
-            return;
-        }
+        if (!version?.sourcePath || this.actionBusy) return;
+        this.actionBusy = true;
         try {
-            const current = await this.app.vault.adapter.read(version.sourcePath);
-            const result = await service.rollbackToVersion(version, current);
-            if (!result.success) {
-                showErrorNotice('回滚失败：写入被拒绝', { timeout: 6000 });
+            const confirmed = await OperationConfirmModal.confirm(this.app, {
+                title: `回滚到 ${version.contentKey} v${version.version}`,
+                description: '当前内容会自动保存为一个 rollback 版本，然后再写入目标版本。',
+                warning: '回滚会覆盖当前文件内容；如需保留请先手动保存版本。',
+                confirmText: '继续回滚',
+                cancelText: '取消',
+            });
+            if (!confirmed) return;
+            const service = this.plugin.engineRegistry.getOrNull(ENGINE_NAMES.CHAPTER_VERSION_SERVICE)
+                ?? null as ChapterVersionService | null;
+            if (!service) {
+                new Notice('版本服务未初始化，请重启插件后再试', 6000);
                 return;
             }
-            showSuccessNotice(`已回滚到 v${version.version}（当前内容已自动备份）`, { timeout: 5000 });
-            this.close();
-        } catch (error) {
-            showErrorNotice(`回滚失败：${error instanceof Error ? error.message : String(error)}`, { timeout: 8000 });
+            try {
+                const current = await this.app.vault.adapter.read(version.sourcePath);
+                const result = await service.rollbackToVersion(version, current);
+                if (!result.success) {
+                    showErrorNotice('回滚失败：写入被拒绝', { timeout: 6000 });
+                    return;
+                }
+                showSuccessNotice(`已回滚到 v${version.version}（当前内容已自动备份）`, { timeout: 5000 });
+                this.close();
+            } catch (error) {
+                showErrorNotice(`回滚失败：${error instanceof Error ? error.message : String(error)}`, { timeout: 8000 });
+            }
+        } finally {
+            this.actionBusy = false;
         }
     }
 
@@ -192,56 +208,61 @@ export class BackupCenterModal extends Modal {
      */
     private async openVersionHistory(entry: BackupCenterEntry): Promise<void> {
         const version = entry.version;
-        if (!version?.sourcePath) return;
-        const service = this.plugin.engineRegistry.getOrNull(ENGINE_NAMES.CHAPTER_VERSION_SERVICE)
-            ?? null as ChapterVersionService | null;
-        if (!service) {
-            new Notice('版本服务未初始化，请重启插件后再试', 6000);
-            return;
-        }
-        let current: string;
+        if (!version?.sourcePath || this.actionBusy) return;
+        this.actionBusy = true;
         try {
-            current = await this.app.vault.adapter.read(version.sourcePath);
-        } catch (error) {
-            showErrorNotice(`读取当前文件失败：${error instanceof Error ? error.message : String(error)}`, { timeout: 8000 });
-            return;
-        }
-        new ChapterVersionModal(this.app, {
-            project: version.project,
-            contentType: version.contentType,
-            contentKey: version.contentKey,
-            sourcePath: version.sourcePath,
-            currentContent: current,
-            onRollback: async (v) => {
-                try {
-                    const latest = await this.app.vault.adapter.read(version.sourcePath);
-                    const result = await service.rollbackToVersion(v, latest);
-                    if (!result.success) {
-                        throw new Error('写入被拒绝');
+            const service = this.plugin.engineRegistry.getOrNull(ENGINE_NAMES.CHAPTER_VERSION_SERVICE)
+                ?? null as ChapterVersionService | null;
+            if (!service) {
+                new Notice('版本服务未初始化，请重启插件后再试', 6000);
+                return;
+            }
+            let current: string;
+            try {
+                current = await this.app.vault.adapter.read(version.sourcePath);
+            } catch (error) {
+                showErrorNotice(`读取当前文件失败：${error instanceof Error ? error.message : String(error)}`, { timeout: 8000 });
+                return;
+            }
+            new ChapterVersionModal(this.app, {
+                project: version.project,
+                contentType: version.contentType,
+                contentKey: version.contentKey,
+                sourcePath: version.sourcePath,
+                currentContent: current,
+                onRollback: async (v) => {
+                    try {
+                        const latest = await this.app.vault.adapter.read(version.sourcePath);
+                        const result = await service.rollbackToVersion(v, latest);
+                        if (!result.success) {
+                            throw new Error('写入被拒绝');
+                        }
+                        showSuccessNotice(`已回滚到 v${v.version}（当前内容已自动备份）`, { timeout: 5000 });
+                        await this.load();
+                    } catch (error) {
+                        showErrorNotice(`回滚失败：${error instanceof Error ? error.message : String(error)}`, { timeout: 8000 });
+                        throw error;
                     }
-                    showSuccessNotice(`已回滚到 v${v.version}（当前内容已自动备份）`, { timeout: 5000 });
-                    await this.load();
-                } catch (error) {
-                    showErrorNotice(`回滚失败：${error instanceof Error ? error.message : String(error)}`, { timeout: 8000 });
-                    throw error;
-                }
-            },
-            onSaveVersion: async () => {
-                try {
-                    const latest = await this.app.vault.adapter.read(version.sourcePath);
-                    return await service.saveVersion(
-                        version.project,
-                        version.contentType,
-                        version.contentKey,
-                        version.sourcePath,
-                        latest,
-                        { type: 'manual' },
-                    );
-                } catch (error) {
-                    showErrorNotice(`保存版本失败：${error instanceof Error ? error.message : String(error)}`, { timeout: 8000 });
-                    return null;
-                }
-            },
-        }, this.plugin.engineRegistry).open();
+                },
+                onSaveVersion: async () => {
+                    try {
+                        const latest = await this.app.vault.adapter.read(version.sourcePath);
+                        return await service.saveVersion(
+                            version.project,
+                            version.contentType,
+                            version.contentKey,
+                            version.sourcePath,
+                            latest,
+                            { type: 'manual' },
+                        );
+                    } catch (error) {
+                        showErrorNotice(`保存版本失败：${error instanceof Error ? error.message : String(error)}`, { timeout: 8000 });
+                        return null;
+                    }
+                },
+            }, this.plugin.engineRegistry).open();
+        } finally {
+            this.actionBusy = false;
+        }
     }
 }
