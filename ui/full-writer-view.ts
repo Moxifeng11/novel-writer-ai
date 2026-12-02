@@ -2625,7 +2625,12 @@ export class FullWriterView extends ItemView {
             cls: 'nw-step-temp-slider',
             attr: { min: '0.1', max: '2.0', step: '0.1', value: tempValue },
         }) as HTMLInputElement;
-        this.temperatureValueEl = params.createSpan({ text: tempValue, cls: 'nw-step-temp-value' });
+        const autoTemperature = Math.abs(this.stepTemperature - 1.4) < 1e-6;
+        this.temperatureValueEl = params.createSpan({
+            text: autoTemperature ? t('fullwriter.temperatureAuto') : tempValue,
+            cls: 'nw-step-temp-value',
+        });
+        this.temperatureValueEl.setAttribute('title', t('fullwriter.temperatureAutoTip'));
         this.temperatureSlider.oninput = () => {
             // 记住用户的值：任何一次重渲染（保存/切步/错误卡刷新）都不能重置成默认 1.4
             this.stepTemperature = parseFloat(this.temperatureSlider.value) || 1.4;

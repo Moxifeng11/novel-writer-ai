@@ -94,6 +94,39 @@ export function resolveSampling(
 }
 
 /**
+ * 把任务级预算类别映射到采样档位。
+ *
+ * 任务预算（`AiTask`）与采样档位（`AiTaskKind`）是两套分类：
+ * 前者按「用哪个模型/多少预算」划，后者按「要创意还是稳定 JSON」划。
+ * 两者必须显式对齐，否则任务级温度会落到错误的档位。
+ *
+ * @param task - 任务类别
+ * @returns 采样档位
+ * @example
+ * taskKindOfTask('body')        // 'body-generation'
+ * taskKindOfTask('quality')     // 'quality-check'
+ * taskKindOfTask('deconstruction') // 'extraction'
+ */
+export function taskKindOfTask(task: string): AiTaskKind {
+    switch (task) {
+        case 'planning':
+            return 'planning';
+        case 'quality':
+            return 'quality-check';
+        case 'analysis':
+            return 'analysis';
+        case 'deconstruction':
+        case 'fingerprint':
+            return 'extraction';
+        case 'body':
+        case 'cowrite':
+        case 'default':
+        default:
+            return 'body-generation';
+    }
+}
+
+/**
  * 把步骤键映射到任务类型。
  *
  * 本仓 10 个步骤各有不同性质，用统一温度是浪费：

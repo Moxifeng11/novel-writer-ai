@@ -68,7 +68,7 @@
 
 | 键 | 取值 | 语义 | 消费方 |
 |---|---|---|---|
-| `structuredChangeLines` | boolean | 正文末尾追加协议行（CR/CI/BT/NE）指令 | `template-vars-builder` + `step-result-saver` |
+| `structuredChangeLines` | boolean | 正文末尾追加协议行（CR/CI/BT/NE）指令；完整写作、模式单元写作均支持 | `template-vars-builder` + `step-result-saver` + `mode-unit-writer` + `unit-writer-controller` |
 | `distillBackflowMode` | `off` / `parse` / `inject` / `auto` / `writeback` | 蒸馏回流模式：`parse` 只解析蒸馏行生成待确认清单（零 token）；`inject` 另注入指令；`auto` 在正文完整落盘后另调一次蒸馏（无侧车时才调用，约 1 次/章）；`writeback` 在 `auto` 基础上把协议 v2 结果回写人物/承诺/时间线（关系进待确认队列） | `template-vars-builder` + `step-result-saver` + `step-runner`（`shared/distill-contract.ts`、`shared/distill-protocol.ts`、`engine/distill-auto.ts`、`engine/distill-backflow-service.ts`） |
 | `bodyConfirmMode` | `off` / `overwrite` / `always` | 正文写入确认：`overwrite` 仅覆盖**已有实稿**时进入 `.pending`（空章/占位骨架：`status: pending`、`word_count: 0` 或去标题后正文 <40 字，直接写入）；`always` 每次进入；主流水线正文步骤与续写规划同口径消费 | `engine/step-result-saver.ts` + `engine/body-writer.ts::isPlaceholderBody` + `ui/continue-chapters-modal.ts` |
 | `imageGenerationProviderId` | string（空=当前渠道） | 地图 AI 生图渠道 | `ui/world-map-modal.ts` + `engine/image-generation-service.ts` |

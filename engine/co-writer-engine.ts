@@ -128,9 +128,10 @@ import {
     canCoWrite,
     resolveCoWriteLocalProvider,
     resolveCoWriteModel,
+    resolveCoWriteTemperature,
     resolveEffectiveCoWriteMode,
 } from './co-writer/co-write-options';
-import type { CoWriteCallOptions, LocalProviderRoute } from './co-writer/co-write-options';
+import type { CoWriteCallOptions, CoWriteTemperatureIntent, LocalProviderRoute } from './co-writer/co-write-options';
 
 // ============================================================
 // CoWriterEngine
@@ -306,9 +307,10 @@ export class CoWriterEngine {
         tempDelta: number,
         signal?: AbortSignal,
         maxTokensOverride?: number,
+        intent: CoWriteTemperatureIntent = 'body',
     ): ReturnType<AIEngine['callAI']> {
         const settings = this.aiEngine.getPlugin()?.settings;
-        const temperature = (settings?.coWriteTemperature ?? 0.7) + tempDelta;
+        const temperature = resolveCoWriteTemperature(settings, intent, tempDelta);
         const maxTokens = Math.min(
             maxTokensOverride ?? settings?.coWriteMaxTokens ?? 600,
             CO_WRITE_MAX_TOKENS_CAP,
@@ -1188,7 +1190,7 @@ ${directionLabels}
                     text,
                     direction,
                     style: index === 0 ? 'default' : (index === 1 ? 'creative' : 'conservative'),
-                    temperature: (shared.settings?.coWriteTemperature ?? 0.7) + index * 0.05,
+                    temperature: resolveCoWriteTemperature(shared.settings, 'body', index * 0.05),
                     preview: text.slice(0, 30) + (text.length > 30 ? '...' : ''),
                 });
             }
@@ -1262,7 +1264,7 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
             Math.max(1800, (settings?.coWriteMaxTokens ?? 600) * directions.length),
         );
         try {
-            const response = await this.callCoWriteAI(prompt, 0.1, signal, maxTokens);
+            const response = await this.callCoWriteAI(prompt, 0.1, signal, maxTokens, 'rewrite');
             if (response.error || signal?.aborted) return null;
             const raw = extractJsonArray(extractResponseText(response));
             if (!raw) return null;
@@ -1291,7 +1293,7 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
                     text,
                     direction,
                     style: index === 0 ? 'default' : (index === 1 ? 'creative' : 'conservative'),
-                    temperature: (settings?.coWriteTemperature ?? 0.7) + index * 0.1,
+                    temperature: resolveCoWriteTemperature(settings, 'rewrite', index * 0.1),
                     reasoning: '选区改写候选（批量）',
                     preview: text.slice(0, 30) + (text.length > 30 ? '...' : ''),
                 });
@@ -1440,7 +1442,7 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
             text: generatedText,
             direction,
             style: i === 0 ? 'default' : (i === 1 ? 'creative' : 'conservative'),
-            temperature: (shared.settings?.coWriteTemperature ?? 0.7) + i * 0.05,
+            temperature: resolveCoWriteTemperature(shared.settings, 'body', i * 0.05),
             preview: generatedText.slice(0, 30) + (generatedText.length > 30 ? '...' : ''),
         };
     }
@@ -1586,7 +1588,7 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
                 text: generatedText,
                 direction,
                 style: directionIndex === 0 ? 'default' : (directionIndex === 1 ? 'creative' : 'conservative'),
-                temperature: (settings?.coWriteTemperature ?? 0.7) + tempDelta,
+                temperature: resolveCoWriteTemperature(settings, 'body', tempDelta),
                 preview: generatedText.slice(0, 30) + (generatedText.length > 30 ? '...' : '')
             };
 
@@ -1600,10 +1602,11 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
     private async *callCoWriteAIStream(
         prompt: { system: string; user: string },
         tempDelta: number,
-        signal?: AbortSignal
+        signal?: AbortSignal,
+        intent: CoWriteTemperatureIntent = 'body'
     ): AsyncGenerator<string, { content: string; error?: string }, unknown> {
         const settings = this.aiEngine.getPlugin()?.settings;
-        const temperature = (settings?.coWriteTemperature ?? 0.7) + tempDelta;
+        const temperature = resolveCoWriteTemperature(settings, intent, tempDelta);
         const maxTokens = Math.min(settings?.coWriteMaxTokens ?? 600, CO_WRITE_MAX_TOKENS_CAP);
         const model = this.getCoWriteModel();
         const isLocal = resolveEffectiveCoWriteMode(settings) === 'local';
@@ -1640,16 +1643,17 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
         prompt: { system: string; user: string },
         tempDelta: number,
         signal?: AbortSignal,
-        onChunk?: (cumulativeText: string) => void
+        onChunk?: (cumulativeText: string) => void,
+        intent: CoWriteTemperatureIntent = 'body'
     ): Promise<string> {
         if (!onChunk) {
-            const response = await this.callCoWriteAI(prompt, tempDelta, signal);
+            const response = await this.callCoWriteAI(prompt, tempDelta, signal, undefined, intent);
             if (response.error && !response.content) this.lastSuggestError = response.error;
             return sanitizeStoryText(extractResponseText(response));
         }
 
         let accumulated = '';
-        const iterator = this.callCoWriteAIStream(prompt, tempDelta, signal);
+        const iterator = this.callCoWriteAIStream(prompt, tempDelta, signal, intent);
         while (true) {
             const step = await iterator.next();
             if (step.done) {
@@ -1778,7 +1782,8 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
                     { system: '', user: prompt },
                     i * 0.1,
                     signal,
-                    onChunk ? (cumulative) => onChunk(i, cumulative) : undefined
+                    onChunk ? (cumulative) => onChunk(i, cumulative) : undefined,
+                    'rewrite'
                 );
                 if (text && isPlanningOutput(text)) {
                     log.warn('[CoWriterEngine] 改写候选被判定为分析/规划文本，丢弃:', text.slice(0, 80));
@@ -1790,7 +1795,7 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
                         text,
                         direction,
                         style: i === 0 ? 'default' : (i === 1 ? 'creative' : 'conservative'),
-                        temperature: (settings?.coWriteTemperature ?? 0.7) + i * 0.1,
+                        temperature: resolveCoWriteTemperature(settings, 'rewrite', i * 0.1),
                         reasoning: '选区改写候选',
                         preview: text.slice(0, 30) + (text.length > 30 ? '...' : '')
                     });
@@ -1891,7 +1896,7 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
                 ...originalSuggestion,
                 id: `iter_${Date.now()}`,
                 text,
-                temperature: settings?.coWriteTemperature ?? 0.7,
+                temperature: resolveCoWriteTemperature(settings, 'body'),
                 reasoning: `基于指令迭代：${instruction}`,
                 preview: text.slice(0, 30) + (text.length > 30 ? '...' : '')
             });

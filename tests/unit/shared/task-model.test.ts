@@ -3,6 +3,7 @@ import {
     resolveTaskForStep,
     resolveTaskModel,
     resolveTaskModelConfig,
+    resolveTaskTemperature,
     type TaskModelSettings,
 } from '../../../shared/task-model';
 
@@ -97,5 +98,49 @@ describe('task-model — 任务级模型/预算', () => {
         });
         expect(cfg.maxContext).toBe(32768);
         expect(cfg.maxOutput).toBe(8192);
+    });
+});
+
+describe('task-model — 任务采样温度', () => {
+    it('默认按任务档位取温度', () => {
+        expect(resolveTaskTemperature(settings, 'planning')).toBe(0.7);
+        expect(resolveTaskTemperature(settings, 'body')).toBe(0.8);
+        expect(resolveTaskTemperature(settings, 'quality')).toBe(0.3);
+        expect(resolveTaskTemperature(settings, 'deconstruction')).toBe(0.2);
+    });
+
+    it('任务覆盖优先于档位默认', () => {
+        const withOverride: TaskModelSettings = {
+            ...settings,
+            taskBudgets: { body: { temperature: 1.1 } },
+        };
+        expect(resolveTaskTemperature(withOverride, 'body')).toBe(1.1);
+    });
+
+    it('显式滑杆值优先于任务覆盖', () => {
+        const withOverride: TaskModelSettings = {
+            ...settings,
+            taskBudgets: { body: { temperature: 1.1 } },
+        };
+        expect(resolveTaskTemperature(withOverride, 'body', 0.35)).toBe(0.35);
+    });
+
+    it('越界与非法值被夹紧/跳过', () => {
+        expect(resolveTaskTemperature(settings, 'body', 3)).toBe(2);
+        expect(resolveTaskTemperature(settings, 'body', -1)).toBe(0);
+        const invalid: TaskModelSettings = {
+            ...settings,
+            taskBudgets: { body: { temperature: Number.NaN } },
+        };
+        expect(resolveTaskTemperature(invalid, 'body')).toBe(0.8);
+    });
+
+    it('resolveTaskModelConfig 返回实际生效温度', () => {
+        const withOverride: TaskModelSettings = {
+            ...settings,
+            taskBudgets: { body: { temperature: 1.2 } },
+        };
+        expect(resolveTaskModelConfig(withOverride, 'body', limits).temperature).toBe(1.2);
+        expect(resolveTaskModelConfig(withOverride, 'body', limits, undefined, 0.4).temperature).toBe(0.4);
     });
 });

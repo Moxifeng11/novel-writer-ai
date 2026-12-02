@@ -59,6 +59,19 @@ describe('T2 auditContextBudget', () => {
         const r = auditContextBudget({ ...vars, bad: 123 as unknown as string });
         expect(r.entries.find(e => e.id === 'bad')).toBeUndefined();
     });
+
+    it('已知模块填充中文名与类别，未知变量归入未分类', () => {
+        const r = auditContextBudget({ ...vars, customBlock: '字'.repeat(220) });
+        expect(r.entries.find(e => e.id === 'worldView')).toMatchObject({ label: '世界观', category: '世界观' });
+        expect(r.entries.find(e => e.id === 'customBlock')?.category).toBeUndefined();
+        expect(r.byCategory.find(c => c.category === '未分类')).toMatchObject({ count: 1, tokens: 100 });
+    });
+
+    it('分类汇总的 token 合计等于总量', () => {
+        const r = auditContextBudget(vars);
+        expect(r.byCategory.reduce((n, c) => n + c.tokens, 0)).toBe(r.totalTokens);
+        expect(r.byCategory.reduce((n, c) => n + c.count, 0)).toBe(r.entries.length);
+    });
 });
 
 describe('T6 快捷预设', () => {

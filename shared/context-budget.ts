@@ -17,6 +17,12 @@
  * - character-focus：角色聚焦（对话密集章）
  * - world-focus：世界观聚焦（设定密集章）
  */
+import {
+    BODY_INJECTION_SEGMENTS,
+    type InjectionCategory,
+    type InjectionInfluence,
+    type InjectionSegmentSpec,
+} from './injection-ledger';
 
 /** 模块产出预算的记录 */
 export interface ContextBudgetEntry {
@@ -26,6 +32,22 @@ export interface ContextBudgetEntry {
     chars: number;
     /** 预估 tokens（中文约 2.2 字/token） */
     tokens: number;
+    /** 模块中文名（来自注入段定义；未登记的变量省略） */
+    label?: string;
+    /** 模块类别（来自注入段定义；未登记的变量省略） */
+    category?: InjectionCategory;
+    /** 影响强度（来自注入段定义） */
+    influence?: InjectionInfluence;
+}
+
+/** 分类汇总的一行（未登记变量归入「未分类」） */
+export interface ContextBudgetCategoryRow {
+    category: InjectionCategory | '未分类';
+    chars: number;
+    tokens: number;
+    count: number;
+    /** 占总 tokens 的百分比（四舍五入） */
+    pct: number;
 }
 
 /** 预算报告 */
@@ -36,6 +58,8 @@ export interface ContextBudgetReport {
     totalTokens: number;
     /** 总汉字数 */
     totalChars: number;
+    /** 按类别汇总，tokens 降序 */
+    byCategory: ContextBudgetCategoryRow[];
 }
 
 /** 中文 token 估算比例（汉字数 / 该值 ≈ tokens） */
@@ -61,7 +85,7 @@ export function estimateTokens(text: string): number {
  * 汇总本次注入的模块与总 token。
  *
  * @param vars - 模板变量表
- * @param options - 选项（minChars 过滤掉短变量，默认 50）
+ * @param options - 选项（minChars 过滤掉短变量，默认 50；segments 可覆盖模块元数据）
  * @returns 预算报告
  * @example
  * const r = auditContextBudget(vars);
@@ -69,22 +93,42 @@ export function estimateTokens(text: string): number {
  */
 export function auditContextBudget(
     vars: Record<string, string>,
-    options: { minChars?: number } = {},
+    options: { minChars?: number; segments?: InjectionSegmentSpec[] } = {},
 ): ContextBudgetReport {
     const minChars = options.minChars ?? 50;
+    const segments = options.segments ?? BODY_INJECTION_SEGMENTS;
+    const specByKey = new Map(segments.map(spec => [spec.key, spec]));
     const entries: ContextBudgetEntry[] = [];
     for (const [id, v] of Object.entries(vars)) {
         if (typeof v !== 'string') continue;
         const chars = v.length;
         if (chars < minChars) continue;
-        entries.push({ id, chars, tokens: estimateTokens(v) });
+        const spec = specByKey.get(id);
+        entries.push({
+            id,
+            chars,
+            tokens: estimateTokens(v),
+            ...(spec ? { label: spec.label, category: spec.category, influence: spec.influence } : {}),
+        });
     }
     entries.sort((a, b) => b.tokens - a.tokens);
-    return {
-        entries,
-        totalTokens: entries.reduce((n, e) => n + e.tokens, 0),
-        totalChars: entries.reduce((n, e) => n + e.chars, 0),
-    };
+
+    const totalTokens = entries.reduce((n, e) => n + e.tokens, 0);
+    const totalChars = entries.reduce((n, e) => n + e.chars, 0);
+    const categories = new Map<InjectionCategory | '未分类', ContextBudgetCategoryRow>();
+    for (const entry of entries) {
+        const category = entry.category ?? '未分类';
+        const row = categories.get(category) ?? { category, chars: 0, tokens: 0, count: 0, pct: 0 };
+        row.chars += entry.chars;
+        row.tokens += entry.tokens;
+        row.count += 1;
+        categories.set(category, row);
+    }
+    const byCategory = [...categories.values()]
+        .map(row => ({ ...row, pct: totalTokens > 0 ? Math.round((row.tokens / totalTokens) * 100) : 0 }))
+        .sort((a, b) => b.tokens - a.tokens);
+
+    return { entries, totalTokens, totalChars, byCategory };
 }
 
 /**

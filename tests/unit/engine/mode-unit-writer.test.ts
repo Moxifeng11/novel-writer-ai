@@ -223,6 +223,77 @@ describe('mode-unit-writer — 保存', () => {
     });
 });
 
+describe('mode-unit-writer — 协议行', () => {
+    it('开关开启时提示词带协议行指令，关闭时不带', () => {
+        const on = buildUnitPrompt(context(), 'generate', { structuredChangeLines: true });
+        const off = buildUnitPrompt(context(), 'generate');
+        expect(on.system).toContain('CR|关系方A|关系方B');
+        expect(off.system).not.toContain('CR|关系方A|关系方B');
+    });
+
+    it('关闭时正文原样返回，不解析协议行', async () => {
+        const ai: UnitAIEngine = { callAI: async () => ({ content: '正文\nCI|霜寒剑|损坏|1' }) };
+        let received: unknown = 'unset';
+        const text = await generateUnitText(ai, context(), 'generate', {
+            model: 'm', maxTokens: 100, onProtocolLines: lines => { received = lines; },
+        });
+        expect(text).toContain('CI|霜寒剑');
+        expect(received).toBe('unset');
+    });
+
+    it('开启时剥离协议行并回传合法行', async () => {
+        let received: unknown[] = [];
+        const ai: UnitAIEngine = {
+            callAI: async () => ({ content: '他把剑收起来。\n\nCI|霜寒剑|损坏|1\nCR|甲|乙|信任加深|并肩作战' }),
+        };
+        const text = await generateUnitText(ai, context(), 'generate', {
+            model: 'm', maxTokens: 100, structuredChangeLines: true,
+            onProtocolLines: lines => { received = lines; },
+        });
+        expect(text).toBe('他把剑收起来。');
+        expect(received).toHaveLength(2);
+        expect((received[0] as { kind: string }).kind).toBe('CI');
+    });
+
+    it('保存时把协议行写成待确认清单，不动正文', async () => {
+        const writes: Array<{ path: string; text: string }> = [];
+        const port: UnitFilePort = {
+            read: async () => SKELETON,
+            write: async (path, text) => { writes.push({ path, text }); },
+            updateFrontmatter: async () => undefined,
+        };
+        await saveUnitBody(port, '短篇/第02节.md', '# 第2节\n\n正文', {
+            protocolLines: [{ kind: 'CI', fields: ['霜寒剑', '损坏', '1'] }],
+        });
+        expect(writes).toHaveLength(2);
+        expect(writes[0].path).toBe('短篇/第02节.md');
+        expect(writes[0].text).toContain('正文');
+        expect(writes[1].path).toBe('短篇/第02节.协议行待确认.md');
+        expect(writes[1].text).toContain('霜寒剑');
+    });
+
+    it('没有协议行时不写清单', async () => {
+        const writes: string[] = [];
+        const port: UnitFilePort = {
+            read: async () => SKELETON,
+            write: async (path) => { writes.push(path); },
+            updateFrontmatter: async () => undefined,
+        };
+        await saveUnitBody(port, 'a.md', '正文');
+        expect(writes).toEqual(['a.md']);
+    });
+
+    it('按动作取温度：改写 0.6，生成 0.8', async () => {
+        const temps: number[] = [];
+        const ai: UnitAIEngine = {
+            callAI: async (_s, _u, _m, temperature) => { if (temperature !== undefined) temps.push(temperature); return { content: 'ok' }; },
+        };
+        await generateUnitText(ai, context(), 'generate', { model: 'm', maxTokens: 100 });
+        await generateUnitText(ai, context(), 'rewrite', { model: 'm', maxTokens: 100, selection: '原句' });
+        expect(temps).toEqual([0.8, 0.6]);
+    });
+});
+
 describe('mode-unit-writer — 改写守卫', () => {
     it('目标区间未变才允许应用', () => {
         const text = '前面。原句。后面。';

@@ -13,6 +13,7 @@
  */
 import { findModelCapability } from '@/shared/model-capabilities';
 import { resolveProviderSourceType } from '@/shared/model-source';
+import { AI_TASK_PROFILES } from '@/shared/ai-task-profile';
 import {
     resolveCoWriteLocalModel,
     type CoWriteModelSettings,
@@ -68,6 +69,10 @@ export interface CoWriteOptionsSettings extends CoWriteModelSettings {
     coWriteCloudModel?: string;
     /** 本地 num_ctx；0/缺省表示按 provider 窗口自动 */
     coWriteNumCtx?: number;
+    /** 协同写作采样温度；manual 模式直接使用，auto 模式忽略 */
+    coWriteTemperature?: number;
+    /** 温度模式：auto 按动作取任务档位，manual 沿用 coWriteTemperature；缺省按值是否偏离 0.7 推断 */
+    coWriteTemperatureMode?: 'auto' | 'manual';
     /** provider ID -> API Key */
     providerKeys?: Record<string, string>;
     /** 用户自定义 provider 列表（覆盖基类的 models 必填约束） */
@@ -237,6 +242,57 @@ export function resolveCoWriteLocalProvider(
         apiKey: settings.providerKeys?.[chosen.id] || 'ollama',
         maxContext,
     };
+}
+
+/** 协同写作动作对应的温度档位意图。 */
+export type CoWriteTemperatureIntent = 'body' | 'rewrite' | 'planning';
+
+/**
+ * 解析协同写作温度模式。
+ *
+ * 旧设置没有 mode 字段：若用户把温度从默认 0.7 调过，视为 manual，
+ * 避免升级后静默丢掉自定义值；否则视为 auto，开始按动作取档。
+ *
+ * @param settings - 协同写作 settings 快照
+ * @returns 'auto' | 'manual'
+ * @example
+ * resolveCoWriteTemperatureMode({ coWriteTemperature: 0.7 }) // 'auto'
+ * resolveCoWriteTemperatureMode({ coWriteTemperature: 1.1 }) // 'manual'
+ */
+export function resolveCoWriteTemperatureMode(
+    settings?: CoWriteOptionsSettings,
+): 'auto' | 'manual' {
+    if (settings?.coWriteTemperatureMode) return settings.coWriteTemperatureMode;
+    return Math.abs((settings?.coWriteTemperature ?? 0.7) - 0.7) > 1e-6 ? 'manual' : 'auto';
+}
+
+/**
+ * 解析协同写作实际采样温度。
+ *
+ * auto 模式按动作取档（续写/建议 → body-generation，选区改写 → rewrite，
+ * 方向生成 → planning），manual 模式沿用用户设置；两种模式都叠加候选偏移
+ * 并夹取到 0–2，保证并发候选有轻微温度差异。
+ *
+ * @param settings - 协同写作 settings 快照
+ * @param intent - 动作意图，默认 body
+ * @param delta - 候选偏移（批量候选用于制造差异）
+ * @returns 0–2 的采样温度
+ * @example
+ * resolveCoWriteTemperature({ coWriteTemperatureMode: 'auto' }, 'rewrite') // 0.6
+ * resolveCoWriteTemperature({ coWriteTemperatureMode: 'manual', coWriteTemperature: 1.0 }, 'body', 0.1) // 1.1
+ */
+export function resolveCoWriteTemperature(
+    settings: CoWriteOptionsSettings | undefined,
+    intent: CoWriteTemperatureIntent = 'body',
+    delta = 0,
+): number {
+    const base = resolveCoWriteTemperatureMode(settings) === 'manual'
+        ? (settings?.coWriteTemperature ?? 0.7)
+        : AI_TASK_PROFILES[
+            intent === 'rewrite' ? 'rewrite' : intent === 'planning' ? 'planning' : 'body-generation'
+        ].temperature;
+    const value = base + (Number.isFinite(delta) ? delta : 0);
+    return Math.max(0, Math.min(2, value));
 }
 
 /**

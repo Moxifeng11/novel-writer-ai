@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-    AI_TASK_PROFILES, resolveSampling, taskKindOfStep, type AiTaskKind,
+    AI_TASK_PROFILES, resolveSampling, taskKindOfStep, taskKindOfTask, type AiTaskKind,
 } from '../../../shared/ai-task-profile';
 import {
     splitProtocolLines, validateProtocolLines, renderProtocolChecklist,
@@ -163,5 +163,24 @@ describe('T3 协议行', () => {
         expect(src).toContain('structuredChangeLines');
         // 不允许再出现裸赋值（无条件注入）
         expect(src).not.toMatch(/vars\["protocolLines"\]\s*=\s*PROTOCOL_LINES_INSTRUCTION\s*;/);
+    });
+});
+
+describe('任务类型 → 温度档位映射', () => {
+    it('正文/协同/默认走 body-generation', () => {
+        for (const task of ['body', 'cowrite', 'default']) {
+            expect(taskKindOfTask(task), task).toBe('body-generation');
+        }
+    });
+
+    it('规划/质量/分析各走自己的档位', () => {
+        expect(taskKindOfTask('planning')).toBe('planning');
+        expect(taskKindOfTask('quality')).toBe('quality-check');
+        expect(taskKindOfTask('analysis')).toBe('analysis');
+    });
+
+    it('拆解与指纹属于结构化抽取', () => {
+        expect(taskKindOfTask('deconstruction')).toBe('extraction');
+        expect(taskKindOfTask('fingerprint')).toBe('extraction');
     });
 });

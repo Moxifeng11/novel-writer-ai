@@ -13,6 +13,7 @@ import { resolveProviderSourceType, looksLikeLocalModelName } from './model-sour
 
 import { planTaskBudget, TASK_CATEGORY, type BudgetTier } from './task-budget-engine';
 import { STEP_KEYS } from '@/shared/step-keys';
+import { AI_TASK_PROFILES, taskKindOfTask } from './ai-task-profile';
 
 /**
  * AI 任务类型。
@@ -125,6 +126,8 @@ export interface TaskBudgetOverride {
     thinkingLevel?: ThinkingLevel;
     /** 0–100 思考强度；滑杆可覆盖等级预设 */
     thinkingIntensity?: number;
+    /** 任务级采样温度，0–2；设置后优先于任务档位默认 */
+    temperature?: number;
 }
 
 /**
@@ -189,6 +192,8 @@ export interface TaskModelConfig extends ModelLimits {
     thinkingBudget: number;
     thinkingLevel: ThinkingLevel;
     thinkingIntensity: number;
+    /** 实际生效的采样温度，0–2 */
+    temperature: number;
 }
 
 const PLANNING_STEPS = new Set([
@@ -266,6 +271,33 @@ export function findTaskModelProvider(
 }
 
 /**
+ * 解析任务实际采样温度。
+ *
+ * 优先级：当次显式温度（用户手动拖滑杆）→ 任务级覆盖 → 任务档位默认。
+ * 三层都做 0–2 夹取，非法值（NaN/Infinity）自动跳过，避免把坏设置发到 API。
+ *
+ * @param settings - 任务模型设置
+ * @param task - 任务类别
+ * @param explicit - 当次显式温度；未手动设置时传 undefined
+ * @returns 0–2 的采样温度
+ * @example
+ * resolveTaskTemperature({ defaultModel: 'x' } as TaskModelSettings, 'body') // 0.8
+ * resolveTaskTemperature(settings, 'quality') // 0.3
+ */
+export function resolveTaskTemperature(
+    settings: TaskModelSettings,
+    task: AiTask,
+    explicit?: number,
+): number {
+    const profile = AI_TASK_PROFILES[taskKindOfTask(task)];
+    const override = settings.taskBudgets?.[task]?.temperature;
+    let value = profile.temperature;
+    if (Number.isFinite(override)) value = override as number;
+    if (Number.isFinite(explicit)) value = explicit as number;
+    return Math.max(0, Math.min(2, value));
+}
+
+/**
  * 解析任务预算。
  *
  * 优先级：任务覆盖 → 模型能力（由调用方的 resolveLimits 决定，内部已处理
@@ -277,6 +309,7 @@ export function findTaskModelProvider(
  * @param task - 任务
  * @param resolveLimits - 解析限制函数
  * @param endpoint - 接口地址
+ * @param explicitTemperature - 当次调用显式温度（用户手动拖过滑杆）
   * @returns TaskModelConfig 实例
  */
 export function resolveTaskModelConfig(
@@ -284,6 +317,7 @@ export function resolveTaskModelConfig(
     task: AiTask,
     resolveLimits: (model: string, endpoint?: string) => ModelLimits,
     endpoint?: string,
+    explicitTemperature?: number,
 ): TaskModelConfig {
     const model = resolveTaskModel(settings, task);
     const override = settings.taskBudgets?.[task];
@@ -381,5 +415,6 @@ export function resolveTaskModelConfig(
         thinkingBudget,
         thinkingLevel,
         thinkingIntensity,
+        temperature: resolveTaskTemperature(settings, task, explicitTemperature),
     };
 }

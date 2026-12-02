@@ -12,6 +12,7 @@ import { renderWritingStatsAndPetSettings } from '@/ui/writing-stats-settings';
 import { TemplateManager } from '@/ui/template-manager';
 import { withWarningStyle } from '@/ui/components/button-compat';
 import { getOllamaModelsWithFallback } from '@/engine/co-writer-engine';
+import { resolveCoWriteTemperature, resolveCoWriteTemperatureMode } from '@/engine/co-writer/co-write-options';
 import { ProjectMigrationService } from '@/engine/project-migration-service';
 import { AntiAIDetector } from '@/engine/anti-ai-detector';
 import { PromptManagerSettings } from '@/ui/prompt-manager-settings';
@@ -155,13 +156,40 @@ export class CoWriteSection extends SettingsSection {
                 });
             });
 
+        // 温度模式：auto 按动作取任务档位（续写/建议 0.8、改写 0.6、方向 0.7），
+        // manual 沿用旧滑杆。旧设置没有 mode 字段时按值是否偏离 0.7 推断。
+        let temperatureSlider: { setValue(value: number): unknown } | null = null;
+        const applyTemperatureMode = (mode: 'auto' | 'manual'): void => {
+            const value = mode === 'manual'
+                ? (this.plugin.settings.coWriteTemperature ?? 0.7)
+                : resolveCoWriteTemperature(this.plugin.settings, 'body');
+            temperatureSlider?.setValue(value);
+        };
+        new Setting(section)
+            .setName(t('settings.writing.cowriteTemperatureModeName'))
+            .setDesc(t('settings.writing.cowriteTemperatureModeDesc'))
+            .addDropdown(dropdown => {
+                dropdown.addOption('auto', t('settings.writing.cowriteTemperatureAuto'));
+                dropdown.addOption('manual', t('settings.writing.cowriteTemperatureManual'));
+                dropdown.setValue(resolveCoWriteTemperatureMode(this.plugin.settings));
+                dropdown.onChange(async (value) => {
+                    const mode = value === 'manual' ? 'manual' : 'auto';
+                    this.plugin.settings.coWriteTemperatureMode = mode;
+                    await this.plugin.saveSettings();
+                    applyTemperatureMode(mode);
+                });
+            });
+
         new Setting(section)
             .setName('Temperature')
             .setDesc(t('settings.writing.cowriteTemperatureDesc'))
             .addSlider(slider => {
+                temperatureSlider = slider;
                 slider.setLimits(0, 2, 0.05);
-                slider.setValue(this.plugin.settings.coWriteTemperature ?? 0.7);
+                slider.setValue(resolveCoWriteTemperature(this.plugin.settings, 'body'));
                 slider.onChange(async (value) => {
+                    // 拖动滑杆即视为手动覆盖，避免下次切动作时又被档位改回去
+                    this.plugin.settings.coWriteTemperatureMode = 'manual';
                     this.plugin.settings.coWriteTemperature = value;
                     await this.plugin.saveSettings();
                 });

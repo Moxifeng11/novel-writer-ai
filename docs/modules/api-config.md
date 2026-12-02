@@ -1,6 +1,6 @@
 # API 配置 / 模型渠道
 
-> 状态：review（第二轮完成，待用户验收）　｜　最后更新：2026-11-16　｜　Owner：dsh
+> 状态：review（第二轮完成，待用户验收）　｜　最后更新：2026-12-02　｜　Owner：dsh
 
 ## 1. 定位
 
@@ -252,3 +252,11 @@
 | 隐藏渠道无恢复入口 | 侧栏新增「已隐藏（N）」分组 + 每行「恢复显示」按钮（setHidden(false)） | 实测 3 个隐藏渠道（open code/日日新/君站）出现在分组中，点恢复后渠道回到侧边栏，验证后已还原 |
 
 两个清理都幂等，并且合并不会改变任何模型的生效上限（按运行时读取顺序先出现优先）。
+
+## 15. 任务级采样温度（2026-12-02）
+
+- 任务档位：`shared/ai-task-profile.ts#taskKindOfTask` 把 `AiTask` 映射到七类档位；默认值 body-generation 0.8、rewrite 0.6、planning 0.7、quality-check 0.3、analysis 0.4、distillation 0.3、extraction 0.2。
+- 任务覆盖：`settings.taskBudgets[task].temperature`（0–2）优先于档位默认。设置页任务预算预览行显示「温度 {value}」，并提供「自动（任务档位）」占位输入；清空即删除覆盖。
+- 解析入口：`shared/task-model.ts#resolveTaskTemperature(settings, task, explicit?)`，优先级「显式滑杆 > 任务覆盖 > 档位默认」，最终 clamp 到 0–2；`resolveTaskModelConfig` 第 5 个参数接收显式温度，返回对象新增 `temperature`。
+- 全屏写作温度滑杆的 1.4 是「自动」哨兵：未拖动时按步骤类型取档，拖动后才覆盖；`engine/step-runner.ts` 把实际温度写入日志与 AI 调用。
+- 覆盖检测同步认 `temperature`，避免「设置了温度但预览显示未覆盖」。

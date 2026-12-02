@@ -52,6 +52,7 @@ import { WritingStatsModal } from './ui/writing-stats-modal';
 import { WritingPet } from './ui/writing-pet';
 import { formatWords } from './shared/writing-stats';
 import { redactSecrets } from './shared/secret-redaction';
+import type { InjectionLedger } from './shared/injection-ledger';
 import { projectIdFromPath, pluginRootDirPath, resolvePluginRootDir, setPluginRootDir } from './shared/paths';
 import { CoWritingView, VIEW_TYPE_CO_WRITE } from './ui/co-writing-view';
 import { KnowledgeBaseView, VIEW_TYPE_KNOWLEDGE_BASE } from './ui/views/knowledge-base-view';
@@ -350,6 +351,8 @@ export interface NovelWriterSettings {
     coWriteModel: string;
     /** v6.5: 协同写作本地模型 temperature（0-2，默认 0.7） */
     coWriteTemperature: number;
+    /** 温度模式：auto=按动作取任务档位；manual=沿用 coWriteTemperature；缺省按旧值是否偏离 0.7 推断 */
+    coWriteTemperatureMode?: 'auto' | 'manual';
     /** v6.5: 协同写作本地模型 max_tokens（默认 600） */
     coWriteMaxTokens: number;
     /** v4.15: 协同写作本地 num_ctx；0=按模型探测窗口自动 */
@@ -2283,6 +2286,37 @@ export default class NovelWriterPlugin extends Plugin {
     public async measureContextMetrics(project: string, sceneIndex = 1) {
         const service = new ContextMetricsService(this.app, (p, text, idx) => this.buildSceneContext(p, text, idx));
         return service.measure(project, sceneIndex);
+    }
+
+    /** 最近一次正文生成的注入账本（内存保留，供上下文体检面板查看） */
+    private _lastInjectionLedger: { project: string; chapter: string; ledger: InjectionLedger; recordedAt: number } | null = null;
+
+    /**
+     * 记录最近一次生成的注入账本；只保留最新一份，不落盘。
+     *
+     * @param project - 项目名
+     * @param chapter - 章节名
+     * @param ledger - 注入账本
+     * @example
+     * plugin.recordInjectionLedger('长篇', '第1章', ledger);
+     */
+    public recordInjectionLedger(project: string, chapter: string, ledger: InjectionLedger): void {
+        this._lastInjectionLedger = { project, chapter, ledger, recordedAt: Date.now() };
+    }
+
+    /**
+     * 读取最近一次注入账本（可按项目过滤）。
+     *
+     * @param project - 项目名；省略时不限项目
+     * @returns 最近账本记录，无记录或项目不符时 null
+     * @example
+     * const recent = plugin.getLastInjectionLedger('长篇');
+     */
+    public getLastInjectionLedger(project?: string): { project: string; chapter: string; ledger: InjectionLedger; recordedAt: number } | null {
+        const recent = this._lastInjectionLedger;
+        if (!recent) return null;
+        if (project && recent.project !== project) return null;
+        return recent;
     }
 
     public async buildSceneContext(project: string, sceneExpandText: string, sceneIndex = 1) {

@@ -1751,6 +1751,41 @@ export class ApiSection extends SettingsSection {
                         thinking,
                     }),
                 });
+                // 任务级温度：留空 = 跟随档位；填 0–2 = 覆盖该任务
+                const savedTemperature = this.plugin.settings.taskBudgets?.[task]?.temperature;
+                const tempRow = row.createDiv({ cls: 'nw-budget-row-temp' });
+                tempRow.createSpan({
+                    cls: 'nw-budget-temp-label',
+                    text: t('settings.api.temperatureLine', { value: effective.temperature.toFixed(2) }),
+                });
+                const tempInput = tempRow.createEl('input', {
+                    cls: 'nw-budget-temp-input',
+                    attr: {
+                        type: 'number',
+                        min: '0',
+                        max: '2',
+                        step: '0.05',
+                        placeholder: t('settings.api.temperatureAuto'),
+                        title: t('settings.api.temperatureAuto'),
+                    },
+                });
+                tempInput.value = savedTemperature !== undefined ? String(savedTemperature) : '';
+                tempInput.addEventListener('change', () => {
+                    const raw = tempInput.value.trim();
+                    if (raw === '') {
+                        this.updateTaskBudget(task, { temperature: undefined });
+                        void this.plugin.saveSettings().then(() => renderPreview());
+                        return;
+                    }
+                    const value = Number.parseFloat(raw);
+                    if (!Number.isFinite(value) || value < 0 || value > 2) {
+                        new Notice(t('settings.api.temperatureInvalid'));
+                        tempInput.value = savedTemperature !== undefined ? String(savedTemperature) : '';
+                        return;
+                    }
+                    this.updateTaskBudget(task, { temperature: value });
+                    void this.plugin.saveSettings().then(() => renderPreview());
+                });
             }
         };
         renderPreview();
@@ -1775,6 +1810,7 @@ export class ApiSection extends SettingsSection {
                 || entry.thinkingIntensity !== undefined
                 || entry.thinkingBudget !== undefined
                 || entry.thinkingMode !== undefined
+                || entry.temperature !== undefined
             );
         });
 

@@ -20,6 +20,7 @@ import { parseAssertions } from '@/shared/assertion-source-model';
 import { buildAssertionConstraintPack, renderAssertionConstraintSection } from './assertion-context-service';
 import { parseEmotionIntensities } from '@/shared/emotion-plan-parse';
 import { detectRhythmDeviations, renderRhythmReport } from '@/shared/rhythm-baseline-model';
+import { estimateTokens } from '@/shared/context-budget';
 
 const log = createLogger('ContextMetrics');
 
@@ -82,7 +83,7 @@ export class ContextMetricsService {
 
         const before: InjectionRecord[] = legacy.records;
         const after: InjectionRecord[] = afterText.length > 0
-            ? [{ step: 'scene-scoped', chars: afterText.length, estTokens: Math.ceil(afterText.length / 2) }]
+            ? [{ step: 'scene-scoped', chars: afterText.length, estTokens: estimateTokens(afterText) }]
             : [];
         const comparison = compareMetrics(before, after);
         return {
@@ -103,7 +104,7 @@ export class ContextMetricsService {
             const text = await this.readText(`${project}/${rel}`);
             if (!text) continue;
             chars += text.length;
-            records.push({ step: rel, chars: text.length, estTokens: Math.ceil(text.length / 2) });
+            records.push({ step: rel, chars: text.length, estTokens: estimateTokens(text) });
         }
         for (const dir of LEGACY_DIRS) {
             const folder = this.app.vault.getAbstractFileByPath(`${project}/${dir}`);
@@ -113,7 +114,7 @@ export class ContextMetricsService {
                 const text = await this.readText(child.path);
                 if (!text) continue;
                 chars += text.length;
-                records.push({ step: child.path.replace(`${project}/`, ''), chars: text.length, estTokens: Math.ceil(text.length / 2) });
+                records.push({ step: child.path.replace(`${project}/`, ''), chars: text.length, estTokens: estimateTokens(text) });
             }
         }
         return { records, chars };

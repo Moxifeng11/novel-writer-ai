@@ -245,6 +245,15 @@ export interface NovelWriterEngineAPI {
         reductionPercent: number;
         report: string;
     }>;
+    /** 记录最近一次正文生成的注入账本（内存保留，供上下文体检） */
+    recordInjectionLedger(project: string, chapter: string, ledger: import('./shared/injection-ledger').InjectionLedger): void;
+    /** 读取最近一次注入账本；可按项目过滤 */
+    getLastInjectionLedger(project?: string): {
+        project: string;
+        chapter: string;
+        ledger: import('./shared/injection-ledger').InjectionLedger;
+        recordedAt: number;
+    } | null;
     measureContextMetrics(project: string, sceneIndex?: number): Promise<{
         beforeChars: number;
         afterChars: number;

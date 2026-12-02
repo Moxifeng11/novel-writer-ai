@@ -1,6 +1,6 @@
 # 正文编辑器 / 协同写作（co-writing）
 
-> 状态：**稳定**（2026-11-16 全量自检通过；P0/P1/P2 补齐 + 11 项真实缺陷修复）
+> 状态：**稳定**（2026-11-16 全量自检通过；P0/P1/P2 补齐 + 11 项真实缺陷修复）　｜　最后更新：2026-12-02
 > 代码入口：`ui/co-writing-view.ts`（3118 行）、`ui/co-writing/*.ts`（30+ 模块）、`engine/co-writer-engine.ts`（3101 行）、`engine/co-writer/*`
 > 历史：旧浮窗 `ui/co-write-floating-panel.ts`（1058 行）已于 2026-11-20 退役（`RETIRE-V1`，现网无入口，用户裁定删除）
 > 目标（INDEX）：输入体验、上下文提示、保存可靠性
@@ -319,3 +319,11 @@
 - 质量闭环当前只带章节，不带选区；定向修订范围仍由弹窗内选择。
 - 语料命中是关键词 + 语义混合检索（与注入器同口径取查询向量，嵌入不可用时退化关键词）；命中卡片仍只展示标题/摘要，不展示相似度分数。
 - 语料命中区只在切回知识库页签时重算，写作过程中不随输入实时刷新（见 `docs/modules/corpus.md` C-06 决策）。
+
+## 10. 温度模式（自动/手动，2026-12-02）
+
+- 设置项 `coWriteTemperatureMode`：`auto` 按动作取任务档位，`manual` 沿用 `coWriteTemperature`（默认 0.7）。
+- auto 取档：续写、建议、迭代等正文动作用 body-generation（0.8）；选区改写与批量改写用 rewrite（0.6）；方向生成可用 planning（0.7）。候选/批量的温度微调仍以 delta 叠加，最终 clamp 0–2。
+- 旧配置没有 mode 字段时按值推断：`coWriteTemperature` 与 0.7 相差 > 1e-6 视为 manual，否则 auto，避免升级后静默改掉用户已调过的温度。
+- 解析入口 `engine/co-writer/co-write-options.ts#resolveCoWriteTemperature(settings, intent, delta)`；`callCoWriteAI` / `callCoWriteAIStream` / `callCoWriteText` 均带 `intent` 参数，元数据里的温度统一走同一函数。
+- 设置页「温度模式」下拉切换后，滑杆在手动模式显示当前值、自动模式显示当前动作档位值；拖动滑杆会自动切回 manual 并保存。

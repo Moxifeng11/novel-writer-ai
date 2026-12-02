@@ -28,6 +28,8 @@ import { loadModeRuntimeContext, modeOutlineLabel } from './mode-runtime';
 import { collectModeInjection, type ModeInjectionDeps } from './mode-injection';
 import { HUMAN_VOICE_SHORT } from './prompts/human-voice';
 import { createLogger } from '@/shared/logger';
+import { AI_TASK_PROFILES } from '@/shared/ai-task-profile';
+import { PROTOCOL_LINES_INSTRUCTION, splitProtocolLines, validateProtocolLines, renderProtocolChecklist, type ProtocolLine } from '@/shared/protocol-lines';
 
 import { ObsidianFrontmatter } from '@/shared/file-system-port';
 const log = createLogger('ModeUnitWriter');
@@ -113,6 +115,10 @@ export interface UnitGenerateOptions {
     onDelta?: (chunk: string) => void;
     /** 上下文溢出策略；默认 extractive */
     compressionMode?: ContextCompressionMode;
+    /** 是否要求模型在正文末尾输出结构化协议行（设置项 structuredChangeLines） */
+    structuredChangeLines?: boolean;
+    /** 解析出的合法协议行回调；无协议行时回调空数组 */
+    onProtocolLines?: (lines: ProtocolLine[]) => void;
 }
 
 // ============================================================
@@ -205,7 +211,7 @@ export function countUnitWords(text: string): number {
 export function buildUnitPrompt(
     ctx: UnitWriterContext,
     action: UnitWriteAction,
-    options: { instruction?: string; selection?: string } = {},
+    options: { instruction?: string; selection?: string; structuredChangeLines?: boolean } = {},
 ): { system: string; user: string } {
     const label = ctx.mode === 'script' ? '短剧剧本' : '短篇小说';
     const formatRule = ctx.mode === 'script'
@@ -236,6 +242,7 @@ export function buildUnitPrompt(
         formatRule,
         HUMAN_VOICE_SHORT,
         options.instruction ? `本次额外要求：${options.instruction}` : '',
+        options.structuredChangeLines ? PROTOCOL_LINES_INSTRUCTION : '',
     ].filter(Boolean).join('\n');
 
     // 精确注入优先：当前节/集全字段 + 当前场 + 本场分镜；解析失败回退整份注入
@@ -389,10 +396,19 @@ export async function loadUnitWriterContext(
 // 生成
 // ============================================================
 
+/**
+ * 按动作取采样温度：改写沿用 rewrite 档，生成/续写用 body-generation 档。
+ *
+ * @param action - 单元写作动作
+ * @returns 0–2 的采样温度
+ * @example
+ * temperatureFor('rewrite') // 0.6
+ * temperatureFor('continue') // 0.8
+ */
 function temperatureFor(action: UnitWriteAction): number {
-    if (action === 'rewrite') return 0.75;
-    if (action === 'continue') return 0.82;
-    return 0.88;
+    return action === 'rewrite'
+        ? AI_TASK_PROFILES.rewrite.temperature
+        : AI_TASK_PROFILES['body-generation'].temperature;
 }
 
 /**
@@ -412,6 +428,7 @@ export async function generateUnitText(
     const { system, user } = buildUnitPrompt(ctx, action, {
         instruction: options.instruction,
         selection: options.selection,
+        structuredChangeLines: options.structuredChangeLines,
     });
     // 单元写入过去没有预算闸门：超窗时整段拼进去，靠服务端截断。
     // 现在先抽取压缩，仍超则显式报错（不再静默丢内容）。
@@ -435,6 +452,15 @@ export async function generateUnitText(
     }
     const temperature = temperatureFor(action);
     const callOptions = { isWritingTask: true, signal: options.signal };
+    // 正文与协议行分离：只有用户开了 structuredChangeLines 才解析，且只产出
+    // 「待确认清单」，绝不直接改数据表。
+    const finish = (raw: string): string => {
+        if (!options.structuredChangeLines) return raw.trim();
+        const split = splitProtocolLines(raw);
+        const { valid } = validateProtocolLines(split.lines);
+        options.onProtocolLines?.(valid);
+        return split.body.trim();
+    };
 
     if (options.onDelta && typeof ai.callAIAsyncIterator === 'function') {
         let accumulated = '';
@@ -450,7 +476,7 @@ export async function generateUnitText(
                 accumulated += chunk;
                 options.onDelta(chunk);
             }
-            if (accumulated.trim()) return accumulated.trim();
+            if (accumulated.trim()) return finish(accumulated);
         } catch (e) {
             if ((e as { name?: string })?.name === 'AbortError') throw e;
             log.warn('[单元写作] 流式生成失败，回退到一次性调用:', e);
@@ -462,7 +488,7 @@ export async function generateUnitText(
     const content = (response.content || '').trim();
     if (!content) throw new Error('模型返回为空，请重试或更换模型');
     options.onDelta?.(content);
-    return content;
+    return finish(content);
 }
 
 // ============================================================
@@ -475,6 +501,8 @@ export async function generateUnitText(
 export interface SaveUnitOptions {
     markWritten?: boolean;
     title?: string;
+    /** 已校验的协议行；有值时另写「<正文名>.协议行待确认.md」清单 */
+    protocolLines?: ProtocolLine[];
 }
 
 /**
@@ -502,6 +530,11 @@ export async function saveUnitBody(
     if (options.markWritten) patch.status = 'written';
     if (options.title) patch['标题'] = options.title;
     await port.updateFrontmatter(path, patch);
+    if (options.protocolLines && options.protocolLines.length > 0) {
+        const checklistPath = path.replace(/\.md$/i, '') + '.协议行待确认.md';
+        const chapterName = path.split('/').pop()?.replace(/\.md$/i, '') || path;
+        await port.write(checklistPath, renderProtocolChecklist(options.protocolLines, chapterName));
+    }
     return { words };
 }
 

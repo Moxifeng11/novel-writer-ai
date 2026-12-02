@@ -1,6 +1,6 @@
 # 上下文监控面板（ContextPanel）
 
-> 状态：stable（视觉重构 Slice Q 完成 2026-11-17）　｜　最后更新：2026-11-17　｜　Owner：dsh
+> 状态：stable（视觉重构 Slice Q 完成 2026-11-17）　｜　最后更新：2026-12-02　｜　Owner：dsh
 
 ## 1. 定位
 
@@ -38,6 +38,15 @@
 
 - **作用域前缀用 `.novel-writer-fw-context-panel`，不是 `.nw-scope`**：面板根节点就是这个类，天然唯一；面板不嵌在 `Modal` 里，不需要对抗 `.modal button` 的 (0,1,1)。所有规则写成 `.novel-writer-fw-context-panel .nw-cp-*`（0,2,0），压得过单类工具类与 02/03/04 号文件里的 `novel-writer-*` 外壳规则。
 - **状态一律修饰类**：`--warn`/`--danger`（token 提示）、`--error`（失败条）、`--open`（截断详情）、`--spaced`/`--tight`/`--faint`/`--mb8`（排版变体）、`nw-cp-is-collapsed`（折叠）。**没有一处靠内联 style 表达状态**。
+
+## 6. 上下文注入量体检与最近账本（2026-12-02）
+
+- 命令「📊 上下文注入量体检」打开 `ui/context-metrics-modal.ts`，token 统一按 `shared/context-budget.ts#CHARS_PER_TOKEN`（2.2 字符/token）估算，不再用 `chars / 2`。
+- 面板新增「最近一次生成的模块账本」：`engine/step-runner.ts` 在 `buildInjectionLedger` 之后调用 `plugin.recordInjectionLedger(project, chapter, ledger)`；`main.ts` 只在内存保留最新一份，`getLastInjectionLedger(project)` 按项目读取。
+- 账本表列为模块 / 类别 / 字符 / 估算 token / 占比；模块名优先 `entry.label`，类别来自 `BODY_INJECTION_SEGMENTS` 的分组；未登记的变量归「未分类」。
+- `shared/context-budget.ts#auditContextBudget` 已扩 `label/category/influence` 与按类别汇总 `byCategory`，默认复用 `BODY_INJECTION_SEGMENTS` 的 32 段元数据；`formatBudgetLine` 保持旧输出。
+- 面板用 `loadSeq` 丢弃关闭后迟到的测量结果，不再向已分离 DOM 渲染。
+- 边界：账本不落盘，插件重载后需重新跑一次正文生成才会出现；体检策略表仍只比较旧整份注入与新场景注入。
 - **折叠卡片必须写复合选择器**：`.nw-cp-card-body.nw-cp-is-collapsed`（0,3,0）而不是 `.nw-cp-is-collapsed`（0,2,0）。原因：`.nw-context-bar__collapsible-body` 自带 padding / line-height，单类修饰类在级联顺序不稳时会漏掉过渡；复合选择器把特异性抬到 0,3,0 彻底压住。
 - **进度条宽度走 CSS 变量**：`fill.style.setProperty('--nw-cp-pct', pct + '%')` + `width: var(--nw-cp-pct, 0%)`。仓内先例 `ui/batch-import-modal.ts:784` 的 `--nw-bi-pct`；JS 只写一个变量、不碰具体属性，样式仍全在 CSS。
 - **保留 `.novel-writer-fw-warning` 外壳，`.nw-cp-alert` 只覆盖「被删工具类真正生效的那几项」**（padding 6px 10px / margin-bottom 8px / radius 4px / font-size .85em / color）。必须记住的 CSS 陷阱：`var()` 声明在 computed-value 阶段非法时**回落到 initial**（IACVT，不是「当作没写」），所以旧的 `nw-u-bg-modifier-error-soft` 实际把背景变成了 `transparent`；删掉它之后外壳的 `--nw-warning-bg`（浅色 0.12 / 深色 0.15）重新生效。**这是本切片唯一有意的视觉修正**（告警条恢复浅橙底），已在验收表标注。

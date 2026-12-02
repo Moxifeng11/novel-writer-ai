@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 369 | 150251 | 1984 | 1548 | 78% |
-| `services/` | 70 | 20536 | 303 | 209 | 69% |
-| `shared/` | 298 | 60337 | 2543 | 1935 | 76% |
+| `engine/` | 369 | 150334 | 1987 | 1550 | 78% |
+| `services/` | 70 | 20537 | 303 | 209 | 69% |
+| `shared/` | 298 | 60449 | 2546 | 1937 | 76% |
 | `core/` | 7 | 3535 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 319 | 118675 | 1219 | 964 | 79% |
+| `ui/` | 319 | 118814 | 1219 | 964 | 79% |
 
 ## 文件清单
 
@@ -104,10 +104,10 @@
 | `engine/character-context.ts` | 46 | 1 | 1 |
 | `engine/character-recognition-pipeline.ts` | 451 | 1 | 1 |
 | `engine/character-soul.ts` | 268 | 10 | 7 |
-| `engine/co-writer-engine.ts` | 3361 | 4 | 2 |
+| `engine/co-writer-engine.ts` | 3366 | 4 | 2 |
 | `engine/co-writer-state-sync.ts` | 53 | 1 | 1 |
 | `engine/co-writer/ai-response-parse.ts` | 186 | 4 | 4 |
-| `engine/co-writer/co-write-options.ts` | 313 | 11 | 11 |
+| `engine/co-writer/co-write-options.ts` | 369 | 14 | 13 |
 | `engine/co-writer/co-writer-types.ts` | 108 | 6 | 6 |
 | `engine/co-writer/create-session-store.ts` | 247 | 4 | 4 |
 | `engine/co-writer/directional-prompt.ts` | 141 | 2 | 1 |
@@ -257,7 +257,7 @@
 | `engine/mode-runtime.ts` | 189 | 6 | 5 |
 | `engine/mode-unit-quality.ts` | 242 | 5 | 2 |
 | `engine/mode-unit-settlement.ts` | 107 | 2 | 1 |
-| `engine/mode-unit-writer.ts` | 612 | 17 | 17 |
+| `engine/mode-unit-writer.ts` | 645 | 17 | 17 |
 | `engine/note-properties-service.ts` | 260 | 12 | 12 |
 | `engine/novel-analyzer.ts` | 427 | 2 | 2 |
 | `engine/opening-explore-service.ts` | 126 | 4 | 4 |
@@ -366,7 +366,7 @@
 | `engine/step-result-saver.ts` | 1126 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
-| `engine/step-runner.ts` | 2788 | 2 | 1 |
+| `engine/step-runner.ts` | 2777 | 2 | 1 |
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 269 | 5 | 4 |
@@ -418,7 +418,7 @@
 | `services/chapter-recognizer.ts` | 289 | 5 | 5 |
 | `services/chapter-version-service.ts` | 776 | 4 | 4 |
 | `services/constraint-block-service.ts` | 172 | 5 | 2 |
-| `services/context-metrics-service.ts` | 179 | 2 | 1 |
+| `services/context-metrics-service.ts` | 180 | 2 | 1 |
 | `services/context-session-service.ts` | 150 | 2 | 1 |
 | `services/corpus-store.ts` | 126 | 1 | 0 |
 | `services/cowrite-snapshot-service.ts` | 86 | 2 | 1 |
@@ -482,7 +482,7 @@
 | `shared/action-contract.ts` | 311 | 14 | 13 |
 | `shared/adaptive-debounce-manager.ts` | 315 | 2 | 2 |
 | `shared/ai-credentials.ts` | 136 | 5 | 5 |
-| `shared/ai-task-profile.ts` | 133 | 5 | 3 |
+| `shared/ai-task-profile.ts` | 166 | 6 | 4 |
 | `shared/annotation-marker.ts` | 130 | 5 | 4 |
 | `shared/api-error-display.ts` | 116 | 4 | 4 |
 | `shared/api-format.ts` | 603 | 21 | 20 |
@@ -519,7 +519,7 @@
 | `shared/constraint-block-model.ts` | 109 | 7 | 3 |
 | `shared/content-classifier.ts` | 248 | 11 | 11 |
 | `shared/context-budget-policy.ts` | 148 | 7 | 6 |
-| `shared/context-budget.ts` | 174 | 9 | 5 |
+| `shared/context-budget.ts` | 218 | 10 | 5 |
 | `shared/context-hygiene.ts` | 282 | 11 | 11 |
 | `shared/context-metrics-model.ts` | 133 | 6 | 3 |
 | `shared/context-session-model.ts` | 265 | 16 | 9 |
@@ -729,7 +729,7 @@
 | `shared/tag-taxonomy.ts` | 171 | 8 | 6 |
 | `shared/targeted-revision-model.ts` | 94 | 4 | 2 |
 | `shared/task-budget-engine.ts` | 292 | 13 | 11 |
-| `shared/task-model.ts` | 386 | 19 | 18 |
+| `shared/task-model.ts` | 421 | 20 | 19 |
 | `shared/template-scaffold.ts` | 139 | 3 | 3 |
 | `shared/template-validator.ts` | 941 | 26 | 23 |
 | `shared/text-patch.ts` | 62 | 3 | 2 |
@@ -857,7 +857,7 @@
 | `ui/consistency-audit-format.ts` | 115 | 9 | 9 |
 | `ui/consistency-audit-modal.ts` | 278 | 2 | 1 |
 | `ui/context-injector-modal.ts` | 210 | 1 | 1 |
-| `ui/context-metrics-modal.ts` | 82 | 1 | 1 |
+| `ui/context-metrics-modal.ts` | 132 | 1 | 1 |
 | `ui/continue-chapters-modal.ts` | 626 | 1 | 1 |
 | `ui/cowrite/body-save-controller.ts` | 395 | 6 | 3 |
 | `ui/cowrite/cowrite-mappers.ts` | 111 | 6 | 6 |
@@ -888,7 +888,7 @@
 | `ui/fingerprint-library-modal.ts` | 319 | 1 | 1 |
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
-| `ui/full-writer-view.ts` | 2969 | 2 | 2 |
+| `ui/full-writer-view.ts` | 2974 | 2 | 2 |
 | `ui/full-writer/batch-pipeline-runner.ts` | 519 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 28 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |
@@ -923,7 +923,7 @@
 | `ui/full-writer/title-bar-controller.ts` | 218 | 2 | 2 |
 | `ui/full-writer/tool-catalog.ts` | 12 | 1 | 1 |
 | `ui/full-writer/unit-tab.ts` | 57 | 2 | 2 |
-| `ui/full-writer/unit-writer-controller.ts` | 937 | 2 | 2 |
+| `ui/full-writer/unit-writer-controller.ts` | 957 | 2 | 2 |
 | `ui/full-writer/wizard-controller.ts` | 421 | 1 | 1 |
 | `ui/full-writer/wizard-results-store.ts` | 81 | 1 | 1 |
 | `ui/full-writer/wizard-step-executors.ts` | 400 | 1 | 1 |
@@ -1013,7 +1013,7 @@
 | `ui/settings-tab.ts` | 382 | 1 | 1 |
 | `ui/settings-utils.ts` | 64 | 2 | 2 |
 | `ui/settings/agent-section.ts` | 40 | 1 | 1 |
-| `ui/settings/api-section.ts` | 1809 | 1 | 1 |
+| `ui/settings/api-section.ts` | 1845 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
 | `ui/settings/deconstruction-section.ts` | 518 | 1 | 1 |
@@ -1028,7 +1028,7 @@
 | `ui/settings/section-factory.ts` | 125 | 4 | 1 |
 | `ui/settings/settings-search.ts` | 289 | 10 | 6 |
 | `ui/settings/setup-section.ts` | 136 | 1 | 1 |
-| `ui/settings/writing-sections.ts` | 903 | 6 | 6 |
+| `ui/settings/writing-sections.ts` | 931 | 6 | 6 |
 | `ui/settlement-recovery-modal.ts` | 149 | 1 | 1 |
 | `ui/sidebar-component.ts` | 37 | 1 | 1 |
 | `ui/states/chapter-state-manager.ts` | 423 | 1 | 1 |

@@ -14735,6 +14735,26 @@ body.nw-panel-resizing .nw-awb-center iframe {
     color: var(--text-muted);
 }
 
+.nw-budget-row-temp {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 3px;
+}
+
+.nw-budget-temp-label {
+    font-variant-numeric: tabular-nums;
+    font-size: 11.5px;
+    color: var(--text-muted);
+}
+
+.nw-budget-temp-input {
+    width: 96px;
+    height: 24px;
+    font-size: 11.5px;
+    padding: 0 6px;
+}
+
 /* ==========================================================================
  * 自定义下拉的垂直自适应（2026-10-29）
  * --------------------------------------------------------------------------

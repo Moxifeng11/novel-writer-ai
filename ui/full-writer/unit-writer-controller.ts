@@ -34,6 +34,7 @@ import { showErrorNotice, showSuccessNotice, showWarningNotice } from '@/ui/comp
 import { canUndoRedo, ChapterHistoryStore, pushHistory, redoHistory, undoHistory } from '@/shared/edit-history';
 import { SAVE_FEEDBACK_MS } from '@/shared/interaction-timing';
 import { createLogger } from '@/shared/logger';
+import type { ProtocolLine } from '@/shared/protocol-lines';
 import { pushUsageScope } from '@/services/usage-ledger';
 import type { WriterTab } from './full-writer-store';
 import type { FlowDocKind } from './flow-panel-controller';
@@ -87,6 +88,8 @@ export class UnitWriterController {
     private running = false;
     private abortController: AbortController | null = null;
     private pendingRewrite: RewriteSelection | null = null;
+    /** 本次生成解析出的协议行，保存时另写待确认清单 */
+    private pendingProtocolLines: ProtocolLine[] = [];
     private destroyed = false;
 
     private readonly editHistory = new ChapterHistoryStore();
@@ -547,7 +550,11 @@ export class UnitWriterController {
 
         const ctx = this.ctx;
         const body = this.getBody();
-        const saveOptions = { ...this.pendingSaveOptions };
+        const protocolLines = this.pendingProtocolLines;
+        const saveOptions: { markWritten?: boolean; title?: string; protocolLines?: ProtocolLine[] } = {
+            ...this.pendingSaveOptions,
+            ...(protocolLines.length > 0 ? { protocolLines } : {}),
+        };
         this.pendingSaveOptions = {};
         this.dirty = false;
         this.setSaveState(t('fullwriter.uw.stateSaving'));
@@ -566,6 +573,8 @@ export class UnitWriterController {
                 unit.words = words;
                 if (saveOptions.markWritten) unit.status = 'written';
             }
+            // 清单已落盘；后续自动保存不再重复写
+            if (this.pendingProtocolLines === protocolLines) this.pendingProtocolLines = [];
             ok = true;
         } catch (e) {
             this.dirty = true;
@@ -632,10 +641,12 @@ export class UnitWriterController {
         }
 
         this.running = true;
+        this.pendingProtocolLines = [];
         this.abortController = new AbortController();
         this.renderToolbar();
         this.setAiStatus(action === 'rewrite' ? t('fullwriter.uw.aiRewriting') : t('fullwriter.uw.aiWriting'));
         let streamed = '';
+        let generated = '';
         let buffer = '';
         let flushTimer: number | null = null;
 
@@ -656,6 +667,10 @@ export class UnitWriterController {
             compressionMode: this.deps.plugin.settings.contextCompressionMode ?? 'extractive',
             selection: selection?.originalText,
             signal: this.abortController.signal,
+            structuredChangeLines: this.deps.plugin.settings.structuredChangeLines === true,
+            onProtocolLines: (lines) => {
+                this.pendingProtocolLines = lines;
+            },
             onDelta: (chunk) => {
                 streamed += chunk;
                 if (action === 'rewrite') {
@@ -684,7 +699,7 @@ export class UnitWriterController {
                 stepKey: `${ctx.unitName}#${action}`,
             });
             try {
-                await generateUnitText(this.deps.aiEngine, ctx, action, options);
+                generated = await generateUnitText(this.deps.aiEngine, ctx, action, options);
             } finally {
                 exitUsage();
             }
@@ -693,7 +708,7 @@ export class UnitWriterController {
                 const current = this.getBody();
                 const gate = evaluateRevision(
                     selection.originalText,
-                    streamed,
+                    generated,
                     modeRevisionOptions(ctx.mode, namesFromEntitySummary(ctx.entities ?? '')),
                 );
                 if (!gate.accept) {
@@ -703,10 +718,15 @@ export class UnitWriterController {
                     showWarningNotice(t('cowrite.rewriteSourceChanged'), { timeout: 6000 });
                 } else {
                     this.setBody(
-                        `${current.slice(0, selection.start)}${streamed}${current.slice(selection.end)}`,
+                        `${current.slice(0, selection.start)}${generated}${current.slice(selection.end)}`,
                     );
                 }
             } else {
+                // 流式 buffer 含模型原样输出；这里改用已剥离协议行的返回值，
+                // 避免保存时把 CR/CI 等协议行写进正文。
+                buffer = action === 'generate'
+                    ? generated
+                    : `${originalBody.replace(/\s+$/, '')}\n\n${generated}`;
                 this.editorEl.value = buffer || originalBody;
                 this.dirty = true;
                 this.pushHistorySnapshot(true);
@@ -714,7 +734,7 @@ export class UnitWriterController {
 
             this.pendingRewrite = null;
             this.updateHeaderMeta();
-            this.setAiStatus(t('fullwriter.uw.aiDoneSaved', { count: countUnitWords(streamed) }));
+            this.setAiStatus(t('fullwriter.uw.aiDoneSaved', { count: countUnitWords(generated) }));
             await this.flushSave();
             this.renderToolbar();
         } catch (e) {
