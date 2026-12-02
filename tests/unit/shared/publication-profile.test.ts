@@ -315,7 +315,7 @@ describe('导出弹窗接线（B3 三档交付与导出范围）', () => {
 
     it('「仅已写单元」在出版检查前过滤，且投稿档不生效', () => {
         expect(modal).toContain(
-            "const writtenOnly = this.publicationScope === 'written-only' && this.publicationLevel !== 'submission';",
+            "const writtenOnly = request.publicationScope === 'written-only' && request.publicationLevel !== 'submission';",
         );
         const splitAt = modal.indexOf('splitUnitsByBody(unitsForCheck)');
         const checkAt = modal.indexOf('checkPublicationReadiness(buildPublicationFacts(');

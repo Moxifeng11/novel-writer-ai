@@ -39,6 +39,9 @@ import { markFlowExported } from './full-writer/creation-flow-state';
 
 const log = createLogger('ExportManuscriptModal');
 
+/** 读取项目元数据失败时的兜底单位名 */
+const FALLBACK_UNIT_LABEL = '章';
+
 type ExportFormat = ManuscriptFormat | 'epub' | 'docx';
 
 const FORMAT_OPTIONS: Record<ExportFormat, {
@@ -83,6 +86,25 @@ const FORMAT_OPTIONS: Record<ExportFormat, {
 };
 
 /**
+ * 导出开始时冻结的配置快照。
+ *
+ * 导出会跨多次 await（读章节、构建电子书、写文件），期间用户仍可操作弹窗里的
+ * 项目/格式下拉。冻结快照后，运行中的任务不会因为中途改选项而串项目或改格式。
+ */
+interface ExportRequest {
+    project: string;
+    format: ExportFormat;
+    includeVolumeHeadings: boolean;
+    includeChapterTitles: boolean;
+    author: string;
+    textBom: boolean;
+    includeCover: boolean;
+    publicationLevel: PublicationLevel;
+    publicationScope: PublicationScope;
+    textPrecheck: boolean;
+}
+
+/**
  * ExportManuscriptModal 类。
  */
 export class ExportManuscriptModal extends Modal {
@@ -115,6 +137,8 @@ export class ExportManuscriptModal extends Modal {
     private coverRowEl: HTMLElement | null = null;
     private coverSettingRef: Setting | null = null;
     private activeJobId = '';
+    /** 项目摘要刷新代际：切换项目后，旧项目的迟到元数据不能覆盖新项目 */
+    private summarySeq = 0;
 
     constructor(
         app: App,
@@ -289,14 +313,15 @@ export class ExportManuscriptModal extends Modal {
             exportBtn.disabled = true;
             exportBtn.setText('正在编译...');
             const jobs = this.plugin.getJobService();
-            const bookTitle = this.project.split('/').pop() || this.project;
+            const request = this.createExportRequest();
+            const bookTitle = request.project.split('/').pop() || request.project;
             const job = jobs.start({
                 kind: 'export',
-                title: `导出《${bookTitle}》· ${this.format.toUpperCase()}`,
-                project: this.project,
+                title: `导出《${bookTitle}》· ${request.format.toUpperCase()}`,
+                project: request.project,
                 run: async (ctx) => {
                     ctx.update({ current: 0, total: 1, label: '编译中' });
-                    await this.exportManuscript(ctx);
+                    await this.exportManuscript(ctx, request);
                     ctx.update({ current: 1, total: 1, label: '完成' });
                     return true;
                 },
@@ -324,6 +349,8 @@ export class ExportManuscriptModal extends Modal {
      * onClose 方法。
      */
     onClose(): void {
+        // 关闭后不再让进行中的项目摘要刷新回写弹窗状态。
+        this.summarySeq += 1;
         this.contentEl.empty();
     }
 
@@ -387,13 +414,18 @@ export class ExportManuscriptModal extends Modal {
     }
 
     private async refreshSummary(): Promise<void> {
+        const seq = ++this.summarySeq;
+        const project = this.project;
         try {
-            const meta = await getProjectMeta(this.app, this.project);
+            const meta = await getProjectMeta(this.app, project);
+            // 用户可能在元数据读取期间又切了项目；旧结果只能丢弃。
+            if (seq !== this.summarySeq || project !== this.project) return;
             this.creationMode = meta.creationMode;
             this.unitLabel = meta.unitLabel;
         } catch {
+            if (seq !== this.summarySeq || project !== this.project) return;
             this.creationMode = 'long';
-            this.unitLabel = '章';
+            this.unitLabel = FALLBACK_UNIT_LABEL;
         }
         this.refreshHint();
         this.syncFormatRows();
@@ -412,11 +444,35 @@ export class ExportManuscriptModal extends Modal {
         );
     }
 
-    private async exportManuscript(ctx?: JobRunContext): Promise<void> {
+    /** 冻结当前弹窗选项；导出期间用户改选项不影响已启动的任务。 */
+    private createExportRequest(): ExportRequest {
+        return {
+            project: this.project,
+            format: this.format,
+            includeVolumeHeadings: this.includeVolumeHeadings,
+            includeChapterTitles: this.includeChapterTitles,
+            author: this.author,
+            textBom: this.textBom,
+            includeCover: this.includeCover,
+            publicationLevel: this.publicationLevel,
+            publicationScope: this.publicationScope,
+            textPrecheck: this.textPrecheck,
+        };
+    }
+
+    private async exportManuscript(ctx: JobRunContext | undefined, request: ExportRequest): Promise<void> {
         this.throwIfAborted(ctx);
-        const chapters = this.creationMode === 'long'
-            ? await collectChapters(this.app, this.project)
-            : await collectModeManuscript(this.app, this.project, this.creationMode);
+        // 以快照里的项目重新读取创作模式，避免切换项目后仍沿用上一个项目的长篇/短篇设置。
+        const meta = await getProjectMeta(this.app, request.project).catch(() => ({
+            creationMode: 'long' as CreationMode,
+            unitLabel: FALLBACK_UNIT_LABEL,
+        }));
+        const creationMode = meta.creationMode;
+        const unitLabel = meta.unitLabel;
+        this.throwIfAborted(ctx);
+        const chapters = creationMode === 'long'
+            ? await collectChapters(this.app, request.project)
+            : await collectModeManuscript(this.app, request.project, creationMode);
         this.throwIfAborted(ctx);
         if (chapters.length === 0) {
             new Notice('⚠️ 未找到可导出的正文');
@@ -429,14 +485,14 @@ export class ExportManuscriptModal extends Modal {
             title: chapter.title,
             content: chapter.content,
         }));
-        const writtenOnly = this.publicationScope === 'written-only' && this.publicationLevel !== 'submission';
+        const writtenOnly = request.publicationScope === 'written-only' && request.publicationLevel !== 'submission';
         let exportChapters = chapters;
         let skippedEmptyUnits = 0;
         if (writtenOnly) {
             const split = splitUnitsByBody(unitsForCheck);
             // 短篇/剧本骨架本身有「本节目标」等文本，不能只按空正文判断；
             // 与导出前检查统一按 status 过滤，避免把 pending 骨架导出成「已写」。
-            const indexes = this.creationMode === 'long'
+            const indexes = creationMode === 'long'
                 ? split.nonEmptyIndexes
                 : split.nonEmptyIndexes.filter(index => {
                     const chapter = chapters[index] as { status?: string; content: string };
@@ -445,7 +501,7 @@ export class ExportManuscriptModal extends Modal {
             exportChapters = indexes.map(index => chapters[index]);
             skippedEmptyUnits = chapters.length - indexes.length;
             if (exportChapters.length === 0) {
-                new Notice(`⚠️ 没有已写正文可导出（已跳过 ${skippedEmptyUnits} 个空/未完成${this.unitLabel}）`);
+                new Notice(`⚠️ 没有已写正文可导出（已跳过 ${skippedEmptyUnits} 个空/未完成${unitLabel}）`);
                 return;
             }
         }
@@ -453,7 +509,7 @@ export class ExportManuscriptModal extends Modal {
         // v4.25/v4.28 导出前质量门槛（只告警不阻断）：长篇列未结算/未过质控的章，
         // 短篇/剧本列未完成的节/集，让「导出」成为一次显式的质量确认点，而不是静默打包半成品。
         let precheck: string | null = null;
-        if (this.creationMode === 'long') {
+        if (creationMode === 'long') {
             // 逐章从正文 frontmatter 读 status；质控完成与否用步骤结果文件存在性判断。
             const unsettled: string[] = [];
             const unreviewed: string[] = [];
@@ -462,7 +518,7 @@ export class ExportManuscriptModal extends Modal {
                 const settled = isChapterSettledText(chapter.content);
                 if (!settled) unsettled.push(label);
                 const volN = chapter.volume.match(/第(\d+)卷/)?.[1] || '1';
-                const stepDir = pjStepDir(this.project, parseInt(volN, 10), chapter.chapterNum);
+                const stepDir = pjStepDir(request.project, parseInt(volN, 10), chapter.chapterNum);
                 const qcFile = this.app.vault.getAbstractFileByPath(`${stepDir}/${getChapterFileName(chapter.chapter, CHAPTER_FILE_TYPES.qualityControl)}`);
                 if (!(qcFile instanceof TFile)) unreviewed.push(label);
             }
@@ -470,7 +526,7 @@ export class ExportManuscriptModal extends Modal {
         } else {
             // 短篇/剧本没有独立质控产物，完成度只由单元 frontmatter status 表达；
             // 正文为空的单元同样算未完成（导出会得到空节/空集）。
-            const units = listModeUnits(this.app, this.project, this.creationMode);
+            const units = listModeUnits(this.app, request.project, creationMode);
             const bodyByPath = new Map(chapters.map(ch => [ch.path, ch.content]));
             const unfinished = units
                 .filter(unit => {
@@ -480,16 +536,16 @@ export class ExportManuscriptModal extends Modal {
                     return !done || empty;
                 })
                 .map(unit => `${unit.unitName}${unit.title ? ` ${unit.title}` : ''}`);
-            precheck = formatExportPrecheck({ mode: this.creationMode, unfinished });
+            precheck = formatExportPrecheck({ mode: creationMode, unfinished });
         }
         this.throwIfAborted(ctx);
         let platformPackage: PlatformPackageInfo | null = null;
-        if (this.creationMode === 'short' || this.creationMode === 'script') {
-            const preResearch = await readPreResearchData(this.app.vault.adapter, this.project);
+        if (creationMode === 'short' || creationMode === 'script') {
+            const preResearch = await readPreResearchData(this.app.vault.adapter, request.project);
             const platformWordCount = exportChapters.reduce((sum, chapter) => sum + countCjkChars(chapter.content), 0);
             platformPackage = buildPlatformPackage({
-                mode: this.creationMode,
-                project: this.project,
+                mode: creationMode,
+                project: request.project,
                 preResearch,
                 chapters: exportChapters,
                 wordCount: platformWordCount,
@@ -504,20 +560,20 @@ export class ExportManuscriptModal extends Modal {
         const publicationIssues = checkPublicationReadiness(buildPublicationFacts(
             exportChapters.map(chapter => ({ unit: chapter.chapter, title: chapter.title, content: chapter.content })),
             {
-                mode: this.creationMode,
-                title: this.project.split('/').pop() || this.project,
-                author: this.author,
-                unitLabel: this.unitLabel,
-                includeChapterTitles: this.includeChapterTitles,
-                format: this.format,
-                level: this.publicationLevel,
+                mode: creationMode,
+                title: request.project.split('/').pop() || request.project,
+                author: request.author,
+                unitLabel: unitLabel,
+                includeChapterTitles: request.includeChapterTitles,
+                format: request.format,
+                level: request.publicationLevel,
                 scope: writtenOnly ? 'written-only' : 'full',
                 excludeEmptyUnits: writtenOnly,
             },
         ));
         const blockers = publicationIssues.filter(issue => issue.level === 'blocker');
         if (blockers.length > 0) {
-            const hint = this.publicationLevel === 'finished' && blockers.some(issue => issue.code === 'empty-units')
+            const hint = request.publicationLevel === 'finished' && blockers.some(issue => issue.code === 'empty-units')
                 ? '\n可将「导出范围」改为「仅已写单元」后重试。'
                 : '';
             throw new Error(`${formatPublicationReport(blockers) || '出版检查未通过'}${hint}`);
@@ -526,7 +582,7 @@ export class ExportManuscriptModal extends Modal {
         if (publicationReport) {
             precheck = `${precheck ? `${precheck}\n` : ''}${publicationReport}`;
         }
-        if (this.textPrecheck) {
+        if (request.textPrecheck) {
             const textReport = checkManuscript(exportChapters.map(chapter => ({
                 name: chapter.title ? chapter.chapter + ' ' + chapter.title : chapter.chapter,
                 path: chapter.path,
@@ -539,27 +595,27 @@ export class ExportManuscriptModal extends Modal {
         }
         if (precheck) new Notice(precheck, 8000);
 
-        const bookTitle = this.project.split('/').pop() || this.project;
-        const includeVolumeHeadings = this.creationMode === 'long' ? this.includeVolumeHeadings : false;
+        const bookTitle = request.project.split('/').pop() || request.project;
+        const includeVolumeHeadings = creationMode === 'long' ? request.includeVolumeHeadings : false;
         const bookOptions: BookBuildOptions = {
             includeVolumeHeadings,
-            includeChapterTitles: this.includeChapterTitles,
-            unitLabel: this.unitLabel,
+            includeChapterTitles: request.includeChapterTitles,
+            unitLabel: unitLabel,
             metadata: {
                 title: bookTitle,
-                author: this.author || undefined,
+                author: request.author || undefined,
                 language: 'zh-CN',
                 description: platformPackage?.synopsis || undefined,
                 subject: platformPackage?.tags,
             },
         };
 
-        const option = FORMAT_OPTIONS[this.format];
+        const option = FORMAT_OPTIONS[request.format];
         const date = new Date().toISOString().slice(0, 10);
-        const modeSuffix = this.creationMode === 'short' ? '短篇' : this.creationMode === 'script' ? '剧本' : '全稿';
+        const modeSuffix = creationMode === 'short' ? '短篇' : creationMode === 'script' ? '剧本' : '全稿';
         const filename = platformPackage
             ? `${platformPackage.platform.filenamePrefix}_${bookTitle}_${date}.${option.ext}`
-            : `${this.project}-${modeSuffix}-${date}.${option.ext}`;
+            : `${request.project}-${modeSuffix}-${date}.${option.ext}`;
 
         let chapterCount = 0;
         let wordCount = 0;
@@ -567,15 +623,15 @@ export class ExportManuscriptModal extends Modal {
         let result;
 
         this.throwIfAborted(ctx);
-        if (this.format === 'epub' || this.format === 'docx') {
-            if (this.format === 'epub') {
-                const cover = this.includeCover ? await loadProjectCover(this.app, this.project) : undefined;
-                if (this.includeCover && !cover) {
+        if (request.format === 'epub' || request.format === 'docx') {
+            if (request.format === 'epub') {
+                const cover = request.includeCover ? await loadProjectCover(this.app, request.project) : undefined;
+                if (request.includeCover && !cover) {
                     showWarningNotice('未找到项目封面（封面/cover.png 等），已生成无封面 EPUB', { timeout: 4000 });
                 }
                 bookOptions.metadata.cover = cover;
             }
-            const built = this.format === 'epub'
+            const built = request.format === 'epub'
                 ? buildEpub(exportChapters, bookOptions)
                 : buildDocx(exportChapters, bookOptions);
             chapterCount = built.chapterCount;
@@ -584,19 +640,19 @@ export class ExportManuscriptModal extends Modal {
             result = await exportBinaryFile(this.app, filename, built.data, { mime: option.mime });
         } else {
             const compiled = compileManuscript(exportChapters, {
-                format: this.format,
+                format: request.format,
                 includeVolumeHeadings,
-                includeChapterTitles: this.includeChapterTitles,
+                includeChapterTitles: request.includeChapterTitles,
                 bookTitle,
-                unitLabel: this.unitLabel,
+                unitLabel: unitLabel,
             });
             chapterCount = compiled.chapterCount;
             wordCount = compiled.wordCount;
             emptyChapters = compiled.emptyChapters;
-            const header = platformPackage && (this.format === 'text' || this.format === 'markdown')
+            const header = platformPackage && (request.format === 'text' || request.format === 'markdown')
                 ? platformPackage.header
                 : '';
-            const content = this.format === 'text' && this.textBom
+            const content = request.format === 'text' && request.textBom
                 ? `\uFEFF${header}${compiled.content}`
                 : `${header}${compiled.content}`;
             result = await exportTextFile(this.app, filename, content, { mime: option.mime });
@@ -605,15 +661,15 @@ export class ExportManuscriptModal extends Modal {
         this.throwIfAborted(ctx);
         if (!result.ok) return;
 
-        const emptyNote = emptyChapters > 0 ? `，其中 ${emptyChapters} ${this.unitLabel}为空` : '';
-        const skippedNote = skippedEmptyUnits > 0 ? `，已跳过 ${skippedEmptyUnits} 个空${this.unitLabel}` : '';
+        const emptyNote = emptyChapters > 0 ? `，其中 ${emptyChapters} ${unitLabel}为空` : '';
+        const skippedNote = skippedEmptyUnits > 0 ? `，已跳过 ${skippedEmptyUnits} 个空${unitLabel}` : '';
         showSuccessNotice(
-            `已导出 ${chapterCount} ${this.unitLabel} / ${wordCount} 字${emptyNote}${skippedNote}${platformPackage ? `（${platformPackage.platform.name}）` : ''}`,
+            `已导出 ${chapterCount} ${unitLabel} / ${wordCount} 字${emptyNote}${skippedNote}${platformPackage ? `（${platformPackage.platform.name}）` : ''}`,
             { timeout: 6000 }
         );
         log.info('[ExportManuscript] 导出完成:', {
-            project: this.project,
-            format: this.format,
+            project: request.project,
+            format: request.format,
             chapters: chapterCount,
             words: wordCount,
             mode: result.mode,
@@ -621,14 +677,14 @@ export class ExportManuscriptModal extends Modal {
         // 执行登记表：导出结果可被 Agent 的 get_execution_status 读到
         getExecutionLedger().recordCompleted({
             commandId: 'novel-writer-export-manuscript',
-            project: this.project,
+            project: request.project,
             source: 'ui',
-            label: `导出 ${this.format.toUpperCase()}`,
-            detail: `${chapterCount} ${this.unitLabel} / ${wordCount} 字${emptyNote}`,
+            label: `导出 ${request.format.toUpperCase()}`,
+            detail: `${chapterCount} ${unitLabel} / ${wordCount} 字${emptyNote}`,
         });
         // 不只依赖调用方回调：命令面板/快捷工具直接 new 本弹窗时也必须标记导出完成，
         // 否则流程页永远显示「未导出」并诱导重复导出。
-        markFlowExported(this.project);
+        markFlowExported(request.project);
         this.options.onExported?.();
         this.close();
     }

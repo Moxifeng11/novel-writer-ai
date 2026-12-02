@@ -11,7 +11,7 @@
 | `shared/` | 298 | 60337 | 2543 | 1935 | 76% |
 | `core/` | 7 | 3535 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 319 | 118421 | 1219 | 964 | 79% |
+| `ui/` | 319 | 118477 | 1219 | 964 | 79% |
 
 ## 文件清单
 
@@ -875,7 +875,7 @@
 | `ui/draggable-panel.ts` | 379 | 2 | 2 |
 | `ui/existing-entity-manager.ts` | 556 | 1 | 1 |
 | `ui/expand-text-modal.ts` | 226 | 1 | 1 |
-| `ui/export-manuscript-modal.ts` | 705 | 4 | 4 |
+| `ui/export-manuscript-modal.ts` | 761 | 4 | 4 |
 | `ui/fact-store-edit.ts` | 153 | 9 | 8 |
 | `ui/fact-store-format.ts` | 121 | 8 | 7 |
 | `ui/fact-store-modal.ts` | 270 | 1 | 1 |
