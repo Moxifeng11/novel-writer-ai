@@ -25,6 +25,10 @@ export class PendingBodiesModal extends Modal {
     private detailEl: HTMLElement | null = null;
     private items: PendingBodyItem[] = [];
     private selected: PendingBodyItem | null = null;
+    /** 加载代际：关闭后迟到扫描结果丢弃，避免写入已分离的 DOM */
+    private loadSeq = 0;
+    /** 采用/弃用防重入：双击只执行一次写入 */
+    private resolving = false;
 
     /**
      * @param app - Obsidian 应用
@@ -54,16 +58,24 @@ export class PendingBodiesModal extends Modal {
 
     /** 关闭时清空。 */
     onClose(): void {
+        this.loadSeq += 1;
+        this.listEl = null;
+        this.detailEl = null;
+        this.resolving = false;
         this.contentEl.empty();
     }
 
     /** 扫描并渲染列表。 */
     private async load(): Promise<void> {
-        if (!this.listEl) return;
-        this.listEl.empty();
-        this.items = await listPendingBodies(this.app, this.project);
+        const listEl = this.listEl;
+        if (!listEl) return;
+        const seq = ++this.loadSeq;
+        listEl.empty();
+        const items = await listPendingBodies(this.app, this.project);
+        if (seq !== this.loadSeq || listEl !== this.listEl) return;
+        this.items = items;
         if (this.items.length === 0) {
-            this.listEl.createEl('p', { cls: 'nw-pending-bodies-empty', text: t('pendingBodies.empty') });
+            listEl.createEl('p', { cls: 'nw-pending-bodies-empty', text: t('pendingBodies.empty') });
             if (this.detailEl) this.detailEl.empty();
             this.selected = null;
             return;
@@ -72,7 +84,7 @@ export class PendingBodiesModal extends Modal {
             this.selected = this.items[0];
         }
         for (const item of this.items) {
-            const row = this.listEl.createDiv({ cls: 'nw-pending-bodies-item' });
+            const row = listEl.createDiv({ cls: 'nw-pending-bodies-item' });
             row.dataset.path = item.path;
             row.tabIndex = 0;
             row.setAttribute('role', 'button');
@@ -134,7 +146,8 @@ export class PendingBodiesModal extends Modal {
 
     /** 采用/弃用当前项 */
     private async resolve(action: 'adopt' | 'discard'): Promise<void> {
-        if (!this.selected) return;
+        if (this.resolving || !this.selected) return;
+        this.resolving = true;
         const item = this.selected;
         try {
             if (action === 'adopt') {
@@ -149,6 +162,8 @@ export class PendingBodiesModal extends Modal {
         } catch (e) {
             const message = e instanceof Error ? e.message : String(e);
             showErrorNotice(t('pendingBodies.failed', { error: message }));
+        } finally {
+            this.resolving = false;
         }
     }
 }

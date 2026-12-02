@@ -31,6 +31,8 @@ export class AssetRegistryModal extends Modal {
     private readonly project: string;
     private bodyEl: HTMLElement | null = null;
     private loading = false;
+    /** 加载代际：关闭后迟到结果丢弃，避免写入已分离的 DOM */
+    private loadSeq = 0;
 
     /**
      * @param app - Obsidian 应用实例
@@ -55,15 +57,20 @@ export class AssetRegistryModal extends Modal {
 
     /** 关闭时清空。 */
     onClose(): void {
+        this.loadSeq += 1;
+        this.bodyEl = null;
+        this.loading = false;
         this.contentEl.empty();
     }
 
     private async load(): Promise<void> {
-        if (!this.bodyEl || this.loading) return;
+        const bodyEl = this.bodyEl;
+        if (!bodyEl || this.loading) return;
+        const seq = ++this.loadSeq;
         this.loading = true;
-        this.bodyEl.empty();
+        bodyEl.empty();
         if (!this.project) {
-            this.bodyEl.appendChild(createEmptyState({
+            bodyEl.appendChild(createEmptyState({
                 icon: 'data',
                 title: t('emptyState.noProject.title'),
                 description: t('emptyState.noProject.assetDesc'),
@@ -71,22 +78,24 @@ export class AssetRegistryModal extends Modal {
             this.loading = false;
             return;
         }
-        const loading = this.bodyEl.createDiv({ cls: 'nw-unit-loading', text: '正在收集资产…' });
+        const loading = bodyEl.createDiv({ cls: 'nw-unit-loading', text: '正在收集资产…' });
         try {
             const report = await collectAssetRegistry(this.app, this.project, {
                 promptManager: this.plugin.promptManager ?? null,
                 knowledgeBaseManager: this.plugin.knowledgeBaseManager ?? null,
                 fingerprintLibrary: StyleFingerprintLibrary.get(this.app, this.project),
             });
+            if (seq !== this.loadSeq || bodyEl !== this.bodyEl) return;
             loading.remove();
             this.render(report);
         } catch (error) {
+            if (seq !== this.loadSeq || bodyEl !== this.bodyEl) return;
             loading.remove();
-            const box = this.bodyEl.createDiv({ cls: 'nw-flow-error' });
+            const box = bodyEl.createDiv({ cls: 'nw-flow-error' });
             box.createDiv({ cls: 'nw-flow-error-title', text: '资产收集失败' });
             box.createDiv({ cls: 'nw-flow-error-detail', text: error instanceof Error ? error.message : String(error) });
         } finally {
-            this.loading = false;
+            if (seq === this.loadSeq) this.loading = false;
         }
     }
 

@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-02T07:04:44.745Z",
+  "updatedAt": "2026-12-02T07:13:51.633Z",
   "threshold": 200,
-  "note": "backup-center-modal 增加关闭竞态与回滚防重测试（4.98.0 后修复）",
+  "note": "volume-intro-modal 增加跨项目保存竞态测试（3 条）",
   "files": [
     "ui/add-fanfic-setting-modal.ts",
     "ui/agent-workbench-view.ts",
@@ -66,7 +66,6 @@
     "ui/template-manager.ts",
     "ui/unified-entity-generate-modal.ts",
     "ui/unified-entity-manager-modal.ts",
-    "ui/volume-intro-modal.ts",
     "ui/welcome-modal.ts",
     "ui/writing-style-modal.ts"
   ],
@@ -133,7 +132,6 @@
     "ui/template-manager.ts": 721,
     "ui/unified-entity-generate-modal.ts": 917,
     "ui/unified-entity-manager-modal.ts": 755,
-    "ui/volume-intro-modal.ts": 478,
     "ui/welcome-modal.ts": 232,
     "ui/writing-style-modal.ts": 597
   }

@@ -11,7 +11,7 @@
 | `shared/` | 298 | 60337 | 2543 | 1935 | 76% |
 | `core/` | 7 | 3535 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 319 | 118530 | 1219 | 964 | 79% |
+| `ui/` | 319 | 118611 | 1219 | 964 | 79% |
 
 ## 文件清单
 
@@ -782,7 +782,7 @@
 | `ui/agent-workbench/stage-panel.ts` | 140 | 6 | 6 |
 | `ui/ai-builder-modal.ts` | 1164 | 1 | 1 |
 | `ui/appearance-settings.ts` | 605 | 3 | 3 |
-| `ui/asset-registry-modal.ts` | 154 | 1 | 1 |
+| `ui/asset-registry-modal.ts` | 163 | 1 | 1 |
 | `ui/backup-center-modal.ts` | 269 | 1 | 1 |
 | `ui/backup-yuan-modal.ts` | 134 | 1 | 1 |
 | `ui/batch-create-modal.ts` | 553 | 1 | 1 |
@@ -969,7 +969,7 @@
 | `ui/outline-expand-modal.ts` | 998 | 2 | 1 |
 | `ui/panel-resizer.ts` | 268 | 4 | 3 |
 | `ui/password-modal.ts` | 152 | 1 | 1 |
-| `ui/pending-bodies-modal.ts` | 155 | 1 | 1 |
+| `ui/pending-bodies-modal.ts` | 170 | 1 | 1 |
 | `ui/pet-image-settings.ts` | 472 | 3 | 3 |
 | `ui/plan-book-modal.ts` | 621 | 1 | 1 |
 | `ui/planning/canvas-link.ts` | 108 | 3 | 2 |
@@ -1083,12 +1083,12 @@
 | `ui/views/memory-graph-view.ts` | 306 | 3 | 2 |
 | `ui/views/planning-canvas-view.ts` | 1017 | 4 | 3 |
 | `ui/views/writing-fingerprint-view.ts` | 2015 | 3 | 3 |
-| `ui/volume-intro-modal.ts` | 478 | 1 | 1 |
+| `ui/volume-intro-modal.ts` | 523 | 1 | 1 |
 | `ui/welcome-modal.ts` | 232 | 1 | 1 |
 | `ui/wizard-checker.ts` | 598 | 3 | 2 |
 | `ui/workspace-manager.ts` | 139 | 2 | 2 |
 | `ui/world-map-layout.ts` | 191 | 6 | 1 |
-| `ui/world-map-modal.ts` | 750 | 1 | 1 |
+| `ui/world-map-modal.ts` | 762 | 1 | 1 |
 | `ui/writing-pet.ts` | 712 | 10 | 8 |
 | `ui/writing-stats-modal.ts` | 255 | 1 | 1 |
 | `ui/writing-stats-settings.ts` | 74 | 1 | 1 |

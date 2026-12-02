@@ -151,3 +151,13 @@ INDEX 旧登记的代码入口是 `ui/full-writer-view.ts`，但实际有两个�
 备份中心的回滚/版本历史另加 `actionBusy` 防重入，避免双击弹两个确认框或两个历史弹窗。
 回归用例：`tests/unit/ui/project-health-modal.test.ts` 与
 `tests/unit/ui/backup-center-modal-lifecycle.test.ts`。
+
+同口径扩展（2026-12-02）：
+- `ui/asset-registry-modal.ts`：`loadSeq` + 局部 `bodyEl` 身份校验，关闭后迟到报告不再渲染。
+- `ui/world-map-modal.ts`：`loadSeq` 覆盖大纲同步、节点构建与账本读取三个 await；关闭时清空
+  `bodyEl/viewEl/detailEl`。
+- `ui/pending-bodies-modal.ts`：`loadSeq` 丢弃关闭后的扫描结果；`resolving` 防重入，双击采用只写一次。
+- `ui/volume-intro-modal.ts`：`projectEpoch` 同时保护加载、保存、采用与版本行删除；切项目后旧续体
+  不覆盖新项目快照，也不在新项目上重载/重绘。
+- 回归用例：`tests/unit/ui/asset-registry-modal.test.ts`、`tests/unit/ui/world-map-modal.test.ts`、
+  `tests/unit/ui/pending-bodies-modal-lifecycle.test.ts`、`tests/unit/ui/volume-intro-project-race.test.ts`。

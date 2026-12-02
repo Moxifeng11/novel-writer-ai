@@ -452,6 +452,22 @@ describe('WorldMapModal 基础契约', () => {
         await vi.waitFor(() => expect(asFake(modal.contentEl).allText()).toContain(t('worldMap.noLocations')));
     });
 
+    it('关闭后迟到的加载结果不再写入内容', async () => {
+        let releaseSync!: () => void;
+        const syncGate = new Promise<undefined>((resolve) => { releaseSync = () => resolve(undefined); });
+        mocks.sync.mockImplementationOnce(() => syncGate);
+        const { app } = makeApp([]);
+        const modal = new WorldMapModal(app, makePlugin(false) as never, PROJECT);
+        (modal as unknown as { app: App }).app = app;
+        modal.onOpen();
+        const root = asFake(modal.contentEl);
+        modal.onClose();
+        releaseSync();
+        await syncGate;
+        await Promise.resolve();
+        expect(root.children).toHaveLength(0);
+    });
+
     it('关闭时清空内容', async () => {
         const { app } = makeApp([]);
         const modal = new WorldMapModal(app, makePlugin(true) as never, PROJECT);

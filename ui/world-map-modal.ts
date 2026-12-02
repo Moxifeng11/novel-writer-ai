@@ -71,6 +71,8 @@ export class WorldMapModal extends Modal {
     private selectedName = '';
     private layoutMode: LayoutMode = 'tree';
     private zoom = 1;
+    /** 加载代际：关闭后迟到结果丢弃，避免写入已分离的 DOM */
+    private loadSeq = 0;
     /** 网络图节点拖动偏移（布局坐标系；切换布局/缩放时保留） */
     private networkOffsets = new Map<string, { x: number; y: number }>();
 
@@ -102,14 +104,20 @@ export class WorldMapModal extends Modal {
 
     /** 关闭时清空。 */
     onClose(): void {
+        this.loadSeq += 1;
+        this.bodyEl = null;
+        this.viewEl = null;
+        this.detailEl = null;
         this.contentEl.empty();
     }
 
     /** 加载：先同步大纲计划到访，再建树/读账本/渲染。 */
     private async load(): Promise<void> {
-        if (!this.bodyEl) return;
-        this.bodyEl.empty();
-        this.bodyEl.createEl('p', { cls: 'nw-world-map-empty', text: t('worldMap.syncing') });
+        const bodyEl = this.bodyEl;
+        if (!bodyEl) return;
+        const seq = ++this.loadSeq;
+        bodyEl.empty();
+        bodyEl.createEl('p', { cls: 'nw-world-map-empty', text: t('worldMap.syncing') });
         const fs = new ObsidianFileSystem(this.app);
         if (!isReadOnlyBlocked(this.plugin.settings, 'write-setting')) {
             try {
@@ -118,16 +126,20 @@ export class WorldMapModal extends Modal {
                 log.warn('[WorldMap] failed to sync outline planned visits:', e instanceof Error ? e.message : String(e));
             }
         }
-        this.bodyEl.empty();
+        if (seq !== this.loadSeq || bodyEl !== this.bodyEl) return;
+        bodyEl.empty();
         const files = listEntityFiles(this.app, this.project, 'locations');
         if (files.length === 0) {
-            this.bodyEl.createEl('p', { cls: 'nw-world-map-empty', text: t('worldMap.noLocations') });
-            const generate = this.bodyEl.createEl('button', { cls: 'nw-btn nw-btn-primary', text: t('worldMap.generate') });
+            bodyEl.createEl('p', { cls: 'nw-world-map-empty', text: t('worldMap.noLocations') });
+            const generate = bodyEl.createEl('button', { cls: 'nw-btn nw-btn-primary', text: t('worldMap.generate') });
             generate.addEventListener('click', () => this.openGenerator());
             return;
         }
-        this.nodes = await this.buildNodes(files);
-        this.applyVisits(this.nodes, await this.readLedger(fs));
+        const nodes = await this.buildNodes(files);
+        const ledger = await this.readLedger(fs);
+        if (seq !== this.loadSeq || bodyEl !== this.bodyEl) return;
+        this.nodes = nodes;
+        this.applyVisits(this.nodes, ledger);
         this.renderShell();
     }
 

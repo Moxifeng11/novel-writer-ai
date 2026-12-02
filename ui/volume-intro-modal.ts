@@ -40,6 +40,8 @@ export class VolumeIntroModal extends Modal {
     private generating = false;
     /** 项目切换代次：生成期间切项目，旧结果必须丢弃 */
     private generationSeq = 0;
+    /** 项目切换代次：保存期间切项目，旧项目的续体不得写入新项目 */
+    private projectEpoch = 0;
     private draftDirty = false;
     private draftTimer: number | null = null;
 
@@ -134,31 +136,48 @@ export class VolumeIntroModal extends Modal {
                 void this.render();
             };
             const adopt = row.createEl('button', { text: '采用', cls: 'nw-btn nw-btn-secondary' });
-            adopt.onclick = async () => {
-                try {
-                    await this.store.setActive(this.currentProject, version.id);
-                    this.snapshot = await this.store.load(this.currentProject);
-                    new Notice(`✅ 已采用 ${version.id}`, 4000);
-                    void this.render();
-                } catch (e) {
-                    showError(`采用失败：${e instanceof Error ? e.message : String(e)}`);
-                }
-            };
+            adopt.onclick = () => void this.adoptVersion(version.id);
             const del = row.createEl('button', { text: '删除', cls: 'nw-btn nw-btn-danger' });
-            del.onclick = async () => {
-                const confirmed = await OperationConfirmModal.confirm(this.app, {
-                    title: t('common.confirmTexts.deleteVolumeVersion.title', { id: version.id }),
-                    description: t('common.confirmTexts.deleteVolumeVersion.desc'),
-                    warning: t('common.confirmTexts.deleteVolumeVersion.warning'),
-                    confirmText: t('common.confirm'),
-                    cancelText: t('common.cancel'),
-                });
-                if (!confirmed) return;
-                await this.store.deleteVersion(this.currentProject, version.id);
-                this.snapshot = await this.store.load(this.currentProject);
-                void this.render();
-            };
+            del.onclick = () => void this.deleteVersion(version.id);
         }
+    }
+
+    /** 采用指定版本；确认/写入期间切项目则丢弃续体，避免把旧项目快照写进新项目 */
+    private async adoptVersion(versionId: string): Promise<void> {
+        const project = this.currentProject;
+        const epoch = this.projectEpoch;
+        try {
+            await this.store.setActive(project, versionId);
+            if (!this.isProjectCurrent(project, epoch)) return;
+            const snapshot = await this.store.load(project);
+            if (!this.isProjectCurrent(project, epoch)) return;
+            this.snapshot = snapshot;
+            new Notice(`✅ 已采用 ${versionId}`, 4000);
+            void this.render();
+        } catch (e) {
+            if (!this.isProjectCurrent(project, epoch)) return;
+            showError(`采用失败：${e instanceof Error ? e.message : String(e)}`);
+        }
+    }
+
+    /** 删除指定版本；确认框/删除期间切项目则不在新项目上重载或重绘 */
+    private async deleteVersion(versionId: string): Promise<void> {
+        const project = this.currentProject;
+        const epoch = this.projectEpoch;
+        const confirmed = await OperationConfirmModal.confirm(this.app, {
+            title: t('common.confirmTexts.deleteVolumeVersion.title', { id: versionId }),
+            description: t('common.confirmTexts.deleteVolumeVersion.desc'),
+            warning: t('common.confirmTexts.deleteVolumeVersion.warning'),
+            confirmText: t('common.confirm'),
+            cancelText: t('common.cancel'),
+        });
+        if (!confirmed || !this.isProjectCurrent(project, epoch)) return;
+        await this.store.deleteVersion(project, versionId);
+        if (!this.isProjectCurrent(project, epoch)) return;
+        const snapshot = await this.store.load(project);
+        if (!this.isProjectCurrent(project, epoch)) return;
+        this.snapshot = snapshot;
+        void this.render();
     }
 
     private renderEditor(container: HTMLElement): void {
@@ -199,6 +218,7 @@ export class VolumeIntroModal extends Modal {
 
     private async switchProject(project: string): Promise<void> {
         this.generationSeq++;
+        this.projectEpoch++;
         await this.flushDraft();
         this.currentProject = project;
         this.snapshot = null;
@@ -209,25 +229,31 @@ export class VolumeIntroModal extends Modal {
     }
 
     private async loadProject(): Promise<void> {
+        const project = this.currentProject;
+        const epoch = this.projectEpoch;
         try {
-            this.snapshot = await this.store.load(this.currentProject);
-            const active = this.snapshot.versions.find(v => v.id === this.snapshot?.index.activeId);
-            const draft = this.snapshot.draft;
+            const snapshot = await this.store.load(project);
+            // 加载期间切了项目：旧项目快照不得覆盖新项目的编辑器状态
+            if (!this.isProjectCurrent(project, epoch)) return;
+            this.snapshot = snapshot;
+            const active = snapshot.versions.find(v => v.id === snapshot.index.activeId);
+            const draft = snapshot.draft;
             if (draft.trim()) {
                 this.editorText = draft;
                 this.draftDirty = false;
             } else if (this.selectedVersionId) {
-                this.editorText = this.snapshot.versions.find(v => v.id === this.selectedVersionId)?.text || '';
+                this.editorText = snapshot.versions.find(v => v.id === this.selectedVersionId)?.text || '';
             } else if (active) {
                 this.selectedVersionId = active.id;
                 this.editorText = active.text;
-            } else if (this.snapshot.versions[0]) {
-                this.selectedVersionId = this.snapshot.versions[0].id;
-                this.editorText = this.snapshot.versions[0].text;
+            } else if (snapshot.versions[0]) {
+                this.selectedVersionId = snapshot.versions[0].id;
+                this.editorText = snapshot.versions[0].text;
             } else {
                 this.editorText = '';
             }
         } catch (e) {
+            if (!this.isProjectCurrent(project, epoch)) return;
             log.warn('[VolumeIntroModal] 加载项目简介失败:', e);
             this.snapshot = { index: { version: 1, activeId: '', items: [] }, versions: [], draft: '' };
         }
@@ -326,6 +352,8 @@ export class VolumeIntroModal extends Modal {
             showError('简介内容为空');
             return;
         }
+        const project = this.currentProject;
+        const epoch = this.projectEpoch;
         const variant: SynopsisVariant = {
             style: this.selectedStyle,
             title: `${styleLabel(this.selectedStyle)}版`,
@@ -333,11 +361,14 @@ export class VolumeIntroModal extends Modal {
             wordCount: text.replace(/\s/g, '').length,
         };
         try {
-            const meta = await this.store.saveVariant(this.currentProject, variant);
-            this.snapshot = await this.store.load(this.currentProject);
+            const meta = await this.store.saveVariant(project, variant);
+            if (!this.isProjectCurrent(project, epoch)) return;
+            this.snapshot = await this.store.load(project);
+            if (!this.isProjectCurrent(project, epoch)) return;
             this.selectedVersionId = meta.id;
             this.draftDirty = false;
-            await this.store.saveDraft(this.currentProject, text);
+            await this.store.saveDraft(project, text);
+            if (!this.isProjectCurrent(project, epoch)) return;
             new Notice(`✅ 已保存新版本 ${meta.id}`, 4000);
             await this.render();
         } catch (e) {
@@ -347,9 +378,14 @@ export class VolumeIntroModal extends Modal {
 
     private async saveChanges(): Promise<void> {
         if (!this.selectedVersionId) return;
+        const project = this.currentProject;
+        const epoch = this.projectEpoch;
+        const text = this.editorText;
         try {
-            await this.store.updateVariantText(this.currentProject, this.selectedVersionId, this.editorText);
-            this.snapshot = await this.store.load(this.currentProject);
+            await this.store.updateVariantText(project, this.selectedVersionId, text);
+            if (!this.isProjectCurrent(project, epoch)) return;
+            this.snapshot = await this.store.load(project);
+            if (!this.isProjectCurrent(project, epoch)) return;
             this.draftDirty = false;
             new Notice('✅ 当前版本已更新', 4000);
             await this.render();
@@ -360,14 +396,23 @@ export class VolumeIntroModal extends Modal {
 
     private async adoptSelected(): Promise<void> {
         if (!this.selectedVersionId) return;
+        const project = this.currentProject;
+        const epoch = this.projectEpoch;
         try {
-            await this.store.setActive(this.currentProject, this.selectedVersionId);
-            this.snapshot = await this.store.load(this.currentProject);
+            await this.store.setActive(project, this.selectedVersionId);
+            if (!this.isProjectCurrent(project, epoch)) return;
+            this.snapshot = await this.store.load(project);
+            if (!this.isProjectCurrent(project, epoch)) return;
             new Notice('✅ 已设为当前采用版本', 4000);
             await this.render();
         } catch (e) {
             showError(`采用失败：${e instanceof Error ? e.message : String(e)}`);
         }
+    }
+
+    /** 保存续体是否仍属于发起时的项目（项目切换后一律丢弃） */
+    private isProjectCurrent(project: string, epoch: number): boolean {
+        return this.currentProject === project && this.projectEpoch === epoch;
     }
 
     private scheduleDraftSave(): void {
