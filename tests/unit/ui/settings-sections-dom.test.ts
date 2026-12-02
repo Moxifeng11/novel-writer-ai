@@ -25,8 +25,10 @@ import {
 import { KnowledgeSection } from '../../../ui/settings/knowledge-section';
 import { DeconstructionSection } from '../../../ui/settings/deconstruction-section';
 import { dimensionLabel } from '../../../shared/deconstruction-settings';
-import { setLocale } from '../../../i18n';
+import { setLocale, t } from '../../../i18n';
 import type { SettingsSectionHost } from '../../../ui/settings/section-base';
+import { Setting } from 'obsidian';
+import type { ToggleComponent } from 'obsidian';
 
 /** 桩宿主：plugin 只带分区真正读取的最小字段 */
 function makeHost(overrides: {
@@ -172,6 +174,43 @@ describe('WritingSection（写作配置五组）', () => {
         expect(text).toContain('默认字数');
         expect(text).toContain('正文形态');
         expect(text).toContain('自然段模式');
+    });
+
+    it('两个正文提示词实验开关写回设置并持久化', async () => {
+        setLocale('zh-CN');
+        const handlers = new Map<string, (value: boolean) => Promise<void>>();
+        const spy = vi.spyOn(Setting.prototype, 'addToggle').mockImplementation(function (
+            this: Setting,
+            cb?: (component: ToggleComponent) => unknown,
+        ) {
+            const label = this.nameEl.textContent ?? '';
+            const component = {
+                setValue() { return component; },
+                onChange(handler: (value: boolean) => Promise<void>) {
+                    handlers.set(label, handler);
+                    return component;
+                },
+            } as unknown as ToggleComponent;
+            cb?.(component);
+            return this;
+        });
+        try {
+            const saveSettings = vi.fn(async () => {});
+            const host = makeHost({ pluginExtra: { saveSettings } });
+            render(new WritingSection(host), host);
+
+            const pending = handlers.get(t('settings.writing.pendingItemsSystemName'));
+            const tail = handlers.get(t('settings.writing.tailL0ConfirmationName'));
+            expect(pending).toBeTypeOf('function');
+            expect(tail).toBeTypeOf('function');
+            await pending!(true);
+            await tail!(true);
+            expect(host.plugin.settings.bodyPendingItemsSystemSection).toBe(true);
+            expect(host.plugin.settings.bodyTailL0Confirmation).toBe(true);
+            expect(saveSettings).toHaveBeenCalledTimes(2);
+        } finally {
+            spy.mockRestore();
+        }
     });
 });
 

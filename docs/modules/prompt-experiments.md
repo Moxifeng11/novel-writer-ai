@@ -45,7 +45,7 @@
 | --- | --- | --- | --- |
 | 2026-12-02 | 聚焦单测 | 2 文件 8 条通过 | `npx vitest run tests/unit/shared/prompt-experiments.test.ts tests/unit/core/settings-version-defaults.test.ts` |
 | 2026-12-02 | 类型与文案 | typecheck EXIT 0；check:i18n EXIT 0（zh/en 各 6735 条） | 本仓命令输出 |
-| 2026-12-02 | 全量门禁 | EXIT 0；1115 测试文件 / 11334 通过 + 3 skipped（11337）；lint 0 error | `npm run preflight` |
+| 2026-12-02 | 全量门禁 | EXIT 0；1115 测试文件 / 11335 通过 + 3 skipped（11338）；lint 0 error | `npm run preflight` |
 
 ## 6. 测试清单
 
