@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-12-02T08:53:45.484Z",
-  "gitHead": "8d98d59b9522ba704da428ce759d4cf3e1a6844d",
+  "generatedAt": "2026-12-02T10:19:17.011Z",
+  "gitHead": "c41f9e4adf775f1aa7b559986199a447dc6864e7",
   "nodeVersion": "v24.16.0",
-  "note": "云笔三项增强：新增任务温度/上下文档本/协议行测试，ui 28.80→28.82，ui/views 43.26 持平；无下调",
+  "note": "正文提示词实验：新增设置开关测试，ui 28.82→28.83，ui/views 43.26 持平；无下调",
   "dirs": {
     "ui": {
       "files": 318,
       "lines": {
-        "total": 47492,
-        "covered": 13689,
-        "pct": 28.82
+        "total": 47502,
+        "covered": 13697,
+        "pct": 28.83
       },
       "statements": {
-        "total": 52309,
-        "covered": 14848,
-        "pct": 28.39
+        "total": 52319,
+        "covered": 14856,
+        "pct": 28.4
       },
       "branches": {
         "total": 25649,
@@ -22,9 +22,9 @@
         "pct": 28.1
       },
       "functions": {
-        "total": 8585,
-        "covered": 2238,
-        "pct": 26.07
+        "total": 8589,
+        "covered": 2242,
+        "pct": 26.1
       }
     },
     "ui/views": {
