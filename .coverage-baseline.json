@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-12-02T08:06:00.567Z",
-  "gitHead": "662f29be18eb6cbda2386f858126dd1d8907db0c",
+  "generatedAt": "2026-12-02T08:53:45.484Z",
+  "gitHead": "8d98d59b9522ba704da428ce759d4cf3e1a6844d",
   "nodeVersion": "v24.16.0",
-  "note": "完成剩余 P2 视图生命周期与备份展开：ui 28.01→28.80，ui/views 42.85→43.26；无下调",
+  "note": "云笔三项增强：新增任务温度/上下文档本/协议行测试，ui 28.80→28.82，ui/views 43.26 持平；无下调",
   "dirs": {
     "ui": {
       "files": 318,
       "lines": {
-        "total": 47421,
-        "covered": 13655,
-        "pct": 28.8
+        "total": 47492,
+        "covered": 13689,
+        "pct": 28.82
       },
       "statements": {
-        "total": 52233,
-        "covered": 14813,
-        "pct": 28.36
+        "total": 52309,
+        "covered": 14848,
+        "pct": 28.39
       },
       "branches": {
-        "total": 25615,
-        "covered": 7204,
-        "pct": 28.12
+        "total": 25649,
+        "covered": 7207,
+        "pct": 28.1
       },
       "functions": {
-        "total": 8577,
-        "covered": 2234,
-        "pct": 26.05
+        "total": 8585,
+        "covered": 2238,
+        "pct": 26.07
       }
     },
     "ui/views": {
