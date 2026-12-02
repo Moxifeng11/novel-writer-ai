@@ -99,5 +99,5 @@ runTask（每个任务）:
   → `materializeSamples` 每条 embed 前检查 abort；取消后不再继续后续计费。
 - **大书召回自适应**：`adaptiveOriginalChunkLimit` 按 100 万 / 300 万字分档返回 120 / 300 / 500，
   显式 `maxChunks` 仍优先。
-- **验证**：`tests/e2e/dev-vault-deconstruction-cache.spec.ts` 在开发仓跑两遍同一本书：
+- **验证**（原 `tests/e2e/dev-vault-deconstruction-cache.spec.ts`，2026-12-02 随 dev vault 机制下线）：在开发仓跑两遍同一本书（历史记录）：
   第一遍生成风格指纹 → 删除报告 → 第二遍命中缓存 → 断言报告被重新写盘。

@@ -73,6 +73,6 @@
 - **已知坑（本轮新踩）**
   1. **DeferredView**：知识库视图可能以延迟视图恢复（`view.constructor.name === 't'`，只有 base 方法），截图脚本必须先 `await leaf.loadIfDeferred()`，仍不是真视图再 `setViewState({type:'novel-writer-knowledge-base', active:true})`；否则报 `kb view / renderer not ready`，且是间歇性的。
   2. **题材 id 要用真数据**：假 id 会让 `kb.getGenre` 返回 null，分类建议与次要题材渲染成空串，截图看起来「少了一块」。正确取法是 `view.kb.getGenresByCategory('male')` + `kb.getSubGenres(g1.id)`。
-  3. **dev vault 是真实目录**：`D:\nw-dev-vault\.obsidian\plugins\novel-writer-ai` 必须手工 `Copy-Item main.js,styles.css`；`scripts/dev-vault.mjs sync` 指向的是 `C:\Users\admin\nw-dev-vault`。
+  产物即时生效：本仓就是写作 vault 的插件目录，`npm run build` 后重载插件即可，不需要任何拷贝或同步（dev vault 机制已于 2026-12-02 下线）。
   4. **CRLF**：本仓 TS/CSS 多为 CRLF，整段字符串替换前后要 normalize 再还原，否则断言失败或静默不匹配。
 - **脚本**（仓外临时，勿提交）：`D:\nw-tmp\snap-s.mjs`（4 场景，`--tag=before|after`）、`D:\nw-tmp\diff-s.mjs`、`D:\nw-tmp\crop-s.mjs`。

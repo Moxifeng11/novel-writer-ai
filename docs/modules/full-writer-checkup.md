@@ -80,6 +80,6 @@
 - **类名前缀已登记**：`fw-` = 全屏写作视图（视觉标准 §1.3 本轮新增），后续 `ui/full-writer/*` 的语义类统一用它，不要再造 `nw-checkup-*` 之类的无归属前缀。
 - **两条硬约束**：①空态/失败态只能清数值或改文案，**不许**用字面量 `style.setProperty`（`no-static-styles-assignment` 是 error 级），要归零就加修饰类；②渲染要能静默失败（try/catch + `// silent-ok`），体检条不能把写作视图带崩。
 - **门禁与基线**：`check:css` 现基线 bytes **790741** / uniqueClasses **4288**（note 记「+27 个 nw-fw-checkup-* 类」）；`check:bundle` 现基线 main.js **5632554** / styles.css **790741**（note 记「缺口 2：+6103B / +4285B」）。两个脚本都只认 `--note` 参数形式，positional 会被写成默认文案。
-- **实机验证脚本**：`D:\nw-tmp\verify-checkup.mjs`——临时写 `D:/nw-dev-vault/示例项目/03-大纲与章节/分卷大纲/第9卷_体检验证.md`（含 `主线：…` 与 `副线（师徒）：…`）并在 `finally` 删除；dev vault 的 `.obsidian/plugins/novel-writer-ai` 是**真实目录**，每轮验证前必须 `Copy-Item main.js,styles.css` 过去（`scripts/dev-vault.mjs sync` 指向 `C:\Users\admin\nw-dev-vault`，不是 D 盘这个）。
+- **实机验证脚本**：`D:\nw-tmp\verify-checkup.mjs`——临时写 `D:/nw-dev-vault/示例项目/03-大纲与章节/分卷大纲/第9卷_体检验证.md`（含 `主线：…` 与 `副线（师徒）：…`）并在 `finally` 删除。
 - **门禁三个坑**：①`check:view-tests` 只认行首静态 `import`；②`check-engines` 禁止再 `new EndingTractionEngine`（allowedInstances=1，走 `CoWriteFacade`）；③`no-static-styles-assignment` 禁止字面量 `style.setProperty`。
 - **驱动细节**：`plugin.openFullWriterView()` 后可能拿到 DeferredView，要 `await leaf.loadIfDeferred()` 再判断 `leaf.view.contextPanel`；`selectChapter(project, chapterName)` 是 private，运行时可直接调。

@@ -161,9 +161,7 @@ view-project-nosample（无样本 → 黄条 + 空态）、modal-detail、modal-
 
 - 视觉改动前先确认 `.nw-scope` 是否真的在祖先上：`EditFingerprintModal`/`ExtractFromChaptersModal` 在 `onOpen`
   里 `this.modalEl.addClass('nw-scope')`；`KnowledgeBookPickerModal` **故意没有**（见 §4）。
-- 截图校正必须用真实开发 vault（`D:\nw-dev-vault`）：先 `node scripts/dev-vault.mjs sync --vault=D:\nw-dev-vault`，
-  再 `node D:\nw-tmp\snap-l.mjs --tag=after`；打开视图要 `getLeaf('tab').setViewState`，
-  且先 detach 旧的功能叶子，否则会拿到 `width=0` 的隐藏叶子（`getScopeFingerprints is not a function`）。
+- 截图校正直接在写作 vault 做：本仓即插件目录，`npm run build` 后重载插件即生效（dev vault 机制已于 2026-12-02 下线）。
 - 造数据用 `D:\nw-tmp\seed-l.mjs`（3 枚全局 + 3 枚项目；含 V1 禁用与「无样本」两枚边界样本）。
 
 ## 8. 异步加载生命周期（2026-12-02）

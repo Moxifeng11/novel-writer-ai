@@ -79,6 +79,6 @@
   2. **两个变体别共用条件样式**：指纹变体的取消按钮恒 `background-primary`，知识库变体才按 `isRunning` 分档；统一判断会掉进 `05` 那种 1 处 style 差（PNG 3969 px）。
   3. **before 侧也要打钩子**：worktree checkout 的 HEAD 没有 `window.__nwRefill`，先在 worktree 的 `ui/refill-modal.ts` 末尾补 `// TEMP-SNAP-HOOK` 再 build；截完从主仓删除并重建（否则 `git grep TEMP-SNAP-HOOK` 会命中）。
   4. **`Modal.open()` 与 `contentEl` 时序**：脚本必须先 `m.open()` 再写 `m.dimensionStatus` / `isRunning` 等字段，最后手动 `m.render()`，否则 `onOpen` → `loadDimensionStatus` 会把字段覆盖回默认值。
-  5. **dev vault 是真实目录**：`D:\nw-dev-vault\.obsidian\plugins\novel-writer-ai` 必须手工 `Copy-Item main.js,styles.css`（`scripts/dev-vault.mjs sync` 指向的是 `C:\Users\admin\nw-dev-vault`）。
+  产物即时生效：本仓就是写作 vault 的插件目录，`npm run build` 后重载插件即可，不需要任何拷贝或同步（dev vault 机制已于 2026-12-02 下线）。
   6. **本文件是 LF 行尾**：整段字符串替换前先确认，避免把 CRLF 写回。
 - **脚本**（仓外临时，勿提交）：`D:\nw-tmp\snap-w.mjs`（6 场景，`--tag=before|after`）、`D:\nw-tmp\diff-w.mjs`（PNG + 35 键探针）。

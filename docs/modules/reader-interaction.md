@@ -68,7 +68,7 @@
 | 2026-12-01 | `npx vitest run tests/unit/shared/reader-interaction.test.ts tests/unit/services/reader-interaction-store.test.ts` | 12 条通过（切段/锚点/退化/报告/导出落盘） | vitest |
 | 2026-12-01 | `npm run typecheck` | EXIT 0 | tsc |
 | 2026-12-01 | `npm run preflight` | 见本轮收口结果 | preflight 日志 |
-| 2026-12-01 | 实机（P0–P3 验收 spec，dev vault） | 场景卡 🎯 建互动点（2→3 条）→ 读者预览点选项 → `05-读者互动/responses/第1章.json` 落盘、正文字节不变 | `P0P3_READER_RESPONSES [{"interactionId":"ri-choice","choice":"破门",...}]`，截图 `D:/nw-dev-vault/_verify/p0p3-1796137244960/D-reader-preview.png` |
+| 2026-12-01 | 实机（P0–P3 验收，开发库；spec 已下线） | 场景卡 🎯 建互动点（2→3 条）→ 读者预览点选项 → `05-读者互动/responses/第1章.json` 落盘、正文字节不变 | `P0P3_READER_RESPONSES [{"interactionId":"ri-choice","choice":"破门",...}]`，截图 `D:/nw-dev-vault/_verify/p0p3-1796137244960/D-reader-preview.png` |
 | 2026-12-01 | 实机（按段揭示 + 导出，dev vault） | 正文切 4 段、锚点在第 3 段（index 2）、选择卡片紧跟锚点段、评论点留末尾互动区且无缺失提示；导出报告 269 B 落 `05-读者互动/导出/第1章-互动结果.md`，正文零改动 | `P0P3_READER_LAYOUT {"paragraphs":4,"anchorIndex":2,"inlineCards":1,"cardRightAfterAnchor":true,"trailingCards":1,"anchorHints":0}`、`P0P3_READER_EXPORT`、1 passed 22.5s、截图 `_verify/p0p3-1796138154789/D-reader-preview-anchored.png` |
 | 2026-12-02 | `npx vitest run tests/unit/ui/reader-interaction-modal-race.test.ts tests/unit/ui/reader-preview-chapter-race.test.ts` | 5 条通过（双击保存只 upsert 一次、迟到列表不覆盖、双击选项只 recordResponse 一次、切章丢弃旧章结果、切章先清旧互动） | vitest |
 | 2026-12-02 | `npx tsc --noEmit -p tsconfig.json` | EXIT 0 | tsc |

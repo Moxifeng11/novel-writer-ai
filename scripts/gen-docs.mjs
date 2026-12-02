@@ -32,6 +32,7 @@ const SCRIPT_DESCRIPTIONS = {
     'build:release': '本地发布构建（preflight:release）',
     'preflight': '本地总门禁',
     'preflight:release': '发布前门禁：preflight + 覆盖率',
+    'probe:ui': '写作 vault 界面实测：打开弹窗量真实几何并断言（只读）',
     'dev': 'watch 构建',
     'build:styles': '拼接 styles-src → styles.css',
     'check:styles': '校验 styles.css 与 styles-src 一致',

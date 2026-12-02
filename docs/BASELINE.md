@@ -9,7 +9,7 @@
 - 工作目录：`.obsidian/plugins/novel-writer-ai`（**独立 git 仓**；vault 根是另一个仓，vault 的 `.gitignore` 忽略整个 `.obsidian/`）
 - 远端：`git@github.com:Moxifeng11/novel-writer-ai.git`
 - 运行平台：Obsidian 插件（桌面端 + 移动端；系统级文件保护仅桌面端）
-- 开发验证 vault：`D:\nw-dev-vault`（插件目录是真实目录，产物用 `node scripts/dev-vault.mjs sync` 从本仓同步，运行数据独立）
+- 界面验证 vault：`D:\小说工坊\小说工坊`（**本仓就装在这个写作 vault 内**，`npm run build` 产物直接生效，无需同步；此前的 `D:\nw-dev-vault` 独立开发库机制已于 2026-12-02 下线，见 `docs/dev-vault.md`）
 
 ## 2. 源码目录
 
@@ -45,13 +45,23 @@ npm run preflight:release  # 发布前（含覆盖率）
 npm run check:release -- --tag vX.Y.Z
 ```
 
-开发 vault 运行态验证：
+界面运行态验证（直接在写作 vault，本仓即插件目录）：
 
 ```bash
-node scripts/dev-vault.mjs status
-node scripts/dev-vault.mjs verify --vault=D:\nw-dev-vault
+npm run build
 obsidian plugin:reload id=novel-writer-ai
+obsidian eval code="app.plugins.plugins['novel-writer-ai'].manifest.version"
 obsidian dev:errors
 ```
 
+界面几何/截图实测（只读，自动关闭弹窗）：
+
+```bash
+npm run probe:ui -- --list                                    # 列出全部命令
+npm run probe:ui -- --command=novel-writer-create-project \
+  --expect="w=520" --expect="leftGap=rightGap"                # 宽度与居中断言
+```
+
 > 重载后以 `dev:errors` 为空、且新字段/命令存在为准；只看 manifest 版本可能是旧缓存。
+> `probe:ui` 输出真实 `getBoundingClientRect()` 几何（宽/高/左右间距/position/padding），
+> 比只看 CSS 规则可靠——2026-12-02 的侧抽屉弹窗问题就是 CSS 规则看着对、实际几何错。

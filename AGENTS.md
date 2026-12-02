@@ -25,13 +25,21 @@
 - **本仓是独立 git 仓**（remote `novel-writer-ai`），vault 的 `.gitignore` 忽略整个 `.obsidian/`，
   两边互不跟踪：在本仓 `git` / `npm` 命令都不需要 `cd`。
 - **日常开发不需要 vault**：`typecheck` / `lint` / `test` / `build` / `preflight` 全在本仓内完成。
-- **界面级验证用独立开发 vault**：`D:\nw-dev-vault`（其 `.obsidian/plugins/novel-writer-ai`
-  是 junction 指回本仓，构建产物即时生效）。见 `docs/dev-vault.md`。
-  - 检查：`node scripts/dev-vault.mjs status`
-  - 验证加载：`node scripts/dev-vault.mjs verify`
-- **不要再往写作 vault 塞测试数据**（示例项目、测试书、缓存、视觉基线中间产物一律放开发 vault）。
+- **界面级验证直接在写作 vault（`D:\小说工坊\小说工坊`）做**（2026-12-02 用户决定，废除此前的
+  `D:\nw-dev-vault` 独立开发库机制）：本仓就装在该 vault 的 `.obsidian/plugins/novel-writer-ai`，
+  `npm run build` 产物直接落在这里，Obsidian 重载插件即生效，**不需要任何同步步骤**。
+  - 开发库此前缺真实项目，实测几何/截图与用户实际使用场景不一致，结论不可信——这是废除原因。
+  - 界面验证允许在写作 vault 内建测试项目/测试书/缓存；截图与探针产物放 `tmp/` 或项目内临时目录，
+    用完清理，不入库。
+  - 需要新的验证/截图脚本时，**直接在本仓 `scripts/` 新建**（按真实使用场景写），
+    不要依赖已删除的 `scripts/dev-vault.mjs`。
+  - 现成工具：`npm run probe:ui -- --list` 列命令；`npm run probe:ui -- --command=<命令ID> --expect="w=520" --expect="leftGap=rightGap"`
+    打开弹窗、量真实几何、断言后自动关闭（只读，不写数据）。
 - **`obsidian eval` 的路径口径不受工作区 cwd 影响**：它运行在 vault 内，
   读脚本仍用 vault 相对路径，如 `.obsidian/plugins/novel-writer-ai/scripts/xxx.js`。
+- **截图/界面实测要落到真实使用场景**：在写作 vault 里用真实项目（或真实项目等价的数据）验证，
+  不要用空库/占位项目得出「看起来没问题」的结论；测量优先取 `getBoundingClientRect()` 等实际几何，
+  而不是只看 CSS 规则推断。
 - 提交前跑 `npm run preflight`（门禁清单以 `docs/STANDARD.md` §三 与 `package.json` 为准），视觉改动另跑 `node scripts/check-visual-diff.mjs`。
 - **开发规矩与验收标准唯一口径**：`docs/STANDARD.md`（元规则 / 规矩 R-ID / 三级 DoD / 门禁表 / 豁免机制）。与其冲突时按该文 §0.1 仲裁顺序处理；新增门禁不登记 §三 会被 `check:standard-map` 拦下。
 

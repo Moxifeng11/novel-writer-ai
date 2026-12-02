@@ -83,4 +83,4 @@
   3. **`attr: { style }` 也算内联样式**：`check:inline-styles` 把它计进 static；删掉这处后基线 526 → 525。
   4. **`style:` 字符串会假阳性**：本文件 `DIMENSION_DESC` 里有 `style: '分析文笔风格与语言特色'`，grep `style:` 会命中，实际是数据字段。
 - **仓外临时脚本（勿提交）**：`D:\nw-tmp\snap-y.mjs`（before/after 采集，`--tag=`，产物 `D:/nw-dev-vault/_visual-y/<tag>/{png,probes.json}`）、`D:\nw-tmp\diff-y.mjs`（PNG + 探针对比，ROOT=`D:/nw-dev-vault/_visual-y`）。before 侧走 `git worktree add D:/nw-tmp/before-y 7fe79291` + node_modules junction + `npm run build`。
-- **dev vault**：`D:\nw-dev-vault\.obsidian\plugins\novel-writer-ai` 是**真实目录**（不是 junction），每轮截图前手工 `Copy-Item main.js,styles.css` 过去。
+- **产物即时生效**：本仓就在写作 vault 内，`npm run build` 后重载插件即生效，无需拷贝或同步（dev vault 机制已于 2026-12-02 下线）。

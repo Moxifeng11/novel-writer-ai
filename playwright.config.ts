@@ -126,42 +126,6 @@ export default defineConfig({
       timeout: 55 * 60_000,
     },
 
-    /* 开发仓空章一键复核：默认 skip，需 E2E_DEV_VAULT_MOCK=<路径> 显式开启 */
-    {
-      name: 'dev-vault-placeholder',
-      testMatch: /dev-vault-placeholder-check\.spec\.ts/,
-      timeout: 240_000,
-      /* 同一文件的多个用例共享开发 vault 的 data.json，并行会互相覆盖 AI 端点 */
-      fullyParallel: false,
-    },
-
-    /* 开发仓拆解缓存命中复核：默认 skip，需 E2E_DEV_VAULT_MOCK=<路径> 显式开启 */
-    {
-      name: 'dev-vault-deconstruction',
-      testMatch: /dev-vault-deconstruction-cache\.spec\.ts/,
-      timeout: 300_000,
-      /* 共享开发 vault 的 data.json 与拆解缓存，禁止并行 */
-      fullyParallel: false,
-    },
-
-    /* P0–P3 实机验收：默认 skip，需 E2E_P0P3=1 且 E2E_DEV_VAULT=<路径> 显式开启 */
-    {
-      name: 'dev-vault-p0p3',
-      testMatch: /dev-vault-p0p3-acceptance\.spec\.ts/,
-      timeout: 600_000,
-      /* 单个用例串起四个界面，共用同一个开发 vault，禁止并行 */
-      fullyParallel: false,
-    },
-
-    /* 开发仓真实项目复核：默认 skip，需 E2E_DEV_VAULT=<路径> 显式开启 */
-    {
-      name: 'dev-vault-real',
-      testMatch: /dev-vault-real-project\.spec\.ts/,
-      timeout: 180_000,
-      /* 两个用例共享同一个开发 vault（data.json/面板尺寸），并行会互相覆盖设置 */
-      fullyParallel: false,
-    },
-
     /* 浏览器模拟链路已停用，保留 skip 的存量用例用于后续迁移 */
     {
       name: 'legacy-browser',

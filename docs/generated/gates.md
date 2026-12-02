@@ -76,6 +76,7 @@
 | `npm run lint` | ESLint（obsidianmd 推荐规则） |
 | `npm run preflight` | 本地总门禁 |
 | `npm run preflight:release` | 发布前门禁：preflight + 覆盖率 |
+| `npm run probe:ui` | 写作 vault 界面实测：打开弹窗量真实几何并断言（只读） |
 | `npm run program:render` | 渲染专项进度报告 |
 | `npm run release:notes` | — |
 | `npm run release:notes:apply` | — |

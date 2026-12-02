@@ -107,6 +107,6 @@
 ## 8. 交接备注
 
 - **改这个弹窗前先跑契约测试**：`npx vitest run tests/unit/ui/outline-expand-modal-contract.test.ts`；新增样式只进 `25-outline-expand.css`，不要回写 `nw-u-*`。
-- **截图复现**：`node D:\nw-tmp\snap-m.mjs --tag=before|after`（需先把构建产物拷进 `D:\nw-dev-vault\.obsidian\plugins\novel-writer-ai`，并在 vault 里信任仓库作者）。弹窗会开进残留的 about:blank 副窗，`executeCommand` 前必须先 `page.evaluate(() => { window.activeWindow = window; window.activeDocument = document; })`，否则 `.modal` 定位超时。
+- **截图复现**：`node D:\nw-tmp\snap-m.mjs --tag=before|after`。弹窗会开进残留的 about:blank 副窗，`executeCommand` 前必须先 `page.evaluate(() => { window.activeWindow = window; window.activeDocument = document; })`，否则 `.modal` 定位超时。
 - **对比工具**：`node D:\nw-tmp\diff-m.mjs`（纯 node 解 PNG + 探针对比，输出 `_visual-m\diff-report.json`）。
 - **写回已实现**（缺口 1，2026-11-18）：`onApply` 回调由入口提供，别再让弹窗自己碰编辑器。改这块先跑 `npx vitest run tests/unit/ui/outline-expand-apply-writeback.test.ts`，再跑一次实机脚本 `node D:\nw-tmp\verify-writeback.mjs`（前置：把 `main.js`/`styles.css`/`manifest.json` 拷进 `D:\nw-dev-vault\.obsidian\plugins\novel-writer-ai`）。

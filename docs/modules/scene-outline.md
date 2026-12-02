@@ -110,5 +110,5 @@
   2. **截图要先暴露类引用**：`SceneOutlineController` 不是单例也不是 `window` 上的东西，before/after 两轮构建都要临时插 `window.__nwSceneOutline = SceneOutlineController`（`// TEMP-SNAP-HOOK`），截完**必须删除并重建**，否则产物里带着调试钩子。
   3. **before 侧也要打同一个钩子**：worktree 里 checkout 的是 HEAD，没有钩子，脚本会报 `hook missing`；要先把同样的临时行补进 worktree 的源码再 build。
   4. **绕过读盘**：`render()` 会 `await this.loadScenes()` 读真实章节文件，截图前把 `ctl.loadScenes` 覆盖成空 async 函数，再设 `ctl.scenes`，否则渲染的是 dev vault 里的真实章节（空）。
-  5. **dev vault 是真实目录**：`D:\nw-dev-vault\.obsidian\plugins\novel-writer-ai` 必须手工 `Copy-Item main.js,styles.css`；`scripts/dev-vault.mjs sync` 指向的是 `C:\Users\admin\nw-dev-vault`。
+  5. **产物即时生效**：本仓就在写作 vault 内，`npm run build` 后重载插件即生效，无需拷贝或同步（dev vault 机制已于 2026-12-02 下线）。
 - **脚本**（仓外临时，勿提交）：`D:\nw-tmp\snap-t.mjs`（6 场景，`--tag=before|after`）、`D:\nw-tmp\diff-t.mjs`（PNG + 35 键探针对比）。

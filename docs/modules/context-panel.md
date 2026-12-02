@@ -94,7 +94,7 @@
 
 - **改样式只进** `styles-src/35-context-panel.css`，且必须带 `.novel-writer-fw-context-panel ` 前缀；不要往 `02-full-writer-view.css` / `10-entity-and-utilities.css` 里加 `nw-cp-*`。
 - **两条硬约束**：① 折叠卡片显隐必须用复合选择器 `.nw-cp-card-body.nw-cp-is-collapsed`；② 不要再用 `nw-u-*` 做状态（本文件已 0 处，门禁会拦）。
-- **截图复现**：`node D:\nw-tmp\snap-q.mjs --tag=before|after`。**坑**：开发 vault 目录 `D:\nw-dev-vault\.obsidian\plugins\novel-writer-ai` 是真实目录（不是 junction），只 `npm run build` 不生效——必须把 `main.js`/`styles.css` 拷进去（或跑 `dev-vault.mjs sync`，但那个脚本默认指向 `C:\Users\admin\nw-dev-vault`）；判断是否生效最快是查 DOM 里有没有 `nw-cp-*`。
+- **截图复现**：`node D:\nw-tmp\snap-q.mjs --tag=before|after`。**产物即时生效**：本仓即写作 vault 插件目录，`npm run build` 后重载插件即可（dev vault 机制已于 2026-12-02 下线）；判断是否生效最快是查 DOM 里有没有 `nw-cp-*`。
 - **before 产物怎么出**：不要 stash（build 会重写 tracked 的 `styles.css`，pop 必冲突）。用 `git worktree add D:\nw-tmp\before-q <commit>` + `mklink /J node_modules` 在 worktree 里 build，再拷产物进 vault。
 - **镜头细节**：面板要放进自建容器截图（`#nw-q-host`），直接截视图会带上右侧栏其他内容；`page.evaluate` 里的 `console.log` 只进浏览器控制台，调试值要放进 `return` 对象。
 - **对比工具**：`node D:\nw-tmp\diff-q.mjs`（纯 node 解 PNG + 逐元素探针对比，落 `diff-report.json`）；裁剪对比用 `node D:\nw-tmp\crop-q.mjs`（before|after|diff 三联）。

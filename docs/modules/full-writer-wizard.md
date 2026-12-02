@@ -77,5 +77,5 @@
 
 - 改渲染器文案/结构时注意：9 个方法签名一致，新增步骤要同步 `buildWizardSteps` 与
   `wizard-controller` 的分支。
-- 实机截图要在开发 vault（`D:\nw-dev-vault`）里做；向导读项目文件，先
+- 实机截图直接在写作 vault 里做；向导读项目文件，先
   `plugin.createExampleProjectNow()` 造「示例项目」。

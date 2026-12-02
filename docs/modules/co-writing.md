@@ -311,7 +311,7 @@
 | --- | --- | --- | --- |
 | 2026-12-01 | 定向 vitest | 控制面板 11 条、知识库视图 7 条、命令注册 10 条通过 | vitest |
 | 2026-12-01 | `npm run preflight` | 见本轮收口结果 | preflight 日志 |
-| 2026-12-01 | 实机（dev vault） | 协同写作打开后四个入口可用：状态条 `已起草`、更多工具 → 质量闭环弹窗（开/关）、场景卡 Tab 激活 + 场景条目可点、读者互动弹窗保存（3 条落盘）、知识库 → 语料命中区随页签切换刷新（停用条目不出现） | `tests/e2e/dev-vault-p0p3-acceptance.spec.ts` 1 passed 21.9s；截图 `D:/nw-dev-vault/_verify/p0p3-1796137244960/` 的 `B-co-writing.png`、`B-quality-loop.png`、`B-reader-interaction-modal.png`、`E-cowrite-corpus-hits.png` |
+| 2026-12-01 | 实机（dev vault） | 协同写作打开后四个入口可用：状态条 `已起草`、更多工具 → 质量闭环弹窗（开/关）、场景卡 Tab 激活 + 场景条目可点、读者互动弹窗保存（3 条落盘）、知识库 → 语料命中区随页签切换刷新（停用条目不出现） | （该 spec 已于 2026-12-02 随 dev vault 机制下线）实机随访 21.9s；截图 `D:/nw-dev-vault/_verify/p0p3-1796137244960/` 的 `B-co-writing.png`、`B-quality-loop.png`、`B-reader-interaction-modal.png`、`E-cowrite-corpus-hits.png` |
 
 ### 9.4 已知边界
 

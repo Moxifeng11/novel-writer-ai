@@ -77,6 +77,7 @@
     "check:support-qr": "node scripts/gen-support-qr.mjs --check",
     "check:test-standard": "node scripts/check-test-standard.mjs",
     "check:prod": "node scripts/prod-smoke.mjs",
+    "probe:ui": "node scripts/ui-probe.mjs",
     "check:func": "node scripts/func-probe.mjs",
     "check:decon": "node scripts/decon-probe.mjs",
     "check:command-handlers": "node scripts/check-command-handlers.mjs",

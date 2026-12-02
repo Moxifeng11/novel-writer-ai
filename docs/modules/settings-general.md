@@ -85,6 +85,6 @@
 
 - **像素脚本**：`D:\nw-tmp\snap-r.mjs`（`--tag=after|before`），依赖临时钩子：`services/performance-monitor.ts` 末尾的 `// TEMP-SNAP-HOOK`（把实例挂到 `window.__nwPerf`）。**已在本切片提交前删除**；要重跑得先加回钩子再 `npm run build`。
 - **对比脚本**：`D:\nw-tmp\diff-r.mjs`（`ROOT=D:/nw-dev-vault/_visual-r`）。注意它修的坑：探针字段是 `st`，不是 `s`；`diff-q.mjs` 因为读错字段，style 对比永远是 0。
-- **dev vault 产物同步必须手拷**：`D:\nw-dev-vault\.obsidian\plugins\novel-writer-ai` 是真实目录（不是 junction），`npm run build` 只写仓内产物；每次截图前 `Copy-Item main.js,styles.css` 过去，否则截图拿到的是旧代码。
+- **产物即时生效**：本仓就在写作 vault 内，`npm run build` 后重载插件即生效，无需拷贝或同步（dev vault 机制已于 2026-12-02 下线）。
 - **设置弹窗不在主 document**：`app.setting.open()` 的 `.modal-container` 数为 0，必须自建容器 + `settingsTab.containerEl = host` + `display()`；切 tab 前 `panelCache.clear()`，否则复用旧 DOM。
 - **报告弹窗定位**：`.modal-container` 里可能有残留的「信任仓库作者」弹窗，要用「含 `textarea` 的容器」筛，不能取第一个 `.modal`。

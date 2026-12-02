@@ -101,5 +101,5 @@
 - **模式**：`LONG_ONLY`（长篇专用）——`command-mode-rules.ts:47`；短篇/剧本项目会被 `isBlockedByMode` 拦并弹 8s Notice。
 - **基线数字**：`check:css` bytes **793,258** / uniqueClasses **4,303**（note 已记本轮 +2472 / +15 类）；`check:bundle` main.js **5,643,485** / styles.css **793,258**（note 记 +10931 / +2517）。两个脚本只认 `--note` 参数形式。
 - **构建行尾归一化**：`scripts/build-styles.mjs` 现会把源文件 `\r\n` 归一为 `\n` 再拼接。原因：Windows `core.autocrlf=true` 检出会让 13 份样式源带 CRLF，拼出的 styles.css 虚增 9064 字节并触发 `check:css` / `check:bundle` 假失败（本轮踩过一次，已修）。
-- **dev vault 同步**：`node scripts/dev-vault.mjs sync` 默认写 `%USERPROFILE%\nw-dev-vault`，**不是** `D:\nw-dev-vault`，必须 `--vault=D:/nw-dev-vault`。
+- **产物即时生效**：本仓就在写作 vault 内，`npm run build` 后重载插件即生效，无需同步步骤。
 - **实机脚本**：`D:\nw-tmp\probe-gap3.mjs`（功能主探针，含写入临时章 + 删除）、`D:\nw-tmp\probe-exp-precheck.mjs`（只看必改项 + 导出 Notice）、`D:\nw-tmp\probe-mount.mjs`（Modal 挂载排查，最小复现）。

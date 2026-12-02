@@ -94,4 +94,4 @@
   6. **探针必须兼容两侧**：after 才有 `--action` / `--idle` 类，before 侧一个都没有。探针要先 `report.interactive = rows.some(...)` 再决定选择器与要不要按键盘，否则 `locator('.nw-ks-legend-row--action')` 在 before 直接 30s 超时；点完没跳书架时也不能硬截 `.nw-kb-book-list-container`。
   7. **书架条目类名是 `nw-kb-book-card-title`**（`ui/views/kb-book-card.ts:68`），不是 `nw-kb-book-name`；书架计数条是 `.nw-kb-book-list-count`，文案「共 N 本书籍」。
 - **仓外临时脚本（勿提交）**：`D:\nw-tmp\snap-x.mjs`（before/after 采集，`--tag=`）、`D:\nw-tmp\diff-x.mjs`（PNG + 探针对比，ROOT=`D:/nw-dev-vault/_visual-x`）；功能缺口 ⑤ 另用 `D:\nw-tmp\probe-gap5.mjs`（真实 obsidian 进程 + CDP，播种 6 本书，输出 `_visual-gap5/<tag>/report.json` 与三张 PNG）与 `D:\nw-tmp\diff-gap5.mjs`（纯 node PNG 解码，ROOT=`D:/nw-dev-vault/_visual-gap5`）。before 侧产物副本放在 `D:\nw-tmp\gap5-before\`。before 侧要从 `6c5cc8c1` 的 worktree 构建并在源码末尾补 `// TEMP-SNAP-HOOK`（`window.__nwKbStats`），截完必须删钩子重建。
-- **dev vault**：`D:\nw-dev-vault\.obsidian\plugins\novel-writer-ai` 是**真实目录**（不是 junction），每轮截图前手工 `Copy-Item main.js,styles.css` 过去。
+- **产物即时生效**：本仓就在写作 vault 内，`npm run build` 后重载插件即生效，无需拷贝或同步。

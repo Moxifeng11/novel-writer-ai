@@ -204,18 +204,18 @@
 
 **为什么这轮没有 before/after 像素快照**
 
-当时开发 vault `D:\nw-dev-vault` 的插件目录还是**目录联接（junction）**指回源仓，
+当时开发库（已于 2026-12-02 下线的机制）的插件目录是**目录联接（junction）**指回源仓，
 `<vault>/.obsidian/plugins/novel-writer-ai/data.json` 就是源仓的 `data.json`——
 造样本书会写进真实数据文件；而且该 vault 内没有已拆解的书可供八个页签渲染。
 
 2026-11-17 已完成第 1 步（E-补-A）：插件目录改为**真实目录 + 产物同步**，
-`data.json` / `data/` / `.sessions/` 由开发 vault 独占，见 [dev-vault.md](../dev-vault.md)。
+开发库机制已于 2026-12-02 下线，界面验证直接在写作 vault 进行，见 [dev-vault.md](../dev-vault.md)（历史说明）。
 
 ### 3.8.1 像素快照补测（E-补-B，2026-11-17 完成）
 
 第 2 步也在 2026-11-17 补齐，R4（实现快照）从「声明级审计」升级为真实像素比对。
 
-**样本书**：开发 vault `D:\nw-dev-vault\写作知识库\将夜\`，取自 `指纹资料库\将夜.txt`（GB18030 原文 11.9MB → UTF-8），
+**样本书（历史记录）**：当时的开发库 `D:/nw-dev-vault/写作知识库/将夜/`，取自 `指纹资料库\将夜.txt`（GB18030 原文 11.9MB → UTF-8），
 走插件自身导入 + `deconstructionScheduler.rerunBook()` 本地拆解（`sampleMode=true` / `textSampleLimit=120000` /
 `vectorEnabled=false`，约 1.5 分钟），八份分析文件齐全（风格指纹.json、节奏分析.md、写作技巧.md 62KB、
 结构拆解.md 103KB、人设提取.md 1.09MB、伏笔库.md、商业价值.md、可读性分析.md），`breakdownStatus=completed`。

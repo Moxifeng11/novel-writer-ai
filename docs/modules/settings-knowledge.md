@@ -79,6 +79,6 @@
   1. **设置页 DOM 不在主 document 里**：`app.setting.open()` 的弹窗拿不到（`.modal-container` 为 0），截图必须自建 `vertical-tab-content nw-settings-root` 宿主，再 `plugin.settingsTab.containerEl = host; plugin.settingsTab.display();`。
   2. **每个场景前必须 `panelCache.clear()`**：设置分区有 DOM 缓存，不清的话第二次 `openTab('knowledge')` 复用旧 DOM，perf/空态场景会截出上一张图。
   3. **`activeDocument` / `activeWindow` 必须 `Object.defineProperty` 注入**（直接赋值读回 false），否则 `Modal` 挂到错误 document。
-  4. **dev vault 是真实目录**：`D:\nw-dev-vault\.obsidian\plugins\novel-writer-ai` 必须手工 `Copy-Item main.js,styles.css`；`scripts/dev-vault.mjs sync` 指向的是 `C:\Users\admin\nw-dev-vault`。
+  4. **产物即时生效**：本仓就在写作 vault 内，`npm run build` 后重载插件即生效，无需拷贝或同步（dev vault 机制已于 2026-12-02 下线）。
   5. **假依赖要注入**：分区自己从 `engineRegistry` 取 `knowledgeBaseManager/knowledgeTagManager`，截图前直接给 `sec.knowledgeBaseManager = { getAllBooks: async () => [], ... }` 等，否则会读 dev vault 的真实知识库（空）。
 - **脚本**（仓外临时，勿提交）：`D:\nw-tmp\snap-u.mjs`（7 场景，`--tag=before|after`，产物 `D:\nw-dev-vault\_visual-u\<tag>`）、`D:\nw-tmp\diff-u.mjs`（PNG + 35 键探针对比）。

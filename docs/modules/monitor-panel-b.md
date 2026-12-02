@@ -89,6 +89,6 @@ quality-summary/-nodata/-detail、eval-failure、eval-failure-detail。
 
 - 三条硬约束（详见 `docs/DEVELOPMENT.md`）：基线样本必须按章收敛（`normalizeChapterKey`）、
   项目名必须由 `setActiveProject` → `resolveProject()` 注入、`onClose` 必须「先冲刷 → 再 `dispose()` → 后 `super.onClose()`」。
-- 实机截图在开发 vault（`D:\nw-dev-vault`）进行；面板要用主区 tab 打开
+- 实机截图直接在写作 vault 进行；面板要用主区 tab 打开
   （`getLeaf('tab').setViewState({ type: 'nw-float-monitor-b' })`），临时 user-data-dir 下
   vault 的 `workspace.json` 可能恢复第二个面板，选择器要取 `[0]`。

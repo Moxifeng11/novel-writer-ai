@@ -52,7 +52,7 @@
 - 纯逻辑：`tests/unit/shared/prompt-experiments.test.ts`（关闭原样 / 非正文步骤不生效 / 待兑现过滤 / 无事项不插空块 / 重复应用不重复 / 知识注入后 L0 仍在最后）。
 - 默认值：`tests/unit/core/settings-version-defaults.test.ts` 断言两个字段默认 `false`。
 - 回归：`tests/unit/engine/step-runner-*.test.ts`、`tests/unit/ui/full-writer-*.test.ts`（prompt 预览/发送链路）。
-- 实机：开发 vault 打开一个测试项目 → 设置 → 写作，分别开/关两个开关 → 正文步骤预览，确认 system 头部/尾部区块出现且不重复；开启后执行一章，检查 debug 详情里的 `实验=` 归因。
+- 实机：在写作 vault 打开一个测试项目 → 设置 → 写作，分别开/关两个开关 → 正文步骤预览，确认 system 头部/尾部区块出现且不重复；开启后执行一章，检查 debug 详情里的 `实验=` 归因。
 
 ## 7. 剩余 backlog（P2/P3）
 

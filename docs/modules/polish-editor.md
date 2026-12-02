@@ -81,6 +81,6 @@
   2. **before 侧也要打钩子**：worktree checkout 出来的 HEAD 没有 `window.__nwPolish`，脚本会报 `hook missing`；先在 worktree 的 `ui/polish-editor.ts` 末尾补同一段 `// TEMP-SNAP-HOOK` 再 build，截完从主仓删除并重建。
   3. **像素验收要重采一次**：本轮第一次 after 采集在 `02/03/05/06` 出现 1~226 px 的 1px 边缘差异；重采后 8/8 为 0，且「同一构建两次采集」互差同样是 226 px —— 说明是新开 Obsidian 首轮启动状态影响了边缘合成像素，不是重构建引入的。**判定标准：重采后若归零即为噪声，若稳定复现才是真差异。**
   4. **小工具的参数别忘 Number**：`crop-v2.mjs` 一开始直接用 `process.argv` 字符串做下标运算（`'300' + 0`），生成的对比图全黑；坐标必须先 `+arg`。
-  5. **dev vault 是真实目录**：`D:\nw-dev-vault\.obsidian\plugins\novel-writer-ai` 必须手工 `Copy-Item main.js,styles.css`（`scripts/dev-vault.mjs sync` 指向的是 `C:\Users\admin\nw-dev-vault`）。
+  产物即时生效：本仓就是写作 vault 的插件目录，`npm run build` 后重载插件即可，不需要任何拷贝或同步（dev vault 机制已于 2026-12-02 下线）。
   6. **本文件是 LF 行尾**（与 Slice S/T 的 CRLF 文件不同）：整段字符串替换前先确认行尾，避免 normalize 后误把 CRLF 写回。
 - **脚本**（仓外临时，勿提交）：`D:\nw-tmp\snap-v.mjs`（8 场景，`--tag=before|after`）、`D:\nw-tmp\diff-v.mjs`（PNG + 35 键探针）、`D:\nw-tmp\diag-v.mjs`（0.01px 几何复核）、`D:\nw-tmp\crop-v2.mjs`（三联裁剪，参数：文件 x0 y0 x1 y1 缩放 输出）。

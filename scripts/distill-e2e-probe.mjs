@@ -22,7 +22,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 
-const VAULT = process.env.NW_DEV_VAULT || 'D:/nw-dev-vault';
+const FLAG_VAULT = (process.argv.find((a) => a.startsWith('--vault=')) || '').slice('--vault='.length);
+const VAULT = FLAG_VAULT || process.env.NW_DEV_VAULT || '';
+if (!VAULT) {
+    console.error('缺少目标 vault：用 --vault=<路径> 或 NW_DEV_VAULT 显式指定（会向该库写入测试侧车/摘要/步骤受管块）。');
+    console.error('例：node scripts/distill-e2e-probe.mjs --vault=D:/小说工坊/小说工坊');
+    process.exit(2);
+}
 const EXE = process.env.NW_OBSIDIAN || 'C:/Users/admin/AppData/Local/Programs/Obsidian/Obsidian.exe';
 const KEEP_OPEN = process.argv.includes('--keep-open');
 const PROJECT = '示例项目';

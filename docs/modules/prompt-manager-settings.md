@@ -136,7 +136,7 @@
 - **改这个文件前先跑**：`npx vitest run tests/unit/ui/prompt-manager-settings-dom.test.ts`；新增样式只进 `styles-src/33-prompt-manager.css`，不要回写 `nw-u-*`。
 - **按钮规则必须带 `button.` 前缀**，否则会被 Obsidian 默认按钮样式压掉（背景/前景色退回 `--interactive-normal` / `--text-normal`）；这是 Slice N 像素校正时踩过的坑。
 - **截图复现（2026-11-18 起的路线）**：`node D:\nw-tmp\probe-n4.mjs --tag=before|after`。它直接启动 dev vault、点「信任仓库作者」、播种自定义模板与 45 条使用记录，再走真实设置页截图。旧的 `snap-n.mjs` 已不可用——它依赖 `window.__pmCtor`，而 `scripts/build.js:45` 是 `minify: true`，bundle 里没有可挂的类名。
-- **先 sync 正确的 vault**：`node scripts/dev-vault.mjs sync --vault=D:/nw-dev-vault`。机器上有两份 dev vault（`D:\nw-dev-vault` 与 `C:\Users\admin\nw-dev-vault`），探针写死 `D:` 那份，而 `dev-vault.mjs status` 默认管 `C:` 那份——不同步就会截到旧 UI（本次踩过）。
+- **产物即时生效**：本仓就在写作 vault 内，`npm run build` 后重载插件即生效，无需拷贝或同步（dev vault 机制已于 2026-12-02 下线）。
 - **设置页在独立 CDP page**：Obsidian 1.14.5 的设置窗口是单独 page（`ctx.pages().find(p => p !== page)`），`window.app` 在那边不存在；插件实例只能从主 page 取，`app.setting.openTabById('novel-writer-ai')` 之后要再 `settingsTab.openTab('template')`，且该 tab 属 advanced 组，需先置 `settings.showAdvanced`。
 - **Modal 挂主窗口**：设置弹窗里触发的导入预览、清空确认都挂主窗口的 `activeDocument`（不是设置页那个窗口），截图前必须按标题找宿主 page；每次 `page.evaluate` 内都要重设 `window.activeWindow = window; window.activeDocument = document;` 再执行命令，否则 `.modal` 数为 0。
 - **导入样例的 `category` 必须合法**：`services/prompt-manager.ts:20-23` 的 `PROMPT_CATEGORIES` 不含 `scene`，样例里写 `scene` 会被整份拒绝（`customTemplates 存在结构不合法的条目`）；侧栏对未登记分类回落显示原始 key，所以种子数据用 `scene` 不影响截图可比性。
