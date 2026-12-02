@@ -63,7 +63,7 @@ import { listFolderFiles } from '@/shared/vault-tree';
 import { FileSystemPort, FrontmatterPort, VaultMetaPort, ObsidianFileSystem, ObsidianFrontmatter, ObsidianVaultMeta, writeVaultText } from '@/shared/file-system-port';
 import './step-runner-callbacks';
 import { validateStepResult } from './step-validator';
-import { bodyMinWordsFromTarget } from '@/shared/thresholds';
+import { bodyMinWordsForWrite } from '@/shared/thresholds';
 import { createLogger } from '@/shared/logger';
 import { projectIdFromPath } from '@/shared/paths';
 import { STEP_KEYS } from '@/shared/step-keys';
@@ -112,6 +112,8 @@ export interface StepResultSaverDeps {
             distillBackflowMode?: 'off' | 'parse' | 'inject' | 'auto' | 'writeback';
             /** 正文写入确认：off/overwrite/always（与续写规划同口径） */
             bodyConfirmMode?: 'off' | 'overwrite' | 'always';
+            /** 自由写作模式：不强制目标字数（2026-12-03） */
+            bodyFreeWriteMode?: boolean;
         };
     };
     showNotice?: (msg: string, duration?: number) => void;
@@ -346,7 +348,7 @@ export class StepResultSaver {
                         return true;
                     }
                     if (existing !== null && validateStepResult(STEP_KEYS.BODY_GENERATION, existing, {
-                        minWords: bodyMinWordsFromTarget(plugin?.settings?.defaultWordCount),
+                        minWords: bodyMinWordsForWrite(plugin?.settings?.defaultWordCount, plugin?.settings?.bodyFreeWriteMode === true),
                     }).level === 'complete') {
                         const draftPath = actualTargetPath.replace(/\.md$/i, '_截断草稿.md');
                         await fs.write(draftPath, content);
@@ -469,7 +471,7 @@ export class StepResultSaver {
                     writingMode: 'pipeline',
                     frontmatterPatch: patch,
                     truncated,
-                    minWords: bodyMinWordsFromTarget(plugin?.settings?.defaultWordCount),
+                    minWords: bodyMinWordsForWrite(plugin?.settings?.defaultWordCount, plugin?.settings?.bodyFreeWriteMode === true),
                     naturalize: plugin?.settings?.naturalParagraphMode !== false,
                     requireConfirm: shouldConfirm,
                 });
@@ -669,7 +671,7 @@ export class StepResultSaver {
                 project,
                 writingMode: 'pipeline',
                 frontmatterPatch: patch,
-                minWords: bodyMinWordsFromTarget(plugin?.settings?.defaultWordCount),
+                minWords: bodyMinWordsForWrite(plugin?.settings?.defaultWordCount, plugin?.settings?.bodyFreeWriteMode === true),
             });
 
             log.warn(`[StepResultSaver] writeFixToBody: ✅ 修正已写回正文 → ${targetPath} (${result.wordCount} 字)`);

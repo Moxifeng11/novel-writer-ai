@@ -95,7 +95,7 @@ import { WizardChecker, type WizardCheckResult } from './wizard-checker';
 import { pjStepDir, SUBDIR_WORLD_ARCH, SUBDIR_CHARS, SUBDIR_LOCS, SUBDIR_FACTIONS, SUBDIR_ITEMS, SUBDIR_WORLDVIEW_FILE, SUBDIR_SETTING_LIB_FILE, SUBDIR_WRITING_STYLE_FILE } from '@/shared/paths';
 import './writing-style-paths';
 import { sortChaptersByNumber, getNextChapter, getProjectCover, getChaptersForProject, deleteProject, updateWritingStyleTemplate, getProjectMeta, type ChapterListEntry } from './project-utils';
-import { bodyMinWordsFromTarget } from '@/shared/thresholds';
+import { bodyMinWordsForWrite } from '@/shared/thresholds';
 import { t } from '@/i18n';
 import { createLogger } from '@/shared/logger';
 import { ensureTemplateScaffold } from '@/shared/template-scaffold';
@@ -595,9 +595,13 @@ export class FullWriterView extends ItemView {
         this.aiEngine = plugin.aiEngine;
         this.contextManager = plugin.ctxManager;
         this.settlementEngine = plugin.engineRegistry.get(ENGINE_NAMES.SETTLEMENT_ENGINE);
+        // 2026-12-03：自由写作模式下不传字数下限（否则章节状态会因「字数不足」标脏）
         this.chapterStateManager = new ChapterStateManager(
             this.app,
-            bodyMinWordsFromTarget(this.plugin.settings.defaultWordCount),
+            bodyMinWordsForWrite(
+                this.plugin.settings.defaultWordCount,
+                this.plugin.settings.bodyFreeWriteMode === true,
+            ),
         );
         this.state = new FullWriterStoreImpl();
 
@@ -1488,6 +1492,8 @@ export class FullWriterView extends ItemView {
             chapterNum: runChapterNum,
             project: runProject,
             defaultWordCount: this.plugin.settings.defaultWordCount,
+            // 2026-12-03：自由写作模式下 postCheckWordCount 不按字数判失败
+            freeWrite: this.plugin.settings.bodyFreeWriteMode === true,
             vars: this.vars,
             isLoading: this.isLoading,
             buildTemplateVars: () => this.buildTemplateVars({

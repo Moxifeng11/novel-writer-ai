@@ -50,6 +50,11 @@ export interface InlineSuggestHost {
     searchForeshadows(project: string, query: string, limit: number): Promise<InlineSuggestion[]>;
     /** 触发 AI 续写（currentLine 为光标所在段落） */
     requestContinuation(project: string, currentLine: string): Promise<string | null>;
+    /**
+     * 是否处于只读模式（2026-12-03 复核补：只读下不得插入正文）。
+     * 返回 true 时 onTrigger 直接不弹——@/# 补全本身要改文档，同样受此限制。
+     */
+    isReadOnly?(): boolean;
 }
 
 /** 触发类型 */
@@ -104,8 +109,14 @@ export function parseTrigger(lineBeforeCursor: string): {
  */
 export class NovelInlineSuggest extends EditorSuggest<InlineSuggestion> {
     private readonly host: InlineSuggestHost;
-    /** 当前触发类型（供 getSuggestions 决定检索哪类数据） */
-    private activeKind: TriggerKind | null = null;
+    /**
+     * 触发类型按「区间」记录（2026-12-03 复核补）。
+     *
+     * 旧实现用单个 activeKind 字段：getSuggestions 是异步的，用户在上一次检索
+     * 未返回时又触发另一种（先 @ 再 #），第二次的 kind 会覆盖第一次，
+     * 第一次的结果就按错误类型渲染。改为按光标位置键记录，取用时精确匹配。
+     */
+    private readonly kindByRange = new Map<string, TriggerKind>();
     /** AI 续写模式下缓存的生成结果（异步填回） */
     private aiCache = new Map<string, string>();
     /** 最近一次触发区间（selectSuggestion 只给 value/evt，需靠缓存定位替换范围） */
@@ -142,7 +153,17 @@ export class NovelInlineSuggest extends EditorSuggest<InlineSuggestion> {
         if (!hit) return null;
         // 没有活动项目时不弹：避免在无关笔记里误触发
         if (!this.host.getActiveProject()) return null;
-        this.activeKind = hit.kind;
+        // 2026-12-03 复核补：只读模式下不弹任何补全——
+        // 三类触发最终都会改写当前文档（@/# 插入链接/名称，// 插入 AI 文本），
+        // 只读语义下必须一致拦截，否则「只读」形同虚设。
+        if (this.host.isReadOnly?.() === true) return null;
+        const rangeKey = `${cursor.line}:${hit.start}`;
+        this.kindByRange.set(rangeKey, hit.kind);
+        // 只保留最近 20 个键，避免长会话累积
+        if (this.kindByRange.size > 20) {
+            const oldest = this.kindByRange.keys().next().value;
+            if (oldest !== undefined) this.kindByRange.delete(oldest);
+        }
         this.pendingRange = {
             start: { line: cursor.line, ch: hit.start },
             end: { line: cursor.line, ch: hit.end },
@@ -165,7 +186,9 @@ export class NovelInlineSuggest extends EditorSuggest<InlineSuggestion> {
         const project = this.host.getActiveProject();
         if (!project) return [];
         const query = String(context.query ?? '').trim();
-        const kind = this.activeKind;
+        // 按本次上下文的起始位置取回触发类型（避免异步竞态串类型）
+        const rangeKey = `${context.start.line}:${context.start.ch}`;
+        const kind = this.kindByRange.get(rangeKey) ?? null;
         try {
             if (kind === 'entity') {
                 return await this.host.searchEntities(project, query, 12);
@@ -241,7 +264,7 @@ export class NovelInlineSuggest extends EditorSuggest<InlineSuggestion> {
         const editor = this.pendingEditor;
         this.pendingRange = null;
         this.pendingEditor = null;
-        this.activeKind = null;
+        this.kindByRange.clear();
         if (!range || !editor) return;
         editor.replaceRange(value.insert, range.start, range.end);
     }

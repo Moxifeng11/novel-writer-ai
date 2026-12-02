@@ -45,7 +45,7 @@ const backupStamp = new Map<string, number>();
 /**
  * BodyWritingMode 类型定义。
  */
-export type BodyWritingMode = 'co-writer' | 'pipeline' | 'batch' | 'auto' | 'continue' | 'manual' | 'scene' | 'unit' | 'freestyle';
+export type BodyWritingMode = 'co-writer' | 'pipeline' | 'batch' | 'auto' | 'continue' | 'manual' | 'scene' | 'unit';
 
 /**
  * BodyWriteRequest 类型定义。

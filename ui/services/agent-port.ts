@@ -41,7 +41,7 @@ import { t } from '@/i18n';
 import { BodyWriter } from '@/engine/body-writer';
 import { ALL_FULL_STEPS } from '@/engine/step-definitions';
 import { isChapterBodyPath } from '@/shared/body-path';
-import { bodyMinWordsFromTarget } from '@/shared/thresholds';
+import { bodyMinWordsForWrite } from '@/shared/thresholds';
 import { projectIdFromPath } from '@/shared/paths';
 import { applyTextPatch } from '@/shared/text-patch';
 import { MemoryGraphService } from '@/services/memory-graph-service';
@@ -729,7 +729,7 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                     raw: content,
                     ...identity,
                     project: projectIdFromPath(guard.path),
-                    minWords: bodyMinWordsFromTarget(plugin.settings.defaultWordCount),
+                    minWords: bodyMinWordsForWrite(plugin.settings.defaultWordCount, plugin.settings.bodyFreeWriteMode === true),
                     writingMode: 'manual',
                 });
                 return { path: guard.path, created: false, bytes: new TextEncoder().encode(content).length };
@@ -852,7 +852,7 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                 raw: content,
                 ...identity,
                 project: projectIdFromPath(target.file.path) || targetProject,
-                minWords: bodyMinWordsFromTarget(plugin.settings.defaultWordCount),
+                minWords: bodyMinWordsForWrite(plugin.settings.defaultWordCount, plugin.settings.bodyFreeWriteMode === true),
                 writingMode: 'manual',
             });
             return { path: target.file.path, ok: true };

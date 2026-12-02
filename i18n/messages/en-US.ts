@@ -1216,6 +1216,7 @@ export const enUS: MessageTree = {
             needBodyGeneration: 'Run "Body generation" before this step',
             qcIncomplete: '⚠️ Quality-control content is incomplete ({missing}); results may be inaccurate. Continue if you are sure.',
             bodyIncomplete: '⚠️ Body content does not meet the completeness bar ({missing}); analysis may be skewed.',
+            bodyEmpty: '⚠️ Body is empty: free-writing mode drops the word target, but you still have to write something.',
             wordCountLow: '⚠️ Not enough words: {output}, below the minimum {min} (target {target}). Regenerate or use iterative refinement.',
             wordCountSlightlyLow: '⚠️ Slightly short: {output} words vs target {target}. Acceptable if the content is complete.',
         },

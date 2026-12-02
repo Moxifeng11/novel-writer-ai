@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 369 | 150550 | 1988 | 1551 | 78% |
+| `engine/` | 369 | 150576 | 1988 | 1551 | 78% |
 | `services/` | 70 | 20537 | 303 | 209 | 69% |
-| `shared/` | 301 | 60745 | 2560 | 1944 | 76% |
+| `shared/` | 301 | 60771 | 2561 | 1945 | 76% |
 | `core/` | 7 | 3541 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120010 | 1232 | 972 | 79% |
+| `ui/` | 323 | 120043 | 1232 | 972 | 79% |
 
 ## 文件清单
 
@@ -360,13 +360,13 @@
 | `engine/settlement/settlement-journal.ts` | 363 | 6 | 6 |
 | `engine/settlement/settlement-table-writer.ts` | 79 | 3 | 2 |
 | `engine/settlement/settlement-types.ts` | 46 | 2 | 1 |
-| `engine/step-definitions.ts` | 298 | 13 | 11 |
+| `engine/step-definitions.ts` | 313 | 13 | 11 |
 | `engine/step-modal-controller.ts` | 687 | 2 | 2 |
 | `engine/step-prompt-assembly.ts` | 335 | 5 | 4 |
-| `engine/step-result-saver.ts` | 1126 | 5 | 4 |
+| `engine/step-result-saver.ts` | 1128 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
-| `engine/step-runner.ts` | 2800 | 2 | 1 |
+| `engine/step-runner.ts` | 2809 | 2 | 1 |
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 269 | 5 | 4 |
@@ -546,7 +546,7 @@
 | `shared/embedding-provider.ts` | 43 | 4 | 4 |
 | `shared/emotion-plan-parse.ts` | 78 | 2 | 2 |
 | `shared/endpoint-key.ts` | 30 | 1 | 1 |
-| `shared/engine-msg-codes.ts` | 160 | 2 | 1 |
+| `shared/engine-msg-codes.ts` | 161 | 2 | 1 |
 | `shared/engine-names.ts` | 57 | 1 | 1 |
 | `shared/entity-audit.ts` | 96 | 4 | 4 |
 | `shared/entity-field-mappings.ts` | 223 | 10 | 10 |
@@ -739,7 +739,7 @@
 | `shared/text-utils.ts` | 64 | 5 | 5 |
 | `shared/theme-colors.ts` | 450 | 25 | 18 |
 | `shared/theme-gallery.ts` | 205 | 12 | 11 |
-| `shared/thresholds.ts` | 954 | 128 | 100 |
+| `shared/thresholds.ts` | 979 | 129 | 101 |
 | `shared/time-context.ts` | 44 | 3 | 3 |
 | `shared/time-estimator.ts` | 465 | 6 | 2 |
 | `shared/timeline-chain.ts` | 267 | 9 | 6 |
@@ -893,7 +893,7 @@
 | `ui/fingerprint-library-modal.ts` | 319 | 1 | 1 |
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
-| `ui/full-writer-view.ts` | 3029 | 2 | 2 |
+| `ui/full-writer-view.ts` | 3035 | 2 | 2 |
 | `ui/full-writer/batch-pipeline-runner.ts` | 526 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 28 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |
@@ -946,8 +946,8 @@
 | `ui/home-view.ts` | 296 | 2 | 1 |
 | `ui/humanize-report-modal.ts` | 217 | 2 | 2 |
 | `ui/ideation-modal.ts` | 877 | 1 | 1 |
-| `ui/inline-suggest-host.ts` | 114 | 1 | 1 |
-| `ui/inline-suggest.ts` | 249 | 4 | 2 |
+| `ui/inline-suggest-host.ts` | 118 | 1 | 1 |
+| `ui/inline-suggest.ts` | 272 | 4 | 2 |
 | `ui/job-center-modal.ts` | 124 | 1 | 1 |
 | `ui/knowledge-detail-format.ts` | 46 | 4 | 4 |
 | `ui/knowledge-detail-modal.ts` | 757 | 1 | 1 |

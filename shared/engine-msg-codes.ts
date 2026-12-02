@@ -133,6 +133,7 @@ export const ENGINE_MSG_CODES = [
     'engineMsg.rhythm.type.description',
     'engineMsg.rhythm.type.dialogue',
     'engineMsg.rhythm.type.introspection',
+    'engineMsg.step.bodyEmpty',
     'engineMsg.step.bodyIncomplete',
     'engineMsg.step.needBodyGeneration',
     'engineMsg.step.needQualityControl',

@@ -1219,6 +1219,7 @@ export const zhCN: MessageTree = {
             needBodyGeneration: '请先执行「正文生成」步骤',
             qcIncomplete: '⚠️ 质量控制内容不完整（{missing}），结果可能不准确。如确认无误可继续。',
             bodyIncomplete: '⚠️ 正文内容未达完整标准（{missing}），分析结果可能有偏差。',
+            bodyEmpty: '⚠️ 正文为空：自由写作模式不再要求字数，但必须真的写出内容。',
             wordCountLow: '⚠️ 字数不足：输出 {output} 字，低于最低要求 {min} 字（目标 {target} 字）。建议重新生成或使用迭代精修扩充。',
             wordCountSlightlyLow: '⚠️ 字数略低：输出 {output} 字，目标 {target} 字。如果内容完整可以接受。',
         },

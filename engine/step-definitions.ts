@@ -35,7 +35,7 @@
 import { STEP_KEYS } from '@/shared/step-keys';
 import { validateStepResult } from './step-validator';
 import { resolveUiMessage, uiMessage, withParams } from '@/shared/ui-message';
-import { getBusinessThreshold, bodyMinWordsFromTarget } from '@/shared/thresholds';
+import { getBusinessThreshold, bodyMinWordsForWrite } from '@/shared/thresholds';
 
 /**
  * A7: 正文/修正被改写后必须失效的下游步骤。
@@ -54,6 +54,7 @@ const STEP_MSG = {
     needBodyGeneration: uiMessage('engineMsg.step.needBodyGeneration', '请先执行「正文生成」步骤'),
     qcIncomplete: uiMessage('engineMsg.step.qcIncomplete', '⚠️ 质量控制内容不完整（{missing}），结果可能不准确。如确认无误可继续。'),
     bodyIncomplete: uiMessage('engineMsg.step.bodyIncomplete', '⚠️ 正文内容未达完整标准（{missing}），分析结果可能有偏差。'),
+    bodyEmpty: uiMessage('engineMsg.step.bodyEmpty', '⚠️ 正文为空：自由写作模式不再要求字数，但必须真的写出内容。'),
     wordCountLow: uiMessage('engineMsg.step.wordCountLow', '⚠️ 字数不足：输出 {output} 字，低于最低要求 {min} 字（目标 {target} 字）。建议重新生成或使用迭代精修扩充。'),
     wordCountSlightlyLow: uiMessage('engineMsg.step.wordCountSlightlyLow', '⚠️ 字数略低：输出 {output} 字，目标 {target} 字。如果内容完整可以接受。'),
 } as const;
@@ -125,8 +126,13 @@ const preCheckBodyGeneration: PreValidationFn = (ctx) => {
     }
     const bodyContent = ctx.stepResults[STEP_KEYS.BODY_GENERATION];
     if (bodyContent) {
-        const minWords = bodyMinWordsFromTarget(ctx.defaultWordCount);
-        const bodyValidation = validateStepResult(STEP_KEYS.BODY_GENERATION, bodyContent, { minWords });
+        // 2026-12-03：自由写作模式不按字数判「不完整」，否则分析报告会误报字数不足
+        const minWords = bodyMinWordsForWrite(ctx.defaultWordCount, ctx.freeWrite);
+        const bodyValidation = validateStepResult(
+            STEP_KEYS.BODY_GENERATION,
+            bodyContent,
+            minWords === undefined ? undefined : { minWords },
+        );
         if (bodyValidation.level !== 'complete') {
             return { passed: true, warning: resolveUiMessage(withParams(STEP_MSG.bodyIncomplete, { missing: bodyValidation.missing.join('、') })) };
         }
@@ -139,6 +145,13 @@ const preCheckBodyGeneration: PreValidationFn = (ctx) => {
 // ============================================================
 
 const postCheckWordCount: PostValidationFn = (content, ctx) => {
+    // 2026-12-03 自由写作模式：以事件完整性为准，不按目标字数判失败。
+    // 但空产出仍要拦——否则「什么都没写」也会被当通过。
+    if (ctx.freeWrite === true) {
+        return content.trim()
+            ? { passed: true }
+            : { passed: false, error: resolveUiMessage(STEP_MSG.bodyEmpty) };
+    }
     const baseWords = ctx.defaultWordCount || 3000;
     const outputLen = content.length;
     const minWords = Math.floor(baseWords * getBusinessThreshold('wordMinRatio'));
@@ -294,4 +307,6 @@ export type StepRunCtx = {
     /** 后置字数校验用的目标字数（默认 3000） */
     getAbortController?: () => AbortController | null;
     defaultWordCount?: number;
+    /** 自由写作模式：不按目标字数判完成（2026-12-03） */
+    freeWrite?: boolean;
 };

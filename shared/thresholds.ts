@@ -942,6 +942,31 @@ export function bodyMinWordsFromTarget(defaultWordCount?: number): number {
 }
 
 /**
+ * 正文最小字数（考虑自由写作模式）——**唯一入口**。
+ *
+ * 2026-12-03：自由写作模式（bodyFreeWriteMode）以事件完整性为准、不强制字数。
+ * 本轮复核发现原来 5 处调用各自算 `bodyMinWordsFromTarget`，自由写作只改了
+ * step-runner 一处，其它路径（step-result-saver ×3、agent-port ×2）仍按旧口径判短，
+ * 会造成「提示词按自由写作写、落盘却判字数不足」的分裂。统一走这个函数。
+ *
+ * @param defaultWordCount - 每章目标字数
+ * @param freeWrite - 是否处于自由写作模式
+ * @returns 最小字数；自由写作返回 undefined（不设下限）
+ * @example
+ * ```ts
+ * bodyMinWordsForWrite(3000, false); // 1800（wordMinRatio=0.6 时）
+ * bodyMinWordsForWrite(3000, true);  // undefined
+ * ```
+ */
+export function bodyMinWordsForWrite(
+    defaultWordCount: number | undefined,
+    freeWrite: boolean | undefined,
+): number | undefined {
+    if (freeWrite === true) return undefined;
+    return bodyMinWordsFromTarget(defaultWordCount);
+}
+
+/**
  * 正文未达目标下限的展示文案（放 shared：ui 层有中文棘轮，避免新增字面量）。
  *
  * @param actual - 实际字数

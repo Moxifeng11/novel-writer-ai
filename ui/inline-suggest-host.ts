@@ -13,6 +13,7 @@ import type { InlineSuggestion, InlineSuggestHost } from '@/ui/inline-suggest';
 import { parseForeshadowRows } from '@/shared/foreshadow-table';
 import { pjForeshadowDB } from '@/shared/paths';
 import { t } from '@/i18n';
+import { isReadOnlyMode } from '@/shared/read-only-guard';
 import { createLogger } from '@/shared/logger';
 
 const log = createLogger('InlineSuggestHost');
@@ -40,6 +41,9 @@ const TYPE_ICON: Record<string, string> = {
 export function createInlineSuggestHost(app: App, plugin: NovelWriterPlugin): InlineSuggestHost {
     return {
         getActiveProject: () => plugin.getActiveProject?.() || '',
+
+        // 只读模式：与命令路由/项目速览同一判定入口，不自己读 settings.readOnlyMode
+        isReadOnly: () => isReadOnlyMode(plugin.settings),
 
         searchEntities: async (project: string, query: string) => {
             try {

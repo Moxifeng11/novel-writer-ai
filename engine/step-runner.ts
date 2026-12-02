@@ -16,7 +16,7 @@ import { SettlementEngine } from './settlement-engine';
 import { ENGINE_NAMES } from '@/shared/engine-names';
 import { getDegradationNotifier } from '@/shared/degradation-notifier';
 import { LINKAGE_PROMPT_LIMIT } from './story-linkage';
-import { NOTICE_WARNING, NOTICE_CRITICAL, getBusinessThreshold, bodyMinWordsFromTarget } from '@/shared/thresholds';
+import { NOTICE_WARNING, NOTICE_CRITICAL, getBusinessThreshold, bodyMinWordsForWrite } from '@/shared/thresholds';
 import { fitPromptToContext } from '@/shared/prompt-budget';
 import { resolveTaskForStep, resolveTaskModelConfig, type ThinkingMode } from '@/shared/task-model';
 import { auditEmotions } from './emotion-auditor';
@@ -1963,14 +1963,23 @@ ${userPrompt}`),
                 // 模板骨架/残缺输出也会让导航显示 ✅（情节蒸馏、大纲摘要尤甚）。
                 // 2026-11-30：正文步骤按用户目标字数（defaultWordCount × wordMinRatio）
                 // 校验，避免「2100 字就该算完成」与后置字数门禁口径分裂。
+                // 2026-12-03 自由写作模式：跳过字数门禁（事件完整性优先），
+                // 但空正文仍判失败——否则空产出会被标成 ✅（本轮复核补的护栏）。
+                const freeWrite = stepKey === STEP_KEYS.BODY_GENERATION
+                    && this.plugin.settings.bodyFreeWriteMode === true;
                 const bodyMinWords = stepKey === STEP_KEYS.BODY_GENERATION
-                    ? bodyMinWordsFromTarget(ctx.defaultWordCount)
+                    ? bodyMinWordsForWrite(ctx.defaultWordCount, freeWrite)
                     : undefined;
                 const verdict = validateStepResult(
                     stepKey,
                     finalContent,
                     bodyMinWords === undefined ? undefined : { minWords: bodyMinWords },
                 );
+                if (freeWrite && !String(finalContent || '').trim()) {
+                    verdict.level = 'partial';
+                    verdict.valid = false;
+                    if (!verdict.missing.includes('正文为空')) verdict.missing.push('正文为空');
+                }
                 if (truncated) {
                     // finish_reason=length 比内容校验更权威：正文可能恰好以句号结尾、
                     // 报告也可能包含“问题/总结”关键词，但结尾仍是被硬截断的。
