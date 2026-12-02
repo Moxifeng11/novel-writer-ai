@@ -34,6 +34,9 @@ export class OpeningExploreModal extends Modal {
     private listEl: HTMLElement | null = null;
     private mainEl: HTMLElement | null = null;
     private saving = false;
+    /** 加载代际/关闭标记：关闭后丢弃迟到的答案读取，避免重绘已分离 DOM */
+    private loadSeq = 0;
+    private closed = false;
 
     /**
      * @param app - Obsidian 应用
@@ -47,6 +50,7 @@ export class OpeningExploreModal extends Modal {
 
     /** 打开时加载。 */
     onOpen(): void {
+        this.closed = false;
         this.modalEl.addClass('nw-scope', 'nw-modal');
         if (!prepareSideDrawer(this)) {
             new Notice(t('sideDrawer.finishCurrent'));
@@ -64,13 +68,18 @@ export class OpeningExploreModal extends Modal {
 
     /** 关闭时把当前草稿落盘（失败只记录，不阻塞关闭）。 */
     onClose(): void {
+        this.closed = true;
+        this.loadSeq += 1;
         void this.saveDraft();
         this.contentEl.empty();
     }
 
     /** 读取答案并渲染。 */
     private async load(): Promise<void> {
-        this.answers = await loadOpeningExplore(this.fs, this.project);
+        const seq = ++this.loadSeq;
+        const answers = await loadOpeningExplore(this.fs, this.project);
+        if (seq !== this.loadSeq || this.closed) return;
+        this.answers = answers;
         const firstUnfinished = OPENING_EXPLORE_STEPS.findIndex(
             (step) => !String(this.answers[step.id] ?? '').trim() && this.isUnlocked(step.id),
         );

@@ -181,3 +181,34 @@ describe('BackupCenterModal · 回滚防重入', () => {
         expect((modal as unknown as { actionBusy: boolean }).actionBusy).toBe(false);
     });
 });
+
+describe('BackupCenterModal · 条目展开', () => {
+    it('单类超过 60 条时显示“显示更多”，点击后展开全部', () => {
+        const modal = makeModal();
+        const body = new FakeEl('div');
+        (modal as unknown as { bodyEl: FakeEl }).bodyEl = body;
+        const entries = Array.from({ length: 61 }, (_, i) => ({
+            kind: 'version',
+            path: `项目A/${i}.md`,
+            label: `v${i}`,
+            detail: '',
+            version: { sourcePath: `项目A/${i}.md`, contentKey: `k${i}`, version: 1 },
+        }));
+        (modal as unknown as { render: (report: unknown) => void }).render({
+            project: '项目A',
+            entries,
+            summary: { version: 61, 'step-result': 0, 'settings-backup': 0 },
+            rollbackCount: 0,
+        });
+
+        expect(body.findAll('nw-asset-row')).toHaveLength(60);
+        // 该测试把 t() 桩成返回 key，故按 key 断言，避免文案变更让用例失真。
+        expect(body.allText()).toContain('backupCenterPanel.showMore');
+
+        const more = body.findAll('nw-btn-secondary').find((el) => el.textContent.includes('backupCenterPanel.showMore'));
+        more?.dispatch('click');
+
+        expect(body.findAll('nw-asset-row')).toHaveLength(61);
+        expect(body.allText()).not.toContain('显示更多');
+    });
+});

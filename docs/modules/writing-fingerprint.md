@@ -165,3 +165,11 @@ view-project-nosample（无样本 → 黄条 + 空态）、modal-detail、modal-
   再 `node D:\nw-tmp\snap-l.mjs --tag=after`；打开视图要 `getLeaf('tab').setViewState`，
   且先 detach 旧的功能叶子，否则会拿到 `width=0` 的隐藏叶子（`getScopeFingerprints is not a function`）。
 - 造数据用 `D:\nw-tmp\seed-l.mjs`（3 枚全局 + 3 枚项目；含 V1 禁用与「无样本」两枚边界样本）。
+
+## 8. 异步加载生命周期（2026-12-02）
+
+`onOpen()` 依次 `initLibrary()` → `renderLayout()` → `loadAllFingerprints()`。此前关闭视图后，后半段续体仍会继续
+`renderScopeTabs()` / `renderToolbar()` 等，向已分离 DOM 建一套页签与列表。现在 `onOpen()` 持有
+`lifecycleSeq`，每段 await 后校验；`onClose()` 自增代际。`loadAllFingerprints(lifecycle)` 也按代际丢弃
+迟到的三张列表与全局开关状态写入，且旧加载不会把新加载的 `isLoading` 清掉。
+回归用例：`tests/unit/ui/views/writing-fingerprint-view.test.ts` 的「加载指纹期间关闭视图」。

@@ -122,6 +122,8 @@ export class PlanningCanvasView extends ItemView {
     private store: PlanningStore | null = null;
     /** 绑定在 containerEl 上的键盘处理器（关闭时移除，避免重开重复绑定） */
     private keyboardHandler: ((event: KeyboardEvent) => void) | null = null;
+    /** 加载代际：关闭后丢弃迟到的画布读取结果，避免向已分离 DOM 继续渲染 */
+    private loadSeq = 0;
 
     constructor(leaf: WorkspaceLeaf, plugin: NovelWriterPlugin) {
         super(leaf);
@@ -173,6 +175,7 @@ export class PlanningCanvasView extends ItemView {
 
     /** 关闭视图时清空 DOM，并清理定时器与键盘监听 */
     async onClose(): Promise<void> {
+        this.loadSeq += 1;
         if (this.pendingDeleteTimer !== null) {
             window.clearTimeout(this.pendingDeleteTimer);
             this.pendingDeleteTimer = null;
@@ -206,7 +209,12 @@ export class PlanningCanvasView extends ItemView {
             this.renderProjectPicker();
             return;
         }
-        this.canvas = this.store ? await this.store.load(this.project) : emptyCanvas();
+        const seq = ++this.loadSeq;
+        const project = this.project;
+        const canvas = this.store ? await this.store.load(project) : emptyCanvas();
+        // 关闭视图或期间切了项目：丢弃迟到的画布，绝不向已分离 DOM / 新项目渲染。
+        if (seq !== this.loadSeq || project !== this.project) return;
+        this.canvas = canvas;
         this.render();
     }
 

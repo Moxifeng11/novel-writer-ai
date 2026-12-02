@@ -161,3 +161,11 @@ INDEX 旧登记的代码入口是 `ui/full-writer-view.ts`，但实际有两个�
   不覆盖新项目快照，也不在新项目上重载/重绘。
 - 回归用例：`tests/unit/ui/asset-registry-modal.test.ts`、`tests/unit/ui/world-map-modal.test.ts`、
   `tests/unit/ui/pending-bodies-modal-lifecycle.test.ts`、`tests/unit/ui/volume-intro-project-race.test.ts`。
+
+同口径扩展（2026-12-02，视图与列表）：
+- `ui/opening-explore-modal.ts`：`loadSeq` + `closed` 标记；关闭或重开时旧答案读取返回后直接丢弃，不再重绘已分离 DOM。
+- `ui/views/planning-canvas-view.ts`：`loadSeq` 同时校验项目是否变化；关闭/切项目后的迟到画布不写入、不渲染。
+- `ui/views/memory-graph-view.ts`：`loadSeq` 覆盖 `reload`、`loadHistory` 与 `restoreSnapshot`，恢复快照的两段 await 都校验代际。
+- `ui/views/writing-fingerprint-view.ts`：`lifecycleSeq` 覆盖 `onOpen` 全链路，`loadAllFingerprints` 的字段写入也按代际丢弃；关闭后 `isLoading` 不被旧加载清掉。
+- `ui/backup-center-modal.ts`：每类默认只渲染前 60 条，超出时显示「显示更多（剩余 N 条）」，点击后带同一份报告展开全部；刷新扫描会重置展开状态。
+- 回归用例：`tests/unit/ui/view-close-during-load.test.ts`（规划画布/设定实体图/开书探讨）、`tests/unit/ui/views/writing-fingerprint-view.test.ts`（生命周期）、`tests/unit/ui/backup-center-modal-lifecycle.test.ts`（展开）。

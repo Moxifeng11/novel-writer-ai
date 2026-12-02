@@ -37,6 +37,8 @@ export class BackupCenterModal extends Modal {
     private loadSeq = 0;
     /** 回滚/历史按钮的防重入锁，避免双击弹两个确认框或两个历史弹窗 */
     private actionBusy = false;
+    /** 已展开全部条目的分类（默认每类只渲染前 60 条，避免大项目一次铺几千行） */
+    private revealedKinds = new Set<BackupCenterEntry['kind']>();
 
     /**
      * @param app - Obsidian 应用实例
@@ -72,6 +74,7 @@ export class BackupCenterModal extends Modal {
         const bodyEl = this.bodyEl;
         const seq = ++this.loadSeq;
         this.loading = true;
+        this.revealedKinds.clear();
         bodyEl.empty();
         if (!this.project) {
             bodyEl.appendChild(createEmptyState({
@@ -101,6 +104,8 @@ export class BackupCenterModal extends Modal {
 
     private render(report: BackupCenterReport): void {
         if (!this.bodyEl) return;
+        // 「显示更多」会带着同一份报告重渲染，这里先清空，避免头部/汇总重复叠一层。
+        this.bodyEl.empty();
         const head = this.bodyEl.createDiv({ cls: 'nw-project-health-head' });
         head.createEl('h3', { text: `《${projectDisplayName(report.project)}》` });
         head.createSpan({ cls: 'nw-project-health-meta', text: `回滚记录 ${report.rollbackCount} 条` });
@@ -129,7 +134,19 @@ export class BackupCenterModal extends Modal {
             const section = this.bodyEl.createDiv({ cls: 'nw-asset-kind' });
             section.createEl('h4', { text: `${KIND_LABEL[kind]}（${entries.length}）` });
             const list = section.createDiv({ cls: 'nw-asset-list' });
-            for (const entry of entries.slice(0, 60)) this.renderEntry(list, entry);
+            const expanded = this.revealedKinds.has(kind);
+            const visible = expanded ? entries : entries.slice(0, 60);
+            for (const entry of visible) this.renderEntry(list, entry);
+            if (visible.length < entries.length) {
+                const more = list.createEl('button', {
+                    cls: 'nw-btn nw-btn-secondary',
+                    text: t('backupCenterPanel.showMore', { count: entries.length - visible.length }),
+                });
+                more.addEventListener('click', () => {
+                    this.revealedKinds.add(kind);
+                    this.render(report);
+                });
+            }
         }
     }
 

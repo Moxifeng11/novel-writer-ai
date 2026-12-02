@@ -197,3 +197,10 @@
 | 2 | 类型 / 构建 | ✅ `npm run typecheck`、`npm run build` 通过 |
 | 3 | Lint / 体积 | ✅ `npm run lint` 0 error；`check:bundle` 通过（体积增量来自既有未构建源码，非本轮功能） |
 | 4 | 全量门禁 | ✅ 1084 测试文件 / 11170 用例通过（3 skipped）；全量门禁 + build + release 全绿（首跑被 `docs/generated` 漂移拦下，`gen:docs` 后通过） |
+
+## 7. 异步加载生命周期（2026-12-02）
+
+`PlanningCanvasView.onOpen()` 通过 `reload()` 异步读 `planning/canvas.json`。此前关闭视图后迟到的读取结果仍会
+`this.render()`，向已分离 DOM 写整页画布。现在 `reload()` 自增 `loadSeq` 并快照当前 `project`，await 后同时校验
+代际与项目路径；`onClose()` 自增代际。关闭或切换项目后，旧画布既不写入 `this.canvas` 也不渲染。
+回归用例：`tests/unit/ui/view-close-during-load.test.ts` 的「规划画布 · 关闭后迟到画布不渲染」。

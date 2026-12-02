@@ -11,6 +11,9 @@
 export type MessageTree = { [key: string]: string | MessageTree };
 
 export const zhCN: MessageTree = {
+    backupCenterPanel: {
+        showMore: '显示更多（剩余 {count} 条）',
+    },
     planningCanvas: {
         saveFailed: '❌ 规划画布保存失败，请重试',
         undoFailed: '❌ 撤销失败：规划画布保存失败',

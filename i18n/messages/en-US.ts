@@ -8,6 +8,9 @@
 import type { MessageTree } from './zh-CN';
 
 export const enUS: MessageTree = {
+    backupCenterPanel: {
+        showMore: 'Show more ({count} remaining)',
+    },
     planningCanvas: {
         saveFailed: '❌ Failed to save the planning canvas. Please retry.',
         undoFailed: '❌ Undo failed: the planning canvas could not be saved.',

@@ -172,3 +172,26 @@ describe('WritingFingerprintView 外壳', () => {
         }
     });
 });
+
+describe('WritingFingerprintView 生命周期', () => {
+    it('加载指纹期间关闭视图，迟到的 onOpen 续体不再建作用域页签', async () => {
+        const { view, root } = mount();
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        let started = false;
+        (view as unknown as { loadAllFingerprints: () => Promise<void> }).loadAllFingerprints = () => {
+            started = true;
+            return gate;
+        };
+
+        const opening = view.onOpen();
+        for (let i = 0; i < 20 && !started; i += 1) await Promise.resolve();
+        expect(started).toBe(true);
+
+        await view.onClose();
+        release();
+        await opening;
+
+        expect(root.findAll('nw-fingerprint-scope-tabs')).toHaveLength(0);
+    });
+});

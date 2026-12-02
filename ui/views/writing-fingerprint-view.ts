@@ -106,6 +106,8 @@ export class WritingFingerprintView extends ItemView {
 
     private isLoading = false;
     private loadError: string | null = null;
+    /** 生命周期代际：关闭后丢弃 onOpen 的迟到续体，避免向已分离 DOM 继续渲染 */
+    private lifecycleSeq = 0;
 
     get currentProjectPath(): string | null {
         return this.plugin.getActiveProject();
@@ -141,10 +143,13 @@ export class WritingFingerprintView extends ItemView {
      * onOpen 方法。
      */
     async onOpen() {
+        const seq = ++this.lifecycleSeq;
         applyNwScope(this);
         await this.initLibrary();
+        if (seq !== this.lifecycleSeq) return;
         this.renderLayout();
-        await this.loadAllFingerprints();
+        await this.loadAllFingerprints(seq);
+        if (seq !== this.lifecycleSeq) return;
         this.renderScopeTabs();
         this.renderToolbar();
         this.capabilityEl = this.leftSidebar.createDiv({ cls: 'nw-fingerprint-capability-host' });
@@ -158,6 +163,7 @@ export class WritingFingerprintView extends ItemView {
      * onClose 方法。
      */
     async onClose() {
+        this.lifecycleSeq += 1;
         this.modelSwitcher?.destroy();
         this.modelSwitcher = null;
         await this.fingerprintLibrary?.flush();
@@ -204,7 +210,7 @@ export class WritingFingerprintView extends ItemView {
         }
     }
 
-    private async loadAllFingerprints(): Promise<void> {
+    private async loadAllFingerprints(lifecycle = this.lifecycleSeq): Promise<void> {
         if (!this.fingerprintLibrary) return;
         this.isLoading = true;
         this.loadError = null;
@@ -218,19 +224,27 @@ export class WritingFingerprintView extends ItemView {
                 this.rebindExtractionTarget(activeProject);
             }
 
-            this.templateFingerprints = await this.fingerprintLibrary.loadTemplate();
-            this.globalFingerprints = await this.fingerprintLibrary.loadGlobal();
-            this.projectFingerprints = await this.fingerprintLibrary.loadProject();
+            const template = await this.fingerprintLibrary.loadTemplate();
+            if (lifecycle !== this.lifecycleSeq) return;
+            const global = await this.fingerprintLibrary.loadGlobal();
+            if (lifecycle !== this.lifecycleSeq) return;
+            const project = await this.fingerprintLibrary.loadProject();
+            if (lifecycle !== this.lifecycleSeq) return;
+            this.templateFingerprints = template;
+            this.globalFingerprints = global;
+            this.projectFingerprints = project;
 
             // 全局指纹的真实生效状态是「项目级覆盖优先」（注入侧用
             // isGlobalEnabledForProject）。旧实现直接渲染 fp.enabled（全局默认），
             // 项目里改过覆盖时视图显示错、点开关也改不到当前项目在用的状态。
             const projectForState = activeProject;
             await this.fingerprintLibrary.loadGlobalState(projectForState);
+            if (lifecycle !== this.lifecycleSeq) return;
             // 阶段 B3：强度配置必须在这里加载。
             // `getIntensityConfig` 是同步 getter，未加载时恒返回默认 1.0，
             // 会让「强度为 0 等于禁用」的检测永远查不出来（能力横幅/链路状态都失效）。
             await this.fingerprintLibrary.loadIntensityConfigs(projectForState);
+            if (lifecycle !== this.lifecycleSeq) return;
             this.effectiveGlobalEnabled.clear();
             for (const fp of this.globalFingerprints) {
                 this.effectiveGlobalEnabled.set(
@@ -246,7 +260,8 @@ export class WritingFingerprintView extends ItemView {
             this.loadError = e instanceof Error ? e.message : String(e);
             log.warn('[WritingFingerprintView] 加载指纹失败:', e);
         } finally {
-            this.isLoading = false;
+            // 关闭/重开后的旧加载不能把新一次加载的 loading 状态清掉。
+            if (lifecycle === this.lifecycleSeq) this.isLoading = false;
         }
     }
 

@@ -73,6 +73,8 @@ export class MemoryGraphView extends ItemView {
     private showHistory = false;
     /** 历史快照（按需加载） */
     private history: MemoryHistorySnapshot[] = [];
+    /** 加载代际：关闭或重新加载后丢弃迟到结果，避免写入已分离 DOM */
+    private loadSeq = 0;
 
     constructor(leaf: WorkspaceLeaf, plugin: NovelWriterPlugin) {
         super(leaf);
@@ -110,6 +112,7 @@ export class MemoryGraphView extends ItemView {
 
     /** 关闭时清空 */
     async onClose(): Promise<void> {
+        this.loadSeq += 1;
         this.contentEl.empty();
     }
 
@@ -128,7 +131,10 @@ export class MemoryGraphView extends ItemView {
             this.contentEl.createEl('p', { text: '请先打开一个项目，再打开设定实体图。' });
             return;
         }
-        const loaded = await this.service.load(this.project);
+        const seq = ++this.loadSeq;
+        const project = this.project;
+        const loaded = await this.service.load(project);
+        if (seq !== this.loadSeq || project !== this.project) return;
         this.cards = loaded.cards;
         this.graph = loaded.graph;
         this.render();
@@ -237,7 +243,11 @@ export class MemoryGraphView extends ItemView {
     /** 加载历史快照并重渲染 */
     private async loadHistory(): Promise<void> {
         if (!this.service) return;
-        this.history = await this.service.listHistory(this.project, 20);
+        const seq = ++this.loadSeq;
+        const project = this.project;
+        const history = await this.service.listHistory(project, 20);
+        if (seq !== this.loadSeq || project !== this.project) return;
+        this.history = history;
         this.render();
     }
 
@@ -260,13 +270,18 @@ export class MemoryGraphView extends ItemView {
     /** 恢复历史快照 */
     private async restoreSnapshot(snapshotId: string): Promise<void> {
         if (!this.service) return;
-        const restored = await this.service.restoreHistory(this.project, snapshotId);
+        const seq = ++this.loadSeq;
+        const project = this.project;
+        const restored = await this.service.restoreHistory(project, snapshotId);
+        if (seq !== this.loadSeq || project !== this.project) return;
         if (!restored) {
             new Notice('❌ 找不到该快照');
             return;
         }
+        const history = await this.service.listHistory(project, 20);
+        if (seq !== this.loadSeq || project !== this.project) return;
         this.graph = restored;
-        this.history = await this.service.listHistory(this.project, 20);
+        this.history = history;
         this.render();
         new Notice('✅ 已恢复到该快照（当前状态也留了历史）');
     }
