@@ -1239,8 +1239,38 @@ export class ApiSection extends SettingsSection {
                     .setName(label)
                     .setDesc(desc)
                     .addDropdown(dropdown => {
-                        for (const model of models) dropdown.addOption(model, model);
-                        if (value && !models.includes(value)) dropdown.addOption(value, t('settings.api.modelInvalid', { model: value }));
+                        // 2026-12-02：渠道下模型可能几十个（实测 OpenCode 32 个），
+                        // 平铺下拉很难找。前 8 个用「常用」分组置顶，其余进「全部模型」；
+                        // 当前选中值若不在常用组，也放进常用组，避免用户看到「选择丢了」。
+                        const COMMON_LIMIT = 8;
+                        const common = models.slice(0, COMMON_LIMIT);
+                        if (value && !common.includes(value) && models.includes(value)) common.unshift(value);
+                        const rest = models.filter(model => !common.includes(model));
+                        const selectEl = dropdown.selectEl;
+                        selectEl.empty();
+                        const commonGroup = selectEl.createEl('optgroup', {
+                            attr: { label: t('settings.api.modelGroupCommon') },
+                        });
+                        for (const model of common) {
+                            commonGroup.createEl('option', { value: model, text: model });
+                        }
+                        if (rest.length > 0) {
+                            const restGroup = selectEl.createEl('optgroup', {
+                                attr: { label: t('settings.api.modelGroupAll', { count: rest.length }) },
+                            });
+                            for (const model of rest) {
+                                restGroup.createEl('option', { value: model, text: model });
+                            }
+                        }
+                        if (value && !models.includes(value)) {
+                            const invalidGroup = selectEl.createEl('optgroup', {
+                                attr: { label: t('settings.api.modelGroupInvalid') },
+                            });
+                            invalidGroup.createEl('option', {
+                                value,
+                                text: t('settings.api.modelInvalid', { model: value }),
+                            });
+                        }
                         dropdown.setValue(value);
                         dropdown.onChange(onChange);
                     });

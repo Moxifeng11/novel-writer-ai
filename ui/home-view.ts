@@ -98,10 +98,20 @@ export class HomeView extends ItemView {
         const activeProject = this.plugin.getActiveProject();
         const running = this.plugin.getJobService().getActive().length;
 
-        this.renderHero(contentEl, projects.length, running);
-        this.renderModes(contentEl, projects);
-        this.renderNextStep(contentEl, projects, activeProject);
-        this.renderRecent(contentEl, projects);
+        // 2026-12-02 按实际使用频率重排：
+        // 有项目 → 最近项目（最高频）→ 继续写作 → 新建；引导页/工具收进次要区。
+        // 无项目 → 新建（唯一可做的）→ 引导页（新手第一次真需要它）→ 工具。
+        if (projects.length > 0) {
+            this.renderHero(contentEl, projects.length, running);
+            this.renderRecent(contentEl, projects);
+            this.renderNextStep(contentEl, projects, activeProject);
+            this.renderModes(contentEl, projects);
+        } else {
+            this.renderHero(contentEl, 0, running);
+            this.renderModes(contentEl, projects);
+            this.renderNextStep(contentEl, projects, activeProject);
+            this.renderRecent(contentEl, projects);
+        }
     }
 
     private renderHero(host: HTMLElement, projectCount: number, running: number): void {
@@ -126,6 +136,11 @@ export class HomeView extends ItemView {
         this.actionButton(actions, t('home.settings'), 'nw-btn-secondary', () => {
             this.plugin.openPluginSettings();
         });
+        // 2026-12-02：引导页从「更多工具」提到主操作区——它是新手第一次最需要的入口，
+        // 藏在折叠里等于没有（用户反馈「引导页藏进去了」）。
+        this.actionButton(actions, t('home.onboarding'), 'nw-btn-secondary', () => {
+            this.plugin.openOnboarding();
+        });
         const more = actions.createEl('details', { cls: 'nw-home-more' });
         more.createEl('summary', { text: t('home.moreTools') });
         const moreActions = more.createDiv({ cls: 'nw-home-more-actions' });
@@ -144,9 +159,6 @@ export class HomeView extends ItemView {
         });
         this.actionButton(moreActions, t('home.backupCenter'), 'nw-btn-secondary', () => {
             this.plugin.openBackupCenter();
-        });
-        this.actionButton(moreActions, t('home.onboarding'), 'nw-btn-secondary', () => {
-            this.plugin.openOnboarding();
         });
     }
 

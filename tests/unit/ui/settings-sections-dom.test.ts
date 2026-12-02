@@ -305,7 +305,8 @@ describe('DeconstructionSection（拆解引擎分区 · 缺口⑦ 第二期第�
             expect(text).toContain(label);
         }
         expect(text).toContain('↩️ 恢复默认');
-        expect(text).toContain('搜索云端模型');
+        // 2026-12-02：「搜索云端模型」改名「按名称筛选模型」——原名看不出是过滤器
+        expect(text).toContain('按名称筛选模型');
         expect(text).toContain('测试 LLM 增强');
     });
 

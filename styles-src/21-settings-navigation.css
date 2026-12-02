@@ -65,6 +65,19 @@
     color: var(--text-faint);
 }
 
+/* 页签作用说明（2026-12-02）：每个设置页顶部一句话，说明「这页管什么」。
+   解决「20 个页签太杂、看不出具体作用」。 */
+.nw-settings-tab-hint {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--background-secondary);
+    border-left: 3px solid var(--interactive-accent);
+    color: var(--text-muted);
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
 /* 当前分区过滤：不匹配项隐藏（不重建 DOM，保留分区状态） */
 .nw-settings-panel .setting-item.nw-settings-item-hidden {
     display: none;
@@ -168,7 +181,51 @@
     margin: 0 0 10px;
 }
 
-.nw-settings-modal .nw-settings-panel {
-    max-height: 60vh;
+/* 设置弹窗（mini-settings-modal）自适应（2026-12-02）
+ *
+ * 旧实现只给面板 `max-height: 60vh`，弹窗本体沿用 nw-modal 的 640px 固定档：
+ * 窄窗口下三个导航栏挤压得放不下文字，宽屏下又浪费空间。
+ * 现在按窗口给弹性宽度，并在窄屏把一级分组栏改为可横向滚动（不折行）
+ * ——折行会让分组挤成两三行、把内容顶下去。 */
+.modal.nw-scope.nw-settings-modal {
+    width: min(1080px, 94vw);
+    max-width: 94vw;
+    max-height: min(86vh, 900px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.modal.nw-scope.nw-settings-modal .modal-content {
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.nw-settings-modal .nw-mini-settings-content {
+    /* 让内容区吃满弹窗剩余高度，而不是固定 60vh（宽屏下留大片空白、窄屏下又不够） */
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
+}
+
+@media (max-width: 760px) {
+    .modal.nw-scope.nw-settings-modal {
+        width: 96vw;
+        max-width: 96vw;
+        max-height: 92vh;
+    }
+
+    .nw-settings-modal .nw-mini-settings-tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: thin;
+    }
+
+    .nw-settings-modal .nw-mini-settings-group {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
 }

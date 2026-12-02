@@ -17,7 +17,7 @@
 import { App, PluginSettingTab, Setting } from 'obsidian';
 import NovelWriterPlugin from '@/main';
 import type { SettingsSection, SettingsSectionHost } from './settings/section-base';
-import { SETTINGS_GROUPS, SETTINGS_TAB_DEFINITIONS, createSettingsSection } from './settings/section-factory';
+import { LEGACY_TAB_REDIRECT, SETTINGS_GROUPS, SETTINGS_TAB_DEFINITIONS, createSettingsSection } from './settings/section-factory';
 import { t } from '@/i18n';
 import { renderAutoSaveHint } from './settings/autosave-hint';
 import {
@@ -79,9 +79,13 @@ export class NovelWriterSettingTab extends PluginSettingTab {
      * plugin.openSettingsTab('mcp');
      */
     openTab(tabId: string, itemName?: string): boolean {
-        const definition = SETTINGS_TAB_DEFINITIONS.find(tab => tab.id === tabId);
+        // 2026-12-02 页签精简：旧深链 / 书签 / 持久化的 settingsTab 可能指向
+        // 已合并的页签（layout / recognition / projects），先跳转到目标页签，
+        // 否则会「点了链接落到空白页」。
+        const resolvedId = LEGACY_TAB_REDIRECT[tabId] ?? tabId;
+        const definition = SETTINGS_TAB_DEFINITIONS.find(tab => tab.id === resolvedId);
         if (!definition) return false;
-        this.activeTab = tabId;
+        this.activeTab = resolvedId;
         this.activeGroup = this.groupOfTab(tabId);
         if (!this.groupBar) return true;
         this.renderBars();
@@ -319,6 +323,14 @@ export class NovelWriterSettingTab extends PluginSettingTab {
         if (!panel) {
             panel = createDiv();
             panel.className = 'nw-settings-panel';
+            // 2026-12-02：每个页签顶部一句话说明「这页是干什么的」，
+            // 解决「20 个页签太杂、看不出具体作用」。
+            const hintKey = `settings.shell.tabHint.${this.activeTab}`;
+            const hintText = t(hintKey);
+            // 未登记的页签会拿到键本身，不渲染空壳
+            if (hintText && hintText !== hintKey) {
+                panel.createDiv({ cls: 'nw-settings-tab-hint', text: hintText });
+            }
             this.panelCache.set(this.activeTab, panel);
             this.renderSection(this.activeTab, panel);
         }

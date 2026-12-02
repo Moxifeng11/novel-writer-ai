@@ -11,7 +11,7 @@
 | `shared/` | 299 | 60653 | 2555 | 1942 | 76% |
 | `core/` | 7 | 3538 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 321 | 119444 | 1228 | 969 | 79% |
+| `ui/` | 321 | 119571 | 1229 | 970 | 79% |
 
 ## 文件清单
 
@@ -941,7 +941,7 @@
 | `ui/generate-location-modal.ts` | 376 | 1 | 1 |
 | `ui/generate-worldview-modal.ts` | 305 | 1 | 1 |
 | `ui/golden-opening-modal.ts` | 1466 | 1 | 1 |
-| `ui/home-view.ts` | 284 | 2 | 1 |
+| `ui/home-view.ts` | 296 | 2 | 1 |
 | `ui/humanize-report-modal.ts` | 217 | 2 | 2 |
 | `ui/ideation-modal.ts` | 877 | 1 | 1 |
 | `ui/job-center-modal.ts` | 124 | 1 | 1 |
@@ -1013,10 +1013,10 @@
 | `ui/services/memory-manager-host.ts` | 61 | 1 | 1 |
 | `ui/services/project-create-service.ts` | 523 | 6 | 5 |
 | `ui/services/scene-confirm-entry.ts` | 70 | 2 | 1 |
-| `ui/settings-tab.ts` | 382 | 1 | 1 |
+| `ui/settings-tab.ts` | 394 | 1 | 1 |
 | `ui/settings-utils.ts` | 64 | 2 | 2 |
 | `ui/settings/agent-section.ts` | 40 | 1 | 1 |
-| `ui/settings/api-section.ts` | 1856 | 1 | 1 |
+| `ui/settings/api-section.ts` | 1886 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
 | `ui/settings/deconstruction-section.ts` | 518 | 1 | 1 |
@@ -1028,7 +1028,7 @@
 | `ui/settings/mcp-section.ts` | 76 | 1 | 1 |
 | `ui/settings/mode-section.ts` | 115 | 1 | 1 |
 | `ui/settings/section-base.ts` | 66 | 1 | 1 |
-| `ui/settings/section-factory.ts` | 125 | 4 | 1 |
+| `ui/settings/section-factory.ts` | 198 | 5 | 2 |
 | `ui/settings/settings-search.ts` | 289 | 10 | 6 |
 | `ui/settings/setup-section.ts` | 136 | 1 | 1 |
 | `ui/settings/writing-sections.ts` | 952 | 6 | 6 |
