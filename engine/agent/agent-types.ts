@@ -350,11 +350,64 @@ export interface GuideAgentPort {
     memoryPatch?(path: string, oldText: string, newText: string): Promise<{ changed: boolean; error?: string }>;
     /** 统一打开视图（viewId：planning/memory/wizard/flow/full-writer/story-settings/pre-research/co-writing） */
     openView?(viewId: string, project?: string): Promise<boolean>;
+    // ─── 写作步骤级操作（2026-12-02：让 Agent 能像用户一样逐步推进）───
+    /**
+     * 列出某章的写作步骤状态（11 步：上下文加载/信息规划/情节蒸馏/…/章节结算）。
+     *
+     * @param project - 项目
+     * @param chapter - 章节名（如「第1章」）
+     * @returns 每步的 key/index/label/是否完成；找不到章节返回 null
+     */
+    listWriteSteps?(project: string, chapter: string): Promise<AgentWriteStepInfo[] | null>;
+    /**
+     * 读取某一步的已落盘结果（`03-大纲与章节/步骤结果/第N卷/第M章/<stepKey>.md`）。
+     *
+     * @param project - 项目
+     * @param chapter - 章节名
+     * @param stepKey - 步骤 key（如 infoPlan / outline / bodyGeneration）
+     * @returns 文件路径与内容；未产出返回 null
+     */
+    readWriteStep?(project: string, chapter: string, stepKey: string): Promise<{ path: string; content: string } | null>;
+    /**
+     * 执行单个写作步骤（真正调用引擎跑这一步，不是只打开界面）。
+     *
+     * @param project - 项目
+     * @param chapter - 章节名
+     * @param stepKey - 步骤 key
+     * @returns 是否成功与失败原因
+     */
+    runWriteStep?(project: string, chapter: string, stepKey: string): Promise<{ ok: boolean; error?: string; saved?: boolean }>;
+    /**
+     * 覆写某一步的已落盘结果（人工/AI 修订该步产物后继续下一步）。
+     *
+     * @param project - 项目
+     * @param chapter - 章节名
+     * @param stepKey - 步骤 key
+     * @param content - 新内容（整份覆盖）
+     * @returns 写入结果
+     */
+    writeWriteStep?(project: string, chapter: string, stepKey: string, content: string): Promise<{ ok: boolean; path?: string; error?: string }>;
     /** 彻底删除项目目录（含点文件）；调用方必须已确认 */
     deleteProject?(project: string): Promise<AgentProjectDeleteResult>;
     // ─── 长流程执行登记表（v4.21）───
     /** 最近的命令执行记录（新→旧），供 Agent 汇报「刚才那次跑得怎么样」 */
     getExecutionLedger?(limit?: number): AgentCommandRunRecord[];
+}
+
+/**
+ * 单个写作步骤的运行时状态（Agent 用来判断「下一步该跑哪个」）。
+ */
+export interface AgentWriteStepInfo {
+    /** 步骤序号（0-10） */
+    index: number;
+    /** 步骤 key（上下文加载/章节结算为空串） */
+    key: string;
+    /** 展示名 */
+    label: string;
+    /** 是否必需 */
+    required: boolean;
+    /** 是否已有落盘结果 */
+    done: boolean;
 }
 
 /** 长流程执行记录（services/execution-ledger 的只读投影） */

@@ -1785,6 +1785,52 @@ export class FullWriterView extends ItemView {
         this.projectSelectorController.showAllChapters(project, chapters);
     }
 
+    /**
+     * Agent 单步执行入口（2026-12-02）：真正跑某一步，而不是只打开界面。
+     *
+     * 复用用户点「执行本步」的同一路径（`retryFailedStep` 的核心：
+     * 定位步骤 → 聚焦该步 → `stepRunner.executeCurrentStep`），
+     * 因此模板、知识注入、落盘契约与手动操作完全一致。
+     *
+     * 前置：当前章节必须是目标章节（调用方负责先 `openChapterByPath`）。
+     *
+     * @param stepKey - 步骤 key（如 infoPlan / outline / sceneExpand / bodyGeneration）
+     * @returns 是否成功；失败带原因
+     */
+    async runStepForAgent(stepKey: string): Promise<{ ok: boolean; error?: string }> {
+        const key = String(stepKey || '').trim();
+        const step = ALL_FULL_STEPS.find(s => s.key === key);
+        if (!step) {
+            return { ok: false, error: 'unknown-step-key' };
+        }
+        if (!this.project || !this.chapterName) {
+            return { ok: false, error: 'no-chapter-selected' };
+        }
+        if (this.chapterOrchestrator?.isRunning) {
+            return { ok: false, error: t('fullwriter.jobRunningGuard') };
+        }
+        try {
+            await this.retryFailedStep(step.index === 0 ? 'context' : key);
+            return { ok: true };
+        } catch (e) {
+            return { ok: false, error: String((e as { message?: string })?.message || e) };
+        }
+    }
+
+    /**
+     * 当前定位到的项目与章节（Agent 用来核对目标，避免作用在旧章节）。
+     *
+     * @returns 当前项目、章节名、卷名与步骤结果目录；未定位时为空串
+     */
+    getAgentTarget(): { project: string; chapterName: string; volume: string; chapDir: string } {
+        return {
+            project: this.project || '',
+            chapterName: this.chapterName || '',
+            volume: this.volume || '',
+            chapDir: this.chapDir || '',
+        };
+    }
+
     // ============================================================
     // 项目管理辅助方法
     // ============================================================

@@ -30,7 +30,7 @@ import { FullWriterView } from '@/ui/full-writer-view';
 import { getChaptersForProject, sortChaptersByNumber, type ChapterListEntry } from '@/ui/project-utils';
 import { isChapterWritten, summarizeChapterProgress } from '@/shared/chapter-progress';
 import { listModeUnits, modeUnitLabel, parseModeUnitPath, type ModeUnitInfo } from '@/shared/mode-content';
-import { readProjectMeta } from '@/shared/paths';
+import { readProjectMeta, pjStepDir } from '@/shared/paths';
 import { CoWritingView } from '@/ui/co-writing-view';
 import { listProjectIds, PROJECT_IDENTITY_MARKERS } from '@/shared/project-catalog';
 import { ProjectScopedStateService } from '@/services/project-scoped-state-service';
@@ -39,6 +39,7 @@ import { writeVaultText } from '@/shared/file-system-port';
 import { resolveUiMessage, uiMessage } from '@/shared/ui-message';
 import { t } from '@/i18n';
 import { BodyWriter } from '@/engine/body-writer';
+import { ALL_FULL_STEPS } from '@/engine/step-definitions';
 import { isChapterBodyPath } from '@/shared/body-path';
 import { bodyMinWordsFromTarget } from '@/shared/thresholds';
 import { projectIdFromPath } from '@/shared/paths';
@@ -48,6 +49,85 @@ import { ProjectIndexService } from '@/services/project-index-service';
 import { FileTxService } from '@/services/file-tx';
 import { hardDeleteVaultPath, trashVaultEntry } from '@/shared/file-removal';
 const log = createLogger('AgentPort');
+
+/** 步骤操作目标：定位到具体章节 + 步骤结果目录 */
+interface StepTarget {
+    project: string;
+    chapter: string;
+    volume: string;
+    bodyPath: string;
+    stepDir: string;
+}
+
+/**
+ * 把 project + chapter 解析成步骤操作目标。
+ * 章节枚举复用与界面一致的逻辑，避免 Agent 用另一套规则。
+ *
+ * @param app - Obsidian 应用
+ * @param project - 项目路径
+ * @param chapter - 章节名或标题
+ * @returns 目标；找不到返回 null
+ */
+async function resolveStepTarget(app: App, project: string, chapter: string): Promise<StepTarget | null> {
+    const targetProject = String(project || '').trim();
+    const name = String(chapter || '').trim();
+    if (!targetProject || !name) return null;
+    const meta = parseCreationModeMeta(await readProjectMeta(app, targetProject) || '');
+    const chapters: ChapterListEntry[] = meta.mode === 'long'
+        ? sortChaptersByNumber(getChaptersForProject(app, targetProject))
+        : listModeUnits(app, targetProject, meta.mode).map((unit: ModeUnitInfo) => ({
+            chapter: unit.unitName,
+            volume: '',
+            title: unit.title,
+            status: unit.status,
+            file: unit.file,
+            hasBody: !!unit.file,
+            written: isChapterWritten(unit.status, !!unit.file, unit.file?.stat?.size ?? 0),
+            size: unit.file?.stat?.size ?? 0,
+        }));
+    const hit = chapters.find(e => e.chapter === name || e.title === name);
+    if (!hit?.file) return null;
+    const volumeMatch = hit.volume || hit.file.path.match(/正文\/(第\d+卷)\//)?.[1] || '';
+    const volN = Number.parseInt(String(volumeMatch).match(/\d+/)?.[0] || '', 10);
+    const chapN = Number.parseInt(String(hit.chapter || '').match(/\d+/)?.[0] || '', 10);
+    if (!Number.isFinite(volN) || !Number.isFinite(chapN)) return null;
+    return {
+        project: targetProject,
+        chapter: hit.chapter,
+        volume: volumeMatch,
+        bodyPath: hit.file.path,
+        stepDir: pjStepDir(targetProject, volN, chapN),
+    };
+}
+
+/**
+ * 在工作台里定位到目标章节（供 `runWriteStep` 使用）。
+ *
+ * 必须核验最终位置：工作台走「当前活动项目/章节」语义，定位失败时
+ * 后续步骤会跑在旧章节上，比直接报错更危险。
+ *
+ * @param app - Obsidian 应用
+ * @param plugin - 插件实例
+ * @param target - 步骤目标
+ * @returns 是否定位成功
+ */
+async function openTargetChapterInFullWriter(
+    app: App,
+    plugin: NovelWriterPlugin,
+    target: StepTarget,
+): Promise<boolean> {
+    try {
+        await plugin.openFullWriterView();
+        const leaf = app.workspace.getLeavesOfType('novel-writer-full-writer')[0];
+        const view = leaf?.view;
+        if (!(view instanceof FullWriterView)) return false;
+        await view.openChapterByPath(target.project, target.bodyPath);
+        return true;
+    } catch (e) {
+        log.warn('[AgentPort] failed to locate chapter:', e);
+        return false;
+    }
+}
 
 /**
  * getAgentContext 函数。
@@ -810,6 +890,79 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                 case 'pre-research': await plugin.openCreationFlow(active); return true;
                 case 'co-writing': await plugin.openCoWritingFromActiveContext(); return true;
                 default: return false;
+            }
+        },
+
+        // ─── 写作步骤级操作（2026-12-02）───
+        listWriteSteps: async (project, chapter) => {
+            const ctx = await resolveStepTarget(app, project, chapter);
+            if (!ctx) return null;
+            const done = new Set<string>();
+            const folder = app.vault.getAbstractFileByPath(ctx.stepDir);
+            if (folder instanceof TFolder) {
+                for (const child of folder.children) {
+                    if (child instanceof TFile && child.extension === 'md') {
+                        const key = child.basename.replace(/\.md$/, '');
+                        if (key) done.add(key);
+                    }
+                }
+            }
+            return ALL_FULL_STEPS.map(step => ({
+                index: step.index,
+                key: step.key,
+                label: step.label,
+                required: step.required,
+                done: step.index === 0 || step.index === 10
+                    ? true
+                    : step.key !== '' && done.has(step.key),
+            }));
+        },
+
+        readWriteStep: async (project, chapter, stepKey) => {
+            const ctx = await resolveStepTarget(app, project, chapter);
+            if (!ctx) return null;
+            const key = String(stepKey || '').trim();
+            if (!key) return null;
+            const path = `${ctx.stepDir}/${key}.md`;
+            const file = app.vault.getAbstractFileByPath(path);
+            if (!(file instanceof TFile)) return null;
+            return { path, content: await app.vault.read(file) };
+        },
+
+        runWriteStep: async (project, chapter, stepKey) => {
+            const ctx = await resolveStepTarget(app, project, chapter);
+            if (!ctx) return { ok: false, error: 'chapter-not-found' };
+            // 步骤要跑在正确章节上：先定位到目标章节，避免作用在界面当前的旧章节
+            const opened = await openTargetChapterInFullWriter(app, plugin, ctx);
+            if (!opened) return { ok: false, error: 'open-failed' };
+            const leaf = app.workspace.getLeavesOfType('novel-writer-full-writer')[0];
+            const view = leaf?.view;
+            if (!(view instanceof FullWriterView)) return { ok: false, error: 'view-not-ready' };
+            const target = view.getAgentTarget();
+            if (target.chapterName !== ctx.chapter) {
+                return { ok: false, error: 'target-mismatch' };
+            }
+            const result = await view.runStepForAgent(String(stepKey || '').trim());
+            if (!result.ok) return result;
+            const path = `${ctx.stepDir}/${String(stepKey).trim()}.md`;
+            return { ok: true, saved: Boolean(app.vault.getAbstractFileByPath(path)) };
+        },
+
+        writeWriteStep: async (project, chapter, stepKey, content) => {
+            const ctx = await resolveStepTarget(app, project, chapter);
+            if (!ctx) return { ok: false, error: 'chapter-not-found' };
+            const key = String(stepKey || '').trim();
+            if (!key) return { ok: false, error: 'missing-step-key' };
+            // 只允许写「已知步骤 key」，避免 Agent 把任意文件写进步骤目录
+            if (!ALL_FULL_STEPS.some(step => step.key === key)) {
+                return { ok: false, error: 'unknown-step-key' };
+            }
+            const path = `${ctx.stepDir}/${key}.md`;
+            try {
+                await writeVaultText(app, path, String(content ?? ''));
+                return { ok: true, path };
+            } catch (e) {
+                return { ok: false, error: String((e as { message?: string })?.message || e) };
             }
         },
 

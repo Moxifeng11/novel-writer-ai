@@ -59,6 +59,22 @@ export interface HostToolDeps {
 }
 
 /**
+ * 步骤执行错误码 → 可读提示。
+ *
+ * 端口层（ui/services/agent-port.ts）不放中文文案（UI 棘轮限制），
+ * 只返回稳定错误码，由这里翻译成给模型看的原因。
+ */
+const STEP_ERROR_TEXT: Readonly<Record<string, string>> = {
+    'chapter-not-found': '找不到该章节（先用 list_chapters 确认章节名）',
+    'open-failed': '打开工作台或定位章节失败',
+    'view-not-ready': '工作台尚未就绪，请稍后重试',
+    'target-mismatch': '工作台定位到的章节与目标不一致，已中止（避免作用在旧章节）',
+    'missing-step-key': '缺少 stepKey',
+    'unknown-step-key': '未知的步骤 key（用 list_write_steps 核对）',
+    'no-chapter-selected': '当前未定位到章节（先用 open_chapter 打开目标章节）',
+};
+
+/**
  * 创建宿主工具集（读写/检索/计划等）。
  *
  * @param deps - 依赖
@@ -979,6 +995,130 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
                     ? `已执行命令 ${commandId}${targetProject ? `（目标：${targetProject}）` : ''}${args.reason ? `（${String(args.reason)}）` : ''}；长流程（成文/结算/导出）的真实结果稍后用 get_execution_status 查询，不要只说「请去界面看」。`
                     : `命令 ${commandId} 执行失败；请用 list_commands 确认 ID 后重试`,
             };
+        },
+    });
+
+    // ─── 写作步骤级工具（2026-12-02）：让 Agent 像用户一样逐步推进正文 ───
+    tools.push({
+        name: 'list_write_steps',
+        kind: 'read',
+        description: '列出某章的 11 个写作步骤及完成状态（上下文加载/信息规划/情节蒸馏/角色灵魂/大纲摘要/情绪规划/Scene展开/正文生成/质量控制/分析报告/章节结算）。用它判断「下一步该跑哪一步」。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            chapter: { type: 'string', description: '章节名（如「第1章」）', required: true },
+        },
+        required: ['chapter'],
+        sideEffect: 'none',
+        timeoutMs: 15_000,
+        execute: async (args) => {
+            if (!port.listWriteSteps) return { ok: false, content: '当前环境不支持步骤查询' };
+            const project = String(args.project || '').trim() || ctx.activeProject || '';
+            const steps = await port.listWriteSteps(project, String(args.chapter || '').trim());
+            if (!steps) return { ok: false, content: `找不到章节「${args.chapter}」（先用 list_chapters 确认名称）` };
+            const lines = steps.map(s => {
+                const mark = s.done ? '✅' : '⬜';
+                const req = s.required ? '（必需）' : '';
+                return `${mark} ${s.index}. ${s.label}${req}${s.key ? ` — key=${s.key}` : ''}`;
+            });
+            return {
+                ok: true,
+                content: `【${project} / ${args.chapter}】写作步骤：\n${lines.join('\n')}\n\n下一步通常是第一个「⬜」。用 run_write_step 执行，或用 read_write_step 先看已有产物。`,
+                data: { steps },
+            };
+        },
+    });
+
+    tools.push({
+        name: 'read_write_step',
+        kind: 'read',
+        description: '读取某一步已落盘的结果（如信息规划、大纲摘要、Scene 展开、正文、分析报告）。先把内容讲给用户听或用它决定要不要改写这一步。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            chapter: { type: 'string', description: '章节名', required: true },
+            stepKey: { type: 'string', description: '步骤 key（来自 list_write_steps）', required: true },
+        },
+        required: ['chapter', 'stepKey'],
+        sideEffect: 'none',
+        timeoutMs: 20_000,
+        execute: async (args) => {
+            if (!port.readWriteStep) return { ok: false, content: '当前环境不支持读取步骤结果' };
+            const project = String(args.project || '').trim() || ctx.activeProject || '';
+            const result = await port.readWriteStep(
+                project,
+                String(args.chapter || '').trim(),
+                String(args.stepKey || '').trim(),
+            );
+            if (!result) {
+                return { ok: false, content: `「${args.chapter}」还没有 ${args.stepKey} 的结果（可能未执行，或 key 不对）。用 list_write_steps 核对。` };
+            }
+            return {
+                ok: true,
+                content: wrapUntrustedContent(`【${result.path}】\n${result.content}`),
+                data: { path: result.path, length: result.content.length },
+            };
+        },
+    });
+
+    tools.push({
+        name: 'run_write_step',
+        kind: 'admin',
+        description: '执行单个写作步骤（真正调用引擎跑这一步，不是只打开界面）。可用于「先跑信息规划」「再跑大纲」「重跑 Scene 展开」等逐步推进。执行前先向用户说明要跑哪一步。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            chapter: { type: 'string', description: '章节名', required: true },
+            stepKey: { type: 'string', description: '步骤 key（来自 list_write_steps，不能是空 key 的上下文加载/章节结算）', required: true },
+        },
+        required: ['chapter', 'stepKey'],
+        sideEffect: 'dangerous',
+        timeoutMs: 10 * 60_000,
+        execute: async (args) => {
+            if (!port.runWriteStep) return { ok: false, content: '当前环境不支持单步执行' };
+            const project = String(args.project || '').trim() || ctx.activeProject || '';
+            const stepKey = String(args.stepKey || '').trim();
+            if (!stepKey) {
+                return { ok: false, content: '上下文加载与章节结算不是可单独执行的步骤，请用 open_full_writer 让用户在界面触发。' };
+            }
+            const result = await port.runWriteStep(project, String(args.chapter || '').trim(), stepKey);
+            if (!result.ok) {
+                // 端口返回错误码（UI 层不放中文文案，由这里翻成可读提示）
+                const reason = STEP_ERROR_TEXT[String(result.error || '')] || result.error || '未知原因';
+                return { ok: false, content: `执行 ${stepKey} 失败：${reason}` };
+            }
+            return {
+                ok: true,
+                content: `已执行 ${stepKey}${result.saved ? '并落盘' : '（注意：未检测到结果文件，可能被跳过或失败，用 read_write_step 核对）'}。`,
+                data: result,
+            };
+        },
+    });
+
+    tools.push({
+        name: 'write_write_step',
+        kind: 'write-setting',
+        description: '覆写某一步的结果（整份覆盖）。用于「信息规划漏了伏笔，补上后再跑正文」这类人工/AI 修订。只接受 list_write_steps 里的步骤 key。覆写正文请用 write_chapter。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            chapter: { type: 'string', description: '章节名', required: true },
+            stepKey: { type: 'string', description: '步骤 key', required: true },
+            content: { type: 'string', description: '新的步骤结果全文', required: true },
+        },
+        required: ['chapter', 'stepKey', 'content'],
+        sideEffect: 'dangerous',
+        timeoutMs: 20_000,
+        execute: async (args) => {
+            if (!port.writeWriteStep) return { ok: false, content: '当前环境不支持写入步骤结果' };
+            const project = String(args.project || '').trim() || ctx.activeProject || '';
+            const result = await port.writeWriteStep(
+                project,
+                String(args.chapter || '').trim(),
+                String(args.stepKey || '').trim(),
+                String(args.content ?? ''),
+            );
+            if (!result.ok) {
+                const reason = STEP_ERROR_TEXT[String(result.error || '')] || result.error || '未知原因';
+                return { ok: false, content: `写入失败：${reason}` };
+            }
+            return { ok: true, content: `已覆写 ${args.stepKey}（${result.path}）。后续步骤会用这份新内容。`, data: { path: result.path } };
         },
     });
 

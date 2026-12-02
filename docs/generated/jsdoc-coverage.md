@@ -6,10 +6,10 @@
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `core/` | 6 | 30 | 30 | 100% | 64 | 64 | 100% | 0 |
 | `domains/` | 15 | 88 | 88 | 100% | 1 | 1 | 100% | 0 |
-| `engine/` | 349 | 1962 | 1960 | 100% | 1236 | 1236 | 100% | 0 |
+| `engine/` | 349 | 1963 | 1961 | 100% | 1236 | 1236 | 100% | 0 |
 | `services/` | 70 | 302 | 302 | 100% | 322 | 322 | 100% | 0 |
 | `shared/` | 297 | 2559 | 2557 | 100% | 163 | 163 | 100% | 0 |
-| `ui/` | 319 | 1218 | 1218 | 100% | 709 | 708 | 100% | 0 |
+| `ui/` | 319 | 1218 | 1218 | 100% | 711 | 710 | 100% | 0 |
 
 ## 缺口最大的文件（按未注释导出数）
 
@@ -20,7 +20,7 @@
 | `shared/degradation-notifier.ts` | 11 | 1 | 7 | 0 |
 | `shared/model-source.ts` | 9 | 1 | 0 | 0 |
 | `ui/settings-tab.ts` | 1 | 0 | 4 | 1 |
-| `engine/agent/agent-types.ts` | 23 | 0 | 0 | 0 |
+| `engine/agent/agent-types.ts` | 24 | 0 | 0 | 0 |
 | `engine/agent/conversation-engine.ts` | 1 | 0 | 5 | 0 |
 | `engine/agent/harness/agent-adapter.ts` | 2 | 0 | 0 | 0 |
 | `engine/agent/harness/agent-loop.ts` | 6 | 0 | 0 | 0 |
