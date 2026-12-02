@@ -523,6 +523,12 @@ export interface NovelWriterSettings {
     writeContextPreset?: 'normal' | 'focus' | 'minimal';
     /** 写作视角：thirdLimited / omniscient / firstPerson（2026-12-03） */
     writingPerspective?: string;
+    /** 续写衔接模式：bodyText=上一章正文结尾（默认）/ outlineSummary=大纲摘要（2026-12-03） */
+    continuationMode?: 'bodyText' | 'outlineSummary';
+    /** 内容侧重（多选，8 项；空=不干预）：battle/dialogue/psychology/environment/plot/romance/daily/suspense */
+    contentFocus?: string[];
+    /** 节奏控制：fast / medium / slow；缺省=不注入（2026-12-03） */
+    writingPace?: 'fast' | 'medium' | 'slow';
     /**
      * 是否允许 dsh 本会话写入 vault。
      * SDK 协议没有逐次审批通道：开启等于整会话 workspace-write，启动前会再确认一次。

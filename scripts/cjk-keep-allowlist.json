@@ -195,6 +195,16 @@
       "path": "shared/write-context-modules.ts",
       "reason": "正文上下文模块的提示词片段（作者身份/敏感过滤/视角/动笔前提醒/衔接自查），逐字取自云笔实测，进 LLM 上下文",
       "reclassifiedAs": "ai-prompt"
+    },
+    {
+      "path": "shared/body-context-injection.ts",
+      "reason": "正文上下文注入区块的标记与报错文案（区块标题用于幂等剥离与排障），进 LLM 上下文",
+      "reclassifiedAs": "ai-prompt"
+    },
+    {
+      "path": "shared/write-generation-options.ts",
+      "reason": "生成弹窗三项控件（续写衔接/内容侧重/节奏）的提示词片段，进 LLM 上下文；设置页文案走 i18n，不在此文件",
+      "reclassifiedAs": "ai-prompt"
     }
   ],
   "triage": [

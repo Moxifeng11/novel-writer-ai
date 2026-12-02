@@ -1,4 +1,10 @@
 import { buildPresetSelection, estimateContextTokens } from '@/shared/write-context-modules';
+import {
+    CONTENT_FOCUS_OPTIONS,
+    normalizeContentFocus,
+    normalizeContinuationMode,
+    normalizePacing,
+} from '@/shared/write-generation-options';
 /**
  * writing-sections.ts — 写作类六个分区
  *
@@ -278,6 +284,36 @@ export class CoWriteSection extends SettingsSection {
  */
 export class WritingSection extends SettingsSection {
     /**
+     * 渲染「内容侧重」多选（8 项）。
+     *
+     * Obsidian 没有内置多选组件：用一组复选框 + 实时回写。
+     * 选中值按共享层的稳定 id 存，文案走 i18n，删除/改名不影响已存配置。
+     *
+     * @param section - 设置分区容器
+     */
+    private renderContentFocusSetting(section: HTMLElement): void {
+        const selected = new Set(normalizeContentFocus(this.plugin.settings.contentFocus));
+        const setting = new Setting(section)
+            .setName(t('settings.writing.contentFocusName'))
+            .setDesc(t('settings.writing.contentFocusDesc'));
+        setting.settingEl.addClass('nw-setting-content-focus');
+        // 样式在 styles-src/36-settings-general.css（内联样式门禁只允许下降）
+        const list = setting.controlEl.createDiv({ cls: 'nw-content-focus-list' });
+        for (const option of CONTENT_FOCUS_OPTIONS) {
+            const label = list.createEl('label', { cls: 'nw-content-focus-item' });
+            const checkbox = label.createEl('input', { attr: { type: 'checkbox' } });
+            checkbox.checked = selected.has(option.id);
+            checkbox.addEventListener('change', () => {
+                if (checkbox.checked) selected.add(option.id);
+                else selected.delete(option.id);
+                this.plugin.settings.contentFocus = [...selected];
+                void this.plugin.saveSettings();
+            });
+            label.createSpan({ text: t(`settings.writing.contentFocus_${option.id}`) });
+        }
+    }
+
+    /**
      * 生成「上下文模块预设」的说明文案（含实测 token 估算）。
      *
      * 直接给出三档的预估占用，用户不必切到生成弹窗才知道差别。
@@ -361,6 +397,39 @@ export class WritingSection extends SettingsSection {
                     this.plugin.settings.writingPerspective = value;
                     await this.plugin.saveSettings();
                 }));
+
+        // 2026-12-03 续写衔接模式（对齐云笔「大纲摘要模式 / 正文模式」）
+        new Setting(section)
+            .setName(t('settings.writing.continuationName'))
+            .setDesc(t('settings.writing.continuationDesc'))
+            .addDropdown(dropdown => dropdown
+                .addOption('bodyText', t('settings.writing.continuationBodyText'))
+                .addOption('outlineSummary', t('settings.writing.continuationOutlineSummary'))
+                .setValue(normalizeContinuationMode(this.plugin.settings.continuationMode))
+                .onChange(async (value) => {
+                    this.plugin.settings.continuationMode = normalizeContinuationMode(value);
+                    await this.plugin.saveSettings();
+                    this.refresh();
+                }));
+
+        // 2026-12-03 节奏控制（快 / 中 / 慢）
+        new Setting(section)
+            .setName(t('settings.writing.paceName'))
+            .setDesc(t('settings.writing.paceDesc'))
+            .addDropdown(dropdown => dropdown
+                .addOption('', t('settings.writing.paceNone'))
+                .addOption('fast', t('settings.writing.paceFast'))
+                .addOption('medium', t('settings.writing.paceMedium'))
+                .addOption('slow', t('settings.writing.paceSlow'))
+                .setValue(normalizePacing(this.plugin.settings.writingPace) ?? '')
+                .onChange(async (value) => {
+                    this.plugin.settings.writingPace = normalizePacing(value);
+                    await this.plugin.saveSettings();
+                    this.refresh();
+                }));
+
+        // 2026-12-03 内容侧重（8 选多选）
+        this.renderContentFocusSetting(section);
 
         // 2026-12-03 自由写作模式（对齐云笔）：以事件完整性为主，不强制目标字数
         new Setting(section)

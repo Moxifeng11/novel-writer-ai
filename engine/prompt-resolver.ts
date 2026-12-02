@@ -18,6 +18,10 @@ import { TemplateService } from '@/engine/template-service';
 import { getStepTemplateAuto, type PromptTemplate } from '@/engine/prompts/template-utils';
 import { renderMetaOf } from '@/engine/prompts/prompt-registry';
 import { hashContent } from '@/shared/versioned-registry';
+import {
+    applyBodyContextInjection,
+    stripContextPlaceholders,
+} from '@/shared/body-context-injection';
 
 /** 提示词来源 */
 export type PromptSource = 'vault' | 'user-override' | 'builtin';
@@ -134,8 +138,19 @@ export async function resolveStepPrompt(
 
     if (!template) return null;
 
-    const system = renderTemplate(template.systemPrompt, vars);
-    const user = renderTemplate(template.userPrompt, vars);
+    // 2026-12-03 修真实缺陷：`writeContextModules` / `generationOptionsPrompt` /
+    // `freeWriteHint` 此前只被赋值、没有任何模板占位符消费，等于整批开关是死的。
+    // 现改为代码侧统一追加：模板里的旧占位符先剥掉（防重复），再由
+    // applyBodyContextInjection 接到 system 头部。
+    // 只作用于正文步骤；其它步骤字节级不变。
+    const renderedSystem = stripContextPlaceholders(template.systemPrompt);
+    const renderedUser = stripContextPlaceholders(template.userPrompt);
+
+    const system = renderTemplate(renderedSystem, vars);
+    const user = renderTemplate(renderedUser, vars);
+    // 注入区块属于「实际发送内容」的一部分，必须计入 hash —— 否则模板来源
+    // 归因会把两个不同 prompt 记成同一个 hash。
+    const injectedSystem = applyBodyContextInjection(system.text, vars, { stepKey });
     const unresolved = [...new Set([...system.unresolved, ...user.unresolved])];
     if (unresolved.length > 0) {
         warnings.push(`模板仍有未替换变量：${unresolved.join('、')}`);
@@ -151,12 +166,12 @@ export async function resolveStepPrompt(
 
     return {
         description: template.description,
-        systemPrompt: system.text,
+        systemPrompt: injectedSystem,
         userPrompt: user.text,
         source,
         templateId,
         templateVersion,
-        templateHash: hashContent(`${system.text}\n${user.text}`),
+        templateHash: hashContent(`${injectedSystem}\n${user.text}`),
         unresolved,
         warnings,
     };

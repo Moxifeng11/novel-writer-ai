@@ -659,6 +659,12 @@ export function getDefaultSettings(): NovelWriterSettings {
         writeContextPreset: 'focus',
         // 写作视角：thirdLimited / omniscient / firstPerson
         writingPerspective: 'thirdLimited',
+        // 续写衔接模式（2026-12-03，对齐云笔）：bodyText=正文模式（默认，衔接最准）/ outlineSummary=大纲摘要
+        continuationMode: 'bodyText',
+        // 内容侧重（多选，8 项；空 = 不干预）
+        contentFocus: [],
+        // 节奏控制：fast / medium / slow；缺省不注入
+        writingPace: undefined,
         storyContextTier: 'auto',
         /** v4.20 写作指纹注入总预算（字符）；0 = 不限制 */
         fingerprintInjectionBudget: 2000,

@@ -30766,6 +30766,21 @@ textarea.nw-st-code-textarea,
     color: var(--text-primary);
     resize: none;
 }
+
+/* 内容侧重多选（写作设置，2026-12-03）：8 项自动换行 */
+.nw-content-focus-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.nw-content-focus-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    cursor: pointer;
+}
 /* 场景细纲面板（Slice T，2026-11-17）
    来源：ui/full-writer/scene-outline-controller.ts
    作用域：面板根 .nw-scene-outline-container。早退空态（未选项目/章节）挂在根之外，

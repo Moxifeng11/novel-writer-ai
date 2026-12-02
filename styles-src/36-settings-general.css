@@ -383,3 +383,18 @@ textarea.nw-st-code-textarea,
     color: var(--text-primary);
     resize: none;
 }
+
+/* 内容侧重多选（写作设置，2026-12-03）：8 项自动换行 */
+.nw-content-focus-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.nw-content-focus-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    cursor: pointer;
+}

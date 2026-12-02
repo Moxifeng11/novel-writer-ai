@@ -1,4 +1,11 @@
 import { buildContextPrompt, buildPresetSelection } from '@/shared/write-context-modules';
+import {
+  buildGenerationOptionsPrompt,
+  buildOutlineSummaryEnding,
+  normalizeContentFocus,
+  normalizeContinuationMode,
+  normalizePacing,
+} from '@/shared/write-generation-options';
 import { FREE_WRITE_HINT, FREE_WRITE_WORD_TARGET } from '@/shared/free-write';
 /**
  * 模板变量构建器（D 阶段从 full-writer-view.ts 外迁）。
@@ -665,7 +672,15 @@ ${toShow.map((f) => `- ${f.name}（${f.importance || "中"}，计划:${f.planned
     if (deps.viewVars["crossVolumeSnapshot"]) {
       vars["prevChaptersSummary"] = "【跨卷状态快照——上卷结束时的人物、势力、伏笔、时间线状态】\n" + deps.viewVars["crossVolumeSnapshot"] + "\n\n" + vars["prevChaptersSummary"];
     }
-    vars["prevChapEnding"] = prev.ending || "";
+    // 2026-12-03 续写衔接模式（对齐云笔「大纲摘要模式 / 正文模式」）：
+    // 正文模式 = 上一章实际结尾原文（默认，衔接最准）；
+    // 大纲摘要模式 = 用上一章大纲摘要替代正文结尾，省 token。
+    // 两者都要显式标注来源，否则模型会把摘要当逐字结尾去「无缝续写」。
+    if (normalizeContinuationMode(deps.plugin.settings.continuationMode) === 'outlineSummary' && prev.outline) {
+      vars["prevChapEnding"] = buildOutlineSummaryEnding(prev.outline);
+    } else {
+      vars["prevChapEnding"] = prev.ending || "";
+    }
     vars["prevChapterStateSnapshot"] = prev.stateSnapshot || "";
   } else {
     // 第一章没有上一章：显式说明，避免模型把空串当成「上一章结尾缺失」而自行编造
@@ -718,11 +733,20 @@ ${toShow.map((f) => `- ${f.name}（${f.importance || "中"}，计划:${f.planned
   vars["chapPosition"] = `第${deps.chapterNum}章（${deps.volume}）`;
   // 2026-12-03 写作上下文模块（对齐云笔生成弹窗）：
   // 按预设（普通/专注/极简）决定注入哪些模块片段，专注模式只留核心+衔接。
+  // 注意：这三个变量不再是「模板占位符驱动」——模板里可能根本没写占位符。
+  // 真正生效靠 engine/prompt-resolver 的 applyBodyContextInjection 统一追加
+  // （shared/body-context-injection.ts）。见该文件的修复说明。
   {
     const preset = deps.plugin.settings.writeContextPreset || 'focus';
     const selection = buildPresetSelection(preset);
     const view = deps.plugin.settings.writingPerspective || 'thirdLimited';
     vars["writeContextModules"] = buildContextPrompt(selection, view);
+    // 生成选项三项控件（续写衔接 / 内容侧重 / 节奏），第二批对齐云笔
+    vars["generationOptionsPrompt"] = buildGenerationOptionsPrompt({
+      continuationMode: normalizeContinuationMode(deps.plugin.settings.continuationMode),
+      contentFocus: normalizeContentFocus(deps.plugin.settings.contentFocus),
+      pacing: normalizePacing(deps.plugin.settings.writingPace),
+    });
   }
   // ContextBudget (2026-11-27, T2 phase-1: measure only, no trimming).
   // See shared/context-budget.ts for why: full module toggling is costly,
