@@ -513,6 +513,8 @@ export interface NovelWriterSettings {
     /** dsh 单回合最长等待（ms，默认 10 分钟；0 = 沿用旧 180s） */
     /** Agent 写工具审批：ask=覆盖/写入前确认（默认）；allow=自动放行 */
     agentWriteApproval?: 'ask' | 'allow';
+    /** Agent 单轮最多工具调用次数（默认 16；跑长流程时需要更多额度） */
+    agentMaxSteps?: number;
     /**
      * 是否允许 dsh 本会话写入 vault。
      * SDK 协议没有逐次审批通道：开启等于整会话 workspace-write，启动前会再确认一次。

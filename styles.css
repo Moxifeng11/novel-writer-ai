@@ -19185,6 +19185,67 @@ body.nw-panel-resizing .nw-awb-center iframe {
     line-height: 1.6;
 }
 
+/* Agent 设置的状态概览与能力说明（2026-12-03，参考 ZCode 设置面板：
+   先展示「当前状态 / 能做什么」，再给开关，避免用户面对单个下拉不知所措）。 */
+.nw-agent-status-card,
+.nw-agent-caps {
+    margin: 0 0 16px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--background-secondary);
+    border: 1px solid var(--background-modifier-border);
+}
+
+.nw-agent-status-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+    letter-spacing: 0.02em;
+}
+
+.nw-agent-status-row {
+    display: flex;
+    gap: 12px;
+    padding: 3px 0;
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+.nw-agent-status-label {
+    flex: 0 0 110px;
+    color: var(--text-muted);
+}
+
+.nw-agent-status-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--text-normal);
+    overflow-wrap: anywhere;
+}
+
+.nw-agent-cap-row {
+    padding: 3px 0;
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: var(--text-normal);
+}
+
+/* MCP 服务概览（2026-12-03）：启用数 + 工具命名规则，回答用户最常见的两个疑问 */
+.nw-mcp-summary {
+    margin: 8px 0 16px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: var(--background-secondary);
+    border-left: 3px solid var(--interactive-accent);
+}
+
+.nw-mcp-summary-line {
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: var(--text-muted);
+}
+
 /* 当前分区过滤：不匹配项隐藏（不重建 DOM，保留分区状态） */
 .nw-settings-panel .setting-item.nw-settings-item-hidden {
     display: none;

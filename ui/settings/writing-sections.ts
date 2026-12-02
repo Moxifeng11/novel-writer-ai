@@ -423,6 +423,11 @@ export class WritingSection extends SettingsSection {
                 }));
 
         // 正文提示词实验（2026-12-02，云笔运行时审计）：两项独立开关，默认关，供 A/B 对照。
+        // 2026-12-03：加独立分组——实验开关混在常规写作项里，用户看不出「这是实验、默认关是对的」。
+        group(
+            t('settings.writing.groupExperimentTitle'),
+            t('settings.writing.groupExperimentDesc'),
+        );
         new Setting(section)
             .setName(t('settings.writing.pendingItemsSystemName'))
             .setDesc(t('settings.writing.pendingItemsSystemDesc'))

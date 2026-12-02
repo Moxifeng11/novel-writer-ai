@@ -37,12 +37,29 @@ export class McpSection extends SettingsSection {
             });
         }
         for (const server of list) {
+            // 2026-12-03（参考 ZCode 设置面板）：服务名前面加状态点，
+            // 一眼能看出「哪些启用、哪些停了」，不用逐行读长描述。
+            const enabled = server.enabled !== false;
             new Setting(section)
-                .setName(server.name || server.id)
-                .setDesc(`${describeMcpServer(server)}${server.enabled === false ? t('settings.mcp.disabledSuffix') : ''}`)
+                .setName(`${enabled ? '🟢' : '⚪'} ${server.name || server.id}`)
+                .setDesc(`${describeMcpServer(server)}${enabled ? '' : t('settings.mcp.disabledSuffix')}`)
                 .addButton(button => button
                     .setButtonText(t('settings.mcp.manageBtn'))
                     .onClick(() => this.openManager()));
+        }
+
+        // 概览：启用数 / 总数 + 工具如何被调用（用户最常问的两件事）
+        if (list.length > 0) {
+            const enabledCount = list.filter(server => server.enabled !== false).length;
+            const summary = section.createDiv({ cls: 'nw-mcp-summary' });
+            summary.createDiv({
+                cls: 'nw-mcp-summary-line',
+                text: t('settings.mcp.summaryLine', { enabled: enabledCount, total: list.length }),
+            });
+            summary.createDiv({
+                cls: 'nw-mcp-summary-line',
+                text: t('settings.mcp.summaryNaming'),
+            });
         }
 
         new Setting(section)

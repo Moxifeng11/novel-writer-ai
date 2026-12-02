@@ -9,9 +9,9 @@
 | `engine/` | 369 | 150550 | 1988 | 1551 | 78% |
 | `services/` | 70 | 20537 | 303 | 209 | 69% |
 | `shared/` | 299 | 60653 | 2555 | 1942 | 76% |
-| `core/` | 7 | 3538 | 35 | 20 | 57% |
+| `core/` | 7 | 3539 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 321 | 119571 | 1229 | 970 | 79% |
+| `ui/` | 321 | 119643 | 1229 | 970 | 79% |
 
 ## 文件清单
 
@@ -22,7 +22,7 @@
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
 | `core/provider-manager.ts` | 800 | 4 | 2 |
-| `core/settings-service.ts` | 749 | 5 | 4 |
+| `core/settings-service.ts` | 750 | 5 | 4 |
 | `core/theme-manager.ts` | 327 | 4 | 3 |
 | `domains/harness-profile-registry.ts` | 30 | 2 | 2 |
 | `domains/kernel/domain-project-factory.ts` | 170 | 2 | 0 |
@@ -779,7 +779,7 @@
 | `shared/yield.ts` | 47 | 2 | 2 |
 | `ui/add-fanfic-setting-modal.ts` | 805 | 1 | 1 |
 | `ui/advanced-maintenance-modal.ts` | 222 | 1 | 1 |
-| `ui/agent-workbench-view.ts` | 1878 | 1 | 1 |
+| `ui/agent-workbench-view.ts` | 1881 | 1 | 1 |
 | `ui/agent-workbench/stage-panel.ts` | 140 | 6 | 6 |
 | `ui/ai-builder-modal.ts` | 1164 | 1 | 1 |
 | `ui/appearance-settings.ts` | 605 | 3 | 3 |
@@ -1015,7 +1015,7 @@
 | `ui/services/scene-confirm-entry.ts` | 70 | 2 | 1 |
 | `ui/settings-tab.ts` | 394 | 1 | 1 |
 | `ui/settings-utils.ts` | 64 | 2 | 2 |
-| `ui/settings/agent-section.ts` | 40 | 1 | 1 |
+| `ui/settings/agent-section.ts` | 87 | 1 | 1 |
 | `ui/settings/api-section.ts` | 1886 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
@@ -1025,13 +1025,13 @@
 | `ui/settings/general-sections.ts` | 1246 | 5 | 5 |
 | `ui/settings/knowledge-section.ts` | 792 | 1 | 1 |
 | `ui/settings/locale-setting.ts` | 55 | 2 | 2 |
-| `ui/settings/mcp-section.ts` | 76 | 1 | 1 |
+| `ui/settings/mcp-section.ts` | 93 | 1 | 1 |
 | `ui/settings/mode-section.ts` | 115 | 1 | 1 |
 | `ui/settings/section-base.ts` | 66 | 1 | 1 |
 | `ui/settings/section-factory.ts` | 198 | 5 | 2 |
 | `ui/settings/settings-search.ts` | 289 | 10 | 6 |
 | `ui/settings/setup-section.ts` | 136 | 1 | 1 |
-| `ui/settings/writing-sections.ts` | 952 | 6 | 6 |
+| `ui/settings/writing-sections.ts` | 957 | 6 | 6 |
 | `ui/settlement-recovery-modal.ts` | 149 | 1 | 1 |
 | `ui/sidebar-component.ts` | 37 | 1 | 1 |
 | `ui/states/chapter-state-manager.ts` | 423 | 1 | 1 |

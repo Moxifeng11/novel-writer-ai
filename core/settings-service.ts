@@ -652,6 +652,7 @@ export function getDefaultSettings(): NovelWriterSettings {
         ttsRate: 1,
         ttsVoice: '',
         agentWriteApproval: 'ask',
+        agentMaxSteps: 16,
         storyContextTier: 'auto',
         /** v4.20 写作指纹注入总预算（字符）；0 = 不限制 */
         fingerprintInjectionBudget: 2000,

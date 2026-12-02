@@ -1266,6 +1266,9 @@ export class AgentWorkbenchView extends ItemView {
                     };
                 }),
                 portDeps: { port: this.port, ctx },
+                // 2026-12-03：单轮步数上限可配（设置 → Agent 对话）。
+                // 跑 11 步长流程时默认 16 可能不够，让用户能调到 40。
+                maxSteps: this.plugin.settings.agentMaxSteps ?? 16,
                 // 阶段 C1：链路自诊断——agent 能回答「我配了/拆解了，为什么没生效」
                 flowDiagnosis: createFlowDiagnosisDeps({ app: this.app, plugin: this.plugin }),
                 // 阶段 E 接线（DSH-20261112-16）：agent 多一个 repair_flow 工具；
