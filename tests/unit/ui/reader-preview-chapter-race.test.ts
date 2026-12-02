@@ -75,4 +75,44 @@ describe('ReaderPreviewView 分章渲染代际', () => {
         const activePoints = (view as unknown as { activePoints: ReaderInteractionPoint[] }).activePoints;
         expect(activePoints.map((item) => item.id)).toEqual(['b']);
     });
+
+    it('切章开始时立即清空上一章互动点，加载窗口内导出不会串章', async () => {
+        const view = Object.create(ReaderPreviewView.prototype) as ReaderPreviewView;
+        const oldPoint: ReaderInteractionPoint = {
+            id: 'old',
+            chapter: '第1章',
+            prompt: '旧章问题？',
+            type: 'choice',
+            options: ['是', '否'],
+            sceneIndex: 0,
+        };
+        Object.assign(view as unknown as Record<string, unknown>, {
+            project: '项目甲',
+            activeChapter: null,
+            activePoints: [oldPoint],
+            activeResponses: [{ interactionId: 'old', choice: '是' }],
+            renderSeq: 1,
+            store: {
+                list: vi.fn(async () => []),
+                listResponses: vi.fn(async () => []),
+            },
+            app: {
+                vault: {
+                    cachedRead: vi.fn(async () => '乙章正文'),
+                },
+            },
+        });
+
+        const chapterB = { chapter: '第2章', title: '乙', file: { path: 'b.md' } } as unknown as ChapterListEntry;
+        const renderChapter = (view as unknown as {
+            renderChapter(container: HTMLElement, chapter: ChapterListEntry, seq: number): Promise<void>;
+        }).renderChapter.bind(view);
+
+        const rendering = renderChapter(new FakeEl() as unknown as HTMLElement, chapterB, 1);
+        const state = view as unknown as { activePoints: ReaderInteractionPoint[]; activeResponses: unknown[] };
+        expect(state.activePoints).toEqual([]);
+        expect(state.activeResponses).toEqual([]);
+
+        await rendering;
+    });
 });

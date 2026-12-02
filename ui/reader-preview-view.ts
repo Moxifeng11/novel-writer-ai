@@ -141,6 +141,10 @@ export class ReaderPreviewView extends ItemView {
      */
     private async renderChapter(container: HTMLElement, chapter: ChapterListEntry, seq: number): Promise<void> {
         container.empty();
+        // 切章瞬间旧章的互动点/回复仍在字段里；先清空，避免新章正文加载完成前点导出，
+        // 把旧章互动数据写成新章的导出报告。
+        this.activePoints = [];
+        this.activeResponses = [];
         if (!chapter.file) return;
         const project = this.project;
         const text = await this.app.vault.cachedRead(chapter.file);
