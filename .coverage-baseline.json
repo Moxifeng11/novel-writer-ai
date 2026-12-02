@@ -1,53 +1,53 @@
 {
-  "generatedAt": "2026-12-02T07:35:55.427Z",
-  "gitHead": "b8ef74ed1439441b1b4e2dedc0c9c4bc1aae85ab",
+  "generatedAt": "2026-12-02T08:06:00.567Z",
+  "gitHead": "662f29be18eb6cbda2386f858126dd1d8907db0c",
   "nodeVersion": "v24.16.0",
-  "note": "4.98.0 后弹窗与全书简介竞态修复：新增 4 个测试文件覆盖加载/关闭/版本操作，ui 与 ui/views 无下调",
+  "note": "完成剩余 P2 视图生命周期与备份展开：ui 28.01→28.80，ui/views 42.85→43.26；无下调",
   "dirs": {
     "ui": {
       "files": 318,
       "lines": {
-        "total": 47370,
-        "covered": 13587,
-        "pct": 28.68
+        "total": 47421,
+        "covered": 13655,
+        "pct": 28.8
       },
       "statements": {
-        "total": 52168,
-        "covered": 14737,
-        "pct": 28.25
+        "total": 52233,
+        "covered": 14813,
+        "pct": 28.36
       },
       "branches": {
-        "total": 25570,
-        "covered": 7171,
-        "pct": 28.04
+        "total": 25615,
+        "covered": 7204,
+        "pct": 28.12
       },
       "functions": {
-        "total": 8576,
-        "covered": 2225,
-        "pct": 25.94
+        "total": 8577,
+        "covered": 2234,
+        "pct": 26.05
       }
     },
     "ui/views": {
       "files": 34,
       "lines": {
-        "total": 5307,
-        "covered": 2280,
-        "pct": 42.96
+        "total": 5340,
+        "covered": 2310,
+        "pct": 43.26
       },
       "statements": {
-        "total": 5808,
-        "covered": 2467,
-        "pct": 42.48
+        "total": 5854,
+        "covered": 2501,
+        "pct": 42.72
       },
       "branches": {
-        "total": 2785,
-        "covered": 1157,
-        "pct": 41.54
+        "total": 2822,
+        "covered": 1178,
+        "pct": 41.74
       },
       "functions": {
         "total": 1107,
-        "covered": 466,
-        "pct": 42.1
+        "covered": 470,
+        "pct": 42.46
       }
     }
   }
