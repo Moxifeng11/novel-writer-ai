@@ -1,3 +1,4 @@
+import { buildContextPrompt, buildPresetSelection } from '@/shared/write-context-modules';
 import { FREE_WRITE_HINT, FREE_WRITE_WORD_TARGET } from '@/shared/free-write';
 /**
  * 模板变量构建器（D 阶段从 full-writer-view.ts 外迁）。
@@ -715,6 +716,14 @@ ${toShow.map((f) => `- ${f.name}（${f.importance || "中"}，计划:${f.planned
   vars["nextChapterHook"] = nextHook.trim()
     || "（无下一章信息：本章结尾可自由收束，但不要写出任何暗示后续揭示的定论）";
   vars["chapPosition"] = `第${deps.chapterNum}章（${deps.volume}）`;
+  // 2026-12-03 写作上下文模块（对齐云笔生成弹窗）：
+  // 按预设（普通/专注/极简）决定注入哪些模块片段，专注模式只留核心+衔接。
+  {
+    const preset = deps.plugin.settings.writeContextPreset || 'focus';
+    const selection = buildPresetSelection(preset);
+    const view = deps.plugin.settings.writingPerspective || 'thirdLimited';
+    vars["writeContextModules"] = buildContextPrompt(selection, view);
+  }
   // ContextBudget (2026-11-27, T2 phase-1: measure only, no trimming).
   // See shared/context-budget.ts for why: full module toggling is costly,
   // so observe first, decide what to trim later.

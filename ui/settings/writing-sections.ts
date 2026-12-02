@@ -1,3 +1,4 @@
+import { buildPresetSelection, estimateContextTokens } from '@/shared/write-context-modules';
 /**
  * writing-sections.ts — 写作类六个分区
  *
@@ -277,6 +278,20 @@ export class CoWriteSection extends SettingsSection {
  */
 export class WritingSection extends SettingsSection {
     /**
+     * 生成「上下文模块预设」的说明文案（含实测 token 估算）。
+     *
+     * 直接给出三档的预估占用，用户不必切到生成弹窗才知道差别。
+     *
+     * @returns 说明文本
+     */
+    private describeContextPreset(): string {
+        const preset = this.plugin.settings.writeContextPreset || 'focus';
+        const view = this.plugin.settings.writingPerspective || 'thirdLimited';
+        const tokens = estimateContextTokens(buildPresetSelection(preset), view);
+        return t('settings.writing.contextPresetDesc', { tokens });
+    }
+
+    /**
      * 渲染该设置分区。
      *
      * @param container - 容器元素
@@ -319,6 +334,34 @@ export class WritingSection extends SettingsSection {
         updateWordGateHint();
 
         group(t('settings.writing.groupFormTitle'), t('settings.writing.groupFormDesc'));
+        // 2026-12-03 写作上下文模块预设（对齐云笔生成弹窗的普通/专注/极简三档）
+        new Setting(section)
+            .setName(t('settings.writing.contextPresetName'))
+            .setDesc(this.describeContextPreset())
+            .addDropdown(dropdown => dropdown
+                .addOption('normal', t('settings.writing.presetNormal'))
+                .addOption('focus', t('settings.writing.presetFocus'))
+                .addOption('minimal', t('settings.writing.presetMinimal'))
+                .setValue(this.plugin.settings.writeContextPreset || 'focus')
+                .onChange(async (value) => {
+                    this.plugin.settings.writeContextPreset = value as 'normal' | 'focus' | 'minimal';
+                    await this.plugin.saveSettings();
+                    this.refresh();
+                }));
+
+        new Setting(section)
+            .setName(t('settings.writing.perspectiveName'))
+            .setDesc(t('settings.writing.perspectiveDesc'))
+            .addDropdown(dropdown => dropdown
+                .addOption('thirdLimited', t('settings.writing.perspectiveThirdLimited'))
+                .addOption('omniscient', t('settings.writing.perspectiveOmniscient'))
+                .addOption('firstPerson', t('settings.writing.perspectiveFirstPerson'))
+                .setValue(this.plugin.settings.writingPerspective || 'thirdLimited')
+                .onChange(async (value) => {
+                    this.plugin.settings.writingPerspective = value;
+                    await this.plugin.saveSettings();
+                }));
+
         // 2026-12-03 自由写作模式（对齐云笔）：以事件完整性为主，不强制目标字数
         new Setting(section)
             .setName(t('settings.writing.freeWriteName'))

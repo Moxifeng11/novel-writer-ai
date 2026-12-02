@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 369 | 150576 | 1988 | 1551 | 78% |
 | `services/` | 70 | 20537 | 303 | 209 | 69% |
-| `shared/` | 301 | 60771 | 2561 | 1945 | 76% |
-| `core/` | 7 | 3541 | 35 | 20 | 57% |
+| `shared/` | 302 | 61033 | 2571 | 1950 | 76% |
+| `core/` | 7 | 3545 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120043 | 1232 | 972 | 79% |
+| `ui/` | 323 | 120095 | 1232 | 972 | 79% |
 
 ## 文件清单
 
@@ -22,7 +22,7 @@
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
 | `core/provider-manager.ts` | 800 | 4 | 2 |
-| `core/settings-service.ts` | 752 | 5 | 4 |
+| `core/settings-service.ts` | 756 | 5 | 4 |
 | `core/theme-manager.ts` | 327 | 4 | 3 |
 | `domains/harness-profile-registry.ts` | 30 | 2 | 2 |
 | `domains/kernel/domain-project-factory.ts` | 170 | 2 | 0 |
@@ -770,6 +770,7 @@
 | `shared/word-count.ts` | 149 | 7 | 7 |
 | `shared/workers-inline.generated.ts` | 21 | 2 | 0 |
 | `shared/workspace-reveal.ts` | 65 | 5 | 1 |
+| `shared/write-context-modules.ts` | 262 | 10 | 5 |
 | `shared/write-lock.ts` | 92 | 3 | 3 |
 | `shared/writeback-adapter.ts` | 133 | 6 | 3 |
 | `shared/writeback-command-model.ts` | 200 | 6 | 2 |
@@ -924,7 +925,7 @@
 | `ui/full-writer/step-render-controller.ts` | 688 | 2 | 2 |
 | `ui/full-writer/streamlined-nav-presenter.ts` | 294 | 12 | 12 |
 | `ui/full-writer/tab-controller.ts` | 381 | 2 | 2 |
-| `ui/full-writer/template-vars-builder.ts` | 1345 | 7 | 7 |
+| `ui/full-writer/template-vars-builder.ts` | 1354 | 7 | 7 |
 | `ui/full-writer/title-bar-controller.ts` | 218 | 2 | 2 |
 | `ui/full-writer/tool-catalog.ts` | 12 | 1 | 1 |
 | `ui/full-writer/unit-tab.ts` | 57 | 2 | 2 |
@@ -1035,7 +1036,7 @@
 | `ui/settings/section-factory.ts` | 198 | 5 | 2 |
 | `ui/settings/settings-search.ts` | 289 | 10 | 6 |
 | `ui/settings/setup-section.ts` | 136 | 1 | 1 |
-| `ui/settings/writing-sections.ts` | 968 | 6 | 6 |
+| `ui/settings/writing-sections.ts` | 1011 | 6 | 6 |
 | `ui/settlement-recovery-modal.ts` | 149 | 1 | 1 |
 | `ui/sidebar-component.ts` | 37 | 1 | 1 |
 | `ui/states/chapter-state-manager.ts` | 423 | 1 | 1 |

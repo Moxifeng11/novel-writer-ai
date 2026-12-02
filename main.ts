@@ -519,6 +519,10 @@ export interface NovelWriterSettings {
     agentMaxSteps?: number;
     /** 自由写作模式：事件完整性优先，不强制目标字数（2026-12-03，对齐云笔） */
     bodyFreeWriteMode?: boolean;
+    /** 写作上下文模块预设：normal=全开 / focus=核心+衔接 / minimal=仅核心（2026-12-03） */
+    writeContextPreset?: 'normal' | 'focus' | 'minimal';
+    /** 写作视角：thirdLimited / omniscient / firstPerson（2026-12-03） */
+    writingPerspective?: string;
     /**
      * 是否允许 dsh 本会话写入 vault。
      * SDK 协议没有逐次审批通道：开启等于整会话 workspace-write，启动前会再确认一次。
