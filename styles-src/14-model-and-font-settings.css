@@ -967,17 +967,25 @@
     font-size: 10.5px;
 }
 
+/* 模型行操作按钮：常驻可见、低权重。
+ *
+ * 2026-12-02 用户反馈「光标放上去才显示一些按钮，比如 API 设置的联通测试按钮」——
+ * 旧实现 `opacity: 0` 完全隐藏，不用鼠标划过就不知道有这功能，键盘/触屏用户更是找不到。
+ * 现在改为常驻 0.55 透明度：能看见（可发现性），hover/键盘聚焦时变 1（仍有层级感）。
+ * 不使用 `display:none`：那会让按钮移出无障碍树与 Tab 序列。 */
 .nw-api-model-actions {
     display: flex;
     align-items: center;
     gap: 4px;
     flex-shrink: 0;
-    opacity: 0;
+    opacity: 0.55;
     transition: opacity 0.12s ease;
 }
 
 .nw-api-model-row:hover .nw-api-model-actions,
-.nw-api-model-row:focus-within .nw-api-model-actions {
+.nw-api-model-row:focus-within .nw-api-model-actions,
+.nw-api-model-actions:hover,
+.nw-api-model-actions:focus-within {
     opacity: 1;
 }
 

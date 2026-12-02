@@ -11,7 +11,7 @@
 | `shared/` | 299 | 60653 | 2555 | 1942 | 76% |
 | `core/` | 7 | 3538 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 321 | 119433 | 1228 | 969 | 79% |
+| `ui/` | 321 | 119444 | 1228 | 969 | 79% |
 
 ## 文件清单
 
@@ -1016,7 +1016,7 @@
 | `ui/settings-tab.ts` | 382 | 1 | 1 |
 | `ui/settings-utils.ts` | 64 | 2 | 2 |
 | `ui/settings/agent-section.ts` | 40 | 1 | 1 |
-| `ui/settings/api-section.ts` | 1845 | 1 | 1 |
+| `ui/settings/api-section.ts` | 1856 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
 | `ui/settings/deconstruction-section.ts` | 518 | 1 | 1 |

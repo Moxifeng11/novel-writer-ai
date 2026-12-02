@@ -830,6 +830,14 @@ export class ApiSection extends SettingsSection {
                         requestUrl: resolveEffectiveRequestUrl(raw.endpoint, format, raw.requestUrlOverride),
                     });
                     this.appendModelTestResult(raw.id, modelId, result);
+                } catch (e) {
+                    // 2026-12-02 修真实缺陷：旧实现只有 try/finally 没有 catch，测试抛异常时
+                    // 按钮被 finally 复原（用户看到「有反馈」）但结果区永不更新，看不到失败原因。
+                    this.appendModelTestResult(raw.id, modelId, {
+                        level: 'error',
+                        message: t('settings.api.modelTestCrashed', { error: String((e as { message?: string })?.message || e) }),
+                        hint: t('settings.api.modelTestCrashHint'),
+                    });
                 } finally {
                     testBtn.disabled = false;
                     testBtn.setText('🔌');
@@ -916,7 +924,10 @@ export class ApiSection extends SettingsSection {
      */
     private renderModelTestResults(providerId: string): void {
         const box = this.modelTestResultsEl;
-        if (!box) return;
+        // 结果区可能尚未挂载（设置页重建、渠道详情未渲染）：此时把结果留在 Map 里，
+        // 等下次 renderProviderDetail 结束时补渲染。旧实现直接 return 会丢掉这次结果，
+        // 用户点测只看到按钮转圈、页面什么都不出现（2026-12-02 反馈）。
+        if (!box || !box.isConnected) return;
         box.empty();
         const bucket = this.modelTestResults.get(providerId);
         if (!bucket || bucket.size === 0) return;

@@ -2277,6 +2277,8 @@ export const enUS: MessageTree = {
             visionBadge: 'Vision',
             testModelTitle: 'Test this model connectivity',
             modelTesting: 'Testing…',
+            modelTestCrashed: 'Test failed to run: {error}',
+            modelTestCrashHint: 'This usually means a network-layer error (proxy off, request URL unreachable, non-JSON response). Try curl against the endpoint, or test another model.',
             modelTestTitle: 'Connectivity test results',
             clear: 'Clear',
             enableModelTitle: 'Enable this model',

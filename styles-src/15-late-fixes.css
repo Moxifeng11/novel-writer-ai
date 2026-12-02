@@ -1277,16 +1277,18 @@
     background: transparent;
     color: var(--nw-text-secondary);
     font-size: 11px;
-    opacity: 0;
+    /* 2026-12-02：同 API 模型行按钮——常驻低权重，不再 hover 才出现（可发现性 + 键盘可达） */
+    opacity: 0.6;
     cursor: pointer;
     transition: opacity 120ms ease;
 }
 
 .nw-awb-row:hover .nw-awb-quote-btn {
-    opacity: 0.75;
+    opacity: 0.85;
 }
 
-.nw-awb-quote-btn:hover {
+.nw-awb-quote-btn:hover,
+.nw-awb-quote-btn:focus-visible {
     opacity: 1;
     background: var(--background-modifier-hover);
 }

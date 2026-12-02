@@ -2280,6 +2280,8 @@ export const zhCN: MessageTree = {
             visionBadge: '视觉',
             testModelTitle: '测试该模型连通性',
             modelTesting: '正在测试…',
+            modelTestCrashed: '测试过程出错：{error}',
+            modelTestCrashHint: '这通常是网络请求层异常（代理未开、请求 URL 不可达、响应体非 JSON）。可直接对代理/端点做一次 curl 确认，或换一个模型再试。',
             modelTestTitle: '连通性测试结果',
             clear: '清空',
             enableModelTitle: '启用该模型',

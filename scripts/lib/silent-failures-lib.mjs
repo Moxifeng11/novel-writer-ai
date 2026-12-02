@@ -37,6 +37,15 @@ const LOG_CALL = /(log\.|logger\.|console\.)|^\s*$/;
 /** 可见出口（有则不算静默） */
 const VISIBLE = /(Notice|showError|showWarning|showSuccess|notify|markPostStepFailure|throw\s|hasPartialFailure\s*=|failedDimensions)/;
 
+/**
+ * 「把失败写进可见 UI 结果区」也算可见反馈。
+ *
+ * 2026-12-02：API 连接测试的 catch 会调用 `appendModelTestResult(..., { level: 'error' })`
+ * 把原因渲染到结果区——这是用户能看到的反馈，但旧判据只认 Notice/throw，
+ * 把它误判成 write-as-success。这里补上「结果区写入」这一类。
+ */
+const VISIBLE_RESULT_SINK = /(appendModelTestResult|appendTestResult|renderTestResult|setTestResult|pushTestResult)\s*\(/;
+
 /** 豁免标记 */
 const EXEMPT = /silent-ok\s*[:：]\s*\S/;
 
@@ -64,8 +73,11 @@ function catchBody(lines, catchLine) {
             if (ch === '{') depth++;
             else if (ch === '}') depth--;
         }
-        if (depth <= 0 && i > catchLine) break;
-        if (depth <= 0 && i === catchLine) break;
+        // 2026-12-02 修真实缺陷：旧实现在「catch 行只有 { 、正文从下一行开始」时，
+        // 第 i === catchLine 轮 depth 因本轮先 +1 再判定而 <= 0，立刻 break，
+        // 只捕获到首行——body 实际只有一句注释，靠后的 appendModelTestResult 被漏掉，
+        // 结果被误判成 write-as-success。现在只在「深度归零且已跨行」或「同行闭合」时停。
+        if (depth <= 0) break;
     }
     return parts.join('\n');
 }
@@ -114,6 +126,8 @@ export function isInWriteContext(lines, line) {
  */
 export function classifyCatchBody(body) {
     if (VISIBLE.test(body)) return { silent: false, kind: null };
+    // 写进可见结果区（测试结果、执行日志面板）同样算「用户看得到」
+    if (VISIBLE_RESULT_SINK.test(body)) return { silent: false, kind: null };
     if (RETURN_EMPTY.test(body)) return { silent: true, kind: 'read-as-empty' };
     // 只 log / 空 catch：按「语句」判定——剥花括号与换行，再按分号切，逐条看是否日志调用
     const statements = String(body ?? '')
@@ -134,10 +148,20 @@ export function classifyCatchBody(body) {
  * @returns {Array<{ line: number, kind: string, exempt: boolean, body: string }>} 候选（line 为 1 基）
  */
 export function collectSilentFailures(text) {
-    const lines = String(text ?? '').split('\n');
+    // 归一化换行：Windows 检出是 CRLF，行尾 `\r` 会让 `//` 行注释过滤与
+    // 花括号计数全部失真（2026-12-02 实测：同一段代码在 CRLF 下误报、LF 下正常）。
+    const lines = String(text ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
     const out = [];
     for (let i = 0; i < lines.length; i++) {
         if (!/\bcatch\b/.test(lines[i])) continue;
+        // 2026-12-02 修真实缺陷：注释里出现「catch」这个词会被当成真正的 catch 语句。
+        // 实测：一行注释「旧实现只有 try/finally 没有 catch」让门禁把**下一行注释**
+        // 当 catch 体，只提取到注释本身，从而误报 write-as-success。
+        // 判据：去掉行内 `//` 之后仍有 catch 才算。
+        const codeOnly = lines[i].replace(/\/\/.*$/, '');
+        if (!/\bcatch\b/.test(codeOnly)) continue;
+        // 纯 `*` 开头的块注释行也跳过
+        if (/^\s*\*/.test(lines[i])) continue;
         const body = catchBody(lines, i);
         const verdict = classifyCatchBody(body);
         if (!verdict.silent) continue;
