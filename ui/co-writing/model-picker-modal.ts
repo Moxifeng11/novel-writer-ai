@@ -52,7 +52,7 @@ export class ModelPickerModal extends Modal {
 
     /** 渲染弹层。 */
     onOpen(): void {
-        this.modalEl.addClass('nw-scope', 'nw-modal', 'nw-model-picker-modal');
+        this.modalEl.addClass('nw-scope', 'nw-modal', 'nw-cw-picker-modal');
         this.titleEl.setText(t('cowrite.panel.modelPicker.title'));
         this.render();
     }
@@ -70,7 +70,7 @@ export class ModelPickerModal extends Modal {
         const channels = buildPickerChannels(this.providers);
         if (channels.length === 0) {
             contentEl.createDiv({
-                cls: 'nw-model-picker-empty',
+                cls: 'nw-cw-picker-empty',
                 text: t('cowrite.panel.modelPicker.noChannels'),
             });
             return;
@@ -81,22 +81,22 @@ export class ModelPickerModal extends Modal {
             this.activeChannelId = channels[0].id;
         }
 
-        const wrap = contentEl.createDiv({ cls: 'nw-model-picker' });
+        const wrap = contentEl.createDiv({ cls: 'nw-cw-picker' });
 
-        const channelCol = wrap.createDiv({ cls: 'nw-model-picker-channels' });
+        const channelCol = wrap.createDiv({ cls: 'nw-cw-picker-channels' });
         channelCol.createDiv({
-            cls: 'nw-model-picker-heading',
+            cls: 'nw-cw-picker-heading',
             text: t('cowrite.panel.modelPicker.channelHeading'),
         });
         for (const ch of channels) {
             const row = channelCol.createDiv({
-                cls: `nw-model-picker-channel${ch.id === this.activeChannelId ? ' is-active' : ''}`,
+                cls: `nw-cw-picker-channel${ch.id === this.activeChannelId ? ' is-active' : ''}`,
                 attr: { role: 'button', tabindex: '0' },
             });
-            row.createSpan({ cls: 'nw-model-picker-channel-name', text: ch.name });
+            row.createSpan({ cls: 'nw-cw-picker-channel-name', text: ch.name });
             if (ch.isLocal) {
                 row.createSpan({
-                    cls: 'nw-model-picker-badge',
+                    cls: 'nw-cw-picker-badge',
                     text: t('cowrite.panel.modelPicker.localBadge'),
                 });
             }
@@ -113,10 +113,10 @@ export class ModelPickerModal extends Modal {
             });
         }
 
-        const modelCol = wrap.createDiv({ cls: 'nw-model-picker-models' });
+        const modelCol = wrap.createDiv({ cls: 'nw-cw-picker-models' });
         const active = channels.find((c) => c.id === this.activeChannelId) ?? channels[0];
         modelCol.createDiv({
-            cls: 'nw-model-picker-heading',
+            cls: 'nw-cw-picker-heading',
             text: t('cowrite.panel.modelPicker.modelHeading', { channel: active.name }),
         });
 
@@ -125,7 +125,7 @@ export class ModelPickerModal extends Modal {
 
         for (const model of active.models) {
             const row = modelCol.createDiv({
-                cls: `nw-model-picker-model${model === currentModel ? ' is-active' : ''}`,
+                cls: `nw-cw-picker-model${model === currentModel ? ' is-active' : ''}`,
                 attr: { role: 'button', tabindex: '0' },
             });
             row.createSpan({ text: model });
@@ -140,7 +140,7 @@ export class ModelPickerModal extends Modal {
 
         // 「跟随渠道默认」：清空模型名，让引擎回退到渠道的 defaultModel
         const defaultRow = modelCol.createDiv({
-            cls: `nw-model-picker-model${currentModel === '' ? ' is-active' : ''}`,
+            cls: `nw-cw-picker-model${currentModel === '' ? ' is-active' : ''}`,
             attr: { role: 'button', tabindex: '0' },
         });
         defaultRow.createSpan({ text: t('cowrite.panel.modelPicker.useChannelDefault') });

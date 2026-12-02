@@ -126,12 +126,12 @@ test.describe('Novel Writer AI · 2026-12-02 界面改动', () => {
             view?.handleModelToggle?.();
         }).catch(() => undefined);
 
-        const picker = session.page.locator('.nw-model-picker');
+        const picker = session.page.locator('.nw-cw-picker');
         if (await picker.count() > 0) {
-            const channelCount = await session.page.locator('.nw-model-picker-channel').count();
+            const channelCount = await session.page.locator('.nw-cw-picker-channel').count();
             expect(channelCount).toBeGreaterThan(0);
             // 弹层里应该能看到「渠道」与「模型」两级标题
-            await expect(session.page.locator('.nw-model-picker-heading').first()).toBeVisible();
+            await expect(session.page.locator('.nw-cw-picker-heading').first()).toBeVisible();
             await session.page.keyboard.press('Escape');
         }
     });

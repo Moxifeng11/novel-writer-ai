@@ -19847,21 +19847,48 @@ body.nw-panel-resizing .nw-awb-center iframe {
     display: none;
 }
 
-/* ── 模型选择弹层（渠道 → 模型，2026-12-02） ── */
-.nw-model-picker-modal .modal-content {
-    padding: 0;
+/* ── 模型选择弹层（渠道 → 模型，2026-12-02） ──
+ *
+ * 2026-12-02 修：初版给 `.nw-cw-picker-modal .modal-content { padding: 0 }`，
+ * 但 `.modal.nw-scope.nw-modal .modal-content` 是 `height:100%` 的 flex 容器，
+ * 覆写 padding 后高度链断裂——实测弹窗只有 100px 高、内容区 35px，
+ * 里面 320px 的 picker 被裁掉。现在改为：
+ *   1) 弹窗自身用 `height: auto` 按内容撑开，不再固定 90vh；
+ *   2) 内容区解除 100% 高度限制，按内容自然高度；
+ *   3) picker 用 `max-height` 兜底，模型很多的渠道在列内滚动。
+ */
+/* 弹窗自身改为块流，按内容撑开（原生 .modal 是 flex column + overflow:hidden，
+   子项高度链断裂时整体只有 ~100px 高，内容被裁） */
+.modal.nw-scope.nw-cw-picker-modal {
+    width: min(720px, 92vw);
+    max-width: min(720px, 96vw);
+    height: auto;
+    max-height: min(80vh, 720px);
+    display: block;
+    overflow: visible;
 }
 
-.nw-model-picker {
+.modal.nw-scope.nw-cw-picker-modal .modal-content {
+    padding: 0 16px 16px;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    display: block;
+}
+
+.nw-cw-picker {
     display: grid;
-    grid-template-columns: minmax(160px, 220px) minmax(220px, 1fr);
+    grid-template-columns: minmax(150px, 200px) minmax(0, 1fr);
+    /* 单行两列：行高跟随容器，子项才能各自滚动 */
+    grid-template-rows: minmax(0, 1fr);
     gap: 12px;
-    min-height: 320px;
-    max-height: 60vh;
+    /* 按内容自适应：渠道少时弹窗收紧，模型多到上限时列内滚动 */
+    max-height: min(70vh, 560px);
+    min-height: 0;
 }
 
-.nw-model-picker-channels,
-.nw-model-picker-models {
+.nw-cw-picker-channels,
+.nw-cw-picker-models {
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -19870,12 +19897,12 @@ body.nw-panel-resizing .nw-awb-center iframe {
     min-height: 0;
 }
 
-.nw-model-picker-channels {
+.nw-cw-picker-channels {
     border-right: 1px solid var(--background-modifier-border);
     padding-right: 10px;
 }
 
-.nw-model-picker-heading {
+.nw-cw-picker-heading {
     font-size: 12px;
     font-weight: 600;
     color: var(--text-muted);
@@ -19883,8 +19910,8 @@ body.nw-panel-resizing .nw-awb-center iframe {
     margin-bottom: 2px;
 }
 
-.nw-model-picker-channel,
-.nw-model-picker-model {
+.nw-cw-picker-channel,
+.nw-cw-picker-model {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -19896,25 +19923,25 @@ body.nw-panel-resizing .nw-awb-center iframe {
     border: 1px solid transparent;
 }
 
-.nw-model-picker-channel:hover,
-.nw-model-picker-model:hover {
+.nw-cw-picker-channel:hover,
+.nw-cw-picker-model:hover {
     background: var(--background-modifier-hover);
 }
 
-.nw-model-picker-channel:focus-visible,
-.nw-model-picker-model:focus-visible {
+.nw-cw-picker-channel:focus-visible,
+.nw-cw-picker-model:focus-visible {
     outline: 2px solid var(--interactive-accent);
     outline-offset: -1px;
 }
 
-.nw-model-picker-channel.is-active,
-.nw-model-picker-model.is-active {
+.nw-cw-picker-channel.is-active,
+.nw-cw-picker-model.is-active {
     border-color: var(--interactive-accent);
     background: var(--background-modifier-active-hover, var(--background-modifier-hover));
     font-weight: 600;
 }
 
-.nw-model-picker-channel-name {
+.nw-cw-picker-channel-name {
     flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
@@ -19922,7 +19949,7 @@ body.nw-panel-resizing .nw-awb-center iframe {
     white-space: nowrap;
 }
 
-.nw-model-picker-badge {
+.nw-cw-picker-badge {
     flex: 0 0 auto;
     font-size: 10px;
     padding: 1px 6px;
@@ -19931,7 +19958,7 @@ body.nw-panel-resizing .nw-awb-center iframe {
     color: var(--text-muted);
 }
 
-.nw-model-picker-empty {
+.nw-cw-picker-empty {
     padding: 24px;
     text-align: center;
     color: var(--text-muted);
