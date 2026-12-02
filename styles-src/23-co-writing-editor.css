@@ -270,28 +270,49 @@
     min-width: 0;
 }
 
-/* 专注模式：隐藏左右栏与建议面板，正文居中变宽。
+/* 专注模式（2026-12-02 改版）：保留左右两栏并收窄，作为「本章情报 / 辅助创作」侧栏。
+   旧实现把左右栏和建议面板全部 display:none，只留中间 880px 正文，两侧大片空白。
+   现在：左栏 = 本章简报 + 预览（情报），右栏 = 控制台 + 核心创作/辅助润色（AI 辅助），
+   中栏吃剩余宽度，正文不再被 880px 卡死。Esc 仍可退出。
    注意：中栏是 flex 子项且编辑区宽度来自 --nw-cowrite-editor-percent，
-   只隐藏左右栏会让中栏按百分比算法塌缩（实测只剩 118px），
-   因此这里显式把主区域切回块级、中栏与编辑区占满可用宽度。 */
-.nw-cowrite-root.nw-cowrite-focus .nw-cowrite-left,
-.nw-cowrite-root.nw-cowrite-focus .nw-cowrite-right,
+   隐藏建议面板后必须显式让编辑区占满中栏，否则按百分比算法塌缩。 */
 .nw-cowrite-root.nw-cowrite-focus .nw-cowrite-suggestions-panel,
 .nw-cowrite-root.nw-cowrite-focus .nw-cowrite-resizer {
     display: none;
 }
 
+/* 三栏：情报（窄）| 正文（主）| 辅助（窄） */
 .nw-cowrite-root.nw-cowrite-focus .nw-cowrite-main {
-    display: block;
-    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(150px, 200px) minmax(0, 1fr) minmax(240px, 300px);
+    grid-template-rows: minmax(0, 1fr);
 }
 
+/* 专注模式侧栏弱化存在感：去掉面板底色，只留分隔线，让正文仍是视觉主体 */
+.nw-cowrite-root.nw-cowrite-focus .nw-cowrite-left,
+.nw-cowrite-root.nw-cowrite-focus .nw-cowrite-right {
+    background: transparent;
+    border-color: var(--nw-border-subtle, var(--background-modifier-border));
+    border-radius: 0;
+    box-shadow: none;
+    opacity: 0.92;
+}
+
+.nw-cowrite-root.nw-cowrite-focus .nw-cowrite-left {
+    border-right: 1px solid var(--nw-border-subtle, var(--background-modifier-border));
+}
+
+.nw-cowrite-root.nw-cowrite-focus .nw-cowrite-right {
+    border-left: 1px solid var(--nw-border-subtle, var(--background-modifier-border));
+}
+
+/* 中栏占满剩余空间，编辑区吃掉全部可用宽度 */
 .nw-cowrite-root.nw-cowrite-focus .nw-cowrite-center {
     display: flex;
     flex-direction: row;
     width: 100%;
-    max-width: 880px;
-    margin: 0 auto;
+    max-width: none;
+    margin: 0;
     height: 100%;
 }
 
@@ -299,6 +320,39 @@
     flex: 1 1 100%;
     width: 100%;
     max-width: 100%;
+}
+
+/* 专注模式右栏：只留「辅助创作」——隐藏 Tab 头与场景/知识库两个非创作页签，
+   让控制台（核心创作 / 辅助润色 / 更多工具）直接可见，不占一屏给页签。 */
+.nw-cowrite-root.nw-cowrite-focus .nw-cowrite-tab-headers {
+    display: none;
+}
+
+.nw-cowrite-root.nw-cowrite-focus .nw-cowrite-tab-content:not(.is-active) {
+    display: none;
+}
+
+/* 专注模式左栏：预览区默认收起，把纵向空间留给本章简报 */
+.nw-cowrite-root.nw-cowrite-focus .nw-cowrite-preview {
+    max-height: 40%;
+}
+
+/* 窄窗口（<1100px）专注模式下侧栏太挤，退回单栏正文（原行为） */
+@media (max-width: 1100px) {
+    .nw-cowrite-root.nw-cowrite-focus .nw-cowrite-left,
+    .nw-cowrite-root.nw-cowrite-focus .nw-cowrite-right {
+        display: none;
+    }
+
+    .nw-cowrite-root.nw-cowrite-focus .nw-cowrite-main {
+        display: block;
+        width: 100%;
+    }
+
+    .nw-cowrite-root.nw-cowrite-focus .nw-cowrite-center {
+        max-width: 880px;
+        margin: 0 auto;
+    }
 }
 
 /* 建议卡差异对比 */
@@ -425,4 +479,96 @@
 
 .nw-cowrite-chapter-nav-slot:empty {
     display: none;
+}
+
+/* ── 模型选择弹层（渠道 → 模型，2026-12-02） ── */
+.nw-model-picker-modal .modal-content {
+    padding: 0;
+}
+
+.nw-model-picker {
+    display: grid;
+    grid-template-columns: minmax(160px, 220px) minmax(220px, 1fr);
+    gap: 12px;
+    min-height: 320px;
+    max-height: 60vh;
+}
+
+.nw-model-picker-channels,
+.nw-model-picker-models {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow-y: auto;
+    padding: 2px;
+    min-height: 0;
+}
+
+.nw-model-picker-channels {
+    border-right: 1px solid var(--background-modifier-border);
+    padding-right: 10px;
+}
+
+.nw-model-picker-heading {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    padding: 4px 8px;
+    margin-bottom: 2px;
+}
+
+.nw-model-picker-channel,
+.nw-model-picker-model {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text-normal);
+    border: 1px solid transparent;
+}
+
+.nw-model-picker-channel:hover,
+.nw-model-picker-model:hover {
+    background: var(--background-modifier-hover);
+}
+
+.nw-model-picker-channel:focus-visible,
+.nw-model-picker-model:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: -1px;
+}
+
+.nw-model-picker-channel.is-active,
+.nw-model-picker-model.is-active {
+    border-color: var(--interactive-accent);
+    background: var(--background-modifier-active-hover, var(--background-modifier-hover));
+    font-weight: 600;
+}
+
+.nw-model-picker-channel-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nw-model-picker-badge {
+    flex: 0 0 auto;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--background-modifier-border);
+    color: var(--text-muted);
+}
+
+.nw-model-picker-empty {
+    padding: 24px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 1.7;
 }

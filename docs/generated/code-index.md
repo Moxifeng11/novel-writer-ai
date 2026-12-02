@@ -11,7 +11,7 @@
 | `shared/` | 299 | 60653 | 2555 | 1942 | 76% |
 | `core/` | 7 | 3538 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 319 | 118851 | 1219 | 964 | 79% |
+| `ui/` | 321 | 119219 | 1228 | 969 | 79% |
 
 ## 文件清单
 
@@ -796,7 +796,7 @@
 | `ui/chapter-version-modal.ts` | 549 | 2 | 2 |
 | `ui/character-recognition-modal.ts` | 282 | 1 | 1 |
 | `ui/co-write/logic-check-format.ts` | 92 | 6 | 4 |
-| `ui/co-writing-view.ts` | 4166 | 3 | 2 |
+| `ui/co-writing-view.ts` | 4204 | 3 | 2 |
 | `ui/co-writing/asset-status.ts` | 167 | 7 | 5 |
 | `ui/co-writing/brief-panel.ts` | 255 | 9 | 8 |
 | `ui/co-writing/chapter-context.ts` | 273 | 15 | 11 |
@@ -820,6 +820,8 @@
 | `ui/co-writing/metrics-panel.ts` | 229 | 5 | 3 |
 | `ui/co-writing/metrics-refresh.ts` | 122 | 3 | 2 |
 | `ui/co-writing/metrics-render.ts` | 168 | 7 | 6 |
+| `ui/co-writing/model-picker-modal.ts` | 168 | 2 | 1 |
+| `ui/co-writing/model-picker.ts` | 166 | 7 | 4 |
 | `ui/co-writing/monitor-cards.ts` | 325 | 7 | 4 |
 | `ui/co-writing/quality-fix.ts` | 136 | 6 | 4 |
 | `ui/co-writing/quality-highlight.ts` | 102 | 3 | 2 |
@@ -966,7 +968,7 @@
 | `ui/novel-analysis-modal.ts` | 278 | 1 | 1 |
 | `ui/novel-tags-modal.ts` | 282 | 1 | 1 |
 | `ui/onboarding-modal.ts` | 318 | 1 | 1 |
-| `ui/opening-explore-modal.ts` | 233 | 1 | 1 |
+| `ui/opening-explore-modal.ts` | 229 | 1 | 1 |
 | `ui/outline-expand-modal.ts` | 998 | 2 | 1 |
 | `ui/panel-resizer.ts` | 268 | 4 | 3 |
 | `ui/password-modal.ts` | 152 | 1 | 1 |

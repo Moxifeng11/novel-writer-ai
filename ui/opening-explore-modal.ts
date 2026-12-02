@@ -17,7 +17,6 @@ import {
 import { loadOpeningExplore, saveOpeningExploreStep } from '@/engine/opening-explore-service';
 import { getSettingLibPath } from '@/shared/paths';
 import { createLogger } from '@/shared/logger';
-import { prepareSideDrawer } from '@/ui/components/side-drawer';
 import { t } from '@/i18n';
 
 const log = createLogger('OpeningExploreModal');
@@ -51,12 +50,9 @@ export class OpeningExploreModal extends Modal {
     /** 打开时加载。 */
     onOpen(): void {
         this.closed = false;
-        this.modalEl.addClass('nw-scope', 'nw-modal');
-        if (!prepareSideDrawer(this)) {
-            new Notice(t('sideDrawer.finishCurrent'));
-            this.close();
-            return;
-        }
+        // 2026-12-02 用户要求：开书探讨改回居中弹窗（不再走右侧抽屉）。
+        // 11 步引导 + 步骤列表 + 输入区需要横向空间，居中的 900px 档比 520px 抽屉更合适。
+        this.modalEl.addClass('nw-scope', 'nw-modal', 'nw-modal-lg');
         this.titleEl.setText(t('openingExplore.title'));
         this.contentEl.empty();
         this.contentEl.addClass('nw-opening-explore');

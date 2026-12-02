@@ -56,6 +56,13 @@ export default defineConfig({
       testMatch: /obsidian-plugin\.spec\.ts/,
     },
 
+    /* 2026-12-02 界面改动验收（开书探讨居中 / 模型渠道弹层 / 专注模式三栏） */
+    {
+      name: 'ui-changes',
+      testMatch: /ui-2026-12-02-changes\.spec\.ts/,
+      timeout: 300_000,
+    },
+
     {
       name: 'lifecycle',
       // 只匹配 lifecycle.spec.ts，避免把 view-lifecycle.spec.ts 一并吸入

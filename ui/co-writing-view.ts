@@ -200,10 +200,14 @@ import { buildQualityChapterKey } from '@/shared/quality-history';
 import { isImeComposing } from '@/shared/keyboard';
 import {
   renderControlPanelAssembly,
-  resolveModelToggleLabel,
   type ControlPanelHandles,
   type ControlToolAction,
 } from '@/ui/co-writing/control-panel';
+import { ModelPickerModal } from '@/ui/co-writing/model-picker-modal';
+import {
+  buildPickerButtonLabel,
+  buildSelectionPatch,
+} from '@/ui/co-writing/model-picker';
 
 const log = createLogger('CoWritingView');
 
@@ -1329,7 +1333,13 @@ export class CoWritingView extends ItemView {
   }
 
   /**
-   * 切换专注模式（E-07）：隐藏左右栏与建议面板，只留正文（Esc 退出）。
+   * 切换专注模式（E-07，2026-12-02 改版）。
+   *
+   * 旧行为：隐藏左右栏与建议面板，只留正文居中——两侧大片空白没有利用。
+   * 新行为：左右栏保留并收窄成「本章情报 / 辅助创作」（见 23-co-writing-editor.css），
+   * 中栏吃满剩余宽度；<1100px 窄窗口自动退回单栏。Esc 仍可退出。
+   *
+   * @param force - 强制指定开关；缺省为切换
    */
   private toggleFocusMode(force?: boolean): void {
     const next = typeof force === 'boolean' ? force : !this.isFocusMode();
@@ -1888,35 +1898,63 @@ export class CoWritingView extends ItemView {
     });
   }
 
-  /** v7.2: 切换协同写作模型模式（本地/云端） */
-  async handleModelToggle() {
+  /**
+   * 打开「渠道 → 模型」选择弹层（2026-12-02 替代原来的本地/云端二态切换）。
+   *
+   * 原实现只在 local/cloud 之间翻转，云端固定用 `coWriteCloudProvider`，
+   * 已接入的多渠道多模型没有选择入口，表现为「多模型只能用这一个」。
+   */
+  handleModelToggle() {
     const settings = this.facade.settings;
-    const currentMode = settings.coWriteModelMode || 'local';
-    const newMode = currentMode === 'local' ? 'cloud' : 'local';
-    settings.coWriteModelMode = newMode;
+    const providers = this.plugin.getAllProviders();
+    new ModelPickerModal(this.app, providers, settings, {
+      onPick: (channelId, model, isLocal) => {
+        void this.applyModelSelection(channelId, model, isLocal);
+      },
+    }).open();
+  }
+
+  /**
+   * 应用模型选择：写设置、清残留、刷新按钮、按需提示缺 Key。
+   *
+   * @param channelId - 渠道 ID
+   * @param model - 模型名（空串表示跟随渠道默认）
+   * @param isLocal - 是否本地渠道
+   */
+  private async applyModelSelection(channelId: string, model: string, isLocal: boolean): Promise<void> {
+    const settings = this.facade.settings;
+    Object.assign(settings, buildSelectionPatch(channelId, model, isLocal));
     await this.plugin.saveSettings();
     this.updateModelToggleBtn();
 
-    // 切换后检查配置
-    if (newMode === 'local' && !resolveCoWriteLocalModel(settings)) {
-      showWarningNotice(t('cowrite.localModelMissing'), { timeout: 5000 });
-    } else if (newMode === 'cloud') {
-      const providerId = settings.coWriteCloudProvider || '';
-      if (!providerId) {
-        showWarningNotice(t('cowrite.cloudProviderMissing'), { timeout: 5000 });
-      } else {
-        const apiKey = settings.providerKeys?.[providerId] || '';
-        if (!apiKey) {
-          showWarningNotice(t('cowrite.providerKeyMissing', { provider: providerId }), { timeout: 5000 });
-        }
+    if (isLocal) {
+      if (!resolveCoWriteLocalModel(settings)) {
+        showWarningNotice(t('cowrite.localModelMissing'), { timeout: 5000 });
+      }
+    } else {
+      const apiKey = settings.providerKeys?.[channelId] || '';
+      if (!apiKey) {
+        showWarningNotice(t('cowrite.providerKeyMissing', { provider: channelId }), { timeout: 5000 });
       }
     }
-    showSuccessNotice(t('cowrite.switchedModel', { mode: newMode === 'local' ? t('cowrite.modeLocal') : t('cowrite.modeCloud') }), { timeout: 2000 });
+    showSuccessNotice(
+      t('cowrite.switchedModel', { mode: isLocal ? t('cowrite.modeLocal') : t('cowrite.modeCloud') }),
+      { timeout: 2000 },
+    );
   }
-  /** v7.2: 更新模型切换按钮文字（文案规则见 co-writing/control-panel） */
+
+  /** v7.2: 更新模型切换按钮文字（显示「渠道 · 模型」，见 model-picker.ts） */
   updateModelToggleBtn() {
     if (!this.modelToggleBtn) return;
-    this.modelToggleBtn.textContent = resolveModelToggleLabel(this.facade.settings);
+    this.modelToggleBtn.textContent = buildPickerButtonLabel(
+      this.facade.settings,
+      this.plugin.getAllProviders(),
+      {
+        local: t('cowrite.panel.modelLocal'),
+        unset: t('cowrite.panel.modelUnset'),
+        localModel: t('cowrite.panel.modelLocalBtn'),
+      },
+    );
   }
 
   /** 切换精准模式 */

@@ -1,5 +1,14 @@
 /* 47-opening-explore.css — 开书探讨（11 步引导） */
 
+/* 2026-12-02：改回居中弹窗（脱离侧抽屉）后，内容留白由这里提供——
+   抽屉态靠 `.nw-side-drawer .modal-content` 给内边距，居中态没有那条规则，
+   而 `.modal.nw-scope.nw-modal .modal-content { padding: 0 }` 会把留白压成 0。
+   注意 `nw-opening-explore` 类挂在 contentEl 上（不是 modalEl），
+   所以选择器是 `.modal-content.nw-opening-explore` 而不是父级组合。 */
+.modal.nw-scope .modal-content.nw-opening-explore {
+    padding: 16px 20px 20px;
+}
+
 .nw-opening-explore {
     min-height: 0;
     height: 100%;
