@@ -33238,64 +33238,89 @@ button.nw-fw-checkup-btn--detail {
     --nw-border-subtle: color-mix(in srgb, var(--background-modifier-border) 42%, transparent);
 }
 
-/* ── 右侧抽屉：沿用 Obsidian Modal 生命周期，不另造关闭/焦点逻辑 ── */
-.modal-container:has(> .modal.nw-side-drawer) {
-    align-items: stretch;
-    justify-content: flex-end;
-    padding: 0;
-    background: transparent;
+/* ── 右侧抽屉：沿用 Obsidian Modal 生命周期，不另造关闭/焦点逻辑 ──
+ *
+ * 2026-12-02 修复「弹窗不居中 / 内容贴边」：
+ * 这 6 个弹窗同时挂了 `nw-modal`（居中尺寸类）。两套规则特异性不同——
+ * `.modal.nw-scope.nw-modal`（0,3,0）稳压 `.modal.nw-side-drawer`（0,2,0），
+ * 于是抽屉只拿到 fixed 定位，width 仍是 640px、margin/border-radius 仍按弹窗，
+ * `.modal-content` 的 `padding:0` 也压掉了抽屉的 14/16/18——
+ * 结果就是「640px 的半弹窗 + 贴右满高」的缝合态，内容顶边、右侧被裁。
+ *
+ * 修法：
+ * 1) 抽屉选择器补上 `.nw-scope`，与 nw-modal 同级特异性并靠文件末尾顺序取胜；
+ * 2) 抽屉表现层收进宽屏媒体查询：≥1440px 才贴右满高，窄屏交给
+ *    Obsidian 默认居中容器 + `nw-modal` 尺寸（自适应回落，不写死另一套居中样式）；
+ * 3) 内容内边距提到媒体查询外，宽屏抽屉与窄屏居中两态都保留留白。
+ */
+@media (min-width: 1440px) {
+    .modal-container:has(> .modal.nw-scope.nw-side-drawer) {
+        align-items: stretch;
+        justify-content: flex-end;
+        padding: 0;
+        background: transparent;
+    }
+
+    .modal.nw-scope.nw-side-drawer {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: auto;
+        transform: none;
+        width: var(--nw-drawer-primary, min(520px, 92vw));
+        max-width: 100vw;
+        height: 100dvh;
+        max-height: 100dvh;
+        margin: 0;
+        border: 0;
+        border-left: 1px solid var(--nw-border-subtle);
+        border-radius: 0;
+        box-shadow: -20px 0 48px rgba(0, 0, 0, 0.28);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .modal.nw-scope.nw-side-drawer.nw-drawer--wide {
+        width: var(--nw-drawer-wide);
+    }
+
+    .modal.nw-scope.nw-side-drawer .modal-title {
+        flex: 0 0 auto;
+        padding: 16px 48px 12px 18px;
+        margin: 0;
+        border-bottom: 1px solid var(--nw-border-subtle);
+        font-size: 16px;
+    }
+
+    /* 抽屉满高：解除 nw-modal 对内容区的 90vh 限高，改由 flex 填满 */
+    .modal.nw-scope.nw-side-drawer .modal-content {
+        flex: 1 1 auto;
+        min-height: 0;
+        height: auto;
+        max-height: none;
+        overflow: auto;
+    }
+
+    .modal.nw-scope.nw-side-drawer .modal-close-button {
+        top: 12px;
+        right: 12px;
+    }
 }
 
-.modal.nw-side-drawer {
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    left: auto;
-    transform: none;
-    width: var(--nw-drawer-primary, min(520px, 92vw));
-    max-width: 100vw;
-    height: 100dvh;
-    max-height: 100dvh;
-    margin: 0;
-    border: 0;
-    border-left: 1px solid var(--nw-border-subtle);
-    border-radius: 0;
-    box-shadow: -20px 0 48px rgba(0, 0, 0, 0.28);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-
-.modal.nw-side-drawer.nw-drawer--wide {
-    width: var(--nw-drawer-wide);
-}
-
-.nw-side-drawer .modal-title {
-    flex: 0 0 auto;
-    padding: 16px 48px 12px 18px;
-    margin: 0;
-    border-bottom: 1px solid var(--nw-border-subtle);
-    font-size: 16px;
-}
-
-.nw-side-drawer .modal-content {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: auto;
+/* 内容内边距：抽屉与窄屏居中两态共用。
+   特异性 0,5,0，用于压过 `.modal.nw-scope.nw-modal .modal-content` 的 padding:0。
+   新建项目自带头/身/脚三段内边距，排除以免双重留白。 */
+.modal.nw-scope.nw-side-drawer:not(.nw-create-project-modal) > .modal-content {
     padding: 14px 16px 18px;
 }
 
-.nw-side-drawer .modal-close-button {
-    top: 12px;
-    right: 12px;
-}
-
-@media (max-width: 760px) {
-    .modal.nw-side-drawer,
-    .modal.nw-side-drawer.nw-drawer--wide {
-        width: 100vw;
-        max-width: 100vw;
+/* 窄屏居中态：宽档编辑器（地图/黄金开篇/脑洞构思）保持 720px，
+   不随抽屉媒体查询失效退回 640px。 */
+@media (max-width: 1439px) {
+    .modal.nw-scope.nw-modal.nw-side-drawer.nw-drawer--wide {
+        width: min(var(--nw-drawer-wide), 92vw);
     }
 }
 
