@@ -1,0 +1,16 @@
+{
+  "note": "类名撞车存量基线（只降不升）；新增撞车会让 preflight 失败",
+  "updatedAt": "2026-12-02",
+  "collisions": [
+    "nw-awb-center|styles-src/13-agent-workspace.css|styles-src/15-late-fixes.css",
+    "nw-awb-header|styles-src/13-agent-workspace.css|styles-src/14-model-and-font-settings.css",
+    "nw-awb-input-row|styles-src/13-agent-workspace.css|styles-src/14-model-and-font-settings.css",
+    "nw-awb-left|styles-src/13-agent-workspace.css|styles-src/15-late-fixes.css",
+    "nw-awb-right|styles-src/13-agent-workspace.css|styles-src/14-model-and-font-settings.css|styles-src/15-late-fixes.css",
+    "nw-card-header|styles-src/01-base-components.css|styles-src/07-charts-and-review.css",
+    "nw-cowrite-header|styles-src/03-cowrite-and-notion.css|styles-src/04-workspace-layers.css",
+    "nw-mini-settings-tabs|styles-src/05-floating-panels-and-settings.css|styles-src/21-settings-navigation.css",
+    "nw-modal-footer|styles-src/01-base-components.css|styles-src/06-cowrite-missing-and-dark.css",
+    "nw-suggestions|styles-src/03-cowrite-and-notion.css|styles-src/04-workspace-layers.css"
+  ]
+}

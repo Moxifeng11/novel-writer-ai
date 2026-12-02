@@ -32,6 +32,18 @@
     font-weight: 600;
 }
 
+/* 层语义提示（2026-12-02）：三层作用域不同，明确告知是否直接参与生成 */
+.nw-scope .nw-fingerprint-scope-hint {
+    margin: 2px 0 6px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--background-secondary);
+    border-left: 2px solid var(--interactive-accent);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    line-height: 1.5;
+}
+
 /* 顶部导航：直达工作台 / 协同写作 / 知识库 */
 .nw-scope .nw-fp-nav-row {
     display: flex;

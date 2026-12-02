@@ -126,6 +126,7 @@
 | R-U2 | 引擎/UI 消息码必须经生成器同步 | 门禁 `check:engine-msg` | 文案漂移 |
 | R-U3 | 引擎层中文只允许「保留声明」内的白名单 | 门禁 `check:cjk-keep` | 分层混乱 |
 | R-U4 | 样式必须来自 `styles-src/` 拼接，不得内联 | 门禁 `check:styles`、`check:inline-styles`、`check:css` | 主题失效 |
+| R-U5 | **新增 `nw-*` 类名前必须确认该类名未被占用**：同一个类在 ≥2 个源文件各写顶层布局规则即视为撞车（`display:none` 响应式隐藏除外） | 门禁 `check:class-collision`（只降不升，存量在 `.class-collision-baseline.json`） | 两套规则叠加，元素高度/定位被另一处锁死（本仓实踩：模型选择弹层复用 `.nw-model-picker`，与既有快切浮层冲突，高度塌到 100px、内容被裁） |
 
 ### H 依赖与平台
 
@@ -238,6 +239,7 @@ L2 全部 + 以下：
 | `check:styles` | R-U4 样式拼接 | 提交前 |
 | `check:inline-styles` | R-U4 禁内联样式 | 提交前 |
 | `check:css` | R-U4 CSS 语法+预算（`--strict` 阻断） | 提交前 |
+| `check:class-collision` | R-U5 类名撞车（同名类跨文件定义布局，只降不升） | 提交前 |
 | `check:obsidian-api` | R-P1 Obsidian API 规范 | 提交前 |
 | `check:obsidian-review` | R-P1/R-P2 官方审查规则 | 提交前 |
 | `check:review-warn` | 审查 warn 棘轮 | 提交前 |

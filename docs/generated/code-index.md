@@ -11,7 +11,7 @@
 | `shared/` | 299 | 60653 | 2555 | 1942 | 76% |
 | `core/` | 7 | 3538 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 321 | 119430 | 1228 | 969 | 79% |
+| `ui/` | 321 | 119433 | 1228 | 969 | 79% |
 
 ## 文件清单
 
@@ -1085,7 +1085,7 @@
 | `ui/views/link-status.ts` | 130 | 2 | 1 |
 | `ui/views/memory-graph-view.ts` | 321 | 3 | 2 |
 | `ui/views/planning-canvas-view.ts` | 1025 | 4 | 3 |
-| `ui/views/writing-fingerprint-view.ts` | 2030 | 3 | 3 |
+| `ui/views/writing-fingerprint-view.ts` | 2033 | 3 | 3 |
 | `ui/volume-intro-modal.ts` | 523 | 1 | 1 |
 | `ui/welcome-modal.ts` | 232 | 1 | 1 |
 | `ui/wizard-checker.ts` | 598 | 3 | 2 |

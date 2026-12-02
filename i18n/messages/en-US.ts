@@ -3467,6 +3467,11 @@ export const enUS: MessageTree = {
                 global: '🌐 Global layer',
                 project: '📁 Project layer',
             },
+            scopeHint: {
+                template: 'The template layer is a built-in library and never feeds prose generation directly; copy an entry into the project to take effect.',
+                global: 'The global layer is shared across projects, but must be enabled per project (the switch is per project).',
+                project: 'The project layer applies to this project only and feeds prose generation once enabled.',
+            },
             emptyWithOthers: 'No fingerprints in this layer yet; switch to {scopes} to look',
             emptyFallback: 'Extract a writing fingerprint from chapter text for style alignment and reference',
             title: '🔍 Writing fingerprints',

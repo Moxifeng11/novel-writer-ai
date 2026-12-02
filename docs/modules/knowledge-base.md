@@ -4,6 +4,20 @@
 > 规范：[视觉重构规范](../design/2026-11-16-visual-refactor-standard.md)
 > 基线：[`docs/quality/visual-baseline/kb-books.json`](../quality/visual-baseline/kb-books.json)
 
+## 0. 作用域（2026-12-02 梳理，与写作指纹库对照）
+
+两个模块**不是同一层的东西**，混用会造成「为什么这个指纹在这里看不到 / 为什么这本书在这个项目里没了」：
+
+| 模块 | 存储位置 | 作用域 | 跨项目共享 | 参与正文注入的方式 |
+| --- | --- | --- | --- | --- |
+| **写作知识库** | `<vault>/写作知识库/`（`kbKnowledgeBaseDir()`，vault 根下） | **vault 级** | ✅ 所有项目共享 | 拆解产物 → 知识注入（`knowledge-injector` 按维度检索） |
+| **写作指纹库** | 项目层：`<项目>/04-项目总控/写作指纹库/`；全局层 / 模板层：`<插件目录>/data/` | **三层**（项目 / 全局 / 模板） | 项目层 ❌；全局层 ✅（需逐项目启用）；模板层 ❌（须复制到项目层） | 只取项目层 + 全局层（详见 [writing-fingerprint.md §1.1](writing-fingerprint.md)） |
+
+**两者的桥**：知识库拆解完成后，可「从知识库书籍导入指纹」——
+`KnowledgeToFingerprintConverter.convert()` 把书摘转成 12 维指纹，落到**项目层**
+（`library.addFromKnowledge`）。所以「知识库里的书」本身不会自动影响文风，
+必须先显式导入成本项目的指纹并启用。
+
 ## 1. 代码入口
 
 | 文件 | 职责 | 工具类命中（改造前） |

@@ -31,6 +31,36 @@
   - 开关/强度：全局指纹对项目的启用状态存 `loadGlobalState/saveGlobalState`；
     强度配置走 `loadIntensityConfigs/getIntensityConfig`（`engine/style/fingerprint-intensity-config`）
 
+### 1.1 三层作用域（2026-12-02 梳理，唯一口径）
+
+「三层」指指纹的**归属与生效范围**，三者不是同一份数据的三个视图，而是三份独立存储：
+
+| 层 | 存储位置 | 是否直接注入 | 生效条件 |
+| --- | --- | --- | --- |
+| **项目** | `<项目>/04-项目总控/写作指纹库/project-fingerprints.json` | ✅ 是 | 指纹自身 `enabled === true` |
+| **全局** | `<插件目录>/data/global-fingerprints.json` | ✅ 是 | 需**逐项目**启用：`isGlobalEnabledForProject(id)` 为 true（无覆盖记录时回落指纹自身 `enabled`） |
+| **模板** | `<插件目录>/data/template-fingerprints.json` | ❌ **否** | 必须先复制到项目层（`copyFingerprint('template','project')`）才参与注入 |
+
+**注入链路（唯一入口）**：`engine/knowledge-injector.ts::getEnabledFingerprintsFromLibrary()`
+```ts
+candidates = [
+  ...listProject().filter(fp => fp.enabled),                       // 项目层：自身 enabled
+  ...listGlobal().filter(fp => isGlobalEnabledForProject(fp.id)),  // 全局层：项目级覆盖
+];
+// 再按强度配置剔除 disabled，最后走 selectFingerprintsForInjection 排序/截断
+```
+模板层**不在** `candidates` 里——这是设计而非缺陷：内置模板是「素材库」，
+用户挑中后才复制成本项目指纹（带独立 id/enabled/强度），避免改模板影响所有项目。
+
+**三层的开关语义差异**（最容易误解的地方）：
+- 项目层 `enabled`：指纹自己的字段，改完直接生效。
+- 全局层 `enabled`：只是**默认值**；每个项目另有覆盖表（`<项目>/04-项目总控/.../global-fingerprint-state.json`），
+  覆盖表一旦有该 id 的记录就以覆盖为准。所以「在 A 项目关掉某全局指纹」不影响 B 项目。
+- 模板层 `enabled`：无意义（不注入），复制到项目层时才由用户重新决定。
+
+**向量目录**：全局层与模板层的向量都写 `<插件目录>/data/fingerprint-library/vectors/`（`globalFingerprintVectorsDir()`），
+项目层写项目内向量目录——`ui/vector-rebuild-action.ts` 里模板按 `'global'` 处理即此意。
+
 ## 2. 现状（事实，不写愿望）
 
 - **布局**：`renderLayout()` 建 `.nw-fingerprint-main-layout`（左栏 `-left-sidebar` 300px / 右栏 `-right-panel` 自适应），

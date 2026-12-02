@@ -19,6 +19,7 @@
 | `npm run check:bundle` | — |
 | `npm run check:changelog` | — |
 | `npm run check:cjk-keep` | — |
+| `npm run check:class-collision` | — |
 | `npm run check:command-handlers` | — |
 | `npm run check:coverage` | — |
 | `npm run check:css` | CSS 预算与命名棘轮 |
@@ -104,37 +105,38 @@
 07. npm run check:template-parity
 08. npm run check:styles
 09. npm run check:css
-10. npm run check:inline-styles
-11. npm run check:utility
-12. npm run check:obsidian-api
-13. npm run check:secrets
-14. npm run check:deps -- --baseline .arch-baseline.json --require-baseline
-15. npm run check-engines
-16. npm run check:program
-17. npm run check:relationship-authority
-18. npm run check:silent-failures
-19. npm run check:hotpaths
-20. npm run check:format-contracts
-21. npm run check:write-entry
-22. npm run check:linked-scenarios
-23. npm run check:automation
-24. npm run check:jsdoc
-25. npm run check:any
-26. npm run check:command-handlers
-27. npm run check:view-tests
-28. npm run check:test-standard
-29. npm run check:i18n
-30. npm run check:engine-msg
-31. npm run check:cjk-keep
-32. npm run check:changelog
-33. npm run check:docs
-34. npm run check:doc-anchors
-35. npm run check:standard-map
-36. npm run check:support-qr
-37. npm run check:workers-inline
-38. npm run build
-39. npm run check:bundle
-40. npm run check:release
+10. npm run check:class-collision
+11. npm run check:inline-styles
+12. npm run check:utility
+13. npm run check:obsidian-api
+14. npm run check:secrets
+15. npm run check:deps -- --baseline .arch-baseline.json --require-baseline
+16. npm run check-engines
+17. npm run check:program
+18. npm run check:relationship-authority
+19. npm run check:silent-failures
+20. npm run check:hotpaths
+21. npm run check:format-contracts
+22. npm run check:write-entry
+23. npm run check:linked-scenarios
+24. npm run check:automation
+25. npm run check:jsdoc
+26. npm run check:any
+27. npm run check:command-handlers
+28. npm run check:view-tests
+29. npm run check:test-standard
+30. npm run check:i18n
+31. npm run check:engine-msg
+32. npm run check:cjk-keep
+33. npm run check:changelog
+34. npm run check:docs
+35. npm run check:doc-anchors
+36. npm run check:standard-map
+37. npm run check:support-qr
+38. npm run check:workers-inline
+39. npm run build
+40. npm run check:bundle
+41. npm run check:release
 ```
 
 ## 说明

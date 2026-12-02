@@ -3470,6 +3470,11 @@ export const zhCN: MessageTree = {
                 global: '🌐 全局层',
                 project: '📁 项目层',
             },
+            scopeHint: {
+                template: '模板层是内置素材库，不会直接参与正文生成；选中后「复制到项目」才会生效。',
+                global: '全局层跨项目共享，但需在本项目里单独启用（开关按项目独立）。',
+                project: '项目层只在本项目生效，启用后直接参与正文生成。',
+            },
             emptyWithOthers: '当前层暂无指纹，可切换到{scopes}查看',
             emptyFallback: '从章节文本提取写作指纹，用于风格对齐与参考',
             title: '🔍 写作指纹库',

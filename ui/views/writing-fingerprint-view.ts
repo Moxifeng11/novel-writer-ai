@@ -442,6 +442,9 @@ export class WritingFingerprintView extends ItemView {
                 this.renderDetailPanel();
             });
         });
+        // 层语义提示：三层作用域不同，不写清楚用户会以为「模板层启用=已生效」
+        const hint = container.createDiv({ cls: 'nw-fingerprint-scope-hint' });
+        hint.setText(t(`fingerprint.view.scopeHint.${this.filter.activeScope}`));
     }
 
     private renderToolbar(): void {
