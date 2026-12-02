@@ -1,7 +1,6 @@
 import { copyText } from '@/shared/clipboard';
 import { t } from '@/i18n';
 import { ModalDirtyGuard } from '@/ui/components/modal-dirty-guard';
-import { prepareSideDrawer } from '@/ui/components/side-drawer';
 import { progressHandle } from '@/utils/helpers';
 import { App, Modal, Notice, TFile, TFolder } from 'obsidian';
 import NovelWriterPlugin from '@/main';
@@ -156,18 +155,12 @@ export class GoldenOpeningModal extends Modal {
      * onOpen 方法。
      */
     onOpen(): void {
-        this.modalEl.addClass('nw-scope');
-        if (!prepareSideDrawer(this, true)) {
-            new Notice(t('sideDrawer.finishCurrent'));
-            this.close();
-            return;
-        }
+        // 2026-12-02 用户要求：全部改回居中弹窗（右侧留给其他合理步骤）。
+        this.modalEl.addClass('nw-scope', 'nw-modal', 'nw-modal-lg');
         const { contentEl } = this;
-        const wrapper = contentEl.parentElement as HTMLElement;
-        if (wrapper) {
-            wrapper.addClass('nw-modal');
-        }
         contentEl.empty();
+        // 居中态需要自己的内边距锚点（抽屉那条规则不再命中）
+        contentEl.addClass('nw-golden-opening');
         // 关闭确认：输入/选择即脏；生成结果在导出前同样算未保存
         this.dirtyGuard.attach(this, this.app);
         contentEl.addEventListener('input', () => this.dirtyGuard.markDirty());

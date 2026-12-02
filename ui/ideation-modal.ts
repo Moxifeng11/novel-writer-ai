@@ -10,7 +10,6 @@ import { showErrorNotice, showSuccessNotice } from '@/ui/components/notice-helpe
 import { t } from '@/i18n';
 import { progressHandle } from '@/utils/helpers';
 import { ModalDirtyGuard } from './components/modal-dirty-guard';
-import { prepareSideDrawer } from './components/side-drawer';
 
 
 const log = createLogger('IdeationModal');
@@ -112,18 +111,12 @@ export class IdeationModal extends Modal {
      * onOpen 方法。
      */
     onOpen(): void {
-        this.modalEl.addClass('nw-scope');
-        if (!prepareSideDrawer(this, true)) {
-            new Notice(t('sideDrawer.finishCurrent'));
-            this.close();
-            return;
-        }
+        // 2026-12-02 用户要求：全部改回居中弹窗（右侧留给其他合理步骤）。
+        this.modalEl.addClass('nw-scope', 'nw-modal', 'nw-modal-lg');
         const { contentEl } = this;
-        const wrapper = contentEl.parentElement as HTMLElement;
-        if (wrapper) {
-            wrapper.addClass('nw-modal');
-        }
         contentEl.empty();
+        // 居中态需要自己的内边距锚点（抽屉那条规则不再命中）
+        contentEl.addClass('nw-ideation');
         this.dirtyGuard.attach(this, this.app);
         contentEl.addEventListener('input', () => this.dirtyGuard.markDirty());
         contentEl.addEventListener('change', () => this.dirtyGuard.markDirty());

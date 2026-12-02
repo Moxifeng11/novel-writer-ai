@@ -220,6 +220,17 @@
     border-color: var(--nw-border-subtle);
 }
 
+/* ── 居中弹窗态的内容内边距（2026-12-02 全部弹窗脱离右侧抽屉） ──
+ * 这批弹窗原来靠 `.nw-side-drawer .modal-content` 给内边距；改居中后
+ * 会命中 `.modal.nw-scope.nw-modal .modal-content { padding: 0 }` 变成贴边。
+ * 这里按各自 contentEl 上的类补回留白（新建项目自带头/身/脚三段内边距，不在此列）。 */
+.modal.nw-scope .modal-content.nw-world-map,
+.modal.nw-scope .modal-content.nw-pending-bodies,
+.modal.nw-scope .modal-content.nw-ideation,
+.modal.nw-scope .modal-content.nw-golden-opening {
+    padding: 16px 20px 20px;
+}
+
 .nw-side-drawer .nw-world-map-actions,
 .nw-side-drawer .nw-pending-bodies-actions,
 .nw-side-drawer .nw-opening-explore-actions {

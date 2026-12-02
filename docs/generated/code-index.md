@@ -11,7 +11,7 @@
 | `shared/` | 299 | 60653 | 2555 | 1942 | 76% |
 | `core/` | 7 | 3538 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 321 | 119219 | 1228 | 969 | 79% |
+| `ui/` | 321 | 119191 | 1228 | 969 | 79% |
 
 ## 文件清单
 
@@ -872,7 +872,7 @@
 | `ui/cowrite/memory-manager-modal.ts` | 192 | 2 | 1 |
 | `ui/cowrite/suggestion-edit-modal.ts` | 161 | 1 | 1 |
 | `ui/cowrite/suggestion-history-store.ts` | 111 | 1 | 1 |
-| `ui/create-project-modal.ts` | 501 | 2 | 2 |
+| `ui/create-project-modal.ts` | 496 | 2 | 2 |
 | `ui/cross-volume-state-modal.ts` | 226 | 1 | 1 |
 | `ui/diagnose-writer-modal.ts` | 368 | 1 | 1 |
 | `ui/draggable-panel.ts` | 379 | 2 | 2 |
@@ -940,10 +940,10 @@
 | `ui/generate-item-modal.ts` | 376 | 1 | 1 |
 | `ui/generate-location-modal.ts` | 376 | 1 | 1 |
 | `ui/generate-worldview-modal.ts` | 305 | 1 | 1 |
-| `ui/golden-opening-modal.ts` | 1473 | 1 | 1 |
+| `ui/golden-opening-modal.ts` | 1466 | 1 | 1 |
 | `ui/home-view.ts` | 284 | 2 | 1 |
 | `ui/humanize-report-modal.ts` | 217 | 2 | 2 |
-| `ui/ideation-modal.ts` | 884 | 1 | 1 |
+| `ui/ideation-modal.ts` | 877 | 1 | 1 |
 | `ui/job-center-modal.ts` | 124 | 1 | 1 |
 | `ui/knowledge-detail-format.ts` | 46 | 4 | 4 |
 | `ui/knowledge-detail-modal.ts` | 757 | 1 | 1 |
@@ -972,7 +972,7 @@
 | `ui/outline-expand-modal.ts` | 998 | 2 | 1 |
 | `ui/panel-resizer.ts` | 268 | 4 | 3 |
 | `ui/password-modal.ts` | 152 | 1 | 1 |
-| `ui/pending-bodies-modal.ts` | 170 | 1 | 1 |
+| `ui/pending-bodies-modal.ts` | 165 | 1 | 1 |
 | `ui/pet-image-settings.ts` | 472 | 3 | 3 |
 | `ui/plan-book-modal.ts` | 621 | 1 | 1 |
 | `ui/planning/canvas-link.ts` | 108 | 3 | 2 |
@@ -1091,7 +1091,7 @@
 | `ui/wizard-checker.ts` | 598 | 3 | 2 |
 | `ui/workspace-manager.ts` | 139 | 2 | 2 |
 | `ui/world-map-layout.ts` | 191 | 6 | 1 |
-| `ui/world-map-modal.ts` | 762 | 1 | 1 |
+| `ui/world-map-modal.ts` | 758 | 1 | 1 |
 | `ui/writing-pet.ts` | 712 | 10 | 8 |
 | `ui/writing-stats-modal.ts` | 255 | 1 | 1 |
 | `ui/writing-stats-settings.ts` | 74 | 1 | 1 |

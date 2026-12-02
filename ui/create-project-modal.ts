@@ -14,7 +14,6 @@ import './full-writer/fanfic-settings-utils';
 import { suggestProjectName, validateProjectName } from '@/shared/project-name';
 import { CREATION_MODE_SPECS, type CreationMode, type CreationModeMeta } from '@/shared/creation-mode';
 import '@/shared/story-structure';
-import { prepareSideDrawer } from '@/ui/components/side-drawer';
 import { StorySettingsEditor } from './story-settings-form';
 import { createLongNovelProject } from './services/project-create-service';
 import { onNodeDoc } from '@/shared/dom-window';
@@ -61,12 +60,8 @@ export class CreateProjectModal extends Modal {
      * onOpen 方法。
      */
     onOpen(): void {
+        // 2026-12-02 用户要求：改回居中弹窗（不再走右侧抽屉）。
         this.modalEl.addClass('nw-scope', 'nw-modal', 'nw-create-project-modal');
-        if (!prepareSideDrawer(this)) {
-            new Notice(t('sideDrawer.finishCurrent'));
-            this.close();
-            return;
-        }
         const { contentEl } = this;
 
         contentEl.empty();

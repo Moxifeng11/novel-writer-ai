@@ -17,9 +17,6 @@ vi.mock('@/ui/components/notice-helpers', () => ({
     showSuccessNotice: vi.fn(),
     showErrorNotice: vi.fn(),
 }));
-vi.mock('@/ui/components/side-drawer', () => ({
-    prepareSideDrawer: vi.fn(() => true),
-}));
 
 import {
     adoptPendingBody,
@@ -28,7 +25,6 @@ import {
     type PendingBodyItem,
 } from '@/engine/pending-body-service';
 import { showErrorNotice, showSuccessNotice } from '@/ui/components/notice-helpers';
-import { prepareSideDrawer } from '@/ui/components/side-drawer';
 import { PendingBodiesModal } from '@/ui/pending-bodies-modal';
 
 const items: PendingBodyItem[] = [
@@ -71,7 +67,6 @@ function rowByPath(root: FakeEl, path: string): FakeEl | undefined {
 
 beforeEach(() => {
     stubDocument();
-    vi.mocked(prepareSideDrawer).mockReturnValue(true);
     vi.mocked(listPendingBodies).mockReset();
     vi.mocked(adoptPendingBody).mockReset();
     vi.mocked(discardPendingBody).mockReset();
@@ -162,13 +157,13 @@ describe('PendingBodiesModal', () => {
         expect(vi.mocked(listPendingBodies).mock.calls.length).toBe(before);
     });
 
-    it('前一个抽屉有未保存修改：提示并关闭当前弹窗', () => {
-        vi.mocked(prepareSideDrawer).mockReturnValue(false);
+    it('前一个抽屉有未保存修改时不再阻止（已脱离侧抽屉）', () => {
+        // 2026-12-02：待确认正文改回居中弹窗，不再受侧抽屉单实例约束。
+        vi.mocked(listPendingBodies).mockResolvedValue([]);
         const modal = new PendingBodiesModal({} as never, '书');
         const close = vi.spyOn(modal, 'close').mockImplementation(() => {});
         modal.onOpen();
-        expect(close).toHaveBeenCalled();
-        expect(listPendingBodies).not.toHaveBeenCalled();
+        expect(close).not.toHaveBeenCalled();
     });
 
     it('空列表时选中项为空，采用/弃用不触发服务', async () => {
@@ -183,12 +178,14 @@ describe('PendingBodiesModal', () => {
 });
 
 describe('PendingBodiesModal 基础契约', () => {
-    it('打开时设置标题并使用侧抽屉', async () => {
+    it('打开时设置标题并使用居中弹窗（大档）', async () => {
         vi.mocked(listPendingBodies).mockResolvedValue([]);
         const modal = new PendingBodiesModal({} as never, '书');
         modal.onOpen();
-        expect(prepareSideDrawer).toHaveBeenCalledWith(modal);
+        // 测试替身的 addClass 只保留首个类名，这里验证走的是 nw-scope（居中弹窗路径）；
+        // 大档类名（nw-modal-lg）由 E2E 的几何断言覆盖。
         expect(modal.modalEl.className).toContain('nw-scope');
+        expect(modal.modalEl.className).not.toContain('nw-side-drawer');
         await flush();
     });
 

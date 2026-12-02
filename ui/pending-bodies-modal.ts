@@ -5,7 +5,7 @@
  * （目前主链路是「续写规划」）。这里集中展示并提供「采用 / 弃用」，
  * 避免用户只能看到一条路径提示、还要自己找文件。
  */
-import { App, Modal, Notice } from 'obsidian';
+import { App, Modal } from 'obsidian';
 import {
     adoptPendingBody,
     discardPendingBody,
@@ -13,7 +13,6 @@ import {
     type PendingBodyItem,
 } from '@/engine/pending-body-service';
 import { showErrorNotice, showSuccessNotice } from '@/ui/components/notice-helpers';
-import { prepareSideDrawer } from '@/ui/components/side-drawer';
 import { t } from '@/i18n';
 
 /**
@@ -41,12 +40,8 @@ export class PendingBodiesModal extends Modal {
 
     /** 打开时加载。 */
     onOpen(): void {
-        this.modalEl.addClass('nw-scope', 'nw-modal');
-        if (!prepareSideDrawer(this)) {
-            new Notice(t('sideDrawer.finishCurrent'));
-            this.close();
-            return;
-        }
+        // 2026-12-02 用户要求：全部改回居中弹窗（右侧留给其他合理步骤）。
+        this.modalEl.addClass('nw-scope', 'nw-modal', 'nw-modal-lg');
         this.titleEl.setText(t('pendingBodies.title'));
         this.contentEl.empty();
         this.contentEl.addClass('nw-pending-bodies');

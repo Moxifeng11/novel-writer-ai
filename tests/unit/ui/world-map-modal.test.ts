@@ -442,12 +442,14 @@ describe('WorldMapModal 网络布局', () => {
 });
 
 describe('WorldMapModal 基础契约', () => {
-    it('打开时使用宽侧抽屉并设置标题', async () => {
+    it('打开时使用居中弹窗并设置标题', async () => {
         const { app } = makeApp([]);
         const modal = new WorldMapModal(app, makePlugin(true) as never, PROJECT);
         (modal as unknown as { app: App }).app = app;
         modal.onOpen();
-        expect(modal.modalEl.className).toContain('nw-drawer--wide');
+        // 2026-12-02：全部弹窗改回居中，不再用右侧抽屉（大档类名见 E2E 几何断言）
+        expect(modal.modalEl.className).toContain('nw-scope');
+        expect(modal.modalEl.className).not.toContain('nw-side-drawer');
         expect(modal.titleEl.textContent).toBe(t('worldMap.title'));
         await vi.waitFor(() => expect(asFake(modal.contentEl).allText()).toContain(t('worldMap.noLocations')));
     });

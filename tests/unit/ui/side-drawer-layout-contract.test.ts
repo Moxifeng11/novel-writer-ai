@@ -91,3 +91,40 @@ describe('侧抽屉布局约定', () => {
         expect(narrow).toMatch(/width:\s*min\(var\(--nw-drawer-wide\)/);
     });
 });
+
+/**
+ * 2026-12-02 用户要求：所有功能弹窗改回居中，右侧留给其他合理步骤。
+ * 这里钉住「不再有 UI 文件调用 prepareSideDrawer」这条契约。
+ */
+describe('弹窗居中契约（2026-12-02）', () => {
+    it('没有弹窗再调用 prepareSideDrawer（右侧抽屉机制保留但不再被业务使用）', () => {
+        const uiDir = path.join(root, 'ui');
+        const offenders: string[] = [];
+        const walk = (dir: string): void => {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) walk(full);
+                else if (entry.name.endsWith('.ts') && !entry.name.startsWith('side-drawer')) {
+                    const text = fs.readFileSync(full, 'utf8');
+                    if (text.includes('prepareSideDrawer(')) {
+                        offenders.push(path.relative(root, full));
+                    }
+                }
+            }
+        };
+        walk(uiDir);
+        expect(offenders).toEqual([]);
+    });
+
+    it('居中态弹窗有内容内边距（不会被 .modal-content{padding:0} 压成贴边）', () => {
+        // 世界地图 / 待确认正文 / 脑洞构思 / 黄金开篇 都脱离了抽屉，
+        // 需要自己的 padding 锚点；开书探讨见 47-opening-explore.css。
+        // 这几条写在同一处合并选择器里，按「整条规则同时含类名与 padding」判断。
+        const rule = css.match(/\.modal\.nw-scope \.modal-content\.nw-world-map[\s\S]{0,400}?\{[^}]*\}/)?.[0] || '';
+        expect(rule).not.toBe('');
+        for (const cls of ['nw-world-map', 'nw-pending-bodies', 'nw-ideation', 'nw-golden-opening']) {
+            expect(rule).toContain(cls);
+        }
+        expect(rule).toContain('16px 20px 20px');
+    });
+});

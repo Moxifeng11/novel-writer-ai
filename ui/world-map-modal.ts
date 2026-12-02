@@ -27,7 +27,6 @@ import { syncOutlineSceneVisits } from '@/engine/scene-visit-sync';
 import { clearLocationImage, saveLocationImage } from '@/engine/location-image-service';
 import { generateImage } from '@/engine/image-generation-service';
 import { GenerateLocationModal } from './generate-location-modal';
-import { prepareSideDrawer } from '@/ui/components/side-drawer';
 import { layoutMapGraph, MAP_GRAPH_HEIGHT, MAP_GRAPH_WIDTH, type MapGraphNodeInput } from './world-map-layout';
 import { isReadOnlyBlocked } from '@/shared/read-only-guard';
 import { t } from '@/i18n';
@@ -89,12 +88,9 @@ export class WorldMapModal extends Modal {
 
     /** 打开时加载。 */
     onOpen(): void {
-        this.modalEl.addClass('nw-scope', 'nw-modal');
-        if (!prepareSideDrawer(this, true)) {
-            new Notice(t('sideDrawer.finishCurrent'));
-            this.close();
-            return;
-        }
+        // 2026-12-02 用户要求：全部改回居中弹窗（右侧留给其他合理步骤）。
+        // 地图需要横向空间，用大档 900px。
+        this.modalEl.addClass('nw-scope', 'nw-modal', 'nw-modal-xl');
         this.titleEl.setText(t('worldMap.title'));
         this.contentEl.empty();
         this.contentEl.addClass('nw-world-map');
