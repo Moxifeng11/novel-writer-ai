@@ -1,53 +1,53 @@
 {
-  "generatedAt": "2026-12-01T20:14:05.983Z",
-  "gitHead": "bbc7e2d934ec4b6d789085d76ebdb7495a4d2ef5",
+  "generatedAt": "2026-12-02T07:35:55.427Z",
+  "gitHead": "b8ef74ed1439441b1b4e2dedc0c9c4bc1aae85ab",
   "nodeVersion": "v24.16.0",
-  "note": "4.98.0 发版：新增 kb-detail-actions 操作区测试（10 条），ui 27.00→28.01，ui/views 42.36→42.85；无下调",
+  "note": "4.98.0 后弹窗与全书简介竞态修复：新增 4 个测试文件覆盖加载/关闭/版本操作，ui 与 ui/views 无下调",
   "dirs": {
     "ui": {
       "files": 318,
       "lines": {
-        "total": 47234,
-        "covered": 13231,
-        "pct": 28.01
+        "total": 47370,
+        "covered": 13587,
+        "pct": 28.68
       },
       "statements": {
-        "total": 51989,
-        "covered": 14349,
-        "pct": 27.6
+        "total": 52168,
+        "covered": 14737,
+        "pct": 28.25
       },
       "branches": {
-        "total": 25458,
-        "covered": 7019,
-        "pct": 27.57
+        "total": 25570,
+        "covered": 7171,
+        "pct": 28.04
       },
       "functions": {
-        "total": 8569,
-        "covered": 2174,
-        "pct": 25.37
+        "total": 8576,
+        "covered": 2225,
+        "pct": 25.94
       }
     },
     "ui/views": {
       "files": 34,
       "lines": {
-        "total": 5304,
-        "covered": 2273,
-        "pct": 42.85
+        "total": 5307,
+        "covered": 2280,
+        "pct": 42.96
       },
       "statements": {
-        "total": 5804,
-        "covered": 2459,
-        "pct": 42.37
+        "total": 5808,
+        "covered": 2467,
+        "pct": 42.48
       },
       "branches": {
-        "total": 2783,
-        "covered": 1153,
-        "pct": 41.43
+        "total": 2785,
+        "covered": 1157,
+        "pct": 41.54
       },
       "functions": {
         "total": 1107,
-        "covered": 465,
-        "pct": 42.01
+        "covered": 466,
+        "pct": 42.1
       }
     }
   }
