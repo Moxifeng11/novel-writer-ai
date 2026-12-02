@@ -11,7 +11,7 @@
 | `shared/` | 298 | 60337 | 2543 | 1935 | 76% |
 | `core/` | 7 | 3535 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 319 | 118381 | 1219 | 964 | 79% |
+| `ui/` | 319 | 118417 | 1219 | 964 | 79% |
 
 ## 文件清单
 
@@ -989,7 +989,7 @@
 | `ui/quality-dashboard-modal.ts` | 541 | 2 | 2 |
 | `ui/quality-loop-modal.ts` | 431 | 1 | 1 |
 | `ui/reader-interaction-modal.ts` | 155 | 1 | 0 |
-| `ui/reader-preview-view.ts` | 255 | 2 | 0 |
+| `ui/reader-preview-view.ts` | 271 | 2 | 0 |
 | `ui/rebuild-chapters-modal.ts` | 392 | 1 | 1 |
 | `ui/refill-modal.ts` | 668 | 1 | 1 |
 | `ui/rename-project-modal.ts` | 109 | 1 | 1 |
@@ -1045,7 +1045,7 @@
 | `ui/tts/tts-speech.ts` | 164 | 5 | 1 |
 | `ui/unified-entity-generate-modal.ts` | 917 | 1 | 1 |
 | `ui/unified-entity-manager-modal.ts` | 755 | 1 | 1 |
-| `ui/usage-ledger-modal.ts` | 205 | 1 | 1 |
+| `ui/usage-ledger-modal.ts` | 215 | 1 | 1 |
 | `ui/utils/worldview-utils.ts` | 103 | 1 | 1 |
 | `ui/vector-rebuild-action.ts` | 148 | 1 | 1 |
 | `ui/view-tab-titles.ts` | 48 | 2 | 2 |
@@ -1090,7 +1090,7 @@
 | `ui/world-map-layout.ts` | 191 | 6 | 1 |
 | `ui/world-map-modal.ts` | 750 | 1 | 1 |
 | `ui/writing-pet.ts` | 712 | 10 | 8 |
-| `ui/writing-stats-modal.ts` | 245 | 1 | 1 |
+| `ui/writing-stats-modal.ts` | 255 | 1 | 1 |
 | `ui/writing-stats-settings.ts` | 74 | 1 | 1 |
 | `ui/writing-style-modal.ts` | 597 | 1 | 1 |
 | `ui/writing-style-paths.ts` | 89 | 6 | 6 |

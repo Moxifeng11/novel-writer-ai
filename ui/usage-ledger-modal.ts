@@ -36,6 +36,12 @@ export class UsageLedgerModal extends Modal {
     private readonly plugin: NovelWriterPlugin;
     private bodyEl: HTMLElement | null = null;
     private unsubscribe: (() => void) | null = null;
+    /**
+     * 打开代际：账本 load 是异步的，用户可能在加载完成前就关闭弹窗。
+     * 关闭后 onOpen 的续体不能继续订阅/渲染，否则订阅永远没人取消，
+     * 账本每次记账都会回调到已销毁的弹窗。
+     */
+    private openSeq = 0;
 
     /**
      * @param app - Obsidian 应用实例
@@ -48,6 +54,7 @@ export class UsageLedgerModal extends Modal {
 
     /** 打开并订阅账本变化。 */
     async onOpen(): Promise<void> {
+        const seq = ++this.openSeq;
         this.modalEl.addClass('nw-scope', 'nw-modal');
         this.titleEl.setText('💰 AI 用量账本');
         this.contentEl.empty();
@@ -55,14 +62,17 @@ export class UsageLedgerModal extends Modal {
         this.bodyEl = this.contentEl.createDiv();
         const ledger = getUsageLedger(this.plugin.app);
         await ledger.load();
+        if (seq !== this.openSeq) return;
         this.unsubscribe = ledger.subscribe(() => this.render());
         this.render();
     }
 
     /** 关闭时取消订阅。 */
     onClose(): void {
+        this.openSeq += 1;
         this.unsubscribe?.();
         this.unsubscribe = null;
+        this.bodyEl = null;
         this.contentEl.empty();
     }
 

@@ -27,6 +27,8 @@ export class ReaderPreviewView extends ItemView {
     private store: ReaderInteractionStore;
     private activePoints: ReaderInteractionPoint[] = [];
     private activeResponses: ReaderResponse[] = [];
+    /** 渲染代际：切章/切项目/关闭后，迟到的异步读结果必须丢弃，避免旧章内容盖住新章。 */
+    private renderSeq = 0;
 
     /** @param leaf 工作区叶子 @param plugin 插件实例 */
     constructor(leaf: WorkspaceLeaf, private readonly plugin: NovelWriterPlugin) {
@@ -55,6 +57,14 @@ export class ReaderPreviewView extends ItemView {
         return 'book-open';
     }
 
+    /** 关闭视图时让在途的分章读取结果失效
+     * @returns 关闭完成
+     */
+    async onClose(): Promise<void> {
+        this.renderSeq += 1;
+        await super.onClose();
+    }
+
     /** 打开视图并渲染
      * @returns 打开完成
      */
@@ -65,6 +75,7 @@ export class ReaderPreviewView extends ItemView {
 
     private render(): void {
         const root = this.contentEl;
+        const seq = ++this.renderSeq;
         root.empty();
         root.addClass('nw-reader-preview');
 
@@ -119,21 +130,26 @@ export class ReaderPreviewView extends ItemView {
             ?? chapters.find((entry) => entry.chapter === chapters[0].chapter)
             ?? chapters[0];
         this.activeChapter = current;
-        void this.renderChapter(content, current);
+        void this.renderChapter(content, current, seq);
     }
 
     /** 渲染单章正文与互动点
      * @param container 内容容器
      * @param chapter 章节条目
+     * @param seq 渲染代际；异步返回时代际已变则丢弃本次结果
      * @returns 渲染完成
      */
-    private async renderChapter(container: HTMLElement, chapter: ChapterListEntry): Promise<void> {
+    private async renderChapter(container: HTMLElement, chapter: ChapterListEntry, seq: number): Promise<void> {
         container.empty();
         if (!chapter.file) return;
+        const project = this.project;
         const text = await this.app.vault.cachedRead(chapter.file);
-        const points = (await this.store.list(this.project))
+        if (seq !== this.renderSeq) return;
+        const points = (await this.store.list(project))
             .filter((point) => point.chapter === chapter.chapter);
-        const responses = await this.store.listResponses(this.project, chapter.chapter);
+        if (seq !== this.renderSeq) return;
+        const responses = await this.store.listResponses(project, chapter.chapter);
+        if (seq !== this.renderSeq) return;
         this.activePoints = points;
         this.activeResponses = responses;
 

@@ -1,0 +1,78 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ReaderPreviewView } from '@/ui/reader-preview-view';
+import type { ReaderInteractionPoint } from '@/shared/reader-interaction';
+import type { ChapterListEntry } from '@/ui/project-utils';
+import { FakeEl } from './support/fake-dom';
+
+function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => { resolve = done; });
+    return { promise, resolve };
+}
+
+/** 等微任务把 cachedRead 之后的连续性推进到 store.list */
+async function flush(): Promise<void> {
+    await Promise.resolve();
+    await Promise.resolve();
+}
+
+describe('ReaderPreviewView 分章渲染代际', () => {
+    it('旧章的迟到读取不覆盖新章的 activePoints（切章导出不会串章）', async () => {
+        const pending: Array<ReturnType<typeof deferred<ReaderInteractionPoint[]>>> = [];
+        const view = Object.create(ReaderPreviewView.prototype) as ReaderPreviewView;
+
+        Object.assign(view as unknown as Record<string, unknown>, {
+            project: '项目甲',
+            activeChapter: null,
+            activePoints: [],
+            activeResponses: [],
+            renderSeq: 0,
+            store: {
+                list: vi.fn(() => {
+                    const item = deferred<ReaderInteractionPoint[]>();
+                    pending.push(item);
+                    return item.promise;
+                }),
+                listResponses: vi.fn(async () => []),
+            },
+            app: {
+                vault: {
+                    cachedRead: vi.fn(async (file: { path: string }) => (
+                        file.path === 'a.md' ? '甲章正文' : '乙章正文'
+                    )),
+                },
+            },
+        });
+
+        const chapterA = { chapter: '第1章', title: '甲', file: { path: 'a.md' } } as unknown as ChapterListEntry;
+        const chapterB = { chapter: '第2章', title: '乙', file: { path: 'b.md' } } as unknown as ChapterListEntry;
+        const renderChapter = (view as unknown as {
+            renderChapter(container: HTMLElement, chapter: ChapterListEntry, seq: number): Promise<void>;
+        }).renderChapter.bind(view);
+
+        (view as unknown as { renderSeq: number }).renderSeq = 1;
+        const oldRender = renderChapter(new FakeEl() as unknown as HTMLElement, chapterA, 1);
+        await flush();
+        (view as unknown as { renderSeq: number }).renderSeq = 2;
+        const newRender = renderChapter(new FakeEl() as unknown as HTMLElement, chapterB, 2);
+        await flush();
+
+        expect(pending).toHaveLength(2);
+        const point = (id: string): ReaderInteractionPoint => ({
+            id,
+            chapter: id === 'a' ? '第1章' : '第2章',
+            prompt: `${id}? `,
+            type: 'choice',
+            options: ['是', '否'],
+            sceneIndex: 0,
+        });
+
+        pending[1].resolve([point('b')]);
+        await newRender;
+        pending[0].resolve([point('a')]);
+        await oldRender;
+
+        const activePoints = (view as unknown as { activePoints: ReaderInteractionPoint[] }).activePoints;
+        expect(activePoints.map((item) => item.id)).toEqual(['b']);
+    });
+});

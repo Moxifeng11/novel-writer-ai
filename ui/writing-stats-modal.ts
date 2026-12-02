@@ -27,6 +27,12 @@ const TAB_LABELS: Record<StatsTab, string> = {
 export class WritingStatsModal extends Modal {
     private plugin: NovelWriterPlugin;
     private tab: StatsTab;
+    /**
+     * 渲染代际：切换页签会整体重建 DOM，而知识引用是异步扫描。
+     * 异步返回时若代际已变，结果属于上一次渲染，不能再往当前容器里追加，
+     * 否则会出现重复的「📚 知识引用」区块或旧页签数据串入新页签。
+     */
+    private renderSeq = 0;
 
     constructor(app: App, plugin: NovelWriterPlugin, initialTab: StatsTab = 'day') {
         super(app);
@@ -47,6 +53,7 @@ export class WritingStatsModal extends Modal {
      * onClose 方法。
      */
     onClose(): void {
+        this.renderSeq += 1;
         this.contentEl.empty();
     }
 
@@ -58,6 +65,7 @@ export class WritingStatsModal extends Modal {
 
     private render(): void {
         const { contentEl } = this;
+        const seq = ++this.renderSeq;
         contentEl.empty();
         contentEl.createEl('h2', { text: '📊 写作统计' });
         contentEl.createEl('p', {
@@ -95,7 +103,7 @@ export class WritingStatsModal extends Modal {
                 : summary.monthly;
         this.renderChart(chartWrap, points, this.tab);
         this.renderBreakdown(contentEl, points, this.tab);
-        void this.renderKnowledgeUsage(contentEl);
+        void this.renderKnowledgeUsage(contentEl, seq);
         this.renderProjectTable(contentEl);
     }
 
@@ -187,7 +195,7 @@ export class WritingStatsModal extends Modal {
     }
 
     /** G2-3b：知识引用命中率与常用书目（按当前项目，按需扫描 metadataCache） */
-    private async renderKnowledgeUsage(container: HTMLElement): Promise<void> {
+    private async renderKnowledgeUsage(container: HTMLElement, seq: number): Promise<void> {
         const project = this.plugin.getActiveProject?.() || '';
         if (!project) return;
         let usage;
@@ -196,6 +204,8 @@ export class WritingStatsModal extends Modal {
         } catch {
             return;
         }
+        // 扫描期间用户已切换页签/关闭弹窗：丢弃这一次的过期结果。
+        if (seq !== this.renderSeq) return;
         if (usage.stepsTotal === 0) return;
 
         container.createEl('h3', { text: '📚 知识引用' });
