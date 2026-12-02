@@ -319,6 +319,17 @@ export class WritingSection extends SettingsSection {
         updateWordGateHint();
 
         group(t('settings.writing.groupFormTitle'), t('settings.writing.groupFormDesc'));
+        // 2026-12-03 自由写作模式（对齐云笔）：以事件完整性为主，不强制目标字数
+        new Setting(section)
+            .setName(t('settings.writing.freeWriteName'))
+            .setDesc(t('settings.writing.freeWriteDesc'))
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.bodyFreeWriteMode === true)
+                .onChange(async (value) => {
+                    this.plugin.settings.bodyFreeWriteMode = value;
+                    await this.plugin.saveSettings();
+                    this.refresh();
+                }));
         new Setting(section)
             .setName(t('settings.writing.paragraphName'))
             .setDesc(t('settings.writing.paragraphDesc'))

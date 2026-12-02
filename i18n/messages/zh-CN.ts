@@ -2648,6 +2648,8 @@ export const zhCN: MessageTree = {
             defaultWordsName: '默认字数',
             defaultWordsDesc: '每章目标字数（默认 3000）。',
             wordGateHint: '字数硬门禁：低于目标字数 × 最低比例（当前约 {min} 字 / 目标 {target} 字）判定不足；不设上限。',
+            freeWriteName: '自由写作模式',
+            freeWriteDesc: '以事件完整性为主，不强制目标字数。开启后正文步骤不再按「目标字数」判完成——适合把剧情讲完就算完的场景；默认关闭（按目标字数校验）。',
             groupFormTitle: '正文形态',
             groupFormDesc: '决定生成时如何断段、使用哪套正文模板，以及注入哪些人味约束。',
             stepGateDialogTitle: '即将执行：{label}',

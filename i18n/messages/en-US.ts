@@ -2645,6 +2645,8 @@ export const enUS: MessageTree = {
             defaultWordsName: 'Default word count',
             defaultWordsDesc: 'Target word count per chapter (default 3000).',
             wordGateHint: 'Hard word gate: below target × minimum ratio (currently about {min} / target {target} words) counts as too short; no upper limit.',
+            freeWriteName: 'Free writing mode',
+            freeWriteDesc: 'Prioritise event completeness over the word target. When on, the body step no longer judges completion by target word count — useful when a short chapter that finishes the scene should still count as done. Off by default.',
             groupFormTitle: 'Body style',
             groupFormDesc: 'Controls paragraph breaking, which body template is used, and which human-voice constraints are injected.',
             stepGateDialogTitle: 'About to run: {label}',

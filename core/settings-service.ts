@@ -653,6 +653,8 @@ export function getDefaultSettings(): NovelWriterSettings {
         ttsVoice: '',
         agentWriteApproval: 'ask',
         agentMaxSteps: 16,
+        // 自由写作模式（2026-12-03，对齐云笔）：以事件完整性为主，不强制字数
+        bodyFreeWriteMode: false,
         storyContextTier: 'auto',
         /** v4.20 写作指纹注入总预算（字符）；0 = 不限制 */
         fingerprintInjectionBudget: 2000,

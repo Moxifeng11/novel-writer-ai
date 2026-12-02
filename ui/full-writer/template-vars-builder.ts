@@ -1,3 +1,4 @@
+import { FREE_WRITE_HINT, FREE_WRITE_WORD_TARGET } from '@/shared/free-write';
 /**
  * 模板变量构建器（D 阶段从 full-writer-view.ts 外迁）。
  *
@@ -934,7 +935,14 @@ export async function buildTemplateVars(deps: TemplateVarsDeps): Promise<Record<
   vars["chapNum"] = String(deps.chapterNum || parseInt(deps.chapterName.match(/\d+/)?.[0] || "0", 10));
   vars["chapName"] = deps.chapterName;
   vars["project"] = deps.project;
-  vars["baseWords"] = String(deps.plugin.settings.defaultWordCount || 3e3);
+  // 2026-12-03 自由写作模式（对齐云笔）：不把字数当硬指标，改为「事件写完即止」。
+  // 模板里写的是「字数跟随本章目标：约 ${baseWords} 字」「字数 ≥ ${baseWords} 字」，
+  // 直接改 baseWords 的值即可同时管住这两处，不必改模板常量。
+  const freeWrite = deps.plugin.settings.bodyFreeWriteMode === true;
+  vars["baseWords"] = freeWrite
+    ? FREE_WRITE_WORD_TARGET
+    : String(deps.plugin.settings.defaultWordCount || 3e3);
+  vars["freeWriteHint"] = freeWrite ? FREE_WRITE_HINT : '';
   if (deps.context) {
     const d = deps.context.data;
     await buildEntityVars(deps, vars, d);

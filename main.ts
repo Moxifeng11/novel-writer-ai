@@ -517,6 +517,8 @@ export interface NovelWriterSettings {
     agentWriteApproval?: 'ask' | 'allow';
     /** Agent 单轮最多工具调用次数（默认 16；跑长流程时需要更多额度） */
     agentMaxSteps?: number;
+    /** 自由写作模式：事件完整性优先，不强制目标字数（2026-12-03，对齐云笔） */
+    bodyFreeWriteMode?: boolean;
     /**
      * 是否允许 dsh 本会话写入 vault。
      * SDK 协议没有逐次审批通道：开启等于整会话 workspace-write，启动前会再确认一次。
