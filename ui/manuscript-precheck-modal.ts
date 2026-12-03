@@ -8,13 +8,13 @@
 import { App, Editor, Modal, Setting, TFile } from 'obsidian';
 import { getChaptersForProject, sortChaptersByNumber, type ChapterListEntry } from './project-utils';
 import {
-    checkManuscript,
     formatPrecheckSummary,
     type PrecheckChapterResult,
     type PrecheckIssue,
     type PrecheckReport,
     type PrecheckSeverity,
 } from '@/shared/manuscript-precheck';
+import { checkChapterSources } from '@/services/manuscript-precheck-service';
 import { showErrorNotice } from './components/notice-helpers';
 import { createLogger } from '@/shared/logger';
 
@@ -92,19 +92,17 @@ export class ManuscriptPrecheckModal extends Modal {
         this.summaryEl.setText('正在扫描…');
         this.listEl.empty();
         try {
+            // 2026-12-03：逻辑抽到 services/manuscript-precheck-service，
+            // Agent 工具 precheck_manuscript 与本弹窗共用同一入口（防两份实现）。
+            // 章节枚举仍由 UI 负责（services 层不允许依赖 ui/project-utils）。
             const entries = sortChaptersByNumber(getChaptersForProject(this.app, this.project));
-            const chapters: { name: string; path: string; text: string }[] = [];
-            for (const entry of entries) {
-                const file = entry.file;
-                if (!(file instanceof TFile)) continue;
-                try {
-                    const text = await this.app.vault.cachedRead(file);
-                    chapters.push({ name: chapterEntryLabel(entry), path: file.path, text });
-                } catch (error) {
-                    log.warn('[manuscript-precheck] 读取章节失败:', file.path, error);
-                }
-            }
-            this.report = checkManuscript(chapters);
+            const sources = entries
+                .filter((entry): entry is ChapterListEntry & { file: TFile } => entry.file instanceof TFile)
+                .map(entry => ({
+                    name: chapterEntryLabel(entry),
+                    file: entry.file,
+                }));
+            this.report = await checkChapterSources(this.app, sources);
             this.renderList();
         } catch (error) {
             log.error('[manuscript-precheck] 扫描失败:', error);

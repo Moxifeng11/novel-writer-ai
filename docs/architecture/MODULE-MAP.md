@@ -89,14 +89,14 @@
 
 ---
 
-## 三、Agent 工具面（当前 48 个）
+## 三、Agent 工具面（当前 51 个）
 
-由 `engine/agent/harness/*.ts` 注册。`kind` 字段取值（实测）：`read` 27 / `admin` 7 /
+由 `engine/agent/harness/*.ts` 注册。`kind` 字段取值（实测）：`read` 30 / `admin` 7 /
 `write-setting` 13 / `write-prose` 1，其余 1 个（`use_skill`）未声明 kind。
 
 | kind | 含义 | 数量 |
 | --- | --- | ---: |
-| `read` | 只读，不改数据 | 27 |
+| `read` | 只读，不改数据 | 30 |
 | `admin` | 高成本/破坏性，执行前请求确认 | 7 |
 | `write-setting` | 写设置类数据（记忆/计划/目标/文件/写作选项） | 13 |
 | `write-prose` | 写正文 | 1 |
@@ -119,6 +119,9 @@
 `create_goal` `update_goal` `complete_goal` `read_goal`
 
 **写作生成选项**（2026-12-03 第二批）：`get_write_options` `set_write_options`
+
+**只读体检与导出前置**（2026-12-03 口径 A 第二批）：`precheck_manuscript`
+`check_project_health` `compile_manuscript`
 
 **计划与规格**：`write_spec` `write_plan` `read_plan`
 
@@ -185,23 +188,25 @@
 
 #### P0 — 长流程执行类（弹窗只收集参数，动作可无头执行）
 
-| 命令 | 弹窗内实际动作 | 可复用底层（已核实路径） |
-| --- | --- | --- |
-| `EXPORT_MANUSCRIPT` | 编译并导出 Markdown/TXT/HTML/EPUB/DOCX | `engine/export/manuscript-compiler.ts::compileManuscript` ✅ |
-| `CHAPTER_SETTLEMENT` | 跑结算各步骤写回 | `engine/settlement-engine.ts` + `engine/settlement/` ✅ |
-| `BATCH_NOVELS` | 批量逐章跑 7 步流程 | `ui/full-writer/batch-pipeline-runner.ts` ✅ |
-| `CONTINUE_CHAPTERS` | 读前章+大纲，AI 生成续写 | `engine/body-writer.ts` ✅ |
-| `BATCH_CREATE` | 按模板批量建章文件 | 直接写文件即可 |
-| `REBUILD_CHAPTERS` | 重建章节结构 | 直接读写 |
-| `WORLDVIEW` / `CHARACTER` / `FACTION` / `LOCATION` / `ITEM` | 调 AI 生成实体并落盘 | `engine/ai-worldview-generator.ts` / `ai-character-generator.ts` 等 ✅ |
-| `ENTITY_GENERATE` | 统一生成实体 | `engine/ai-entity-generator.ts` ✅ |
-| `PLAN_BOOK` | AI 全书规划 | `engine/ai-outline-generator.ts` ✅ |
-| `TARGETED_REVISION` | 定向修订 | `services/targeted-revision-service.ts` ✅ |
-| `REVIEW_CHAPTER` | 连贯性审查 | `engine/review-agent.ts` ✅ |
-| `QUALITY_LOOP` | 生成后校验+定向修订循环 | `services/post-generation-check-service.ts` ✅ |
-| `TEXT_PRECHECK` | 本地规则扫描错别字/标点 | `shared/manuscript-precheck.ts::checkManuscript` ✅ |
-| `PROJECT_HEALTH` | 只读检查项目异常 | 弹窗内实现，需抽函数 |
-| `RUN_DISTILL_BATCH` / `APPLY_DISTILL_BACKFLOW` | 批量蒸馏/回写 | `engine/distill-batch-service.ts` / `distill-apply-service.ts` ✅ |
+**进度：3 / 16 已补 Agent 入口**（标 ✅ 的为已交付）
+
+| 命令 | 弹窗内实际动作 | 可复用底层（已核实路径） | 状态 |
+| --- | --- | --- | --- |
+| `TEXT_PRECHECK` | 本地规则扫描错别字/标点 | `shared/manuscript-precheck.ts` + `services/manuscript-precheck-service.ts` | ✅ `precheck_manuscript` |
+| `PROJECT_HEALTH` | 只读检查项目异常 | `services/project-health-service.ts::analyzeProjectHealth` | ✅ `check_project_health` |
+| `EXPORT_MANUSCRIPT` | 编译并导出 Markdown/TXT/HTML/EPUB/DOCX | `engine/export/manuscript-compiler.ts::compileManuscript` | ✅ `compile_manuscript`（只编译不落盘；写入仍需 run_command） |
+| `CHAPTER_SETTLEMENT` | 跑结算各步骤写回 | `engine/settlement-engine.ts` + `engine/settlement/` | 待补 |
+| `BATCH_NOVELS` | 批量逐章跑 7 步流程 | `ui/full-writer/batch-pipeline-runner.ts` | 待补 |
+| `CONTINUE_CHAPTERS` | 读前章+大纲，AI 生成续写 | `engine/body-writer.ts` | 待补 |
+| `BATCH_CREATE` | 按模板批量建章文件 | 直接写文件即可 | 待补 |
+| `REBUILD_CHAPTERS` | 重建章节结构 | 直接读写 | 待补 |
+| `WORLDVIEW` / `CHARACTER` / `FACTION` / `LOCATION` / `ITEM` | 调 AI 生成实体并落盘 | `engine/ai-worldview-generator.ts` / `ai-character-generator.ts` 等 | 待补 |
+| `ENTITY_GENERATE` | 统一生成实体 | `engine/ai-entity-generator.ts` | 待补 |
+| `PLAN_BOOK` | AI 全书规划 | `engine/ai-outline-generator.ts` | 待补 |
+| `TARGETED_REVISION` | 定向修订 | `services/targeted-revision-service.ts` | 待补 |
+| `REVIEW_CHAPTER` | 连贯性审查 | `engine/review-agent.ts` | 待补 |
+| `QUALITY_LOOP` | 生成后校验+定向修订循环 | `services/post-generation-check-service.ts` | 待补 |
+| `RUN_DISTILL_BATCH` / `APPLY_DISTILL_BACKFLOW` | 批量蒸馏/回写 | `engine/distill-batch-service.ts` / `distill-apply-service.ts` | 待补 |
 
 > 这一档的共同特征：**动作逻辑已存在且无 UI 依赖，缺的只是 Agent 入口**。
 

@@ -410,6 +410,36 @@ export interface GuideAgentPort {
         contentFocus?: readonly string[];
         pacing?: string;
     }): Promise<{ options: AgentWriteOptions; rejected: Array<{ field: string; value: unknown; reason: string }> }>;
+    // ─── 只读体检（2026-12-03 口径 A：结构化返回，不再只开窗）───
+    /**
+     * 跑项目文面体检（错别字/重复词/标点混用/引号配对，纯本地规则不调 AI）。
+     *
+     * @param project - 项目路径
+     * @returns 体检报告；项目无效返回 null
+     */
+    precheckManuscript?(project: string): Promise<AgentPrecheckSummary | null>;
+    /**
+     * 项目体检（重复正文 / 未结算 / frontmatter 异常 / 目录孤儿文件）。
+     *
+     * @param project - 项目路径
+     * @returns 体检摘要；项目无效返回 null
+     */
+    checkProjectHealth?(project: string): Promise<AgentHealthSummary | null>;
+    /**
+     * 编译全书稿件（**只编译不落盘**）：返回编译结果统计与内容。
+     *
+     * 与「成稿导出」弹窗的 compileManuscript 同一实现；本方法不写文件，
+     * 供 Agent 先检查篇幅/空章再决定是否需要用户手动导出。
+     *
+     * @param project - 项目路径
+     * @param options - 输出格式与标题开关
+     * @returns 编译结果；项目无效返回 null
+     */
+    compileManuscript?(project: string, options?: {
+        format?: 'markdown' | 'text' | 'html';
+        includeVolumeHeadings?: boolean;
+        includeChapterTitles?: boolean;
+    }): Promise<AgentManuscriptCompileResult | null>;
     // ─── 长流程执行登记表（v4.21）───
     /** 最近的命令执行记录（新→旧），供 Agent 汇报「刚才那次跑得怎么样」 */
     getExecutionLedger?(limit?: number): AgentCommandRunRecord[];
@@ -427,6 +457,75 @@ export interface AgentWriteOptions {
     contentFocus: string[];
     /** 节奏；null = 未指定（不注入） */
     pacing: 'fast' | 'medium' | 'slow' | null;
+}
+
+/**
+ * 文面体检的 Agent 投影（只保留模型需要的信息，不含逐条行列细节）。
+ *
+ * 完整问题列表（带行列号）仍由弹窗展示；Agent 只需要知道「有多少、在哪几章、
+ * 什么规则最多」，以及前若干条用于快速判断。
+ */
+export interface AgentPrecheckSummary {
+    /** 问题总数 */
+    total: number;
+    /** 按严重度 */
+    bySeverity: { error: number; warning: number; info: number };
+    /** 按规则计数 */
+    byRule: Record<string, number>;
+    /** 有问题的章节数 */
+    chaptersWithIssues: number;
+    /** 参与扫描的章节数 */
+    chaptersScanned: number;
+    /** 前若干条问题（避免把整本塞进上下文） */
+    topIssues: Array<{
+        chapter: string;
+        rule: string;
+        severity: string;
+        message: string;
+        line?: number;
+    }>;
+}
+
+/**
+ * 项目体检的 Agent 投影。
+ */
+export interface AgentHealthSummary {
+    /** 项目路径 */
+    project: string;
+    /** 创作模式 */
+    mode: string;
+    /** 已检查的正文数 */
+    checkedBodies: number;
+    /** 问题总数 */
+    total: number;
+    /** 按问题类别计数（值恒为全量键，0 表示该类无问题） */
+    byKind: Record<string, number>;
+    /** 前若干条问题 */
+    topIssues: Array<{
+        kind: string;
+        severity: string;
+        path: string;
+        label: string;
+        detail: string;
+    }>;
+}
+
+/**
+ * 稿件编译结果（Agent 投影；不含全文，避免一次塞进上下文）。
+ */
+export interface AgentManuscriptCompileResult {
+    /** 格式 */
+    format: string;
+    /** 章/节/集数 */
+    chapterCount: number;
+    /** 卷数 */
+    volumeCount: number;
+    /** 总字数 */
+    wordCount: number;
+    /** 空单元数（有骨架无正文） */
+    emptyChapters: number;
+    /** 编译后内容的字符数（正文全文由 write_file 按需取，不在此返回） */
+    contentChars: number;
 }
 
 /**

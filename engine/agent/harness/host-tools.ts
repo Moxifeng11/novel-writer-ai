@@ -1184,6 +1184,137 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
         },
     });
 
+    // 文面体检（2026-12-03 口径 A：只读功能返回结构化结果，不再只开弹窗）
+    tools.push({
+        name: 'precheck_manuscript',
+        kind: 'read',
+        description: '对项目正文跑文面体检（错别字/重复词/中英标点混用/引号配对/省略号/破折号），纯本地规则不调 AI、不耗 token。'
+            + '返回问题总数、按严重度/规则分布、有问题的章节数与前 20 条问题。'
+            + '发现大量问题时建议先修再导出，不要直接 run_command 导出成稿。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+        },
+        required: [],
+        sideEffect: 'none',
+        timeoutMs: 60_000,
+        execute: async (args) => {
+            if (!port.precheckManuscript) return { ok: false, content: '当前环境不支持文面体检' };
+            const project = String(args.project || '').trim();
+            const summary = await port.precheckManuscript(project);
+            if (!summary) {
+                return { ok: false, content: `未找到项目${project ? `「${project}」` : ''}；请用 list_projects 确认完整路径` };
+            }
+            if (summary.total === 0) {
+                return {
+                    ok: true,
+                    content: `文面体检通过：扫描 ${summary.chaptersScanned} 章，未发现问题。`,
+                    data: { ...summary },
+                };
+            }
+            const ruleLines = Object.entries(summary.byRule)
+                .filter(([, count]) => count > 0)
+                .sort((a, b) => b[1] - a[1])
+                .map(([rule, count]) => `- ${rule}: ${count}`)
+                .join('\n');
+            const issueLines = summary.topIssues
+                .map(issue => `- [${issue.severity}] ${issue.chapter} 第${issue.line ?? '?'}行 ${issue.rule}：${issue.message}`)
+                .join('\n');
+            return {
+                ok: true,
+                content: `文面体检：扫描 ${summary.chaptersScanned} 章，${summary.chaptersWithIssues} 章有问题，共 ${summary.total} 处`
+                    + `（error ${summary.bySeverity.error} / warning ${summary.bySeverity.warning} / info ${summary.bySeverity.info}）。\n`
+                    + `按规则：\n${ruleLines}\n\n前 ${summary.topIssues.length} 条：\n${issueLines}\n\n`
+                    + '（完整列表与行列跳转仍在「文面体检」弹窗里；这里只给前 20 条用于判断。）',
+                data: { ...summary },
+            };
+        },
+    });
+
+    // 项目体检（2026-12-03 口径 A：只读结构化返回）
+    tools.push({
+        name: 'check_project_health',
+        kind: 'read',
+        description: '检查项目结构健康度：重复正文、未结算章节、frontmatter 异常、正文目录孤儿文件。'
+            + '纯本地扫描不调 AI。生成/导出前先跑一次，能提前发现「同一章有多份正文」这类会导致导出错乱的问题。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+        },
+        required: [],
+        sideEffect: 'none',
+        timeoutMs: 60_000,
+        execute: async (args) => {
+            if (!port.checkProjectHealth) return { ok: false, content: '当前环境不支持项目体检' };
+            const project = String(args.project || '').trim();
+            const summary = await port.checkProjectHealth(project);
+            if (!summary) {
+                return { ok: false, content: `未找到项目${project ? `「${project}」` : ''}；请用 list_projects 确认完整路径` };
+            }
+            if (summary.total === 0) {
+                return {
+                    ok: true,
+                    content: `项目体检通过：《${summary.project}》（${summary.mode}），检查 ${summary.checkedBodies} 份正文，未发现问题。`,
+                    data: { ...summary },
+                };
+            }
+            const kindLines = Object.entries(summary.byKind)
+                .filter(([, count]) => count > 0)
+                .sort((a, b) => b[1] - a[1])
+                .map(([kind, count]) => `- ${kind}: ${count}`)
+                .join('\n');
+            const issueLines = summary.topIssues
+                .map(issue => `- [${issue.severity}] ${issue.kind} ${issue.label}：${issue.detail}（${issue.path}）`)
+                .join('\n');
+            return {
+                ok: true,
+                content: `项目体检：《${summary.project}》（${summary.mode}），检查 ${summary.checkedBodies} 份正文，`
+                    + `发现 ${summary.total} 个问题。\n按类别：\n${kindLines}\n\n前 ${summary.topIssues.length} 条：\n${issueLines}\n\n`
+                    + '（完整列表在「项目体检」弹窗里；这里只给前 20 条用于判断优先级。）',
+                data: { ...summary },
+            };
+        },
+    });
+
+    // 稿件编译（2026-12-03 口径 A：导出前置检查，只编译不落盘）
+    tools.push({
+        name: 'compile_manuscript',
+        kind: 'read',
+        description: '编译全书稿件并返回统计（章数/卷数/总字数/空章数），**不写文件**。'
+            + '用途：导出前先确认篇幅与空章，或回答「全书多少字」。'
+            + '真正导出成稿（生成文件）仍需 run_command EXPORT_MANUSCRIPT 或用户手动操作。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            format: { type: 'string', description: '输出格式', enum: ['markdown', 'text', 'html'] },
+            includeVolumeHeadings: { type: 'boolean', description: '是否输出卷标题（默认 true）' },
+            includeChapterTitles: { type: 'boolean', description: '是否输出章标题（默认 true）' },
+        },
+        required: [],
+        sideEffect: 'none',
+        timeoutMs: 120_000,
+        execute: async (args) => {
+            if (!port.compileManuscript) return { ok: false, content: '当前环境不支持编译稿件' };
+            const project = String(args.project || '').trim();
+            const format = (String(args.format || 'markdown') || 'markdown') as 'markdown' | 'text' | 'html';
+            const result = await port.compileManuscript(project, {
+                format,
+                includeVolumeHeadings: args.includeVolumeHeadings !== false,
+                includeChapterTitles: args.includeChapterTitles !== false,
+            });
+            if (!result) {
+                return { ok: false, content: `项目${project ? `「${project}」` : ''}没有可编译的正文，或项目不存在（用 list_projects 确认）` };
+            }
+            const emptyNote = result.emptyChapters > 0
+                ? `，其中 ${result.emptyChapters} 个为空（可能还没写正文）`
+                : '';
+            return {
+                ok: true,
+                content: `编译完成（${result.format}）：${result.volumeCount} 卷 / ${result.chapterCount} 章 / ${result.wordCount} 字${emptyNote}。`
+                    + `编译产物约 ${result.contentChars} 字符（未写文件）。`
+                    + (result.emptyChapters > 0 ? ' 建议先用 check_project_health 排查空章再导出。' : ''),
+                data: { ...result },
+            };
+        },
+    });
+
     // P2 新增工具（文件 patch / 章节 / 设定 / 统一打开视图）
     tools.push(...createP2Tools({ port }));
     return tools;

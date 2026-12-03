@@ -6,8 +6,8 @@
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `core/` | 6 | 30 | 30 | 100% | 64 | 64 | 100% | 0 |
 | `domains/` | 15 | 88 | 88 | 100% | 1 | 1 | 100% | 0 |
-| `engine/` | 349 | 1964 | 1962 | 100% | 1236 | 1236 | 100% | 0 |
-| `services/` | 70 | 302 | 302 | 100% | 322 | 322 | 100% | 0 |
+| `engine/` | 349 | 1967 | 1965 | 100% | 1236 | 1236 | 100% | 0 |
+| `services/` | 71 | 304 | 304 | 100% | 322 | 322 | 100% | 0 |
 | `shared/` | 302 | 2603 | 2601 | 100% | 163 | 163 | 100% | 0 |
 | `ui/` | 321 | 1222 | 1222 | 100% | 714 | 713 | 100% | 0 |
 
@@ -20,7 +20,7 @@
 | `shared/degradation-notifier.ts` | 11 | 1 | 7 | 0 |
 | `shared/model-source.ts` | 9 | 1 | 0 | 0 |
 | `ui/settings-tab.ts` | 1 | 0 | 4 | 1 |
-| `engine/agent/agent-types.ts` | 25 | 0 | 0 | 0 |
+| `engine/agent/agent-types.ts` | 28 | 0 | 0 | 0 |
 | `engine/agent/conversation-engine.ts` | 1 | 0 | 5 | 0 |
 | `engine/agent/harness/agent-adapter.ts` | 2 | 0 | 0 | 0 |
 | `engine/agent/harness/agent-loop.ts` | 6 | 0 | 0 | 0 |

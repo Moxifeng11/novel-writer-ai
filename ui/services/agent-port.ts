@@ -8,7 +8,13 @@
 import { App, Notice, TFile, TFolder } from 'obsidian';
 import { listObsidianCommands } from '@/shared/obsidian-internal-bridge';
 import NovelWriterPlugin from '@/main';
-import type { AgentChapterSummary, AgentCommandRunRecord, AgentContext, AgentFileReadResult, AgentProjectStatus, AgentVaultSearchHit, AgentWriteOptions, GuideAgentPort } from '@/engine/agent/agent-types';
+import type { AgentChapterSummary, AgentCommandRunRecord, AgentContext, AgentFileReadResult, AgentHealthSummary, AgentManuscriptCompileResult, AgentPrecheckSummary, AgentProjectStatus, AgentVaultSearchHit, AgentWriteOptions, GuideAgentPort } from '@/engine/agent/agent-types';
+import { checkChapterSources } from '@/services/manuscript-precheck-service';
+import { analyzeProjectHealth } from '@/services/project-health-service';
+import { collectModeManuscript } from '@/shared/mode-content';
+import { collectChapters } from '@/ui/export-manuscript-modal';
+import { getProjectMeta } from '@/ui/project-utils';
+import { compileManuscript } from '@/engine/export/manuscript-compiler';
 import {
     normalizeContentFocus,
     normalizeContinuationMode,
@@ -24,7 +30,7 @@ import { OperationConfirmModal } from '@/ui/components/progress';
 import { DomainProjectFactory } from '@/domains/kernel/domain-project-factory';
 import { createDefaultPreResearch, writePreResearchFiles, type ScriptPreResearch, type ShortPreResearch } from '@/shared/pre-research';
 import { PreResearchModal } from '@/ui/pre-research-modal';
-import { CREATION_MODE_SPECS, getCreationModeLabel, parseCreationModeMeta, type CreationModeMeta } from '@/shared/creation-mode';
+import { CREATION_MODE_SPECS, getCreationModeLabel, parseCreationModeMeta, type CreationMode, type CreationModeMeta } from '@/shared/creation-mode';
 import { collectCreationFlowState } from '@/ui/full-writer/creation-flow-state';
 import type { CreationFlowSnapshot } from '@/shared/creation-flow';
 import { getProjectModeSync, resolveProjectMode } from '@/shared/project-mode';
@@ -244,6 +250,22 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
         const scoped = options?.spillScope?.();
         const project = (typeof scoped === 'string' ? scoped : '') || plugin.getActiveProject?.() || '';
         return `${spillFolderFor(project || 'default')}/`;
+    };
+
+    /**
+     * 解析项目参数：完整路径 / 路径后缀 / 省略时回落当前项目。
+     *
+     * 未命中返回空串（绝不把原始字符串透传成路径，沿用 list_chapters 的安全口径）。
+     *
+     * @param project - 用户/模型给的项目名
+     * @returns 规范化项目路径；无效返回空串
+     */
+    const resolveProjectArg = (project: string): string => {
+        const explicit = String(project || '').trim();
+        if (explicit) {
+            return listProjectIds(app).find(p => p === explicit || p.endsWith(`/${explicit}`)) || '';
+        }
+        return plugin.getActiveProject?.() || '';
     };
 
     /**
@@ -711,6 +733,97 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             if ('writingPace' in updates) settings.writingPace = updates.writingPace;
             if (Object.keys(updates).length > 0) await plugin.saveSettings();
             return { options: readWriteOptions(), rejected };
+        },
+        // 文面体检（只读，纯本地规则）。与 ManuscriptPrecheckModal 共用同一个 service，
+        // 不在这里重写「读章节」逻辑；章节枚举复用 resolveProjectChapters（与 list_chapters 同口径）。
+        precheckManuscript: async (project: string): Promise<AgentPrecheckSummary | null> => {
+            // 项目解析口径与 list_chapters 一致：先按完整路径/后缀匹配，
+            // 未命中返回 null（绝不把原始字符串透传成路径）。
+            const target = resolveProjectArg(project);
+            if (!target) return null;
+            const entries = await resolveProjectChapters(target);
+            const sources = entries
+                .filter((entry): entry is typeof entry & { file: TFile } => entry.file instanceof TFile)
+                .map(entry => ({
+                    name: [entry.chapter, entry.title].filter(Boolean).join(' ') || entry.file.basename,
+                    file: entry.file,
+                }));
+            const report = await checkChapterSources(app, sources);
+            const chaptersWithIssues = report.chapters.filter(chapter => chapter.issues.length > 0);
+            const topIssues: AgentPrecheckSummary['topIssues'] = [];
+            for (const chapter of chaptersWithIssues) {
+                for (const issue of chapter.issues) {
+                    topIssues.push({
+                        chapter: chapter.name,
+                        rule: issue.ruleId,
+                        severity: issue.severity,
+                        message: issue.snippet,
+                        line: issue.line,
+                    });
+                    if (topIssues.length >= 20) break;
+                }
+                if (topIssues.length >= 20) break;
+            }
+            return {
+                total: report.total,
+                bySeverity: { ...report.bySeverity },
+                byRule: { ...report.byRule },
+                chaptersWithIssues: chaptersWithIssues.length,
+                chaptersScanned: report.chapters.length,
+                topIssues,
+            };
+        },
+        // 稿件编译（只编译不落盘）：与「成稿导出」弹窗同一 compileManuscript。
+        // 不在工具里写文件——先让 Agent 看篇幅/空章，导出仍由用户或 run_command 触发。
+        compileManuscript: async (project, options): Promise<AgentManuscriptCompileResult | null> => {
+            const target = resolveProjectArg(project);
+            if (!target) return null;
+            const meta = await getProjectMeta(app, target).catch(() => ({
+                creationMode: 'long' as CreationMode,
+                // 兜底单位从 CREATION_MODE_SPECS 取，不在本文件新增中文字面量（UI 棘轮）
+                unitLabel: CREATION_MODE_SPECS.long.unitLabel,
+            }));
+            const creationMode = meta.creationMode;
+            const chapters = creationMode === 'long'
+                ? await collectChapters(app, target)
+                : await collectModeManuscript(app, target, creationMode);
+            if (chapters.length === 0) return null;
+            const compiled = compileManuscript(chapters, {
+                format: options?.format ?? 'markdown',
+                includeVolumeHeadings: options?.includeVolumeHeadings !== false,
+                includeChapterTitles: options?.includeChapterTitles !== false,
+                bookTitle: target.split('/').pop() || '',
+                unitLabel: meta.unitLabel,
+            });
+            return {
+                format: options?.format ?? 'markdown',
+                chapterCount: compiled.chapterCount,
+                volumeCount: compiled.volumeCount,
+                wordCount: compiled.wordCount,
+                emptyChapters: compiled.emptyChapters,
+                contentChars: compiled.content.length,
+            };
+        },
+        // 与 ProjectHealthModal 同一入口。
+        // 项目体检（只读）：直接复用 services/project-health-service 的 analyzeProjectHealth，
+        checkProjectHealth: async (project: string): Promise<AgentHealthSummary | null> => {
+            const target = resolveProjectArg(project);
+            if (!target) return null;
+            const report = await analyzeProjectHealth(app, target);
+            return {
+                project: report.project,
+                mode: report.mode,
+                checkedBodies: report.checkedBodies,
+                total: report.issues.length,
+                byKind: { ...report.summary },
+                topIssues: report.issues.slice(0, 20).map(issue => ({
+                    kind: issue.kind,
+                    severity: issue.severity,
+                    path: issue.path,
+                    label: issue.label,
+                    detail: issue.detail,
+                })),
+            };
         },
         searchVault: async (query, options): Promise<AgentVaultSearchHit[]> => {
             const needle = String(query || '').trim().toLowerCase();

@@ -7,8 +7,8 @@
       "open-view": 16,
       "action": 36
     },
-    "agentTools": 48,
-    "generatedAt": "2026-12-03T12:46:59.571Z"
+    "agentTools": 51,
+    "generatedAt": "2026-12-03T13:32:43.719Z"
   },
   "commands": [
     {
@@ -923,6 +923,18 @@
     },
     {
       "name": "set_write_options",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "precheck_manuscript",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "check_project_health",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "compile_manuscript",
       "file": "host-tools.ts"
     },
     {

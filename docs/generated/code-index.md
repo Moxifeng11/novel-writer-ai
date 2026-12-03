@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 369 | 150707 | 1989 | 1552 | 78% |
-| `services/` | 70 | 20537 | 303 | 209 | 69% |
+| `engine/` | 369 | 150937 | 1992 | 1555 | 78% |
+| `services/` | 71 | 20595 | 305 | 210 | 69% |
 | `shared/` | 304 | 61595 | 2600 | 1968 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120223 | 1232 | 972 | 79% |
+| `ui/` | 323 | 120334 | 1232 | 972 | 79% |
 
 ## 文件清单
 
@@ -39,7 +39,7 @@
 | `domains/script/tool-catalog.ts` | 47 | 1 | 0 |
 | `domains/short/harness-profile.ts` | 42 | 1 | 1 |
 | `domains/short/tool-catalog.ts` | 46 | 1 | 0 |
-| `engine/agent/agent-types.ts` | 470 | 25 | 19 |
+| `engine/agent/agent-types.ts` | 569 | 28 | 22 |
 | `engine/agent/conversation-engine.ts` | 1267 | 1 | 1 |
 | `engine/agent/harness/agent-adapter.ts` | 83 | 2 | 1 |
 | `engine/agent/harness/agent-loop.ts` | 647 | 6 | 6 |
@@ -51,7 +51,7 @@
 | `engine/agent/harness/goal-tools.ts` | 94 | 2 | 2 |
 | `engine/agent/harness/harness-engine.ts` | 689 | 7 | 4 |
 | `engine/agent/harness/harness-types.ts` | 249 | 17 | 14 |
-| `engine/agent/harness/host-tools.ts` | 1262 | 5 | 5 |
+| `engine/agent/harness/host-tools.ts` | 1393 | 5 | 5 |
 | `engine/agent/harness/mcp-client.ts` | 164 | 6 | 3 |
 | `engine/agent/harness/mcp-http-transport.ts` | 61 | 1 | 1 |
 | `engine/agent/harness/mcp-manager.ts` | 159 | 7 | 4 |
@@ -437,6 +437,7 @@
 | `services/knowledge-original-chunker.ts` | 135 | 4 | 4 |
 | `services/ledger-migration-service.ts` | 295 | 4 | 1 |
 | `services/local-model-probe.ts` | 185 | 6 | 5 |
+| `services/manuscript-precheck-service.ts` | 58 | 2 | 1 |
 | `services/memory-graph-service.ts` | 260 | 2 | 2 |
 | `services/model-discovery.ts` | 442 | 5 | 5 |
 | `services/performance-monitor.ts` | 846 | 9 | 9 |
@@ -958,7 +959,7 @@
 | `ui/knowledge-monitor-modal.ts` | 513 | 1 | 1 |
 | `ui/knowledge-rebuild-action.ts` | 48 | 1 | 1 |
 | `ui/manage-providers-modal.ts` | 647 | 1 | 1 |
-| `ui/manuscript-precheck-modal.ts` | 199 | 2 | 2 |
+| `ui/manuscript-precheck-modal.ts` | 197 | 2 | 2 |
 | `ui/mcp-file-picker-modal.ts` | 174 | 2 | 2 |
 | `ui/mcp-manager-modal.ts` | 347 | 1 | 1 |
 | `ui/mcp-server-form-modal.ts` | 323 | 3 | 3 |
@@ -1009,7 +1010,7 @@
 | `ui/rewrite-suggestion-modal.ts` | 230 | 1 | 1 |
 | `ui/scene-confirm-modal.ts` | 514 | 5 | 2 |
 | `ui/services/agent-attachment-store.ts` | 172 | 10 | 6 |
-| `ui/services/agent-port.ts` | 1052 | 3 | 3 |
+| `ui/services/agent-port.ts` | 1165 | 3 | 3 |
 | `ui/services/agent-session-store.ts` | 224 | 5 | 5 |
 | `ui/services/agent-spill-store.ts` | 123 | 4 | 3 |
 | `ui/services/co-write-facade.ts` | 907 | 2 | 2 |
