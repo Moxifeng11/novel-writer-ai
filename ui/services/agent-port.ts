@@ -27,6 +27,10 @@ import { batchCreateChapters } from '@/engine/batch-create-service';
 import { settleChapter as runSettlement } from '@/engine/settlement-service';
 import { scanDistill, runDistill } from '@/engine/distill-run-service';
 import {
+    generateEntities as generateEntitiesService,
+    generateWorldviewFile,
+} from '@/engine/entity-generate-service';
+import {
     normalizeContentFocus,
     normalizeContinuationMode,
     normalizePacing,
@@ -832,6 +836,24 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                 parsed.volumes,
             );
             return { ok: true, ...outcome };
+        },
+        // 实体生成（写数据）：复用 engine/entity-generate-service，
+        // 与 Generate{Faction,Location,Item}Modal 同一引擎入口（generateXxxBatch + saveEntities）。
+        generateEntities: async (project, kind, options) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            const outcome = await generateEntitiesService(
+                { app, aiEngine: plugin.aiEngine },
+                target,
+                kind,
+                options ?? {},
+            );
+            return { ...outcome };
+        },
+        generateWorldview: async (project, options) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            return generateWorldviewFile({ app, aiEngine: plugin.aiEngine }, target, options ?? {});
         },
         // 生成后校验（只读）：复用 plugin.runPostGenerationCheck，与 QualityLoopModal::runCheck 同一入口。
         checkChapter: async (project, chapter) => {

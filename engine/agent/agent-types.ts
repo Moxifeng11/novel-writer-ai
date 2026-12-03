@@ -561,6 +561,45 @@ export interface GuideAgentPort {
         issues?: Array<{ kind: string; severity: string; message: string; suggestion?: string }>;
         error?: string;
     }>;
+    /**
+     * 生成并落盘一批实体（势力/地点/物品）。
+     *
+     * 需要项目已有世界观；缺世界观时返回 `no-worldview`，应先跑世界观生成。
+     *
+     * @param project - 项目路径
+     * @param kind - 实体种类
+     * @param options - 数量与自定义要求
+     * @returns 生成与落盘结果
+     */
+    generateEntities?(project: string, kind: 'factions' | 'locations' | 'items', options?: {
+        count?: number;
+        customPrompt?: string;
+        names?: string[];
+    }): Promise<{
+        ok: boolean;
+        kind?: string;
+        generated?: number;
+        saved?: {
+            created: number;
+            renamed: number;
+            skipped: number;
+            failed: number;
+            failures: Array<{ name: string; error: string }>;
+        };
+        error?: string;
+    }>;
+    /**
+     * 生成并写入世界观总览（覆盖已有文件）。
+     *
+     * @param project - 项目路径
+     * @param options - 题材/主题/自定义要求
+     * @returns 结果
+     */
+    generateWorldview?(project: string, options?: {
+        genre?: string;
+        theme?: string;
+        customPrompt?: string;
+    }): Promise<{ ok: boolean; chars?: number; error?: string }>;
     // ─── 长流程执行登记表（v4.21）───
     /** 最近的命令执行记录（新→旧），供 Agent 汇报「刚才那次跑得怎么样」 */
     getExecutionLedger?(limit?: number): AgentCommandRunRecord[];

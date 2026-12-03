@@ -7,8 +7,8 @@
       "open-view": 16,
       "action": 36
     },
-    "agentTools": 58,
-    "generatedAt": "2026-12-03T16:32:10.471Z"
+    "agentTools": 60,
+    "generatedAt": "2026-12-03T16:40:27.630Z"
   },
   "commands": [
     {
@@ -963,6 +963,14 @@
     },
     {
       "name": "check_chapter",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "generate_entities",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "generate_worldview",
       "file": "host-tools.ts"
     },
     {

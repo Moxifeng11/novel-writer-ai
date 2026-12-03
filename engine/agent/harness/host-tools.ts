@@ -1652,6 +1652,107 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
         },
     });
 
+    // 实体生成（2026-12-03 口径 A：写数据，需要世界观）
+    tools.push({
+        name: 'generate_entities',
+        kind: 'write-setting',
+        description: '生成并落盘一批实体卡（势力 / 地点 / 物品功法）。'
+            + '需要项目已有世界观（缺世界观会返回 no-worldview，先用 generate_worldview）。'
+            + '会调用 AI 并按模板落盘到对应实体目录；同名实体默认跳过（不覆盖）。'
+            + '角色卡有独立的解析/补全流程，暂不在此工具内。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            kind: { type: 'string', description: '实体种类', enum: ['factions', 'locations', 'items'], required: true },
+            count: { type: 'number', description: '生成数量（默认 3，最多 20）' },
+            customPrompt: { type: 'string', description: '自定义生成要求（题材/风格/限制）' },
+            names: { type: 'array', description: '指定名称列表（可选；不传则让 AI 自己起名）' },
+        },
+        required: ['kind'],
+        sideEffect: 'write',
+        timeoutMs: 300_000,
+        execute: async (args) => {
+            if (!port.generateEntities) return { ok: false, content: '当前环境不支持实体生成' };
+            const kind = String(args.kind || '').trim();
+            if (kind !== 'factions' && kind !== 'locations' && kind !== 'items') {
+                return { ok: false, content: 'kind 只能是 factions / locations / items' };
+            }
+            const project = String(args.project || '').trim();
+            const options: { count?: number; customPrompt?: string; names?: string[] } = {};
+            if (args.count !== undefined) options.count = clampInt(args.count, 1, 20, 3);
+            if (args.customPrompt !== undefined) options.customPrompt = String(args.customPrompt);
+            if (Array.isArray(args.names)) options.names = args.names.map(item => String(item));
+
+            const result = await port.generateEntities(project, kind, options);
+            const kindLabel = kind === 'factions' ? '势力' : kind === 'locations' ? '地点' : '物品';
+            if (!result.ok && result.error === 'no-worldview') {
+                return {
+                    ok: false,
+                    content: '该项目还没有世界观，无法按世界观生成实体。'
+                        + '请先用 generate_worldview 生成世界观（或让用户手动填写），再重试。',
+                };
+            }
+            if (!result.ok && result.error === 'empty-result') {
+                return { ok: false, content: `AI 未返回任何${kindLabel}（可能被内容策略拦截或模型异常），请重试或调整 customPrompt` };
+            }
+            if (!result.ok && result.error === 'project-not-found') {
+                return { ok: false, content: `未找到项目${project ? `「${project}」` : ''}；请用 list_projects 确认完整路径` };
+            }
+            if (!result.ok && result.error) {
+                return { ok: false, content: `生成失败：${result.error}` };
+            }
+            const saved = result.saved;
+            if (!saved) return { ok: false, content: '生成完成但未取得落盘结果，请用 list_chapters 或项目体检确认' };
+            const failureText = saved.failures.length > 0
+                ? `\n落盘失败 ${saved.failed} 个：\n${saved.failures.slice(0, 10).map(item => `- ${item.name}：${item.error}`).join('\n')}`
+                : '';
+            return {
+                ok: saved.failed === 0,
+                content: `已生成 ${result.generated} 个${kindLabel}：新建 ${saved.created}，改名保存 ${saved.renamed}，跳过（已存在）${saved.skipped}，失败 ${saved.failed}。`
+                    + failureText,
+                data: { ...result },
+            };
+        },
+    });
+    tools.push({
+        name: 'generate_worldview',
+        kind: 'write-setting',
+        description: '生成并写入「世界观总览」。**会覆盖已有世界观文件**，'
+            + '因此覆盖前应先确认用户可以接受；若已有世界观只想补充，请改用 write_file 或 patch_file。'
+            + '生成实体之前必须先生成世界观。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            genre: { type: 'string', description: '题材（如 都市/玄幻/科幻）' },
+            theme: { type: 'string', description: '主题/基调' },
+            customPrompt: { type: 'string', description: '自定义要求' },
+        },
+        required: [],
+        sideEffect: 'write',
+        timeoutMs: 300_000,
+        execute: async (args) => {
+            if (!port.generateWorldview) return { ok: false, content: '当前环境不支持世界观生成' };
+            const project = String(args.project || '').trim();
+            const options: { genre?: string; theme?: string; customPrompt?: string } = {};
+            if (args.genre !== undefined) options.genre = String(args.genre);
+            if (args.theme !== undefined) options.theme = String(args.theme);
+            if (args.customPrompt !== undefined) options.customPrompt = String(args.customPrompt);
+            const result = await port.generateWorldview(project, options);
+            if (!result.ok) {
+                if (result.error === 'project-not-found') {
+                    return { ok: false, content: `未找到项目${project ? `「${project}」` : ''}；请用 list_projects 确认完整路径` };
+                }
+                if (result.error === 'empty-result') {
+                    return { ok: false, content: 'AI 未返回世界观内容（可能被内容策略拦截或模型异常），请重试或调整题材/主题' };
+                }
+                return { ok: false, content: `世界观生成失败：${result.error || '未知原因'}` };
+            }
+            return {
+                ok: true,
+                content: `世界观已生成并写入（${result.chars ?? 0} 字符）。接下来可以用 generate_entities 生成势力/地点/物品。`,
+                data: { ...result },
+            };
+        },
+    });
+
     // P2 新增工具（文件 patch / 章节 / 设定 / 统一打开视图）
     tools.push(...createP2Tools({ port }));
     return tools;

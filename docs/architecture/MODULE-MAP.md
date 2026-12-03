@@ -89,16 +89,16 @@
 
 ---
 
-## 三、Agent 工具面（当前 58 个）
+## 三、Agent 工具面（当前 60 个）
 
 由 `engine/agent/harness/*.ts` 注册。`kind` 字段取值（实测）：`read` 33 / `admin` 7 /
-`write-setting` 15 / `write-prose` 3，其余 1 个（`use_skill`）未声明 kind。
+`write-setting` 17 / `write-prose` 3，其余 1 个（`use_skill`）未声明 kind。
 
 | kind | 含义 | 数量 |
 | --- | --- | ---: |
 | `read` | 只读，不改数据 | 33 |
 | `admin` | 高成本/破坏性，执行前请求确认 | 7 |
-| `write-setting` | 写设置/记忆/骨架类数据 | 15 |
+| `write-setting` | 写设置/记忆/骨架/实体类数据 | 17 |
 | `write-prose` | 写正文 | 3 |
 
 ### 3.1 工具清单
@@ -132,6 +132,9 @@
 
 **校验与蒸馏**（2026-12-03 口径 A 第六批）：`check_chapter`（read）
 `scan_distill`（read）`run_distill_batch`（write-setting）
+
+**实体生成**（2026-12-03 口径 A 第七批）：`generate_worldview`（write-setting）
+`generate_entities`（write-setting，覆盖 factions/locations/items；角色卡另有解析流程）
 
 **计划与规格**：`write_spec` `write_plan` `read_plan`
 
@@ -198,7 +201,7 @@
 
 #### P0 — 长流程执行类（弹窗只收集参数，动作可无头执行）
 
-**进度：10 / 16 已补 Agent 入口**（标 ✅ 的为已交付）
+**进度：14 / 16 已补 Agent 入口**（标 ✅ 的为已交付）
 
 | 命令 | 弹窗内实际动作 | 可复用底层（已核实路径） | 状态 |
 | --- | --- | --- | --- |
@@ -210,8 +213,10 @@
 | `CONTINUE_CHAPTERS` | 读前章+大纲，AI 生成续写 | `engine/body-writer.ts` | 待补 |
 | `BATCH_CREATE` | 按模板批量建章文件 | `engine/batch-create-service.ts` | ✅ `batch_create_chapters` |
 | `REBUILD_CHAPTERS` | 重建章节结构 | 直接读写 | 待补 |
-| `WORLDVIEW` / `CHARACTER` / `FACTION` / `LOCATION` / `ITEM` | 调 AI 生成实体并落盘 | `engine/ai-worldview-generator.ts` / `ai-character-generator.ts` 等 | 待补 |
-| `ENTITY_GENERATE` | 统一生成实体 | `engine/ai-entity-generator.ts` | 待补 |
+| `WORLDVIEW` | 生成世界观 | `engine/ai-worldview-generator.ts` | ✅ `generate_worldview` |
+| `FACTION` / `LOCATION` / `ITEM` | 生成势力/地点/物品 | `engine/entity-generate-service.ts`（新抽） | ✅ `generate_entities` |
+| `CHARACTER` | 生成人物 | 弹窗内有分段/补全/校验解析（约 100 行） | 待补（需先抽解析层） |
+| `ENTITY_GENERATE` | 统一生成实体 | 同上（复用各 generateXxxBatch） | ✅ 由 `generate_entities` 覆盖 |
 | `PLAN_BOOK` | AI 全书规划 | `engine/ai-outline-generator.ts` | 设计上保留交互（见下） |
 | `TARGETED_REVISION` | 定向修订 | `services/targeted-revision-service.ts` + `plugin.autoReviseChapter` | ✅ `revise_chapter` |
 | `REVIEW_CHAPTER` | 连贯性审查 | `engine/review-agent.ts` | ✅ `review_chapter` |
