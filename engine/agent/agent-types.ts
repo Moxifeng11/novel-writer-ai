@@ -440,6 +440,40 @@ export interface GuideAgentPort {
         includeVolumeHeadings?: boolean;
         includeChapterTitles?: boolean;
     }): Promise<AgentManuscriptCompileResult | null>;
+    /**
+     * 跑单章连贯性审查并返回报告正文。
+     *
+     * 审查过程静默（不弹 Notice/进度条），报告同时落盘到步骤目录，
+     * 与「连贯性审查」弹窗共用 `ReviewAgent.reviewChapter`。
+     *
+     * @param project - 项目路径
+     * @param chapter - 章节名（如「第1章」）
+     * @returns 报告内容与路径；失败返回错误原因
+     */
+    reviewChapter?(project: string, chapter: string): Promise<{ ok: boolean; path?: string; content?: string; error?: string }>;
+    /**
+     * 跑定向修订闭环（改正文）。
+     *
+     * 复用 `plugin.autoReviseChapter`：读正文 → 校验 → 只改问题处 → 落盘 → 复检。
+     * 有守卫（长度/内容不变则保留原稿）与轮次上限，不会无限重写。
+     *
+     * @param project - 项目路径
+     * @param chapter - 章节名
+     * @param options - 最大轮次与每轮任务数
+     * @returns 修订结果摘要
+     */
+    reviseChapter?(project: string, chapter: string, options?: {
+        maxRounds?: number;
+        maxTasks?: number;
+    }): Promise<{
+        ok: boolean;
+        passed?: boolean;
+        wrote?: boolean;
+        rounds?: number[];
+        abortedReason?: string;
+        pendingHuman?: boolean;
+        error?: string;
+    }>;
     // ─── 长流程执行登记表（v4.21）───
     /** 最近的命令执行记录（新→旧），供 Agent 汇报「刚才那次跑得怎么样」 */
     getExecutionLedger?(limit?: number): AgentCommandRunRecord[];

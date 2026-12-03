@@ -1315,6 +1315,97 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
         },
     });
 
+    // 单章连贯性审查（2026-12-03 口径 A：长流程补无头入口）
+    tools.push({
+        name: 'review_chapter',
+        kind: 'read',
+        description: '对单章跑连贯性审查（跨章衔接、人物状态、时间线、逻辑断裂），'
+            + '返回审查报告正文，同时把报告落盘到步骤目录（不改正文）。'
+            + '审查会调用 AI，但结果只读不改数据；发现严重问题时再让用户决定是否修订。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            chapter: { type: 'string', description: '章节名（如「第1章」）', required: true },
+        },
+        required: ['chapter'],
+        sideEffect: 'none',
+        timeoutMs: 180_000,
+        execute: async (args) => {
+            if (!port.reviewChapter) return { ok: false, content: '当前环境不支持连贯性审查' };
+            const project = String(args.project || '').trim();
+            const chapter = String(args.chapter || '').trim();
+            const result = await port.reviewChapter(project, chapter);
+            if (!result.ok) {
+                const reasonMap: Record<string, string> = {
+                    'project-not-found': `未找到项目${project ? `「${project}」` : ''}；请用 list_projects 确认完整路径`,
+                    'missing-chapter': '缺少 chapter 参数',
+                    'chapter-not-found': `未找到章节「${chapter}」；请用 list_chapters 确认章节名`,
+                    'chapter-dir-mismatch': '章节路径不符合标准结构（不在 03-大纲与章节/正文/第N卷/ 下）',
+                    'report-missing': '审查未产出报告（可能 AI 调用失败），请检查模型配置后重试',
+                };
+                const reason = reasonMap[String(result.error || '')] || result.error || '未知原因';
+                return { ok: false, content: `审查失败：${reason}` };
+            }
+            const content = String(result.content || '').trim();
+            // 报告带 frontmatter 与「本报告不修改任何文件」尾注，正文部分足够模型判断
+            return {
+                ok: true,
+                content: `审查完成：《${chapter}》。报告已落盘（${result.path}）。\n\n${content}`,
+                data: { path: result.path },
+            };
+        },
+    });
+
+    // 定向修订（2026-12-03 口径 A：写正文类，按 harness 分级走 write 审批）
+    tools.push({
+        name: 'revise_chapter',
+        kind: 'write-prose',
+        description: '对单章跑定向修订闭环：先校验找出问题，只改问题处，落盘后复检；'
+            + '有长度/内容守卫（改不出改进就保留原稿）与轮次上限，不会无限重写。'
+            + '**会修改正文文件**。建议先用 review_chapter 或 run_write_step qualityControl 看问题，再决定是否修订。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            chapter: { type: 'string', description: '章节名（如「第1章」）', required: true },
+            maxRounds: { type: 'number', description: '最大修订轮次（默认 2，最多 5）' },
+            maxTasks: { type: 'number', description: '每轮最多修改的问题数（默认 5）' },
+        },
+        required: ['chapter'],
+        sideEffect: 'write',
+        timeoutMs: 300_000,
+        execute: async (args) => {
+            if (!port.reviseChapter) return { ok: false, content: '当前环境不支持定向修订' };
+            const project = String(args.project || '').trim();
+            const chapter = String(args.chapter || '').trim();
+            const options: { maxRounds?: number; maxTasks?: number } = {};
+            if (args.maxRounds !== undefined) options.maxRounds = clampInt(args.maxRounds, 1, 5, 2);
+            if (args.maxTasks !== undefined) options.maxTasks = clampInt(args.maxTasks, 1, 20, 5);
+            const result = await port.reviseChapter(project, chapter, options);
+            if (!result.ok) {
+                const reason = String(result.error || '');
+                const text = reason === 'project-not-found'
+                    ? `未找到项目${project ? `「${project}」` : ''}；请用 list_projects 确认完整路径`
+                    : reason === 'missing-chapter'
+                        ? '缺少 chapter 参数'
+                        : `修订失败：${reason || '未知原因'}`;
+                return { ok: false, content: text };
+            }
+            const roundText = result.rounds && result.rounds.length > 0
+                ? `每轮问题数：${result.rounds.join(' → ')}`
+                : '未产生修订轮次';
+            const verdict = result.passed
+                ? '复检通过'
+                : '复检未通过，已标记待人工处理（未强行改坏原稿）';
+            return {
+                ok: true,
+                content: `定向修订完成：《${chapter}》。${verdict}。`
+                    + `${result.wrote ? '正文已更新。' : '正文未变更（守卫拦截或无需修改）。'}`
+                    + `\n${roundText}`
+                    + (result.abortedReason ? `\n中止原因：${result.abortedReason}` : '')
+                    + (result.pendingHuman ? '\n建议：把仍未通过的问题列给用户，由其决定是否手工修改。' : ''),
+                data: { ...result },
+            };
+        },
+    });
+
     // P2 新增工具（文件 patch / 章节 / 设定 / 统一打开视图）
     tools.push(...createP2Tools({ port }));
     return tools;

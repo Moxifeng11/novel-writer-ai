@@ -7,8 +7,8 @@
       "open-view": 16,
       "action": 36
     },
-    "agentTools": 51,
-    "generatedAt": "2026-12-03T13:32:43.719Z"
+    "agentTools": 53,
+    "generatedAt": "2026-12-03T14:05:35.542Z"
   },
   "commands": [
     {
@@ -935,6 +935,14 @@
     },
     {
       "name": "compile_manuscript",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "review_chapter",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "revise_chapter",
       "file": "host-tools.ts"
     },
     {

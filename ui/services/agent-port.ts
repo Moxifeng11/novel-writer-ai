@@ -15,6 +15,10 @@ import { collectModeManuscript } from '@/shared/mode-content';
 import { collectChapters } from '@/ui/export-manuscript-modal';
 import { getProjectMeta } from '@/ui/project-utils';
 import { compileManuscript } from '@/engine/export/manuscript-compiler';
+import { ReviewAgent } from '@/engine/review-agent';
+import { NOOP_NOTIFIER } from '@/shared/types';
+import { pjStepFile } from '@/shared/paths';
+import { CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
 import {
     normalizeContentFocus,
     normalizeContinuationMode,
@@ -773,7 +777,48 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                 topIssues,
             };
         },
-        // 稿件编译（只编译不落盘）：与「成稿导出」弹窗同一 compileManuscript。
+        // 定向修订（改正文）：直接复用 plugin.autoReviseChapter，
+        // 校验/守卫/轮次上限/质量记录全部沿用既有实现，不在此重写。
+        reviseChapter: async (project, chapter, options) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            const chapterName = String(chapter || '').trim();
+            if (!chapterName) return { ok: false, error: 'missing-chapter' };
+            try {
+                const outcome = await plugin.autoReviseChapter(target, chapterName, options ?? {});
+                return {
+                    ok: true,
+                    passed: outcome.passed,
+                    wrote: outcome.wrote,
+                    rounds: outcome.rounds,
+                    abortedReason: outcome.abortedReason,
+                    pendingHuman: !outcome.passed,
+                };
+            } catch (error) {
+                return { ok: false, error: error instanceof Error ? error.message : String(error) };
+            }
+        },
+        // 单章连贯性审查（只读报告，不改正文）。        // 复用 ReviewAgent.reviewChapter；传 NOOP_NOTIFIER 让它静默（不弹 Notice/进度条）。
+        reviewChapter: async (project: string, chapter: string): Promise<{ ok: boolean; path?: string; content?: string; error?: string }> => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            const chapterName = String(chapter || '').trim();
+            if (!chapterName) return { ok: false, error: 'missing-chapter' };
+            // 章节定位复用 resolveStepTarget（与步骤工具同口径），不在此自写路径正则（R-A5）
+            const targetInfo = await resolveStepTarget(app, target, chapterName);
+            if (!targetInfo) return { ok: false, error: 'chapter-not-found' };
+            // 静默实例：工作台内不应弹出「正在收集上下文」等进度提示
+            const silentAgent = new ReviewAgent(plugin, NOOP_NOTIFIER);
+            await silentAgent.reviewChapter(target, targetInfo.bodyPath);
+            // reviewChapter 返回 void，结果落盘在步骤目录；读回报告作为返回值
+            const reportPath = pjStepFile(targetInfo.project, Number.parseInt(String(targetInfo.volume).match(/\d+/)?.[0] || '', 10), Number.parseInt(String(targetInfo.chapter).match(/\d+/)?.[0] || '', 10), CHAPTER_FILE_TYPES.continuityReview);
+            const reportFile = app.vault.getAbstractFileByPath(reportPath);
+            if (!(reportFile instanceof TFile)) {
+                return { ok: false, error: 'report-missing', path: reportPath };
+            }
+            const content = await app.vault.cachedRead(reportFile);
+            return { ok: true, path: reportPath, content };
+        },
         // 不在工具里写文件——先让 Agent 看篇幅/空章，导出仍由用户或 run_command 触发。
         compileManuscript: async (project, options): Promise<AgentManuscriptCompileResult | null> => {
             const target = resolveProjectArg(project);

@@ -89,17 +89,17 @@
 
 ---
 
-## 三、Agent 工具面（当前 51 个）
+## 三、Agent 工具面（当前 53 个）
 
-由 `engine/agent/harness/*.ts` 注册。`kind` 字段取值（实测）：`read` 30 / `admin` 7 /
-`write-setting` 13 / `write-prose` 1，其余 1 个（`use_skill`）未声明 kind。
+由 `engine/agent/harness/*.ts` 注册。`kind` 字段取值（实测）：`read` 31 / `admin` 7 /
+`write-setting` 13 / `write-prose` 2，其余 1 个（`use_skill`）未声明 kind。
 
 | kind | 含义 | 数量 |
 | --- | --- | ---: |
-| `read` | 只读，不改数据 | 30 |
+| `read` | 只读，不改数据 | 31 |
 | `admin` | 高成本/破坏性，执行前请求确认 | 7 |
 | `write-setting` | 写设置类数据（记忆/计划/目标/文件/写作选项） | 13 |
-| `write-prose` | 写正文 | 1 |
+| `write-prose` | 写正文 | 2 |
 
 ### 3.1 工具清单
 
@@ -122,6 +122,9 @@
 
 **只读体检与导出前置**（2026-12-03 口径 A 第二批）：`precheck_manuscript`
 `check_project_health` `compile_manuscript`
+
+**审查与修订**（2026-12-03 口径 A 第三批）：`review_chapter`（read）
+`revise_chapter`（write-prose）
 
 **计划与规格**：`write_spec` `write_plan` `read_plan`
 
@@ -188,7 +191,7 @@
 
 #### P0 — 长流程执行类（弹窗只收集参数，动作可无头执行）
 
-**进度：3 / 16 已补 Agent 入口**（标 ✅ 的为已交付）
+**进度：5 / 16 已补 Agent 入口**（标 ✅ 的为已交付）
 
 | 命令 | 弹窗内实际动作 | 可复用底层（已核实路径） | 状态 |
 | --- | --- | --- | --- |
@@ -203,8 +206,8 @@
 | `WORLDVIEW` / `CHARACTER` / `FACTION` / `LOCATION` / `ITEM` | 调 AI 生成实体并落盘 | `engine/ai-worldview-generator.ts` / `ai-character-generator.ts` 等 | 待补 |
 | `ENTITY_GENERATE` | 统一生成实体 | `engine/ai-entity-generator.ts` | 待补 |
 | `PLAN_BOOK` | AI 全书规划 | `engine/ai-outline-generator.ts` | 待补 |
-| `TARGETED_REVISION` | 定向修订 | `services/targeted-revision-service.ts` | 待补 |
-| `REVIEW_CHAPTER` | 连贯性审查 | `engine/review-agent.ts` | 待补 |
+| `TARGETED_REVISION` | 定向修订 | `services/targeted-revision-service.ts` + `plugin.autoReviseChapter` | ✅ `revise_chapter` |
+| `REVIEW_CHAPTER` | 连贯性审查 | `engine/review-agent.ts` | ✅ `review_chapter` |
 | `QUALITY_LOOP` | 生成后校验+定向修订循环 | `services/post-generation-check-service.ts` | 待补 |
 | `RUN_DISTILL_BATCH` / `APPLY_DISTILL_BACKFLOW` | 批量蒸馏/回写 | `engine/distill-batch-service.ts` / `distill-apply-service.ts` | 待补 |
 
