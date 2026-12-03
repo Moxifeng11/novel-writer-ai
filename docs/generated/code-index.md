@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 370 | 151346 | 1997 | 1556 | 78% |
+| `engine/` | 371 | 151779 | 2001 | 1557 | 78% |
 | `services/` | 71 | 20595 | 305 | 210 | 69% |
-| `shared/` | 304 | 61595 | 2600 | 1968 | 76% |
+| `shared/` | 304 | 61634 | 2602 | 1970 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120427 | 1232 | 972 | 79% |
+| `ui/` | 323 | 120531 | 1232 | 972 | 79% |
 
 ## 文件清单
 
@@ -39,7 +39,7 @@
 | `domains/script/tool-catalog.ts` | 47 | 1 | 0 |
 | `domains/short/harness-profile.ts` | 42 | 1 | 1 |
 | `domains/short/tool-catalog.ts` | 46 | 1 | 0 |
-| `engine/agent/agent-types.ts` | 619 | 28 | 22 |
+| `engine/agent/agent-types.ts` | 644 | 28 | 22 |
 | `engine/agent/conversation-engine.ts` | 1267 | 1 | 1 |
 | `engine/agent/harness/agent-adapter.ts` | 83 | 2 | 1 |
 | `engine/agent/harness/agent-loop.ts` | 647 | 6 | 6 |
@@ -51,7 +51,7 @@
 | `engine/agent/harness/goal-tools.ts` | 94 | 2 | 2 |
 | `engine/agent/harness/harness-engine.ts` | 689 | 7 | 4 |
 | `engine/agent/harness/harness-types.ts` | 249 | 17 | 14 |
-| `engine/agent/harness/host-tools.ts` | 1531 | 5 | 5 |
+| `engine/agent/harness/host-tools.ts` | 1610 | 5 | 5 |
 | `engine/agent/harness/mcp-client.ts` | 164 | 6 | 3 |
 | `engine/agent/harness/mcp-http-transport.ts` | 61 | 1 | 1 |
 | `engine/agent/harness/mcp-manager.ts` | 159 | 7 | 4 |
@@ -353,6 +353,7 @@
 | `engine/semantic-analyzer.ts` | 1342 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
 | `engine/settlement-engine.ts` | 2406 | 3 | 3 |
+| `engine/settlement-service.ts` | 329 | 4 | 1 |
 | `engine/settlement/markdown-table-utils.ts` | 125 | 6 | 6 |
 | `engine/settlement/report-parser.ts` | 214 | 4 | 4 |
 | `engine/settlement/settle-context.ts` | 136 | 2 | 2 |
@@ -621,7 +622,7 @@
 | `shared/mcp-file-browse.ts` | 184 | 7 | 5 |
 | `shared/mcp-launch.ts` | 190 | 9 | 6 |
 | `shared/memory-rank.ts` | 104 | 4 | 4 |
-| `shared/mode-content.ts` | 542 | 24 | 24 |
+| `shared/mode-content.ts` | 581 | 26 | 26 |
 | `shared/mode-unit-outline.ts` | 87 | 2 | 2 |
 | `shared/model-capabilities.ts` | 168 | 11 | 9 |
 | `shared/model-pricing.ts` | 266 | 10 | 6 |
@@ -868,7 +869,7 @@
 | `ui/consistency-audit-modal.ts` | 278 | 2 | 1 |
 | `ui/context-injector-modal.ts` | 210 | 1 | 1 |
 | `ui/context-metrics-modal.ts` | 132 | 1 | 1 |
-| `ui/continue-chapters-modal.ts` | 626 | 1 | 1 |
+| `ui/continue-chapters-modal.ts` | 691 | 1 | 1 |
 | `ui/cowrite/body-save-controller.ts` | 395 | 6 | 3 |
 | `ui/cowrite/cowrite-mappers.ts` | 111 | 6 | 6 |
 | `ui/cowrite/history-modal.ts` | 56 | 1 | 1 |
@@ -1011,7 +1012,7 @@
 | `ui/rewrite-suggestion-modal.ts` | 230 | 1 | 1 |
 | `ui/scene-confirm-modal.ts` | 514 | 5 | 2 |
 | `ui/services/agent-attachment-store.ts` | 172 | 10 | 6 |
-| `ui/services/agent-port.ts` | 1258 | 3 | 3 |
+| `ui/services/agent-port.ts` | 1297 | 3 | 3 |
 | `ui/services/agent-session-store.ts` | 224 | 5 | 5 |
 | `ui/services/agent-spill-store.ts` | 123 | 4 | 3 |
 | `ui/services/co-write-facade.ts` | 907 | 2 | 2 |

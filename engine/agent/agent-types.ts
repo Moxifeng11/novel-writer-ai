@@ -490,6 +490,31 @@ export interface GuideAgentPort {
         invalidFiles?: string[];
         error?: string;
     }>;
+    /**
+     * 结算单章（回写实体/伏笔/时间线/关系/账本，并把正文标 settled）。
+     *
+     * 需要人确认的分支（已结算重跑、无分析报告转轻结算）由端口按设置决定；
+     * Agent 场景下 `allowRerun`/`allowLight` 默认 false（fail-closed）。
+     *
+     * @param project - 项目路径
+     * @param chapter - 章节名
+     * @param options - 是否允许重跑/轻结算
+     * @returns 结算结果
+     */
+    settleChapter?(project: string, chapter: string, options?: {
+        allowRerun?: boolean;
+        allowLight?: boolean;
+    }): Promise<{
+        ok: boolean;
+        mode?: 'full' | 'light' | 'none';
+        aborted?: string;
+        failure?: string;
+        updated?: number;
+        created?: number;
+        wordCount?: number;
+        artifactWarning?: string;
+        error?: string;
+    }>;
     // ─── 长流程执行登记表（v4.21）───
     /** 最近的命令执行记录（新→旧），供 Agent 汇报「刚才那次跑得怎么样」 */
     getExecutionLedger?(limit?: number): AgentCommandRunRecord[];

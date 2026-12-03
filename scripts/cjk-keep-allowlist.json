@@ -205,6 +205,11 @@
       "path": "shared/write-generation-options.ts",
       "reason": "生成弹窗三项控件（续写衔接/内容侧重/节奏）的提示词片段，进 LLM 上下文；设置页文案走 i18n，不在此文件",
       "reclassifiedAs": "ai-prompt"
+    },
+    {
+      "path": "engine/settlement-service.ts",
+      "reason": "结算服务：中文字面量全部是落盘契约（「第N卷」路径片段、「分析报告」/「Scene展开」文件名、「结算表」frontmatter 字段）与执行登记表文本（用户可见的结算历史），不是界面组件文案；改为 {code,params} 会破坏既有结算表与登记表的读回",
+      "reclassifiedAs": "structured"
     }
   ],
   "triage": [

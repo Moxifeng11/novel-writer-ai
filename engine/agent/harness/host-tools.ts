@@ -1453,6 +1453,85 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
         },
     });
 
+    // 章节结算（2026-12-03 口径 A：高危写操作，走 dangerous 确认）
+    tools.push({
+        name: 'settle_chapter',
+        kind: 'write-prose',
+        description: '结算单章：把分析报告里的 UPDATE_*/NEW_*/RELATION 指令回写到实体卡、伏笔库、'
+            + '时间线、关系图与账本，写结算表与状态快照，并把正文标 settled。'
+            + '**会大量修改数据**，且重复结算会再写一遍（追加类已按章去重，但手改过的实体可能被覆盖）。'
+            + '默认拒绝重跑已结算的章；确需重跑必须显式 allowRerun=true 并先向用户说明风险。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            chapter: { type: 'string', description: '章节名（如「第1章」）', required: true },
+            allowRerun: { type: 'boolean', description: '允许重新结算已 settled 的章（默认 false，风险自负）' },
+            allowLight: { type: 'boolean', description: '无分析报告时允许执行轻结算（只更实体出场状态，默认 false）' },
+        },
+        required: ['chapter'],
+        sideEffect: 'dangerous',
+        timeoutMs: 300_000,
+        execute: async (args) => {
+            if (!port.settleChapter) return { ok: false, content: '当前环境不支持章节结算' };
+            const project = String(args.project || '').trim();
+            const chapter = String(args.chapter || '').trim();
+            const result = await port.settleChapter(project, chapter, {
+                allowRerun: args.allowRerun === true,
+                allowLight: args.allowLight === true,
+            });
+            if (!result.ok) {
+                if (result.error === 'project-not-found') {
+                    return { ok: false, content: `未找到项目${project ? `「${project}」` : ''}；请用 list_projects 确认完整路径` };
+                }
+                if (result.error === 'chapter-not-found') {
+                    return { ok: false, content: `未找到章节「${chapter}」；请用 list_chapters 确认章节名` };
+                }
+                if (result.error === 'missing-chapter') return { ok: false, content: '缺少 chapter 参数' };
+                if (result.aborted === 'user-declined') {
+                    return {
+                        ok: false,
+                        content: `「${chapter}」已经结算过，重跑会再写一遍实体/伏笔/时间线。`
+                            + '未执行。如需重跑，先向用户说明风险并让用户确认，再带 allowRerun=true 重试。',
+                    };
+                }
+                if (result.aborted === 'no-report') {
+                    return {
+                        ok: false,
+                        content: `「${chapter}」没有分析报告，未执行。`
+                            + '要么先在流水线跑「分析报告」步骤，要么让用户确认后带 allowLight=true 执行轻结算（只更新实体出场状态）。',
+                    };
+                }
+                if (result.aborted === 'empty-instructions') {
+                    return {
+                        ok: false,
+                        content: `「${chapter}」的分析报告没有解析出可应用指令（UPDATE_*/NEW_*/RELATION），未写结算表、未标记 settled。`
+                            + '请检查报告内容，或改用轻结算。',
+                    };
+                }
+                if (result.aborted === 'rolled-back') {
+                    return {
+                        ok: false,
+                        content: `「${chapter}」结算失败并已回滚（${result.failure || '未知原因'}）；未写结算表、未标记 settled。请修正报告后重试。`,
+                    };
+                }
+                return { ok: false, content: `结算失败：${result.error || result.failure || '未知原因'}` };
+            }
+            if (result.mode === 'light') {
+                return {
+                    ok: true,
+                    content: `轻结算完成：「${chapter}」已按正文 frontmatter 更新实体出场状态（${result.wordCount ?? 0} 字）。`
+                        + '轻结算**不**更新关系/伏笔/时间线/成长记录。',
+                    data: { ...result },
+                };
+            }
+            const warn = result.artifactWarning ? `\n注意：${result.artifactWarning}` : '';
+            return {
+                ok: true,
+                content: `结算完成：「${chapter}」更新 ${result.updated ?? 0} 项，新建 ${result.created ?? 0} 项；正文已标 settled。${warn}`,
+                data: { ...result },
+            };
+        },
+    });
+
     // P2 新增工具（文件 patch / 章节 / 设定 / 统一打开视图）
     tools.push(...createP2Tools({ port }));
     return tools;

@@ -6,6 +6,8 @@ import {
     ensureModeContentStructure,
     findNextModeUnit,
     listModeUnits,
+    parseBodyPathVolume,
+    parseChapterNumberFromName,
     parseModeUnitPath,
     modeBodyDir,
     modeDocPath,
@@ -152,5 +154,46 @@ describe('短篇/剧本独立内容结构', () => {
         expect(buildScriptUnitSkeleton(3)).toContain('# 第3集');
         expect(buildScriptUnitSkeleton(3)).toContain('场次');
         expect(buildScriptUnitSkeleton(3)).toContain('3-1 日/内');
+    });
+});
+
+describe('parseBodyPathVolume — 卷号/章号解析（R-A5 唯一真源）', () => {
+    it('从标准正文路径解析卷号与章号', () => {
+        expect(parseBodyPathVolume('长篇小说/书/03-大纲与章节/正文/第1卷/第3章_开端_正文.md'))
+            .toEqual({ volume: 1, chapter: 3 });
+    });
+
+    it('从步骤目录解析卷号（无章号时 chapter=0）', () => {
+        expect(parseBodyPathVolume('长篇小说/书/03-大纲与章节/步骤结果/第2卷/'))
+            .toEqual({ volume: 2, chapter: 0 });
+    });
+
+    it('反斜杠路径同样可解析', () => {
+        // 用 String.raw 避免 JS 把「\第」当无效转义（同一写法也绕开 shell heredoc 吃反斜杠）
+        const winPath = String.raw`长篇小说\书\正文\第5卷\第12章_结局_正文.md`;
+        expect(parseBodyPathVolume(winPath)).toEqual({ volume: 5, chapter: 12 });
+    });
+
+    it('三位数卷号/章号不截断', () => {
+        expect(parseBodyPathVolume('.../第100卷/第1234章_x_正文.md'))
+            .toEqual({ volume: 100, chapter: 1234 });
+    });
+
+    it('无卷号信息时返回 null', () => {
+        expect(parseBodyPathVolume('短篇小说/书/03-正文/第3节.md')).toBeNull();
+        expect(parseBodyPathVolume('')).toBeNull();
+    });
+});
+
+describe('parseChapterNumberFromName', () => {
+    it('从章节名取章号', () => {
+        expect(parseChapterNumberFromName('第3章')).toBe(3);
+        expect(parseChapterNumberFromName('第3章 开端')).toBe(3);
+        expect(parseChapterNumberFromName('第1000章')).toBe(1000);
+    });
+
+    it('无法解析时返回 0（而不是 NaN，避免污染下游计算）', () => {
+        expect(parseChapterNumberFromName('序章')).toBe(0);
+        expect(parseChapterNumberFromName('')).toBe(0);
     });
 });

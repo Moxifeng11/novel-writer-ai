@@ -24,6 +24,7 @@ import { parseVolumePlan } from '@/shared/volume-plan';
 import { readMergedVolumeOutline } from '@/utils/helpers';
 import { ENGINE_NAMES } from '@/shared/engine-names';
 import { batchCreateChapters } from '@/engine/batch-create-service';
+import { settleChapter as runSettlement } from '@/engine/settlement-service';
 import {
     normalizeContentFocus,
     normalizeContinuationMode,
@@ -95,6 +96,10 @@ interface StepTarget {
     volume: string;
     bodyPath: string;
     stepDir: string;
+    /** 卷号（数字，供需要结构化参数的调用方使用，避免再自写正则） */
+    volumeNumber: number;
+    /** 章号（数字） */
+    chapterNumber: number;
 }
 
 /**
@@ -135,6 +140,8 @@ async function resolveStepTarget(app: App, project: string, chapter: string): Pr
         volume: volumeMatch,
         bodyPath: hit.file.path,
         stepDir: pjStepDir(targetProject, volN, chapN),
+        volumeNumber: volN,
+        chapterNumber: chapN,
     };
 }
 
@@ -824,6 +831,38 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                 parsed.volumes,
             );
             return { ok: true, ...outcome };
+        },
+        // 章节结算（写数据）：复用 engine/settlement-service，与 ChapterSettlementModal 同源。
+        // 需确认的分支（已结算重跑 / 无报告转轻结算）按调用方选项决定；
+        // Agent 默认 fail-closed（false），由工具层显式传 allowRerun/allowLight。
+        settleChapter: async (project, chapter, options) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            const chapterName = String(chapter || '').trim();
+            if (!chapterName) return { ok: false, error: 'missing-chapter' };
+            const targetInfo = await resolveStepTarget(app, target, chapterName);
+            if (!targetInfo) return { ok: false, error: 'chapter-not-found' };
+            const engine = plugin.engineRegistry.get(ENGINE_NAMES.SETTLEMENT_ENGINE);
+            try {
+                const outcome = await runSettlement(
+                    {
+                        app,
+                        engine,
+                        confirm: async () => options?.allowRerun === true || options?.allowLight === true,
+                    },
+                    {
+                        project: target,
+                        chapDir: targetInfo.stepDir,
+                        chapName: targetInfo.chapter,
+                        bodyPath: targetInfo.bodyPath,
+                        volumeNumber: targetInfo.volumeNumber,
+                        chapterNumber: targetInfo.chapterNumber,
+                    },
+                );
+                return { ...outcome };
+            } catch (error) {
+                return { ok: false, error: error instanceof Error ? error.message : String(error) };
+            }
         },
         // 定向修订（改正文）：直接复用 plugin.autoReviseChapter，
         // 校验/守卫/轮次上限/质量记录全部沿用既有实现，不在此重写。

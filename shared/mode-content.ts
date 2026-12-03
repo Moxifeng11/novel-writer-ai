@@ -423,6 +423,45 @@ export function parseModeUnitPath(
     return { number, title: (match[2] || '').trim() };
 }
 
+/**
+ * 从正文路径解析卷号与章号（长篇）。
+ *
+ * 为什么放这里：路径里的「第N卷/第N章」属于**单元身份**，其解析必须走唯一真源
+ * （`check:format-contracts` 会把其它文件里的自写章/节/集正则判为绕行）。
+ *
+ * @param path - 正文或步骤目录路径（如 `.../正文/第1卷/第3章_开端_正文.md`）
+ * @returns 卷号与章号；解析失败返回 null
+ * @example
+ * ```ts
+ * parseBodyPathVolume('长篇小说/书/03-大纲与章节/正文/第1卷/第3章_开端_正文.md');
+ * // => { volume: 1, chapter: 3 }
+ * ```
+ */
+export function parseBodyPathVolume(path: string): { volume: number; chapter: number } | null {
+    const normalized = String(path || '').replace(/\\/g, '/');
+    const match = normalized.match(/第(\d+)卷\/(?:第(\d+)章)?/);
+    if (!match) return null;
+    const volume = parseInt(match[1], 10);
+    const chapter = match[2] ? parseInt(match[2], 10) : 0;
+    if (!Number.isFinite(volume)) return null;
+    return { volume, chapter: Number.isFinite(chapter) ? chapter : 0 };
+}
+
+/**
+ * 从章节名解析章号（如「第3章」→ 3）。
+ *
+ * 与 `parseModeUnitPath` 同属单元身份解析，供不便拿完整路径的调用方使用。
+ *
+ * @param chapterName - 章节名
+ * @returns 章号；解析失败返回 0
+ */
+export function parseChapterNumberFromName(chapterName: string): number {
+    const match = String(chapterName || '').match(/第(\d+)章/);
+    if (!match) return 0;
+    const num = parseInt(match[1], 10);
+    return Number.isFinite(num) ? num : 0;
+}
+
 function readUnitNumber(file: TFile, mode: CreationMode): number | null {
     // 不限制位数：第1000节/集也必须能识别
     const pattern = mode === 'short' ? /第(\d+)节/ : mode === 'script' ? /第(\d+)集/ : /第(\d+)章/;

@@ -7,8 +7,8 @@
       "open-view": 16,
       "action": 36
     },
-    "agentTools": 54,
-    "generatedAt": "2026-12-03T15:10:18.550Z"
+    "agentTools": 55,
+    "generatedAt": "2026-12-03T16:26:42.556Z"
   },
   "commands": [
     {
@@ -947,6 +947,10 @@
     },
     {
       "name": "batch_create_chapters",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "settle_chapter",
       "file": "host-tools.ts"
     },
     {

@@ -6,6 +6,14 @@ import { mkdirp, showSuccess, showError, stripFrontmatter, progressHandle } from
 import { getChapterFileName, findChapterFile, findBodyFileByChapterNum, normalizeChapterFiles, CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
 import '@/engine/template-service';
 import { ENGINE_NAMES } from '@/shared/engine-names';
+import { buildPresetSelection, buildContextPrompt } from '@/shared/write-context-modules';
+import {
+    buildGenerationOptionsPrompt,
+    buildOutlineSummaryEnding,
+    normalizeContentFocus,
+    normalizeContinuationMode,
+    normalizePacing,
+} from '@/shared/write-generation-options';
 import { RE_VOLUME_HEADER, RE_OUTLINE_TABLE_ROW } from '@/shared/format-constants';
 import { pjBodyDir, pjBodyFile, pjStepDir, pjVolumeOutlineFile, SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT, pjVolumeOutlineDir } from '@/shared/paths';
 import { resolveBodyFilePath } from '@/engine/chapter-utils';
@@ -13,6 +21,7 @@ import { BodyWriter } from '@/engine/body-writer';
 import { isWrittenOrSettledStatus } from '@/shared/chapter-status';
 import { describeBodyFormat } from '@/shared/body-format';
 import { listFolderFiles } from '@/shared/vault-tree';
+import { parseBodyPathVolume } from '@/shared/mode-content';
 import { createLogger } from '@/shared/logger';
 import { showErrorNotice, showSuccessNotice } from './components/notice-helpers';
 import { t } from '@/i18n';
@@ -369,7 +378,16 @@ export class ContinueChaptersModal extends Modal {
                 notice.setMessage(`⏳ 正在生成 ${chapName}（${done}/${targetChapters.length}）`);
 
                 // 1. 读取前一章正文最后 1500 字（尾部太短会丢失承接所需的人物/场景状态）
-                const prevTail = await this.readPreviousChapterTail(project, chapter.num);
+                // 2026-12-03 续写衔接模式：大纲摘要模式改用上一章大纲摘要作为开头依据，
+                // 省 token；正文模式（默认）沿用实际结尾原文。
+                const continuationMode = normalizeContinuationMode(this.plugin.settings.continuationMode);
+                let prevTail: string;
+                if (continuationMode === 'outlineSummary') {
+                    const prevOutline = await this.readPreviousChapterOutline(project, chapter.num);
+                    prevTail = prevOutline ? buildOutlineSummaryEnding(prevOutline) : await this.readPreviousChapterTail(project, chapter.num);
+                } else {
+                    prevTail = await this.readPreviousChapterTail(project, chapter.num);
+                }
 
                 // 2. 读取本章大纲摘要
                 const outlineSummary = await this.readChapterOutlineSummary(project, chapter, volN);
@@ -390,6 +408,19 @@ export class ContinueChaptersModal extends Modal {
                 }
 
                 // 4. 构建系统提示词
+                // 2026-12-03 修分裂：此前这条链路用硬编码简化 prompt，完全绕过
+                // 专注模式 / 写作视角 / 续写衔接 / 内容侧重 / 节奏——同一功能两套提示词。
+                // 现把设置里的机制统一拼进来（与主流水线同源：shared/write-*）。
+                const preset = this.plugin.settings.writeContextPreset || 'focus';
+                const view = this.plugin.settings.writingPerspective || 'thirdLimited';
+                const contextBlock = buildContextPrompt(buildPresetSelection(preset), view);
+                const optionsBlock = buildGenerationOptionsPrompt({
+                    continuationMode: normalizeContinuationMode(this.plugin.settings.continuationMode),
+                    contentFocus: normalizeContentFocus(this.plugin.settings.contentFocus),
+                    pacing: normalizePacing(this.plugin.settings.writingPace),
+                });
+                const contextParts = [contextBlock, optionsBlock].filter(part => part.trim());
+
                 const sysPrompt = `你是专业小说写手，根据前文和大纲续写下一章正文。
 要求：
 1. 连续性：本章首句无缝承接前一章结尾
@@ -401,7 +432,9 @@ export class ContinueChaptersModal extends Modal {
 7. 感叹号≤3个
 8. 无排比、无抒情升华、无过度心理描写
 
-${describeBodyFormat({ ...bodyFormat, allowTitle: true })}`;
+${describeBodyFormat({ ...bodyFormat, allowTitle: true })}
+
+${contextParts.join('\n\n')}`;
 
                 // 5. 构建用户提示词
                 let userContent = `请撰写第${chapter.num}章正文，输出完整 .md 格式，标题为 # 第${chapter.num}章。\n\n`;
@@ -481,6 +514,38 @@ ${describeBodyFormat({ ...bodyFormat, allowTitle: true })}`;
             this.running = false;
             progress?.hide();
         }
+    }
+
+    /**
+     * 读取前一章的大纲摘要（供「续写衔接=大纲摘要模式」使用）。
+     *
+     * 与 readPreviousChapterTail 同一卷定位口径，找不到返回空串
+     * （调用方会回落到正文结尾，不静默丢衔接信息）。
+     *
+     * @param project - 项目路径
+     * @param chapterNum - 当前章号
+     * @returns 上一章大纲摘要；无则空串
+     */
+    private async readPreviousChapterOutline(project: string, chapterNum: number): Promise<string> {
+        if (chapterNum <= 1) return '';
+        const prevNum = chapterNum - 1;
+        for (const vol of this.getVolumes(project)) {
+            const parsedVol = parseBodyPathVolume(`${vol}/`);
+            const vN = parsedVol ? parsedVol.volume : 0;
+            if (vN <= 0) continue;
+            const stepDir = pjStepDir(project, vN, prevNum);
+            const folder = this.app.vault.getAbstractFileByPath(stepDir);
+            if (!folder) continue;
+            const files = listFolderFiles<TFile>(this.app.vault, stepDir);
+            const outlineFile = files.find(file => file.name.includes(CHAPTER_FILE_TYPES.outline));
+            if (outlineFile) {
+                try {
+                    const raw = await this.app.vault.read(outlineFile);
+                    return raw.replace(/^---\n[\s\S]*?\n---\n?/, '').trim();
+                } catch (e) { log.warn('read previous chapter outline failed:', e); }
+            }
+        }
+        return '';
     }
 
     /**

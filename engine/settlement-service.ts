@@ -1,0 +1,328 @@
+/**
+ * settlement-service.ts — 章节结算的无头入口（2026-12-03）
+ *
+ * ## 为什么抽出来
+ *
+ * 原实现是 `ui/chapter-settlement-modal.ts::executeSettlement` 的私有方法，混着
+ * 三件 UI 专属的事：
+ * 1. 重复结算/轻结算的「确认弹窗」；
+ * 2. 结算后 `safeOpenFile` 把结算表打开给用户看；
+ * 3. Notice 文案。
+ *
+ * Agent 无法复用，只能重写一遍「读报告 → 结算 → 写表 → 标记 settled」——两份实现。
+ *
+ * ## 拆分原则
+ *
+ * - 本服务做「结算本体」：读文件、调 SettlementEngine、写结算表、写快照、
+ *   重建叙事总览、标记正文 settled、落执行登记；
+ * - 需要人确认的决策通过 `confirm` 回调交给调用方（UI 弹窗 / Agent 直接放行/拒绝）；
+ * - 不打开任何文件、不弹 Notice，结果结构化返回。
+ *
+ * ## 关键语义（照抄弹窗，不能简化）
+ *
+ * - `mode === 'empty'`：分析报告无可应用指令 → **不写结算表、不标记 settled**；
+ * - `rollback` / `settlementPartial` / `partialFailure`：结算失败已回滚 →
+ *   同样不写表不标记，返回 failure；
+ * - 重复结算守卫：已 settled 时先问 confirm，用户拒绝则直接返回。
+ */
+import type { App } from 'obsidian';
+import { TFile } from 'obsidian';
+import type { SettlementEngine } from '@/engine/settlement-engine';
+import {
+    writeSettlementArtifacts,
+    settlementArtifactNotice,
+    type SettlementArtifactReport,
+} from '@/engine/settlement/settlement-coordinator';
+import { writeSettlementTableFile } from '@/engine/settlement/settlement-table-writer';
+import { writeChapterStateSnapshot } from '@/engine/chapter-state-snapshot-service';
+import { ObsidianFileSystem, ObsidianFrontmatter, writeVaultText } from '@/shared/file-system-port';
+import { isChapterSettledText } from '@/shared/chapter-status';
+import { pjNarrativeOverview } from '@/shared/paths';
+import { getExecutionLedger } from '@/services/execution-ledger';
+import { summarizeSettlement } from '@/services/execution-ledger';
+import { CommandIds } from '@/core/command-registry';
+import { withWriteLock } from '@/shared/write-lock';
+import { listFolderFiles } from '@/shared/vault-tree';
+import { createLogger } from '@/shared/logger';
+
+const log = createLogger('SettlementService');
+
+/** 结算目标 */
+export interface SettlementTarget {
+    project: string;
+    /** 章节步骤目录（如 .../第1卷/第1章） */
+    chapDir: string;
+    /** 章节名（如「第1章」） */
+    chapName: string;
+    /** 正文路径 */
+    bodyPath: string;
+    /**
+     * 卷号与章号（由调用方解析后传入）。
+     *
+     * 不在本服务里用正则从路径反推——跨模块格式判断必须走唯一真源
+     * （R-A5：`check:format-contracts` 会拦截自写章/节/集正则）。
+     */
+    volumeNumber: number;
+    chapterNumber: number;
+}
+
+/** 结算结果 */
+export interface SettlementOutcome {
+    /** 是否完成（false 时看 aborted / failure） */
+    ok: boolean;
+    /** 实际执行的是完整结算还是轻结算 */
+    mode: 'full' | 'light' | 'none';
+    /** 因何种原因中止（确认被拒 / 无可应用指令 / 回滚） */
+    aborted?: 'user-declined' | 'no-report' | 'empty-instructions' | 'rolled-back';
+    /** 失败原因（回滚/部分失败） */
+    failure?: string;
+    /** 更新/新建计数（完整结算才有） */
+    updated?: number;
+    created?: number;
+    /** 轻结算时的字数 */
+    wordCount?: number;
+    /** artifacts 警告文本（原 Notice 内容） */
+    artifactWarning?: string;
+}
+
+/** 依赖 */
+export interface SettlementDeps {
+    app: App;
+    engine: SettlementEngine;
+    /**
+     * 需要用户确认时调用（重复结算 / 轻结算）。
+     * 不传 = 一律拒绝需确认的分支（fail-closed，Agent 场景应显式提供）。
+     */
+    confirm?: (request: {
+        kind: 'already-settled' | 'light-settlement';
+        chapter: string;
+        detail: string;
+    }) => Promise<boolean>;
+    /** 结算成功后是否把结算表打开给用户看（UI 传 true，Agent 不传） */
+    openSettlementFile?: boolean;
+}
+
+/**
+ * 执行章节结算。
+ *
+ * @param deps - 依赖
+ * @param target - 结算目标
+ * @returns 结构化结果
+ * @example
+ * ```ts
+ * const outcome = await settleChapter({ app, engine }, target);
+ * outcome.aborted; // 'empty-instructions' 表示报告无可应用指令，未写表
+ * ```
+ */
+export async function settleChapter(deps: SettlementDeps, target: SettlementTarget): Promise<SettlementOutcome> {
+    const { app, engine } = deps;
+
+    // 找分析报告与正文（只在本章步骤目录内找，避免全库扫描）
+    const stepFiles = listFolderFiles<TFile>(app.vault, target.chapDir, { recursive: false });
+    const reportFile = stepFiles.find(f => f.name.includes('分析报告'));
+    const bodyFile = app.vault.getAbstractFileByPath(target.bodyPath);
+    const bodyText = bodyFile instanceof TFile ? await app.vault.read(bodyFile) : '';
+
+    // 重复结算守卫
+    if (isChapterSettledText(bodyText)) {
+        const approved = deps.confirm
+            ? await deps.confirm({
+                kind: 'already-settled',
+                chapter: target.chapName,
+                detail: `「${target.chapName}」状态已是 settled。重新结算会再次回写实体/伏笔/时间线（追加类写入已按章去重）。`,
+            })
+            : false;
+        if (!approved) return { ok: false, mode: 'none', aborted: 'user-declined' };
+    }
+
+    // 无分析报告 → 轻结算（必须确认）
+    if (!reportFile) {
+        const approved = deps.confirm
+            ? await deps.confirm({
+                kind: 'light-settlement',
+                chapter: target.chapName,
+                detail: '未找到分析报告，将执行「轻结算」：只根据正文 frontmatter 更新实体出场状态。',
+            })
+            : false;
+        if (!approved) return { ok: false, mode: 'none', aborted: 'no-report' };
+        const light = await settleLight(deps, target, bodyText);
+        return light;
+    }
+
+    const report = await app.vault.read(reportFile);
+    const ledger = getExecutionLedger();
+    const runId = ledger.begin({
+        commandId: CommandIds.CHAPTER_SETTLEMENT,
+        project: target.project,
+        source: 'ui',
+        label: `${target.chapName} 结算`,
+    });
+
+    let result;
+    try {
+        result = await engine.settle(target.project, target.chapDir, target.chapName, report, bodyText);
+    } catch (error) {
+        ledger.finish(runId, { status: 'failed', failure: error instanceof Error ? error.message : String(error) });
+        throw error;
+    }
+
+    // 空指令集：不写表、不标记 settled
+    if (result.mode === 'empty') {
+        ledger.finish(runId, {
+            status: 'done',
+            detail: `${target.chapName} 分析报告无可应用指令，未执行结算`,
+        });
+        return { ok: false, mode: 'none', aborted: 'empty-instructions' };
+    }
+
+    // 回滚/部分失败：不写表、不标记
+    if (result.rollback || result.settlementPartial || result.partialFailure?.length) {
+        const detail = result.rollback
+            ? `恢复 ${result.rollback.reverted} 项${result.rollback.failed > 0 ? `，回滚失败 ${result.rollback.failed} 项` : ''}`
+            : result.settlementPartial
+                ? '回滚不完整'
+                : `附加步骤失败：${result.partialFailure!.join('、')}`;
+        ledger.finish(runId, {
+            status: 'failed',
+            failure: `${target.chapName} 结算失败${result.rollback ? '并已回滚' : ''}（${detail}）`,
+        });
+        return { ok: false, mode: 'full', aborted: 'rolled-back', failure: detail };
+    }
+
+    ledger.finish(runId, {
+        status: 'done',
+        detail: `${target.chapName} 结算表已写入`,
+        settlement: summarizeSettlement(result),
+    });
+
+    const totalCreated = result.createdChars + result.createdLocs + result.createdFactions
+        + result.createdItems + result.createdForeshadows + result.createdTimelines;
+
+    const artifactReport: SettlementArtifactReport = await writeSettlementArtifacts({
+        chapterName: target.chapName,
+        volume: `第${target.volumeNumber}卷`,
+        mode: 'full',
+        result,
+        model: '',
+    }, {
+        writeSettlementTable: async text => { await writeSettlementTable(deps, target, text); },
+        writeSnapshot: () => writeStateSnapshot(deps, target, bodyText, result.chars),
+        refreshNarrativeOverview: async () => {
+            const overview = await engine.generateNarrativeOverview(target.project);
+            if (overview.trim()) {
+                await writeVaultText(app, pjNarrativeOverview(target.project), overview);
+            }
+        },
+    });
+    const warning = settlementArtifactNotice(artifactReport);
+
+    return {
+        ok: true,
+        mode: 'full',
+        updated: result.updated,
+        created: totalCreated,
+        artifactWarning: warning ? warning.replace(/^⚠️\s*/u, '') : undefined,
+    };
+}
+
+/**
+ * 轻结算：只按正文 frontmatter 更新实体出场状态。
+ *
+ * @param deps - 依赖
+ * @param target - 目标
+ * @param bodyText - 正文
+ * @returns 结果
+ */
+async function settleLight(deps: SettlementDeps, target: SettlementTarget, bodyText: string): Promise<SettlementOutcome> {
+    const trimmed = bodyText.trim();
+    const wordCount = trimmed.length;
+    try {
+        // 弹窗原实现把 bodyText 整段传入（引擎内部自己截取摘要）
+        await deps.engine.settleLight(target.project, target.chapDir, target.chapName, trimmed);
+    } catch (error) {
+        log.warn('[SettlementService] light settlement failed:', error);
+        return { ok: false, mode: 'light', failure: error instanceof Error ? error.message : String(error) };
+    }
+    return { ok: true, mode: 'light', wordCount };
+}
+
+/**
+ * 写结算表（并可选打开给用户看）。
+ *
+ * @param deps - 依赖
+ * @param target - 目标
+ * @param content - 结算表内容
+ * @returns 结算表路径
+ */
+async function writeSettlementTable(
+    deps: SettlementDeps,
+    target: SettlementTarget,
+    content: string,
+): Promise<string> {
+    const settlePath = await writeSettlementTableFile(new ObsidianFileSystem(deps.app), {
+        project: target.project,
+        volume: `第${target.volumeNumber}卷`,
+        chapterNum: target.chapterNumber,
+        chapterName: target.chapName,
+        content,
+        chapDir: target.chapDir,
+    });
+    // 标记正文 settled —— 与弹窗一致，放在写表之后
+    await markBodySettled(deps.app, target, settlePath);
+    return settlePath;
+}
+
+/**
+ * 写章节状态快照。
+ *
+ * @param deps - 依赖
+ * @param target - 目标
+ * @param bodyText - 正文
+ * @param updatedChars - 更新过的角色名
+ */
+async function writeStateSnapshot(
+    deps: SettlementDeps,
+    target: SettlementTarget,
+    bodyText: string,
+    updatedChars: string[],
+): Promise<void> {
+    // 只在本章目录内找 Scene展开（避免全库扫描）
+    const stepFiles = listFolderFiles<TFile>(deps.app.vault, target.chapDir, { recursive: false });
+    const sceneFile = stepFiles.find(f => f.name.includes('Scene展开'));
+    const sceneExpansion = sceneFile ? await deps.app.vault.read(sceneFile) : '';
+    await writeChapterStateSnapshot(deps.app, {
+        project: target.project,
+        chapterNum: target.chapterNumber,
+        chapterName: target.chapName,
+        bodyText,
+        sceneExpansion,
+        updatedChars,
+    });
+}
+
+/**
+ * 把正文 frontmatter 的 status 标为 settled。
+ *
+ * @param app - Obsidian 应用
+ * @param target - 目标
+ * @param settlePath - 结算表路径（写入 link 字段）
+ */
+async function markBodySettled(app: App, target: SettlementTarget, settlePath: string): Promise<void> {
+    const bodyFile = app.vault.getAbstractFileByPath(target.bodyPath);
+    if (!(bodyFile instanceof TFile)) {
+        log.warn('[SettlementService] body file missing, cannot mark settled:', target.bodyPath);
+        return;
+    }
+    try {
+        // D2-14（r3）：processFrontmatter 是整文件读改写，必须与协同自动保存/
+        // BodyWriter 共用同一路径锁，否则会把并发写入的正文覆盖回旧快照。
+        await withWriteLock(target.bodyPath, async () => {
+            await new ObsidianFrontmatter(app).processFrontmatter(bodyFile, (fm: Record<string, unknown>) => {
+                fm['status'] = 'settled';
+                fm['结算表'] = settlePath;
+            });
+        });
+    } catch (error) {
+        log.warn('[SettlementService] failed to mark body settled:', error);
+    }
+}
