@@ -1406,6 +1406,53 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
         },
     });
 
+    // 批量建章（2026-12-03 口径 A：写文件类，幂等可重跑）
+    tools.push({
+        name: 'batch_create_chapters',
+        kind: 'write-setting',
+        description: '按全书规划（分卷大纲）批量创建章节骨架：每章 8 个步骤空文件 + 正文空文件。'
+            + '幂等——已存在的文件一律跳过，可安全重跑。'
+            + '**不调 AI、不写正文内容**，只建骨架；建完后用 run_write_step 逐步填充。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+        },
+        required: [],
+        sideEffect: 'write',
+        timeoutMs: 180_000,
+        execute: async (args) => {
+            if (!port.batchCreateChapters) return { ok: false, content: '当前环境不支持批量建章' };
+            const project = String(args.project || '').trim();
+            const result = await port.batchCreateChapters(project);
+            if (!result.ok) {
+                if (result.error === 'project-not-found') {
+                    return { ok: false, content: `未找到项目${project ? `「${project}」` : ''}；请用 list_projects 确认完整路径` };
+                }
+                if (result.error === 'no-volume-plan') {
+                    return {
+                        ok: false,
+                        content: '该项目没有可解析的分卷大纲（全书规划为空或格式不匹配）。'
+                            + '请先用 PLAN_BOOK 生成全书规划，或检查分卷大纲文件。',
+                    };
+                }
+                return { ok: false, content: `建章失败：${result.error || '未知原因'}` };
+            }
+            const failureText = (result.failures ?? []).length > 0
+                ? `\n失败 ${result.failures!.length} 章：\n${result.failures!.slice(0, 10).map(item => `- ${item}`).join('\n')}`
+                : '';
+            const invalidText = (result.invalidFiles ?? []).length > 0
+                ? `\n落盘异常 ${result.invalidFiles!.length} 项：\n${result.invalidFiles!.slice(0, 10).map(item => `- ${item}`).join('\n')}`
+                : '';
+            const healthy = (result.failures ?? []).length === 0 && (result.invalidFiles ?? []).length === 0;
+            return {
+                ok: healthy,
+                content: `批量建章完成：${result.volumes} 卷 / ${result.createdChapters}/${result.totalChapters} 章，新建 ${result.createdFiles} 个文件。`
+                    + (healthy ? '落盘校验通过。' : `\n存在异常，请修复后重跑（已存在的文件会自动跳过）。`)
+                    + failureText + invalidText,
+                data: { ...result },
+            };
+        },
+    });
+
     // P2 新增工具（文件 patch / 章节 / 设定 / 统一打开视图）
     tools.push(...createP2Tools({ port }));
     return tools;

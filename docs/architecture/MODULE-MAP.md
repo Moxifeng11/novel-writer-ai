@@ -89,16 +89,16 @@
 
 ---
 
-## 三、Agent 工具面（当前 53 个）
+## 三、Agent 工具面（当前 54 个）
 
 由 `engine/agent/harness/*.ts` 注册。`kind` 字段取值（实测）：`read` 31 / `admin` 7 /
-`write-setting` 13 / `write-prose` 2，其余 1 个（`use_skill`）未声明 kind。
+`write-setting` 14 / `write-prose` 2，其余 1 个（`use_skill`）未声明 kind。
 
 | kind | 含义 | 数量 |
 | --- | --- | ---: |
 | `read` | 只读，不改数据 | 31 |
 | `admin` | 高成本/破坏性，执行前请求确认 | 7 |
-| `write-setting` | 写设置类数据（记忆/计划/目标/文件/写作选项） | 13 |
+| `write-setting` | 写设置类数据（记忆/计划/目标/文件/写作选项/章节骨架） | 14 |
 | `write-prose` | 写正文 | 2 |
 
 ### 3.1 工具清单
@@ -125,6 +125,8 @@
 
 **审查与修订**（2026-12-03 口径 A 第三批）：`review_chapter`（read）
 `revise_chapter`（write-prose）
+
+**建章与批量**（2026-12-03 口径 A 第四批）：`batch_create_chapters`（write-setting）
 
 **计划与规格**：`write_spec` `write_plan` `read_plan`
 
@@ -191,7 +193,7 @@
 
 #### P0 — 长流程执行类（弹窗只收集参数，动作可无头执行）
 
-**进度：5 / 16 已补 Agent 入口**（标 ✅ 的为已交付）
+**进度：6 / 16 已补 Agent 入口**（标 ✅ 的为已交付）
 
 | 命令 | 弹窗内实际动作 | 可复用底层（已核实路径） | 状态 |
 | --- | --- | --- | --- |
@@ -201,7 +203,7 @@
 | `CHAPTER_SETTLEMENT` | 跑结算各步骤写回 | `engine/settlement-engine.ts` + `engine/settlement/` | 待补 |
 | `BATCH_NOVELS` | 批量逐章跑 7 步流程 | `ui/full-writer/batch-pipeline-runner.ts` | 待补 |
 | `CONTINUE_CHAPTERS` | 读前章+大纲，AI 生成续写 | `engine/body-writer.ts` | 待补 |
-| `BATCH_CREATE` | 按模板批量建章文件 | 直接写文件即可 | 待补 |
+| `BATCH_CREATE` | 按模板批量建章文件 | `engine/batch-create-service.ts` | ✅ `batch_create_chapters` |
 | `REBUILD_CHAPTERS` | 重建章节结构 | 直接读写 | 待补 |
 | `WORLDVIEW` / `CHARACTER` / `FACTION` / `LOCATION` / `ITEM` | 调 AI 生成实体并落盘 | `engine/ai-worldview-generator.ts` / `ai-character-generator.ts` 等 | 待补 |
 | `ENTITY_GENERATE` | 统一生成实体 | `engine/ai-entity-generator.ts` | 待补 |

@@ -19,6 +19,11 @@ import { ReviewAgent } from '@/engine/review-agent';
 import { NOOP_NOTIFIER } from '@/shared/types';
 import { pjStepFile } from '@/shared/paths';
 import { CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
+import { STEP_KEYS } from '@/shared/step-keys';
+import { parseVolumePlan } from '@/shared/volume-plan';
+import { readMergedVolumeOutline } from '@/utils/helpers';
+import { ENGINE_NAMES } from '@/shared/engine-names';
+import { batchCreateChapters } from '@/engine/batch-create-service';
 import {
     normalizeContentFocus,
     normalizeContinuationMode,
@@ -65,6 +70,23 @@ import { ProjectIndexService } from '@/services/project-index-service';
 import { FileTxService } from '@/services/file-tx';
 import { hardDeleteVaultPath, trashVaultEntry } from '@/shared/file-removal';
 const log = createLogger('AgentPort');
+
+/**
+ * 建章时要写的步骤骨架清单。
+ *
+ * 与 `ui/batch-create-modal.ts::STEP_FILE_TYPES` 同源。这里是 Agent 侧的副本，
+ * 两边都改了才一致——后续应下沉到 shared 由双方共用一个常量（已记入 MODULE-MAP 待办）。
+ */
+const CHAPTER_SKELETONS: ReadonlyArray<{ type: string; templateKey: string }> = [
+    { type: CHAPTER_FILE_TYPES.infoPlan, templateKey: 'infoPlan' },
+    { type: CHAPTER_FILE_TYPES.plotDistill, templateKey: 'plotDistill' },
+    { type: CHAPTER_FILE_TYPES.outline, templateKey: 'outline' },
+    { type: CHAPTER_FILE_TYPES.emotionPlan, templateKey: 'emotionPlan' },
+    { type: CHAPTER_FILE_TYPES.sceneExpand, templateKey: 'sceneExpand' },
+    { type: CHAPTER_FILE_TYPES.characterSoul, templateKey: 'characterSoul' },
+    { type: CHAPTER_FILE_TYPES.qualityControl, templateKey: STEP_KEYS.QUALITY_CONTROL },
+    { type: CHAPTER_FILE_TYPES.analysisReport, templateKey: STEP_KEYS.ANALYSIS_REPORT },
+];
 
 /** 步骤操作目标：定位到具体章节 + 步骤结果目录 */
 interface StepTarget {
@@ -776,6 +798,32 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                 chaptersScanned: report.chapters.length,
                 topIssues,
             };
+        },
+        // 批量建章（写文件，幂等）：复用 engine/batch-create-service，
+        // 与 BatchCreateModal 同一实现；进度回调不传（Agent 场景静默）。
+        batchCreateChapters: async (project) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            // 全书规划从分卷大纲解析（与弹窗同一口径）
+            const planRaw = await readMergedVolumeOutline(app, target).catch(() => '');
+            if (!String(planRaw || '').trim()) {
+                return { ok: false, error: 'no-volume-plan' };
+            }
+            const parsed = parseVolumePlan(planRaw);
+            if (!parsed.volumes || parsed.volumes.length === 0) {
+                return { ok: false, error: 'no-volume-plan' };
+            }
+            const templateService = plugin.engineRegistry.get(ENGINE_NAMES.TEMPLATE_SERVICE);
+            const outcome = await batchCreateChapters(
+                {
+                    app,
+                    template: templateService,
+                    skeletons: CHAPTER_SKELETONS,
+                },
+                target,
+                parsed.volumes,
+            );
+            return { ok: true, ...outcome };
         },
         // 定向修订（改正文）：直接复用 plugin.autoReviseChapter，
         // 校验/守卫/轮次上限/质量记录全部沿用既有实现，不在此重写。

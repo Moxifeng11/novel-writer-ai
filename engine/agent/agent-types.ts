@@ -474,6 +474,22 @@ export interface GuideAgentPort {
         pendingHuman?: boolean;
         error?: string;
     }>;
+    /**
+     * 按全书规划批量创建章节骨架（幂等：已存在的文件跳过）。
+     *
+     * @param project - 项目路径
+     * @returns 结构化结果；项目无规划返回 null
+     */
+    batchCreateChapters?(project: string): Promise<{
+        ok: boolean;
+        volumes?: number;
+        totalChapters?: number;
+        createdChapters?: number;
+        createdFiles?: number;
+        failures?: string[];
+        invalidFiles?: string[];
+        error?: string;
+    }>;
     // ─── 长流程执行登记表（v4.21）───
     /** 最近的命令执行记录（新→旧），供 Agent 汇报「刚才那次跑得怎么样」 */
     getExecutionLedger?(limit?: number): AgentCommandRunRecord[];
