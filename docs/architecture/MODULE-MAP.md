@@ -314,8 +314,31 @@
 
 ```bash
 node scripts/audit-agent-reachability.mjs   # 重新采集 docs/generated/agent-reachability.json
+node scripts/check-agent-coverage.mjs       # 校验「待补」数量未上升（R-A6）
 ```
 
 改动命令注册、UI 执行器、Agent 工具后必须重跑并同步本文的表格数字。
-若新增门禁（例如「P0 缺口清单不得增长」），必须在 `docs/STANDARD.md` §三 登记，
-否则 `check:standard-map` 会拦下。
+
+### 8.1 Agent 覆盖门禁（R-A6）
+
+`check:agent-coverage` 已接入 preflight，规则：
+
+- 「待补」数量**只许下降不许上升**，基线在 `docs/generated/agent-coverage.baseline.json`；
+- 新增「只开界面」的命令必须二选一：
+  ① 补 agent 工具；② 在脚本的 `DESIGNED_INTERACTIVE` 里显式登记并写分类理由；
+- 已有等价工具的，登记在 `COVERED_BY_TOOL` 并写清对应工具名。
+
+**当前状态（2026-12-03 收口）**：107 条命令 = 19 条已有等价工具 + 65 条设计上保留交互
++ **30 条待补**。
+
+### 8.2 剩余 30 条待补的分类
+
+| 类别 | 代表命令 | 说明 |
+| --- | --- | --- |
+| 短篇/剧本专用 | `SHORT_RESEARCH` `SHORT_STORY_CORE` `SHORT_OUTLINE` `SCRIPT_*` | 与长篇流程同构，可复用同一套工具模式 |
+| 人物生成 | `CHARACTER` | 弹窗内有分段/补全/校验解析（约 100 行），需先抽解析层 |
+| 数据迁移/维护 | `MIGRATE_*` `COMPLETE_PROPERTIES` `GENERATE_BASES` `REBUILD_*` | 带「先预览再执行」两段式，需设计对应工具 |
+| 只读诊断 | `TAGS_ANALYSIS` `STYLE_DISTILLER` `TOMATO_RANK` `BATCH_DECONSTRUCT` | 应返回结构化结果而非开窗 |
+| 管理动作 | `RENAME_PROJECT` `BACKUP_META` `PROTECT_META` `PRUNE_SESSIONS` `SWITCH_PROVIDER` | 多为 admin 级，需确认后执行 |
+
+> 若新增门禁，必须在 `docs/STANDARD.md` §三 登记，否则 `check:standard-map` 会拦下。

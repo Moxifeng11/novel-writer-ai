@@ -14,6 +14,7 @@
 | `npm run build:release` | 本地发布构建（preflight:release） |
 | `npm run build:styles` | 拼接 styles-src → styles.css |
 | `npm run check-engines` | EngineRegistry 实例白名单/超限检查 |
+| `npm run check:agent-coverage` | — |
 | `npm run check:any` | — |
 | `npm run check:automation` | — |
 | `npm run check:bundle` | — |
@@ -134,9 +135,10 @@
 36. npm run check:standard-map
 37. npm run check:support-qr
 38. npm run check:workers-inline
-39. npm run build
-40. npm run check:bundle
-41. npm run check:release
+39. npm run check:agent-coverage
+40. npm run build
+41. npm run check:bundle
+42. npm run check:release
 ```
 
 ## 说明

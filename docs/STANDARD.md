@@ -138,6 +138,7 @@
 | R-P4 | 内联 worker 生成物必须与源码一致 | 门禁 `check:workers-inline` | 行为不一致 |
 | R-P5 | 内置模板资源与生成物一致 | 门禁 `check:templates` | 首装初始化失败 |
 | R-P6 | PromptManager 默认步骤模板必须与引擎 canonical 同源 | 门禁 `check:template-parity` | 用户编辑覆盖真模板（本仓实踩） |
+| R-A6 | 命令必须有 Agent 可达路径：新增「只开界面」的命令须补 agent 工具，或显式登记为「设计上保留交互」 | 门禁 `check:agent-coverage`（棘轮只降不升） | 功能只有人能点、Agent 用不了（2026-12-03 审计：71/107 命令只开界面） |
 
 ### W 提交与协作
 
@@ -246,6 +247,7 @@ L2 全部 + 以下：
 | `check:review-warn` | 审查 warn 棘轮 | 提交前 |
 | `check:secrets` | R-P3 密钥扫描 | 提交前 |
 | `check:workers-inline` | R-P4 worker 内联一致 | 提交前 |
+| `check:agent-coverage` | R-A6 命令的 Agent 可达性（只降不升） | 提交前 |
 | `check:templates` | R-P5 内置模板资源一致 | 提交前 |
 | `check:template-parity` | R-P6 步骤模板同源 | 提交前 |
 | `check:automation` | R-W6 协作台账 | 提交前 |
