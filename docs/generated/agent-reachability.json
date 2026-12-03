@@ -1,0 +1,965 @@
+{
+  "summary": {
+    "commands": 107,
+    "agentRunnable": 107,
+    "byExecutorKind": {
+      "open-modal": 55,
+      "open-view": 16,
+      "action": 36
+    },
+    "agentTools": 46,
+    "generatedAt": "2026-12-03T07:59:19.031Z"
+  },
+  "commands": [
+    {
+      "id": "CREATE_PROJECT",
+      "name": "新建项目",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "AGENT_GUIDE",
+      "name": "🤖 对话引导（新建/继续项目）",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "CREATE_SHORT",
+      "name": "新建短篇项目",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "CREATE_SCRIPT",
+      "name": "新建剧本项目",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "SHORT_RESEARCH",
+      "name": "短篇前期调研",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "SCRIPT_RESEARCH",
+      "name": "剧本前期调研",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "SHORT_STORY_CORE",
+      "name": "短篇故事核",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "SHORT_OUTLINE",
+      "name": "短篇分节大纲",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "SCRIPT_SCENE_BIBLE",
+      "name": "剧本场景圣经",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "SCRIPT_OUTLINE",
+      "name": "剧本分集大纲",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "SCRIPT_STORYBOARD",
+      "name": "剧本分镜表",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "IMPORT_EXAMPLE",
+      "name": "导入示例项目",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    },
+    {
+      "id": "MCP_MANAGER",
+      "name": "🔌 MCP 服务管理",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "RENAME_PROJECT",
+      "name": "重命名当前项目",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "PLAN_BOOK",
+      "name": "AI全书规划",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "VOLUME_INTRO",
+      "name": "全书简介",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "BATCH_CREATE",
+      "name": "批量建章",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "REBUILD_CHAPTERS",
+      "name": "重建章节",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "BACKUP_META",
+      "name": "备份元文件",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "PROTECT_META",
+      "name": "保护元文件",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "NARRATIVE_OVERVIEW",
+      "name": "叙事总览",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    },
+    {
+      "id": "BATCH_NOVELS",
+      "name": "📚 批量生成章节（正式流程）",
+      "group": "WritingAssistant",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "CONTINUE_CHAPTERS",
+      "name": "续写规划",
+      "group": "WritingAssistant",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "REVIEW_CHAPTER",
+      "name": "连贯性审查",
+      "group": "WritingAssistant",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "TARGETED_REVISION",
+      "name": "定向修订（当前章）",
+      "group": "WritingAssistant",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "QUALITY_DASHBOARD",
+      "name": "📊 质量仪表盘",
+      "group": "WritingAssistant",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "CHAPTER_SETTLEMENT",
+      "name": "章节结算",
+      "group": "WritingAssistant",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "EXPAND_TEXT",
+      "name": "📝 段落扩写",
+      "group": "WritingAssistant",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "OUTLINE_EXPAND",
+      "name": "✨ 智能大纲扩写",
+      "group": "WritingAssistant",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "REWRITE_SUGGESTION",
+      "name": "✨ AI 改写建议",
+      "group": "WritingAssistant",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "CROSS_VOLUME_STATE",
+      "name": "跨卷状态继承",
+      "group": "WritingAssistant",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "WORLDVIEW",
+      "name": "生成世界观",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "CHARACTER",
+      "name": "生成人物",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "FACTION",
+      "name": "生成势力",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "LOCATION",
+      "name": "生成地点",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "ITEM",
+      "name": "生成物品功法",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "ENTITY_MANAGER",
+      "name": "📚 实体管理",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "ENTITY_GENERATE",
+      "name": "✨ 统一生成实体",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "AI_BUILDER",
+      "name": "AI世界元素生成",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "ADD_FANFIC",
+      "name": "添加同人设定",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "EXTRACT_ELEMENTS",
+      "name": "AI 元素提取",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    },
+    {
+      "id": "CHARACTER_RECOGNITION",
+      "name": "👤 角色识别审核",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "POPULATE_SETTING_LIB",
+      "name": "从世界观生成设定库",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    },
+    {
+      "id": "TAGS_ANALYSIS",
+      "name": "作品标签分析",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "FINGERPRINT_LIBRARY",
+      "name": "🔍 打开写作指纹库",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "STYLE_DISTILLER",
+      "name": "文笔风格蒸馏",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "CONTEXT_INJECTOR",
+      "name": "上下文注入",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "OPEN_KNOWLEDGE_BASE",
+      "name": "📚 打开知识库管理界面",
+      "group": "KnowledgeBase",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "DIAGNOSE",
+      "name": "流程诊断",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "FACT_STORE",
+      "name": "知识库事实库",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "CONSISTENCY_AUDIT",
+      "name": "一致性审核",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "QUALITY_LOOP",
+      "name": "质量闭环",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "RECOVER_SETTLEMENT",
+      "name": "恢复中断结算",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "ADVANCED_MAINTENANCE",
+      "name": "高级维护",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "TOMATO_RANK",
+      "name": "番茄榜单分析",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "REFRESH_INFO_DEBT",
+      "name": "刷新信息债看板",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    },
+    {
+      "id": "SWITCH_PROVIDER",
+      "name": "快速切换 AI 提供商",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    },
+    {
+      "id": "IDEATION",
+      "name": "💡 脑洞构思工坊",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "OPENING_EXPLORE",
+      "name": "🧭 开书探讨（11 步）",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "GOLDEN_OPENING",
+      "name": "🌟 黄金开篇工坊",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "STEP_RESULT_VIEWER",
+      "name": "📋 步骤结果查看",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "STORY_LINKAGE_BOARD",
+      "name": "🔗 关联索引看板",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "APPLY_DISTILL_BACKFLOW",
+      "name": "🧬 应用蒸馏回流",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "RUN_DISTILL_BATCH",
+      "name": "🧬 批量蒸馏",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "VALIDATE_STORY_GRAPH",
+      "name": "🧭 校验故事一致性",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "BATCH_DECONSTRUCT",
+      "name": "📚 批量拆解",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "EXPORT_MANUSCRIPT",
+      "name": "📦 成稿导出",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "TEXT_PRECHECK",
+      "name": "🔎 文面体检（错别字/标点）",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "TTS_READ_CHAPTER",
+      "name": "🎧 听校：朗读当前章",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "TTS_READ_SELECTION",
+      "name": "🎧 听校：朗读选中文字",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "TTS_STOP",
+      "name": "🎧 听校：停止朗读",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "PRUNE_SESSIONS",
+      "name": "🧹 清理旧会话",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "PLANNING_CANVAS",
+      "name": "🗺 规划画布（事件节点）",
+      "group": "Views",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    },
+    {
+      "id": "MEMORY_GRAPH",
+      "name": "🕸 设定实体图（关系）",
+      "group": "Views",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    },
+    {
+      "id": "OPEN_HOME",
+      "name": "🏠 创作主页",
+      "group": "Views",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "JOB_CENTER",
+      "name": "🧵 任务中心",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "PROJECT_HEALTH",
+      "name": "🩺 项目体检",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "ASSET_REGISTRY",
+      "name": "🧩 资产总览",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "USAGE_LEDGER",
+      "name": "💰 AI 用量账本",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "BACKUP_CENTER",
+      "name": "🗂 版本与备份中心",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "FULL_WRITER",
+      "name": "📖 项目与章节（流程工作台）",
+      "group": "Views",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "WORLD_MAP",
+      "name": "🗺 世界地图（地点层级）",
+      "group": "Views",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "PENDING_BODIES",
+      "name": "⏳ 待确认正文",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "SCENE_CONFIRM",
+      "name": "🎬 逐场确认生成",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "CHAPTER_OUTLINE_TREE",
+      "name": "🌲 章节大纲树",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "STORY_STRUCTURE",
+      "name": "🧬 故事结构",
+      "group": "ProjectManagement",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "MEMORY_MANAGER",
+      "name": "🧠 风格/偏好记忆",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "CREATION_FLOW",
+      "name": "🧭 创作流程（当前项目）",
+      "group": "Views",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "MIGRATE_ENTITY_LINKS",
+      "name": "🔗 实体链接迁移（存量关系图谱化）",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "PROJECT_SIDE_PANEL",
+      "name": "🧭 项目速览面板（右侧栏）",
+      "group": "Views",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "GENERATE_BASES",
+      "name": "📊 生成/刷新项目看板（Bases）",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "MIGRATE_NAMESPACE_TAGS",
+      "name": "🏷️ 补齐分层标签（先预览）",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "MIGRATE_LEDGER_CARDS",
+      "name": "🧾 迁移台账与设定（预览）",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    },
+    {
+      "id": "CONTEXT_METRICS",
+      "name": "📊 上下文注入量体检",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    },
+    {
+      "id": "REBUILD_UNIT_OUTLINE",
+      "name": "🧾 重建单元派生大纲（短篇/剧本）",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    },
+    {
+      "id": "COMPLETE_PROPERTIES",
+      "name": "🧩 补齐笔记属性（先预览）",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "CO_WRITING",
+      "name": "✍️ 句级协同写作工作台",
+      "group": "Views",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "READER_PREVIEW",
+      "name": "📖 读者预览",
+      "group": "Views",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "VERSION_HISTORY",
+      "name": "📜 版本历史与回滚",
+      "group": "Version",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "SAVE_VERSION",
+      "name": "💾 保存当前版本",
+      "group": "Version",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    },
+    {
+      "id": "OPEN_ONBOARDING",
+      "name": "🚀 首启引导（3 分钟）",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "OPEN_SETTINGS",
+      "name": "⚙️ 打开插件设置",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-modal"
+    },
+    {
+      "id": "WRITING_STATS",
+      "name": "📊 写作统计（日/周/月）",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "open-view"
+    },
+    {
+      "id": "TOGGLE_PET",
+      "name": "🐾 显示/隐藏桌面宠物",
+      "group": "Tools",
+      "agentRunnable": true,
+      "executorKind": "action"
+    },
+    {
+      "id": "CLEAR_WORLDVIEW_CACHE",
+      "name": "清空世界观缓存",
+      "group": "Internal",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    },
+    {
+      "id": "WORLDVIEW_CACHE_STATS",
+      "name": "世界观缓存统计",
+      "group": "Internal",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    },
+    {
+      "id": "POPULATE_SETTING_LIB_INTERNAL",
+      "name": "生成设定库（内部）",
+      "group": "Internal",
+      "agentRunnable": true,
+      "executorKind": "action",
+      "via": "r.register"
+    }
+  ],
+  "agentTools": [
+    {
+      "name": "read_attachment",
+      "file": "attachment-tools.ts"
+    },
+    {
+      "name": "request_context",
+      "file": "context-tools.ts"
+    },
+    {
+      "name": "create_goal",
+      "file": "goal-tools.ts"
+    },
+    {
+      "name": "update_goal",
+      "file": "goal-tools.ts"
+    },
+    {
+      "name": "complete_goal",
+      "file": "goal-tools.ts"
+    },
+    {
+      "name": "read_goal",
+      "file": "goal-tools.ts"
+    },
+    {
+      "name": "update_memory",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "update_plan",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "list_projects",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "random_story_settings",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "create_long_project",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "create_short_project",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "create_script_project",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "open_wizard",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "open_flow",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "open_full_writer",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "open_story_settings",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "open_pre_research",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "open_co_writing",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "list_chapters",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "open_chapter",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "get_project_status",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "read_file",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "search_vault",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "write_file",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "delete_file",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "move_file",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "delete_project",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "get_execution_status",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "list_commands",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "run_command",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "list_write_steps",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "read_write_step",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "run_write_step",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "write_write_step",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "patch_file",
+      "file": "p2-tools.ts"
+    },
+    {
+      "name": "read_chapter",
+      "file": "p2-tools.ts"
+    },
+    {
+      "name": "write_chapter",
+      "file": "p2-tools.ts"
+    },
+    {
+      "name": "memory_search",
+      "file": "p2-tools.ts"
+    },
+    {
+      "name": "memory_patch",
+      "file": "p2-tools.ts"
+    },
+    {
+      "name": "open_view",
+      "file": "p2-tools.ts"
+    },
+    {
+      "name": "write_spec",
+      "file": "plan-spec-tools.ts"
+    },
+    {
+      "name": "write_plan",
+      "file": "plan-spec-tools.ts"
+    },
+    {
+      "name": "read_plan",
+      "file": "plan-spec-tools.ts"
+    },
+    {
+      "name": "list_skills",
+      "file": "skill-tools.ts"
+    },
+    {
+      "name": "use_skill",
+      "file": "skill-tools.ts"
+    }
+  ]
+}

@@ -1,0 +1,277 @@
+# 模块地图与 Agent 可达性矩阵
+
+> **状态**：活文档（随代码同步）
+> **生成依据**：`scripts/audit-agent-reachability.mjs` 机器采集 + 人工复核
+> **数据源**：`docs/generated/agent-reachability.json`（可重新生成，不手改）
+> **建立时间**：2026-12-03
+> **适用范围**：`novel-writer-ai`（v4.98.0 / HEAD 235b9c87 基线）
+
+本文回答三个问题：
+
+1. 这个插件由哪些模块组成，模块之间怎么依赖？
+2. 每个用户可见功能，Agent（对话工作台）能不能独立完成？
+3. 不能的地方，缺口在哪、属于什么性质？
+
+> **口径约定（用户 2026-12-03 拍板）**：目标口径 **A** ——
+> 所有**非交互型**功能都必须有 Agent 直调入口（工具或可调 service）；
+> 纯配置选择类（调色、图片选择、文件选择器）保留「打开界面让人选」。
+> 因此「只能开弹窗」不等于缺陷，只有「弹窗里的动作本质可以无头执行、却没有入口」才是缺陷。
+
+---
+
+## 一、分层架构（唯一可执行口径）
+
+分层边界由 `scripts/check-dependencies.mjs` 强制，下表与它同源：
+
+| 层 | 目录 | 允许依赖 | 文件数 |
+| --- | --- | ---: | ---: |
+| UI 层 | `ui/` | engine / services / domains / utils / shared / core | 323 |
+| Engine 层 | `engine/` | services / domains / utils / shared / core / repository | 369 |
+| Services 层 | `services/` | domains / shared / core | 70 |
+| Domains 领域层 | `domains/` | shared | 15 |
+| Shared 层 | `shared/` | shared | 305 |
+| Core 层 | `core/` | shared | 7 |
+| Utils 工具层 | `utils/` | shared | 1 |
+
+**关键约束**：`shared/` 只能依赖自己，`core/` 只能依赖 shared。
+这条约束是「为什么很多常量放在 shared」的原因——例如 `shared/engine-names.ts`
+若放进 `engine/engine-registry.ts`，会让 `core/command-registry` 反向依赖 engine 并成环。
+
+源码规模：**1075 个 TS 文件 / 约 130,529 行**（不含 tests）。
+
+---
+
+## 二、模块分组与职责
+
+### 2.1 Engine 子模块
+
+| 子模块 | 文件数 | 职责 | 主要入口 |
+| --- | ---: | --- | --- |
+| `engine/agent/harness/` | 12 | Agent 会话、工具注册表、MCP 客户端 | `harness-engine.ts` |
+| `engine/agent/` | 2 | Agent 类型与对话引擎 | `conversation-engine.ts` |
+| `engine/context/` | 11 | 上下文装配、故事总线、关联解析 | `story-context-service.ts` |
+| `engine/consistency/` | 18 | 断言模型、事实库、一致性校验 | `assertion-model.ts` |
+| `engine/quality/` | 9 | 质量评分、偏离检测、闸门快照 | `quality-gate.ts` |
+| `engine/settlement/` | 8 | 章节结算各步骤 | `settlement-engine.ts` |
+| `engine/style/` | 12 | 文风指纹、风格强度 | `style-intensity-engine.ts` |
+| `engine/repository/` | 9 | Markdown + Frontmatter 持久化 | `base-markdown-repository.ts` |
+| `engine/harness/` | 12 | 长文任务 harness 与工具 | `long-novel-tasks.ts` |
+| `engine/prompts/` | — | 提示词模板常量与注册 | `prompt-registry.ts` |
+| `engine/memory/` | 2 | 章节摘要与长期记忆 | `chapter-digest.ts` |
+| `engine/rag/` | 1 | 检索服务 | `retrieval-service.ts` |
+
+其余 `engine/*.ts` 为平铺模块（AI 引擎、正文写入、章节工具、上下文管理器等），
+按「一个职责一个文件」组织。
+
+### 2.2 UI 子模块
+
+| 子模块 | 职责 |
+| --- | --- |
+| `ui/views/` | 侧栏与主视图（知识库、指纹库、创作主页等） |
+| `ui/full-writer/` | 11 步流程工作台（拆分后的控制器群） |
+| `ui/co-writing/` + `ui/cowrite/` | 句级协同写作 |
+| `ui/agent-workbench/` | Agent 对话工作台 |
+| `ui/settings/` | 设置页各分区 |
+| `ui/{*-modal}.ts` | 87 个独立弹窗（功能载体） |
+
+### 2.3 引擎注册表（跨层契约）
+
+`shared/engine-names.ts` 定义 **44 个**引擎 key，由 `engine/engine-registry.ts` 统一注册。
+
+**实际使用情况（2026-12-03 实测，不是设计意图）**：
+- `engineRegistry.get(ENGINE_NAMES.X)` 共 **97 处**；
+- 直接 `new XxxEngine(...)` 共 **22 处**（排除 tests），集中在 `ui/agent-workbench-view.ts`、
+  `ui/monitor-panel-b.ts`、`ui/quality-dashboard-modal.ts` 等。
+
+即：主路径走注册表，但存在 22 处绕过。绕过本身不一定是缺陷（部分是无状态工具类），
+但**新增引擎应优先走注册表**；若要 new，必须确认它不是需要共享状态的单例
+（历史上出现过「两处各 new 一个，缓存互不可见」的问题）。
+
+---
+
+## 三、Agent 工具面（当前 46 个）
+
+由 `engine/agent/harness/*.ts` 注册。`kind` 字段取值（实测）：`read` 26 / `admin` 7 /
+`write-setting` 11 / `write-prose` 1，其余 1 个（`use_skill`）未声明 kind。
+
+| kind | 含义 | 数量 |
+| --- | --- | ---: |
+| `read` | 只读，不改数据 | 26 |
+| `admin` | 高成本/破坏性，执行前请求确认 | 7 |
+| `write-setting` | 写设置类数据（记忆/计划/目标/文件） | 11 |
+| `write-prose` | 写正文 | 1 |
+
+### 3.1 工具清单
+
+**项目与文件**：`list_projects` `random_story_settings` `create_long_project`
+`create_short_project` `create_script_project` `delete_project` `get_project_status`
+`read_file` `search_vault` `write_file` `patch_file` `delete_file` `move_file`
+
+**章节与写作**：`list_chapters` `read_chapter` `write_chapter` `open_chapter`
+`list_write_steps` `read_write_step` `run_write_step` `write_write_step`
+
+**命令通道**：`list_commands` `run_command`
+
+**界面跳转**：`open_wizard` `open_flow` `open_full_writer` `open_story_settings`
+`open_pre_research` `open_co_writing` `open_view`
+
+**记忆与目标**：`update_memory` `memory_search` `memory_patch` `update_plan`
+`create_goal` `update_goal` `complete_goal` `read_goal`
+
+**计划与规格**：`write_spec` `write_plan` `read_plan`
+
+**上下文与附件**：`request_context` `read_attachment`
+
+**技能与执行**：`list_skills` `use_skill` `get_execution_status`
+
+---
+
+## 四、命令可达性矩阵（107 条命令）
+
+### 4.1 总量
+
+| 指标 | 数量 | 说明 |
+| --- | ---: | --- |
+| `COMMANDS` 表登记 | 107 | id 唯一真相源 |
+| `run_command` 可达 | **107 / 107** | 全部在 `registerInternalCommands()` 中登记 |
+| UI 执行器 case 分支 | 92 | `ui/command-ui-executor.ts` |
+| 走 `r.register` 直连 | 15 | 无 case，注册表直接执行 |
+
+> **重要纠正（2026-12-03 审计）**：早期用正则粗查得出「85 条命令 Agent 不可执行」，
+> 那是错的——漏了 `registerInternalCommands` 里的 `uiCommandIds` 数组写法。
+> 实际上命令层 **100% 可达**，Agent 不会出现「列表能看到、执行必失败」。
+
+### 4.2 按动作类型分布
+
+| 执行器动作 | 数量 | 含义 |
+| --- | ---: | --- |
+| `open-modal` | 55 | 执行后打开一个弹窗，需人操作 |
+| `open-view` | 16 | 执行后打开一个视图/侧栏 |
+| `action` | 36 | 直接执行完（含 15 条 `r.register` 直连 + 21 条 case 内直接动作） |
+
+**这就是真实缺口所在**：55 + 16 = **71 条命令，Agent 执行后只是「把界面打开」**。
+
+### 4.3 按分组（实测）
+
+| 分组 | 命令数 | 只开界面 | 真执行 |
+| --- | ---: | ---: | ---: |
+| Tools | 45 | 24 | 21 |
+| ProjectManagement | 21 | 19 | 2 |
+| KnowledgeBase | 17 | 13 | 4 |
+| WritingAssistant | 10 | 7 | 3 |
+| Views | 9 | 7 | 2 |
+| Internal | 3 | 0 | 3 |
+| Version | 2 | 1 | 1 |
+
+**ProjectManagement 是缺口最集中的分组**（21 条里 19 条只开界面）。
+
+完整逐条明细见 `docs/generated/agent-reachability.json` 的 `commands` 数组。
+
+---
+
+## 五、Agent 可达性缺口分析（口径 A）
+
+### 5.1 判定标准
+
+一条「只开界面」的命令，是否算缺陷，按下面顺序判定：
+
+1. **本质是交互选择** → 不算缺陷（例：`model-picker-modal` 选模型、`mcp-file-picker-modal` 选文件）
+2. **本质是长流程执行，弹窗只是参数收集** → **是缺陷**，应有 agent 直调入口
+3. **本质是只读展示** → **是缺陷**（应改为工具返回结构化结果，而非开窗口）
+
+### 5.2 缺口分层（按修复价值排序）
+
+#### P0 — 长流程执行类（弹窗只收集参数，动作可无头执行）
+
+| 命令 | 弹窗内实际动作 | 可复用底层（已核实路径） |
+| --- | --- | --- |
+| `EXPORT_MANUSCRIPT` | 编译并导出 Markdown/TXT/HTML/EPUB/DOCX | `engine/export/manuscript-compiler.ts::compileManuscript` ✅ |
+| `CHAPTER_SETTLEMENT` | 跑结算各步骤写回 | `engine/settlement-engine.ts` + `engine/settlement/` ✅ |
+| `BATCH_NOVELS` | 批量逐章跑 7 步流程 | `ui/full-writer/batch-pipeline-runner.ts` ✅ |
+| `CONTINUE_CHAPTERS` | 读前章+大纲，AI 生成续写 | `engine/body-writer.ts` ✅ |
+| `BATCH_CREATE` | 按模板批量建章文件 | 直接写文件即可 |
+| `REBUILD_CHAPTERS` | 重建章节结构 | 直接读写 |
+| `WORLDVIEW` / `CHARACTER` / `FACTION` / `LOCATION` / `ITEM` | 调 AI 生成实体并落盘 | `engine/ai-worldview-generator.ts` / `ai-character-generator.ts` 等 ✅ |
+| `ENTITY_GENERATE` | 统一生成实体 | `engine/ai-entity-generator.ts` ✅ |
+| `PLAN_BOOK` | AI 全书规划 | `engine/ai-outline-generator.ts` ✅ |
+| `TARGETED_REVISION` | 定向修订 | `services/targeted-revision-service.ts` ✅ |
+| `REVIEW_CHAPTER` | 连贯性审查 | `engine/review-agent.ts` ✅ |
+| `QUALITY_LOOP` | 生成后校验+定向修订循环 | `services/post-generation-check-service.ts` ✅ |
+| `TEXT_PRECHECK` | 本地规则扫描错别字/标点 | `shared/manuscript-precheck.ts::checkManuscript` ✅ |
+| `PROJECT_HEALTH` | 只读检查项目异常 | 弹窗内实现，需抽函数 |
+| `RUN_DISTILL_BATCH` / `APPLY_DISTILL_BACKFLOW` | 批量蒸馏/回写 | `engine/distill-batch-service.ts` / `distill-apply-service.ts` ✅ |
+
+> 这一档的共同特征：**动作逻辑已存在且无 UI 依赖，缺的只是 Agent 入口**。
+
+#### P1 — 只读展示类（应返回结构化结果，不必开窗）
+
+`ASSET_REGISTRY` `USAGE_LEDGER` `JOB_CENTER` `BACKUP_CENTER` `WRITING_STATS`
+`STEP_RESULT_VIEWER` `DIAGNOSE` `FACT_STORE` `STORY_LINKAGE_BOARD` `VERSION_HISTORY`
+
+#### P2 — 交互选择类（口径 A 允许保留开窗）
+
+`OPEN_SETTINGS` `MODEL_PICKER` `MCP_MANAGER` `CONTEXT_INJECTOR` `ADD_FANFIC`
+`PROJECT_SIDE_PANEL` `OPEN_ONBOARDING` `OPEN_HOME` 等纯导航/选择入口。
+
+#### P3 — 需要人机协作的设计类
+
+`IDEATION` `OPENING_EXPLORE` `GOLDEN_OPENING` `AI_BUILDER` `CHARACTER_RECOGNITION`
+这类是「逐步问出来的」流程，保留交互、但应让 Agent 能驱动每一步（补充工具而非替换弹窗）。
+
+### 5.3 一项必须同时修的结构问题
+
+`P0` 档的 15+ 条命令，其逻辑目前多数写在 **Modal 的私有方法里**。
+直接给 Agent 加工具会导致「同一逻辑两份实现」——这是本仓反复出现过的缺陷模式
+（参见 2026-12-03「死变量」）。
+
+**正确做法**：先把逻辑从 Modal 提到 `services/` 或 `shared/`，Modal 与 Agent 工具
+共同调用同一入口，再补工具。否则修完就是新的分裂源。
+
+---
+
+## 六、本轮新功能（v4.98.0 后）的 agent 缺口
+
+2026-12-03 第二批新增的三个写作控件（续写衔接 / 内容侧重 / 节奏），
+目前**只能通过设置页修改**，Agent 无法设置。按口径 A 属于缺陷。
+
+**建议**：新增 `set_write_options` 工具，参数与设置字段同源：
+
+```
+set_write_options {
+  continuationMode?: 'bodyText' | 'outlineSummary'
+  contentFocus?: string[]   // battle/dialogue/psychology/environment/plot/romance/daily/suspense
+  pacing?: 'fast' | 'medium' | 'slow'
+}
+```
+
+语义边界必须与设置页一致（参考 `shared/write-generation-options.ts` 的注释）：
+侧重只加权重不增删大纲事件，节奏只调密度不改字数。
+
+---
+
+## 七、模块关系的三条硬约束（易被违反）
+
+1. **状态与格式判断只走唯一真源**
+   `shared/chapter-status.ts`、`shared/mode-content.ts`、`shared/thresholds.ts`。
+   历史缺陷：同一判定在 5 处各写一遍，改一处漏四处。
+
+2. **字数门禁只走 `bodyMinWordsForWrite`**
+   自由写作返回 `undefined`。禁止各处自算 `bodyMinWordsFromTarget`——有结构性测试拦截。
+
+3. **「已修复」必须确认落在活路径**
+   本仓多次出现「修在死代码上」+「赋值了但没人消费」。判定方法：
+   - 该函数是否有调用方（`grep` 到 call site）
+   - 该变量是否有模板/渲染消费方
+   - 是否有端到端断言（而不是只测纯函数输出）
+
+---
+
+## 八、如何更新本文
+
+```bash
+node scripts/audit-agent-reachability.mjs   # 重新采集 docs/generated/agent-reachability.json
+```
+
+改动命令注册、UI 执行器、Agent 工具后必须重跑并同步本文的表格数字。
+若新增门禁（例如「P0 缺口清单不得增长」），必须在 `docs/STANDARD.md` §三 登记，
+否则 `check:standard-map` 会拦下。

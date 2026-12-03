@@ -1,8 +1,9 @@
 # 小说工坊 AI 插件架构文档
 
 > **版本**: v4.98.0
-> **最后更新**: 2026-11-14
-> **状态**: 活跃可信 · 与代码同步（本轮以源码实测复核了子目录清单 / 引擎注册表 / 边界数字）
+> **最后更新**: 2026-12-03
+> **状态**: 活跃可信 · 与代码同步（本轮以源码实测复核了 harness 文件数并补 Agent 可达性指针；
+> 「命令 → Agent 可达性」矩阵见 [architecture/MODULE-MAP.md](architecture/MODULE-MAP.md)）
 > **唯一可执行分层口径**: `scripts/check-dependencies.mjs`（目标边界与差异见 [handbook/02-architecture.md](handbook/02-architecture.md)）
 
 本文档描述 Novel Writer AI Obsidian 插件的分层架构、依赖关系、数据流和关键设计决策，帮助开发者快速理解整体结构。
@@ -139,8 +140,11 @@ graph TD
 - `engine/quality/deviation-detector.ts` — 偏离检测引擎
 
 **两个「harness」目录的区分**（命名相近，勿混）：
-- `engine/agent/harness/`（16 文件）— **Agent 会话运行时**：对话引擎、工具循环、遥测、dsh 外部后端（词汇表里的「Harness」指这里）
+- `engine/agent/harness/`（28 文件，2026-12-03 实测）— **Agent 会话运行时**：对话引擎、工具循环、遥测、dsh 外部后端（词汇表里的「Harness」指这里）
 - `engine/harness/`（12 文件）— **单次调用 Runner 库**：规则引擎、长篇单调用任务（`step-runner`/`step-modal-controller` 消费 `long-novel-tasks`）、创意随机与前提服务（`ui/pre-research-modal` 消费）
+
+> Agent 工具面的逐条清单与「命令 → Agent 可达性」矩阵见
+> [architecture/MODULE-MAP.md](architecture/MODULE-MAP.md)（机器采集，含缺口分级）。
 
 ### 4. Repository Layer (`engine/repository/`)
 
