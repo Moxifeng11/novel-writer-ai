@@ -8,7 +8,13 @@
 import { App, Notice, TFile, TFolder } from 'obsidian';
 import { listObsidianCommands } from '@/shared/obsidian-internal-bridge';
 import NovelWriterPlugin from '@/main';
-import type { AgentChapterSummary, AgentCommandRunRecord, AgentContext, AgentFileReadResult, AgentProjectStatus, AgentVaultSearchHit, GuideAgentPort } from '@/engine/agent/agent-types';
+import type { AgentChapterSummary, AgentCommandRunRecord, AgentContext, AgentFileReadResult, AgentProjectStatus, AgentVaultSearchHit, AgentWriteOptions, GuideAgentPort } from '@/engine/agent/agent-types';
+import {
+    normalizeContentFocus,
+    normalizeContinuationMode,
+    normalizePacing,
+    normalizeWriteOptionsPatch,
+} from '@/shared/write-generation-options';
 import { extractLineWindow, sanitizeVaultPath, summarizeHitLine } from '@/shared/file-path-guard';
 import { withWriteLock } from '@/shared/write-lock';
 import { getExecutionLedger } from '@/services/execution-ledger';
@@ -240,9 +246,25 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
         return `${spillFolderFor(project || 'default')}/`;
     };
 
+    /**
+     * 读取当前写作生成选项（设置字段的只读投影）。
+     *
+     * 三个字段都要经规整函数过一遍：data.json 可能被手改成非法值，
+     * 直接透传会让 Agent 看到设置页看不到的值。
+     *
+     * @returns 规整后的选项
+     */
+    const readWriteOptions = (): AgentWriteOptions => {
+        const settings = plugin.settings;
+        return {
+            continuationMode: normalizeContinuationMode(settings.continuationMode),
+            contentFocus: normalizeContentFocus(settings.contentFocus),
+            pacing: normalizePacing(settings.writingPace) ?? null,
+        };
+    };
+
     /** 打开短篇/剧本的单元写作页签（异步落位，失败时提示） */
-    const openUnitTab = async (project: string, unitNumber: number): Promise<boolean> => {
-        try {
+    const openUnitTab = async (project: string, unitNumber: number): Promise<boolean> => {        try {
             await plugin.openFullWriterView();
             const leaf = app.workspace.getLeavesOfType('novel-writer-full-writer')[0];
             const view = leaf?.view;
@@ -676,6 +698,19 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                 log.warn('[AgentPort] 读取执行登记表失败:', e);
                 return [];
             }
+        },
+        // 写作生成选项（2026-12-03 第二批控件的 Agent 入口）。
+        // 读写都走 shared/write-generation-options 的规整函数——设置页与 Agent 同一口径，
+        // 避免两处各写一套校验（本仓反复出现的分裂模式）。
+        getWriteOptions: (): AgentWriteOptions => readWriteOptions(),
+        setWriteOptions: async (patch) => {
+            const { updates, rejected } = normalizeWriteOptionsPatch(patch);
+            const settings = plugin.settings;
+            if (updates.continuationMode !== undefined) settings.continuationMode = updates.continuationMode;
+            if (updates.contentFocus !== undefined) settings.contentFocus = updates.contentFocus;
+            if ('writingPace' in updates) settings.writingPace = updates.writingPace;
+            if (Object.keys(updates).length > 0) await plugin.saveSettings();
+            return { options: readWriteOptions(), rejected };
         },
         searchVault: async (query, options): Promise<AgentVaultSearchHit[]> => {
             const needle = String(query || '').trim().toLowerCase();

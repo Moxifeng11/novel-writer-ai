@@ -89,16 +89,16 @@
 
 ---
 
-## 三、Agent 工具面（当前 46 个）
+## 三、Agent 工具面（当前 48 个）
 
-由 `engine/agent/harness/*.ts` 注册。`kind` 字段取值（实测）：`read` 26 / `admin` 7 /
-`write-setting` 11 / `write-prose` 1，其余 1 个（`use_skill`）未声明 kind。
+由 `engine/agent/harness/*.ts` 注册。`kind` 字段取值（实测）：`read` 27 / `admin` 7 /
+`write-setting` 13 / `write-prose` 1，其余 1 个（`use_skill`）未声明 kind。
 
 | kind | 含义 | 数量 |
 | --- | --- | ---: |
-| `read` | 只读，不改数据 | 26 |
+| `read` | 只读，不改数据 | 27 |
 | `admin` | 高成本/破坏性，执行前请求确认 | 7 |
-| `write-setting` | 写设置类数据（记忆/计划/目标/文件） | 11 |
+| `write-setting` | 写设置类数据（记忆/计划/目标/文件/写作选项） | 13 |
 | `write-prose` | 写正文 | 1 |
 
 ### 3.1 工具清单
@@ -117,6 +117,8 @@
 
 **记忆与目标**：`update_memory` `memory_search` `memory_patch` `update_plan`
 `create_goal` `update_goal` `complete_goal` `read_goal`
+
+**写作生成选项**（2026-12-03 第二批）：`get_write_options` `set_write_options`
 
 **计划与规格**：`write_spec` `write_plan` `read_plan`
 
@@ -232,20 +234,21 @@
 ## 六、本轮新功能（v4.98.0 后）的 agent 缺口
 
 2026-12-03 第二批新增的三个写作控件（续写衔接 / 内容侧重 / 节奏），
-目前**只能通过设置页修改**，Agent 无法设置。按口径 A 属于缺陷。
+**已补齐 Agent 入口**（2026-12-03 第三批）：
 
-**建议**：新增 `set_write_options` 工具，参数与设置字段同源：
+| 工具 | kind | 说明 |
+| --- | --- | --- |
+| `get_write_options` | `read` | 读取当前三项，生成正文前先看一眼 |
+| `set_write_options` | `write-setting` | 部分更新；`pacing` 空串=清除，不传=不动 |
 
-```
-set_write_options {
-  continuationMode?: 'bodyText' | 'outlineSummary'
-  contentFocus?: string[]   // battle/dialogue/psychology/environment/plot/romance/daily/suspense
-  pacing?: 'fast' | 'medium' | 'slow'
-}
-```
+权限按 harness 既有分级（不新增一套）：`write-setting` 走 `writeApproval=ask` 的
+会话策略，用户设为 allow 时自动放行；没有升级为 `dangerous`，避免每条都弹确认。
+读写都调用 `shared/write-generation-options.ts::normalizeWriteOptionsPatch`，
+与设置页同一口径。
 
-语义边界必须与设置页一致（参考 `shared/write-generation-options.ts` 的注释）：
-侧重只加权重不增删大纲事件，节奏只调密度不改字数。
+> **权限分级说明（用户 2026-12-03 拍板）**：不要求每条工具都弹确认，沿用
+> `ActionKind` 四级 + `readOnlyMode` + `writeApproval` 的既有模型：
+> `read` 不确认；`write-setting`/`write-prose` 按会话策略；`admin`/`dangerous` 一律确认。
 
 ---
 

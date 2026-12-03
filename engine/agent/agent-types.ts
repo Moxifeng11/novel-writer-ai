@@ -389,9 +389,44 @@ export interface GuideAgentPort {
     writeWriteStep?(project: string, chapter: string, stepKey: string, content: string): Promise<{ ok: boolean; path?: string; error?: string }>;
     /** 彻底删除项目目录（含点文件）；调用方必须已确认 */
     deleteProject?(project: string): Promise<AgentProjectDeleteResult>;
+    // ─── 写作生成选项（2026-12-03 第二批控件的 Agent 入口）───
+    /**
+     * 读取当前写作生成选项（续写衔接 / 内容侧重 / 节奏）。
+     *
+     * @returns 当前生效值（只读投影）
+     */
+    getWriteOptions?(): AgentWriteOptions;
+    /**
+     * 更新写作生成选项（部分更新：只改传入的键）。
+     *
+     * 语义与设置页同源（`shared/write-generation-options.ts`）：
+     * 侧重只加权重不增删大纲事件，节奏只调密度不改字数。
+     *
+     * @param patch - 部分更新（pacing 传空串 = 清除）
+     * @returns 更新后的生效值与被拒绝的非法输入
+     */
+    setWriteOptions?(patch: {
+        continuationMode?: string;
+        contentFocus?: readonly string[];
+        pacing?: string;
+    }): Promise<{ options: AgentWriteOptions; rejected: Array<{ field: string; value: unknown; reason: string }> }>;
     // ─── 长流程执行登记表（v4.21）───
     /** 最近的命令执行记录（新→旧），供 Agent 汇报「刚才那次跑得怎么样」 */
     getExecutionLedger?(limit?: number): AgentCommandRunRecord[];
+}
+
+/**
+ * 写作生成选项的只读投影（Agent 工具读写用）。
+ *
+ * 与设置字段 `continuationMode` / `contentFocus` / `writingPace` 一一对应。
+ */
+export interface AgentWriteOptions {
+    /** 续写衔接模式 */
+    continuationMode: 'bodyText' | 'outlineSummary';
+    /** 内容侧重（多选，空数组 = 不干预） */
+    contentFocus: string[];
+    /** 节奏；null = 未指定（不注入） */
+    pacing: 'fast' | 'medium' | 'slow' | null;
 }
 
 /**

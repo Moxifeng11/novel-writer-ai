@@ -18,6 +18,7 @@ import {
     normalizeContentFocus,
     normalizeContinuationMode,
     normalizePacing,
+    normalizeWriteOptionsPatch,
     resolveContinuationSource,
 } from '@/shared/write-generation-options';
 
@@ -135,5 +136,62 @@ describe('组合输出', () => {
         expect(buildGenerationOptionsPrompt(undefined)).toBe('');
         expect(buildGenerationOptionsPrompt({ contentFocus: [] })).toBe('');
         expect(buildGenerationOptionsPrompt({ continuationMode: 'bodyText' })).toBe('');
+    });
+});
+
+describe('部分更新规整（设置页与 Agent 工具共用的唯一口径）', () => {
+    it('只处理出现的键：未传的键不出现在 updates 里', () => {
+        const { updates } = normalizeWriteOptionsPatch({ pacing: 'fast' });
+        expect(updates).toEqual({ writingPace: 'fast' });
+        expect('continuationMode' in updates).toBe(false);
+        expect('contentFocus' in updates).toBe(false);
+    });
+
+    it('pacing 空串 = 显式清除（键存在、值为 undefined）', () => {
+        const { updates } = normalizeWriteOptionsPatch({ pacing: '' });
+        expect('writingPace' in updates).toBe(true);
+        expect(updates.writingPace).toBeUndefined();
+    });
+
+    it('pacing 不传 = 键不存在（与清除区分）', () => {
+        const { updates } = normalizeWriteOptionsPatch({ continuationMode: 'bodyText' });
+        expect('writingPace' in updates).toBe(false);
+    });
+
+    it('非法 continuationMode 被拒，不写入', () => {
+        const { updates, rejected } = normalizeWriteOptionsPatch({ continuationMode: 'garbage' });
+        expect(updates.continuationMode).toBeUndefined();
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0].field).toBe('continuationMode');
+    });
+
+    it('contentFocus 混入非法项：合法项保留，非法项报进 rejected', () => {
+        const { updates, rejected } = normalizeWriteOptionsPatch({
+            contentFocus: ['battle', 'nope', 'daily'],
+        });
+        expect(updates.contentFocus).toEqual(['battle', 'daily']);
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0].value).toEqual(['nope']);
+    });
+
+    it('contentFocus 传空数组 = 清空（合法，不报 rejected）', () => {
+        const { updates, rejected } = normalizeWriteOptionsPatch({ contentFocus: [] });
+        expect(updates.contentFocus).toEqual([]);
+        expect(rejected).toHaveLength(0);
+    });
+
+    it('contentFocus 不是数组 → 被拒', () => {
+        const { rejected } = normalizeWriteOptionsPatch({ contentFocus: 'battle' as unknown as string[] });
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0].field).toBe('contentFocus');
+    });
+
+    it('全部合法时不产生 rejected', () => {
+        const { rejected } = normalizeWriteOptionsPatch({
+            continuationMode: 'outlineSummary',
+            contentFocus: ['plot'],
+            pacing: 'slow',
+        });
+        expect(rejected).toHaveLength(0);
     });
 });

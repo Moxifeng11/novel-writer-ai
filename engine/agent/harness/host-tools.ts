@@ -1122,9 +1122,90 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
         },
     });
 
+    // 写作生成选项（2026-12-03 第二批控件的 Agent 入口）。
+    // kind = write-setting：改的是设置，不是正文；按 harness 既有分级
+    // 由 writeApproval=ask 决定是否弹确认，不额外升级为 dangerous。
+    tools.push({
+        name: 'get_write_options',
+        kind: 'read',
+        description: '读取当前正文生成选项：续写衔接模式、内容侧重（多选）、节奏。生成正文前先看一眼，避免与用户预期不符。',
+        parameters: {},
+        required: [],
+        sideEffect: 'none',
+        execute: async () => {
+            if (!port.getWriteOptions) return { ok: false, content: '当前环境不支持读取写作选项' };
+            const options = port.getWriteOptions();
+            return { ok: true, content: formatWriteOptions(options), data: { ...options } };
+        },
+    });
+    tools.push({
+        name: 'set_write_options',
+        kind: 'write-setting',
+        description: '修改正文生成选项（部分更新，只改传入的键）。'
+            + 'continuationMode：bodyText=上一章实际结尾（默认，衔接最准）/ outlineSummary=上一章大纲摘要（省 token）；'
+            + 'contentFocus：多选，只加权重、不增删大纲事件；'
+            + 'pacing：fast/medium/slow，只调叙事密度、不改字数目标；pacing 传空串表示清除。'
+            + '改完再用 run_write_step 生成正文。',
+        parameters: {
+            continuationMode: { type: 'string', description: 'bodyText 或 outlineSummary', enum: ['bodyText', 'outlineSummary'] },
+            contentFocus: {
+                type: 'array',
+                description: '内容侧重（可多选）：battle/dialogue/psychology/environment/plot/romance/daily/suspense。传空数组=全部取消',
+            },
+            pacing: { type: 'string', description: '节奏：fast/medium/slow；空串=清除', enum: ['fast', 'medium', 'slow', ''] },
+        },
+        required: [],
+        sideEffect: 'write',
+        timeoutMs: 10_000,
+        execute: async (args) => {
+            if (!port.setWriteOptions) return { ok: false, content: '当前环境不支持修改写作选项' };
+            // 三个键都没传：明确报错，而不是静默成功（否则模型会以为设置生效了）
+            if (args.continuationMode === undefined && args.contentFocus === undefined && args.pacing === undefined) {
+                return { ok: false, content: '至少要传一个选项（continuationMode / contentFocus / pacing）' };
+            }
+            const patch: { continuationMode?: string; contentFocus?: readonly string[]; pacing?: string } = {};
+            if (args.continuationMode !== undefined) patch.continuationMode = String(args.continuationMode);
+            if (args.contentFocus !== undefined) {
+                if (!Array.isArray(args.contentFocus)) {
+                    return { ok: false, content: 'contentFocus 必须是数组（例如 ["battle","suspense"]）' };
+                }
+                patch.contentFocus = args.contentFocus.map(item => String(item));
+            }
+            if (args.pacing !== undefined) patch.pacing = String(args.pacing);
+            const result = await port.setWriteOptions(patch);
+            const rejectedText = result.rejected.length > 0
+                ? `\n\n以下输入被拒绝（未写入）：\n${result.rejected.map(r => `- ${r.field}: ${JSON.stringify(r.value)}（${r.reason}）`).join('\n')}`
+                : '';
+            return {
+                ok: result.rejected.length === 0,
+                content: `当前生效选项：\n${formatWriteOptions(result.options)}${rejectedText}`,
+                data: { ...result.options, rejected: result.rejected },
+            };
+        },
+    });
+
     // P2 新增工具（文件 patch / 章节 / 设定 / 统一打开视图）
     tools.push(...createP2Tools({ port }));
     return tools;
+}
+
+/**
+ * 把写作选项格式化成给模型看的短文本。
+ *
+ * @param options - 选项
+ * @returns 多行文本
+ */
+function formatWriteOptions(options: {
+    continuationMode: 'bodyText' | 'outlineSummary';
+    contentFocus: string[];
+    pacing: 'fast' | 'medium' | 'slow' | null;
+}): string {
+    const modeText = options.continuationMode === 'outlineSummary'
+        ? '大纲摘要模式（省 token，开头依据上一章大纲而非原文）'
+        : '正文模式（默认，直接接上一章实际结尾）';
+    const focusText = options.contentFocus.length > 0 ? options.contentFocus.join('、') : '（未指定，不干预）';
+    const pacingText = options.pacing ? options.pacing : '（未指定，不干预）';
+    return `- 续写衔接：${modeText}\n- 内容侧重：${focusText}\n- 节奏：${pacingText}`;
 }
 
 /**

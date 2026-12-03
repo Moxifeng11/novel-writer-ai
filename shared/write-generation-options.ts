@@ -305,3 +305,95 @@ export function normalizeContentFocus(raw: readonly string[] | undefined): Conte
 export function normalizePacing(raw: string | undefined): Pacing | undefined {
     return raw === 'fast' || raw === 'medium' || raw === 'slow' ? raw : undefined;
 }
+
+/** 三个控件在设置里对应的字段名（唯一真源，设置页与 Agent 工具共用） */
+export const WRITE_OPTION_SETTING_KEYS = {
+    continuationMode: 'continuationMode',
+    contentFocus: 'contentFocus',
+    pacing: 'writingPace',
+} as const;
+
+/** 一次部分更新请求（Agent 工具 / 批量设置入口共用） */
+export interface WriteOptionsPatch {
+    continuationMode?: string;
+    contentFocus?: readonly string[];
+    /** 传空串表示「清除节奏」，与「未传」区分 */
+    pacing?: string;
+}
+
+/** 规整结果 */
+export interface WriteOptionsNormalized {
+    /** 要写入设置的字段（只含请求里出现的键） */
+    updates: {
+        continuationMode?: ContinuationMode;
+        contentFocus?: ContentFocus[];
+        writingPace?: Pacing | undefined;
+    };
+    /** 被拒绝的输入（非法值），用于回报给调用方 */
+    rejected: Array<{ field: string; value: unknown; reason: string }>;
+}
+
+/**
+ * 把「部分更新请求」规整成可直接写入设置的字段。
+ *
+ * 语义（与设置页保持一致，Agent 与 UI 共用同一口径）：
+ * - 只处理请求里出现的键，未出现的键不动（支持部分更新）；
+ * - `pacing` 传空串 = 显式清除（设为 undefined），不传 = 不改；
+ * - 非法值不抛错、不写入，记进 `rejected` 回报——设置来自 data.json 可能被手改，
+ *   让一个错值静默失效比报错更难排查。
+ *
+ * @param patch - 部分更新请求
+ * @returns 规整后的更新与拒绝项
+ * @example
+ * ```ts
+ * normalizeWriteOptionsPatch({ pacing: '' });
+ * // { updates: { writingPace: undefined }, rejected: [] }
+ * ```
+ */
+export function normalizeWriteOptionsPatch(patch: WriteOptionsPatch): WriteOptionsNormalized {
+    const updates: WriteOptionsNormalized['updates'] = {};
+    const rejected: WriteOptionsNormalized['rejected'] = [];
+
+    if (patch.continuationMode !== undefined) {
+        const raw = String(patch.continuationMode);
+        if (raw === 'bodyText' || raw === 'outlineSummary') {
+            updates.continuationMode = raw;
+        } else {
+            rejected.push({ field: 'continuationMode', value: raw, reason: '只能是 bodyText / outlineSummary' });
+        }
+    }
+
+    if (patch.contentFocus !== undefined) {
+        const raw = patch.contentFocus;
+        if (!Array.isArray(raw)) {
+            rejected.push({ field: 'contentFocus', value: raw, reason: '必须是字符串数组' });
+        } else {
+            const before = raw.length;
+            const normalized = normalizeContentFocus(raw);
+            // 有值被过滤掉时回报具体哪些非法，避免「传了 3 个只生效 1 个」无人知晓
+            if (normalized.length < before) {
+                const valid = new Set(CONTENT_FOCUS_OPTIONS.map(option => option.id));
+                const bad = raw.filter(id => !valid.has(String(id) as ContentFocus));
+                rejected.push({
+                    field: 'contentFocus',
+                    value: bad,
+                    reason: `未知侧重项，可用：${CONTENT_FOCUS_OPTIONS.map(option => option.id).join('/')}`,
+                });
+            }
+            updates.contentFocus = normalized;
+        }
+    }
+
+    if (patch.pacing !== undefined) {
+        const raw = String(patch.pacing);
+        if (raw === '') {
+            updates.writingPace = undefined;
+        } else {
+            const pacing = normalizePacing(raw);
+            if (pacing) updates.writingPace = pacing;
+            else rejected.push({ field: 'pacing', value: raw, reason: '只能是 fast / medium / slow，或空串清除' });
+        }
+    }
+
+    return { updates, rejected };
+}

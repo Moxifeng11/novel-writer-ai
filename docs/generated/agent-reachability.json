@@ -7,8 +7,8 @@
       "open-view": 16,
       "action": 36
     },
-    "agentTools": 46,
-    "generatedAt": "2026-12-03T07:59:19.031Z"
+    "agentTools": 48,
+    "generatedAt": "2026-12-03T12:46:59.571Z"
   },
   "commands": [
     {
@@ -915,6 +915,14 @@
     },
     {
       "name": "write_write_step",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "get_write_options",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "set_write_options",
       "file": "host-tools.ts"
     },
     {
