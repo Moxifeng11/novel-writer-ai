@@ -7,8 +7,8 @@
       "open-view": 16,
       "action": 36
     },
-    "agentTools": 55,
-    "generatedAt": "2026-12-03T16:26:42.556Z"
+    "agentTools": 58,
+    "generatedAt": "2026-12-03T16:32:10.471Z"
   },
   "commands": [
     {
@@ -951,6 +951,18 @@
     },
     {
       "name": "settle_chapter",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "scan_distill",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "run_distill_batch",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "check_chapter",
       "file": "host-tools.ts"
     },
     {

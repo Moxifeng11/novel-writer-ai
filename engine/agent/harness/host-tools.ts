@@ -1532,6 +1532,126 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
         },
     });
 
+    // 蒸馏（2026-12-03 口径 A：写数据类，幂等可重跑）
+    tools.push({
+        name: 'scan_distill',
+        kind: 'read',
+        description: '扫描项目的蒸馏候选：列出缺失/过时/已完成的章节摘要。'
+            + '蒸馏 = 从正文提取章尾悬念/章首承接/事件流等结构化记忆，写进剧情记忆供后续章节使用。'
+            + '先扫描确认有多少待处理，再决定是否 run_distill_batch。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+        },
+        required: [],
+        sideEffect: 'none',
+        timeoutMs: 60_000,
+        execute: async (args) => {
+            if (!port.scanDistill) return { ok: false, content: '当前环境不支持蒸馏扫描' };
+            const project = String(args.project || '').trim();
+            const summary = await port.scanDistill(project);
+            if (!summary) {
+                return { ok: false, content: `未找到项目${project ? `「${project}」` : ''}；请用 list_projects 确认完整路径` };
+            }
+            if (summary.pending === 0) {
+                return {
+                    ok: true,
+                    content: `蒸馏状态：共 ${summary.total} 章，已全部完成（${summary.done}），无需处理。`,
+                    data: { ...summary },
+                };
+            }
+            return {
+                ok: true,
+                content: `蒸馏状态：共 ${summary.total} 章，待处理 ${summary.pending} 章`
+                    + `（缺失 ${summary.missing} / 过时 ${summary.stale} / 失败 ${summary.failed}），已完成 ${summary.done}。`
+                    + '\n可用 run_distill_batch 批量处理（只跑待处理章节，已完成的跳过）。',
+                data: { ...summary },
+            };
+        },
+    });
+    tools.push({
+        name: 'run_distill_batch',
+        kind: 'write-setting',
+        description: '批量蒸馏待处理章节（缺失/过时/失败）。每章调一次 AI 提取结构化记忆并落盘，'
+            + '已完成的章节自动跳过（幂等可重跑）。不修改正文。'
+            + '章节多时耗时与 token 消耗较大，建议先用 scan_distill 看数量再决定。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+        },
+        required: [],
+        sideEffect: 'write',
+        timeoutMs: 600_000,
+        execute: async (args) => {
+            if (!port.runDistillBatch) return { ok: false, content: '当前环境不支持批量蒸馏' };
+            const project = String(args.project || '').trim();
+            const result = await port.runDistillBatch(project);
+            if (!result.ok) {
+                if (result.error === 'project-not-found') {
+                    return { ok: false, content: `未找到项目${project ? `「${project}」` : ''}；请用 list_projects 确认完整路径` };
+                }
+                return { ok: false, content: `蒸馏失败：${result.error || '未知原因'}` };
+            }
+            if ((result.pending ?? 0) === 0) {
+                return { ok: true, content: '没有待蒸馏的章节（全部已完成）。', data: { ...result } };
+            }
+            const errorText = (result.errors ?? []).length > 0
+                ? `\n失败详情：\n${result.errors!.slice(0, 10).map(item => `- ${item}`).join('\n')}`
+                : '';
+            const wb = result.writebackApplied ? '\n已按 writeback 模式回写权威数据。' : '';
+            return {
+                ok: (result.failed ?? 0) === 0 && !result.cancelled,
+                content: `批量蒸馏完成：处理 ${result.pending} 章，成功 ${result.saved}，失败 ${result.failed}。`
+                    + (result.cancelled ? '（已取消）' : '') + wb + errorText,
+                data: { ...result },
+            };
+        },
+    });
+
+    // 生成后校验（2026-12-03 口径 A：质量闭环的只读入口）
+    tools.push({
+        name: 'check_chapter',
+        kind: 'read',
+        description: '跑单章的生成后校验（B1 四项检查：人物/时间线/伏笔/逻辑一致性），'
+            + '返回是否通过、各严重度计数与前 20 条问题。只读不改正文。'
+            + '未通过时可用 revise_chapter 只改问题处。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            chapter: { type: 'string', description: '章节名（如「第1章」）', required: true },
+        },
+        required: ['chapter'],
+        sideEffect: 'none',
+        timeoutMs: 120_000,
+        execute: async (args) => {
+            if (!port.checkChapter) return { ok: false, content: '当前环境不支持生成后校验' };
+            const project = String(args.project || '').trim();
+            const chapter = String(args.chapter || '').trim();
+            const result = await port.checkChapter(project, chapter);
+            if (!result.ok) {
+                if (result.error === 'project-not-found') {
+                    return { ok: false, content: `未找到项目${project ? `「${project}」` : ''}；请用 list_projects 确认完整路径` };
+                }
+                if (result.error === 'missing-chapter') return { ok: false, content: '缺少 chapter 参数' };
+                return { ok: false, content: `校验失败：${result.error || '未知原因'}` };
+            }
+            const counts = result.counts ?? {};
+            const countText = Object.entries(counts)
+                .filter(([, n]) => n > 0)
+                .map(([level, n]) => `${level} ${n}`)
+                .join(' / ') || '无问题';
+            if (result.passed) {
+                return { ok: true, content: `校验通过：《${chapter}》（${countText}）。`, data: { ...result } };
+            }
+            const issueLines = (result.issues ?? [])
+                .map(issue => `- [${issue.severity}] ${issue.kind}：${issue.message}${issue.suggestion ? `（建议：${issue.suggestion}）` : ''}`)
+                .join('\n');
+            return {
+                ok: true,
+                content: `校验未通过：《${chapter}》（${countText}）。\n前 ${(result.issues ?? []).length} 条问题：\n${issueLines}\n\n`
+                    + '可用 revise_chapter 只改这些问题（有守卫保护原稿）。',
+                data: { ...result },
+            };
+        },
+    });
+
     // P2 新增工具（文件 patch / 章节 / 设定 / 统一打开视图）
     tools.push(...createP2Tools({ port }));
     return tools;

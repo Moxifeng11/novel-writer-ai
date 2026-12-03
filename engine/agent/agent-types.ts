@@ -515,6 +515,52 @@ export interface GuideAgentPort {
         artifactWarning?: string;
         error?: string;
     }>;
+    /**
+     * 扫描项目的蒸馏候选（缺失/过时/失败）。
+     *
+     * @param project - 项目路径
+     * @returns 摘要与待处理数量；项目无效返回 null
+     */
+    scanDistill?(project: string): Promise<{
+        total: number;
+        missing: number;
+        stale: number;
+        failed: number;
+        done: number;
+        pending: number;
+    } | null>;
+    /**
+     * 执行批量蒸馏（只处理缺失/过时/失败的章节，已完成的跳过）。
+     *
+     * @param project - 项目路径
+     * @returns 结构化结果
+     */
+    runDistillBatch?(project: string): Promise<{
+        ok: boolean;
+        pending?: number;
+        saved?: number;
+        failed?: number;
+        cancelled?: boolean;
+        errors?: string[];
+        writebackApplied?: boolean;
+        error?: string;
+    }>;
+    /**
+     * 跑生成后校验（B1 四项检查），返回结构化报告。
+     *
+     * 只读，不改正文；`revise_chapter` 会消费同一套报告。
+     *
+     * @param project - 项目路径
+     * @param chapter - 章节名
+     * @returns 校验结果
+     */
+    checkChapter?(project: string, chapter: string): Promise<{
+        ok: boolean;
+        passed?: boolean;
+        counts?: Record<string, number>;
+        issues?: Array<{ kind: string; severity: string; message: string; suggestion?: string }>;
+        error?: string;
+    }>;
     // ─── 长流程执行登记表（v4.21）───
     /** 最近的命令执行记录（新→旧），供 Agent 汇报「刚才那次跑得怎么样」 */
     getExecutionLedger?(limit?: number): AgentCommandRunRecord[];

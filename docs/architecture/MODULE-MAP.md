@@ -89,16 +89,16 @@
 
 ---
 
-## 三、Agent 工具面（当前 55 个）
+## 三、Agent 工具面（当前 58 个）
 
-由 `engine/agent/harness/*.ts` 注册。`kind` 字段取值（实测）：`read` 31 / `admin` 7 /
-`write-setting` 14 / `write-prose` 3，其余 1 个（`use_skill`）未声明 kind。
+由 `engine/agent/harness/*.ts` 注册。`kind` 字段取值（实测）：`read` 33 / `admin` 7 /
+`write-setting` 15 / `write-prose` 3，其余 1 个（`use_skill`）未声明 kind。
 
 | kind | 含义 | 数量 |
 | --- | --- | ---: |
-| `read` | 只读，不改数据 | 31 |
+| `read` | 只读，不改数据 | 33 |
 | `admin` | 高成本/破坏性，执行前请求确认 | 7 |
-| `write-setting` | 写设置类数据（记忆/计划/目标/文件/写作选项/章节骨架） | 14 |
+| `write-setting` | 写设置/记忆/骨架类数据 | 15 |
 | `write-prose` | 写正文 | 3 |
 
 ### 3.1 工具清单
@@ -128,8 +128,10 @@
 
 **建章与批量**（2026-12-03 口径 A 第四批）：`batch_create_chapters`（write-setting）
 
-**结算**（2026-12-03 口径 A 第五批）：`settle_chapter`（write-prose + dangerous，
-需用户确认）
+**结算**（2026-12-03 口径 A 第五批）：`settle_chapter`（write-prose + dangerous）
+
+**校验与蒸馏**（2026-12-03 口径 A 第六批）：`check_chapter`（read）
+`scan_distill`（read）`run_distill_batch`（write-setting）
 
 **计划与规格**：`write_spec` `write_plan` `read_plan`
 
@@ -196,7 +198,7 @@
 
 #### P0 — 长流程执行类（弹窗只收集参数，动作可无头执行）
 
-**进度：7 / 16 已补 Agent 入口**（标 ✅ 的为已交付）
+**进度：10 / 16 已补 Agent 入口**（标 ✅ 的为已交付）
 
 | 命令 | 弹窗内实际动作 | 可复用底层（已核实路径） | 状态 |
 | --- | --- | --- | --- |
@@ -213,8 +215,10 @@
 | `PLAN_BOOK` | AI 全书规划 | `engine/ai-outline-generator.ts` | 设计上保留交互（见下） |
 | `TARGETED_REVISION` | 定向修订 | `services/targeted-revision-service.ts` + `plugin.autoReviseChapter` | ✅ `revise_chapter` |
 | `REVIEW_CHAPTER` | 连贯性审查 | `engine/review-agent.ts` | ✅ `review_chapter` |
-| `QUALITY_LOOP` | 生成后校验+定向修订循环 | `services/post-generation-check-service.ts` | 待补 |
-| `RUN_DISTILL_BATCH` / `APPLY_DISTILL_BACKFLOW` | 批量蒸馏/回写 | `engine/distill-batch-service.ts` / `distill-apply-service.ts` | 待补 |
+| `QUALITY_LOOP` | 生成后校验+定向修订循环 | `services/post-generation-check-service.ts` | ✅ `check_chapter` + `revise_chapter` |
+| `RUN_DISTILL_BATCH` | 批量蒸馏 | `engine/distill-run-service.ts`（新抽）+ `distill-batch-service.ts` | ✅ `run_distill_batch` + `scan_distill` |
+| `APPLY_DISTILL_BACKFLOW` | 蒸馏回写 | `engine/distill-apply-service.ts` | 依赖「当前活动文件」，设计上保留交互 |
+| `RUN_DISTILL_BATCH` / `APPLY_DISTILL_BACKFLOW` | 批量蒸馏/回写 | 见上方两行 | ✅ / 保留交互 |
 
 > 这一档的共同特征：**动作逻辑已存在且无 UI 依赖，缺的只是 Agent 入口**。
 

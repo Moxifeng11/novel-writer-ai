@@ -25,6 +25,7 @@ import { readMergedVolumeOutline } from '@/utils/helpers';
 import { ENGINE_NAMES } from '@/shared/engine-names';
 import { batchCreateChapters } from '@/engine/batch-create-service';
 import { settleChapter as runSettlement } from '@/engine/settlement-service';
+import { scanDistill, runDistill } from '@/engine/distill-run-service';
 import {
     normalizeContentFocus,
     normalizeContinuationMode,
@@ -831,6 +832,47 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                 parsed.volumes,
             );
             return { ok: true, ...outcome };
+        },
+        // 生成后校验（只读）：复用 plugin.runPostGenerationCheck，与 QualityLoopModal::runCheck 同一入口。
+        checkChapter: async (project, chapter) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            const chapterName = String(chapter || '').trim();
+            if (!chapterName) return { ok: false, error: 'missing-chapter' };
+            try {
+                const report = await plugin.runPostGenerationCheck(target, chapterName);
+                return {
+                    ok: true,
+                    passed: report.passed,
+                    counts: { ...report.counts },
+                    // 只回前 20 条，避免长报告把上下文撑爆
+                    issues: report.items.slice(0, 20).map(item => ({
+                        kind: item.kind,
+                        severity: item.severity,
+                        message: item.message,
+                        suggestion: item.suggestion,
+                    })),
+                };
+            } catch (error) {
+                return { ok: false, error: error instanceof Error ? error.message : String(error) };
+            }
+        },
+        // 蒸馏（写数据，幂等）：复用 engine/distill-run-service，与 RUN_DISTILL_BATCH 命令同源。
+        scanDistill: async (project) => {
+            const target = resolveProjectArg(project);
+            if (!target) return null;
+            const { summary, pending } = await scanDistill({ app, plugin }, target);
+            return { ...summary, pending: pending.length };
+        },
+        runDistillBatch: async (project) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            const { pending } = await scanDistill({ app, plugin }, target);
+            if (pending.length === 0) {
+                return { ok: true, pending: 0, saved: 0, failed: 0, cancelled: false, errors: [] };
+            }
+            const outcome = await runDistill({ app, plugin }, target, pending);
+            return { ...outcome };
         },
         // 章节结算（写数据）：复用 engine/settlement-service，与 ChapterSettlementModal 同源。
         // 需确认的分支（已结算重跑 / 无报告转轻结算）按调用方选项决定；
