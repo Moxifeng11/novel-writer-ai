@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 378 | 154477 | 2032 | 1570 | 77% |
 | `services/` | 71 | 20631 | 305 | 210 | 69% |
-| `shared/` | 305 | 61880 | 2613 | 1980 | 76% |
+| `shared/` | 305 | 61893 | 2615 | 1981 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120358 | 1233 | 973 | 79% |
+| `ui/` | 323 | 120410 | 1233 | 973 | 79% |
 
 ## 文件清单
 
@@ -519,7 +519,7 @@
 | `shared/chapter-ref.ts` | 215 | 7 | 5 |
 | `shared/chapter-run.ts` | 2 | 1 | 0 |
 | `shared/chapter-status.ts` | 185 | 12 | 10 |
-| `shared/chapter-table.ts` | 115 | 7 | 7 |
+| `shared/chapter-table.ts` | 128 | 9 | 8 |
 | `shared/chapter-target.ts` | 123 | 5 | 5 |
 | `shared/chapter-version-port.ts` | 23 | 1 | 1 |
 | `shared/character-rules.ts` | 180 | 10 | 6 |
@@ -1011,7 +1011,7 @@
 | `ui/quality-loop-modal.ts` | 431 | 1 | 1 |
 | `ui/reader-interaction-modal.ts` | 170 | 1 | 0 |
 | `ui/reader-preview-view.ts` | 277 | 2 | 0 |
-| `ui/rebuild-chapters-modal.ts` | 386 | 1 | 1 |
+| `ui/rebuild-chapters-modal.ts` | 438 | 1 | 1 |
 | `ui/refill-modal.ts` | 668 | 1 | 1 |
 | `ui/rename-project-modal.ts` | 109 | 1 | 1 |
 | `ui/rendering/context-panel.ts` | 823 | 1 | 1 |

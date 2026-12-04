@@ -11,6 +11,7 @@ import { getChapterFileName, CHAPTER_FILE_TYPES, normalizeChapterFiles, getChapt
 import { readMergedVolumeOutline } from '@/utils/helpers';
 import { collectVolumeDirs, pjBodyDir, pjBodyFile, pjStepDir, pjForeshadowDB, pjTimelineBoard } from '@/shared/paths';
 import { parseVolumeNumberFromText } from '@/shared/mode-content';
+import { isTableSeparatorLine, OUTLINE_CONFLICT_PREFIX, parseChapterNumberCell, splitTableCells, VOLUME_OUTLINE_CONFLICT_HEADER } from '@/shared/chapter-table';
 import { isWrittenOrSettledStatus, readFrontmatterStatus } from '@/shared/chapter-status';
 import { createLogger } from '@/shared/logger';
 import { showSuccessNotice, showWarningNotice, showErrorNotice } from './components/notice-helpers';
@@ -160,9 +161,11 @@ export class RebuildChaptersModal extends Modal {
             const current = await this.app.vault.read(file);
             const next = current.split('\n').filter(line => {
                 if (!line.match(/^\|.*\|/)) return true;
-                const cols = line.split('|').map(s => s.trim());
+                // 表格行解析走唯一真源：裸 split('|') 保留两侧空串，列下标整体偏移 1，
+                // 会把 8 列伏笔表的「埋设章节」读成「重要程度」（AR7）。
+                const cols = splitTableCells(line);
                 if (cols.length < 2) return true;
-                if (cols[0] === '#' || cols[0].includes('---')) return true;
+                if (isTableSeparatorLine(line) || cols[0] === '#') return true;
                 return !shouldRemove(cols);
             }).join('\n');
             if (next !== current) await this.app.vault.modify(file, next);
@@ -319,7 +322,7 @@ export class RebuildChaptersModal extends Modal {
                 if (!outlineExists) {
                     let outlineContent = await templateService.getOutlineTemplate(vars);
                     if (row?.conflict) {
-                        outlineContent = outlineContent.replace('> 钩子内容：', `> 核心冲突：${row.conflict}\n\n> 钩子内容：`);
+                        outlineContent = this.injectConflictIntoOutline(outlineContent, row.conflict);
                     }
                     const outlinePath = `${stepDir}/${getChapterFileName(chapName, CHAPTER_FILE_TYPES.outline)}`;
                     const existingOutline = this.app.vault.getAbstractFileByPath(outlinePath);
@@ -349,31 +352,80 @@ export class RebuildChaptersModal extends Modal {
         this.close();
     }
 
+    /**
+     * 把分卷大纲里的本章核心冲突注入章节大纲。
+     *
+     * 旧实现直接 `replace('> 钩子内容：', ...)`，但现行「章节大纲模板」写的是
+     * `- 钩子内容：`，替换恒为空操作，新版项目重建出来的大纲一直丢核心冲突（AR7）。
+     * 这里兼容三种模板：列表式钩子（现行）/ 引用式钩子（旧版）/ 都没有时插到一级标题后。
+     *
+     * @param outlineContent - 章节大纲模板文本
+     * @param conflict - 分卷大纲给出的本章核心冲突
+     * @returns 注入核心冲突后的大纲文本
+     */
+    private injectConflictIntoOutline(outlineContent: string, conflict: string): string {
+        const block = `${OUTLINE_CONFLICT_PREFIX}${conflict}`;
+        // 用函数式替换：conflict 来自分卷大纲单元格，可能含 $& / $1 等
+        // 替换字符串特殊序列，直接拼进 replacement 会被 String.replace 展开（AR7）。
+        if (outlineContent.includes('- 钩子内容：')) {
+            return outlineContent.replace('- 钩子内容：', () => `${block}\n\n- 钩子内容：`);
+        }
+        if (outlineContent.includes('> 钩子内容：')) {
+            return outlineContent.replace('> 钩子内容：', () => `${block}\n\n> 钩子内容：`);
+        }
+        return outlineContent.replace(/^(# .+)$/m, (heading) => `${heading}\n\n${block}`);
+    }
+    /**
+     * 解析分卷大纲里目标卷的章节表（章号 + 核心冲突）。
+     *
+     * 新版模板表头是 `| # | 章节 | 核心冲突 | 一句话概要 | 字数预估 |`，旧版是
+     * `| 章号 | 核心冲突 |`；旧实现只认旧版表头，新版项目重建时读不到核心冲突。
+     * 这里按表头名定位列，卷内其它数字表格（爽点节奏等）不会被误认成章节表。
+     *
+     * @param plan - 合并后的分卷大纲文本
+     * @param volName - 目标卷名（如「第1卷」）
+     * @returns 章节行（章节表不存在时返回 null）
+     */
     private parseChapRows(plan: string, volName: string): { num: number; name: string; conflict: string }[] | null {
-        const vs = plan.match(new RegExp(`### ${volName}[\\s\\S]*?(?=### 第\\d+卷|$)`))?.[0] || '';
         const rows: { num: number; name: string; conflict: string }[] = [];
-        const lines = vs.split('\n');
-        let inTable = false;
+        let inTargetVolume = false;
+        let numIdx = -1;
+        let conflictIdx = -1;
 
-        for (const l of lines) {
-            if (l.trim() === '| 章号 | 核心冲突 |') {
-                inTable = true;
+        for (const raw of plan.split('\n')) {
+            const line = raw.trim();
+            if (line.startsWith('### ')) {
+                const heading = line.replace(/^###\s+/, '');
+                inTargetVolume = heading === volName || heading.startsWith(`${volName}：`) || heading.startsWith(`${volName} `);
+                numIdx = -1;
+                conflictIdx = -1;
                 continue;
             }
-            if (inTable && l.match(/^\|.*\|/)) {
-                if (l.includes('---')) continue;
-                const c = l.split('|').map(s => s.trim()).filter(Boolean);
-                if (c.length >= 1 && (c[0] === '...' || c[0] === '…')) continue;
-                if (c.length >= 1 && /^\d+$/.test(c[0])) {
-                    rows.push({ num: parseInt(c[0]), name: '', conflict: (c.length >= 2 ? c[1] : '') || '' });
-                }
+            if (!inTargetVolume) continue;
+            if (!line.startsWith('|')) {
+                numIdx = -1;
+                conflictIdx = -1;
+                continue;
             }
-            if (inTable && l.startsWith('#')) break;
+            if (isTableSeparatorLine(line)) continue;
+            const cols = splitTableCells(line);
+            if (numIdx < 0) {
+                const numColumn = cols.findIndex(c => /^(?:#|序号|章号|章节|章)$/.test(c.replace(/\s/g, '')));
+                const conflictColumn = cols.findIndex(c => c.includes(VOLUME_OUTLINE_CONFLICT_HEADER));
+                if (numColumn >= 0 && conflictColumn >= 0) {
+                    numIdx = numColumn;
+                    conflictIdx = conflictColumn;
+                }
+                continue;
+            }
+            const num = parseChapterNumberCell(cols[numIdx] ?? '');
+            if (num === null) continue;
+            // 单元格里的竖线会再次切分表格列，写成全角竖线避免解析错位
+            rows.push({ num, name: '', conflict: (cols[conflictIdx] ?? '').replace(/\|/g, '／').trim() });
         }
 
         return rows.length ? rows : null;
     }
-
     /**
      * onClose 方法。
      */

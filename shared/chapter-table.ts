@@ -39,6 +39,19 @@ export function isChapterTableHeaderLine(line: string): boolean {
 }
 
 /**
+ * 分卷大纲章节表的「核心冲突」列名。
+ *
+ * 同一列名有两个用途：解析分卷大纲时按表头定位冲突列、重建章节时把冲突注入
+ * 章节大纲（`> 核心冲突：…`）。列名来自库内 markdown 模板（00-系统模板，
+ * 见 template-scaffold-assets），属文件格式而非界面文案，所以不放进 i18n 资源——
+ * 界面语言切换不应改变对库内表格的解析结果。
+ */
+export const VOLUME_OUTLINE_CONFLICT_HEADER = '核心冲突';
+
+/** 注入章节大纲的核心冲突行前缀（与分卷大纲列名同源，避免两处各写一份） */
+export const OUTLINE_CONFLICT_PREFIX = `> ${VOLUME_OUTLINE_CONFLICT_HEADER}：`;
+
+/**
  * 是否为 Markdown 表格分隔行（|---|---| / |:--|--:|）
  *
  * @param line - 行
