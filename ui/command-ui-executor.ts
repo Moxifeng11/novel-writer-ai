@@ -20,14 +20,10 @@ import type { CommandUiPayload, CommandUiPort, VersionFileContext } from '@/shar
 import { createLogger } from '@/shared/logger';
 import { getExecutionLedger } from '@/services/execution-ledger';
 import { revealLeafCompat } from '@/shared/workspace-reveal';
-import { projectIdFromPath, resolveDistillRecordPath, pjWorldview, distillRecordPathForBody } from '@/shared/paths';
+import { projectIdFromPath, resolveDistillRecordPath } from '@/shared/paths';
 import { parseDistillRecord } from '@/shared/distill-records';
 import { applyDistillBackflow } from '@/engine/distill-apply-service';
-import { runDistillBatch } from '@/engine/distill-batch-service';
-import { scanDistillCandidates, summarizeDistillCandidates } from '@/shared/distill-status';
-import { StepResultSaver } from '@/engine/step-result-saver';
-import { entityDir } from '@/shared/entity-reader';
-import { ObsidianFileSystem, ObsidianFrontmatter } from '@/shared/file-system-port';
+import { ObsidianFileSystem } from '@/shared/file-system-port';
 import type { ChapterVersionService } from '@/services/chapter-version-service';
 import { ChapterVersionModal } from './chapter-version-modal';
 import { RenameProjectModal } from './rename-project-modal';
@@ -38,6 +34,7 @@ import { ModeDocumentModal } from './mode-document-modal';
 import { OperationConfirmModal } from './components/progress';
 import { showErrorNotice, showSuccessNotice, showWarningNotice } from './components/notice-helpers';
 import { scanNoteMigration, applyNoteMigration, generateProjectBases } from '@/engine/note-migration-service';
+import { scanDistill, runDistill } from '@/engine/distill-run-service';
 import { openSceneConfirmForChapter } from './services/scene-confirm-entry';
 import { t } from '@/i18n';
 import { getTtsPlayer } from './tts/tts-player';
@@ -849,10 +846,10 @@ export class CommandUiExecutor implements CommandUiPort {
             showWarningNotice(t('distillBatch.noProject'));
             return;
         }
-        const fs = new ObsidianFileSystem(app);
-        const all = await scanDistillCandidates(fs, project);
-        const summary = summarizeDistillCandidates(all);
-        const pending = all.filter((item) => item.status === 'missing' || item.status === 'stale' || item.status === 'failed');
+        // 2026-12-04 消除双实现：扫描与执行走 engine/distill-run-service（与 Agent 同源）。
+        // 确认框、进度 Notice、成功/失败文案仍留在 UI（界面职责）。
+        const deps = { app, plugin };
+        const { summary, pending } = await scanDistill(deps, project);
         if (pending.length === 0) {
             showSuccessNotice(t('distillBatch.allDone'));
             return;
@@ -871,27 +868,6 @@ export class CommandUiExecutor implements CommandUiPort {
         });
         if (!confirmed) return;
 
-        let projectBrief = '';
-        try {
-            if (await fs.exists(pjWorldview(project))) projectBrief = (await fs.read(pjWorldview(project))).slice(0, 300);
-        } catch { // silent-ok: 项目背景是可选上下文，读不到就不注入
-            projectBrief = '';
-        }
-        let characterRoster = '';
-        try {
-            const files = await fs.listFiles(entityDir(project, 'characters'));
-            characterRoster = files.filter((file) => file.name.endsWith('.md')).slice(0, 20)
-                .map((file) => file.name.replace(/\.md$/, '')).join('、');
-        } catch { // silent-ok: 角色名册是可选上下文，读不到就不注入
-            characterRoster = '';
-        }
-
-        const saver = new StepResultSaver({
-            app,
-            fs,
-            frontmatter: new ObsidianFrontmatter(app),
-            deps: { getPlugin: () => plugin },
-        });
         const notice = new Notice(t('distillBatch.running'), 0);
         let cancelled = false;
         try {
@@ -904,37 +880,26 @@ export class CommandUiExecutor implements CommandUiPort {
         }
 
         try {
-            const result = await runDistillBatch({
-                fs,
-                callAI: async (systemPrompt, userPrompt, signal) => {
-                    const response = await plugin.aiEngine.callAI(systemPrompt, userPrompt, undefined, 0.3, 8192, { signal });
-                    return response?.content || '';
+            const result = await runDistill(
+                {
+                    ...deps,
+                    onProgress: (done, total, chapterName) => {
+                        notice.setMessage(t('distillBatch.progress', {
+                            done: String(done),
+                            total: String(total),
+                            chapter: chapterName,
+                        }));
+                    },
+                    isCancelled: () => cancelled,
                 },
-                saveArtifacts: (raw, path, name, num, hash) =>
-                    saver.saveDistillArtifacts(raw, path, name, num, { bodyHash: hash }),
-                writeState: (path, state) => saver.writeDistillState(path, state),
-                onProgress: (done, total, candidate) => notice.setMessage(t('distillBatch.progress', {
-                    done: String(done),
-                    total: String(total),
-                    chapter: candidate.chapterName,
-                })),
-                isCancelled: () => cancelled,
-                projectBrief,
-                characterRoster,
-            }, pending);
-            // writeback 模式：批量蒸馏完成后统一回写权威数据（失败按章跳过，不改变蒸馏结果）
-            if (plugin.settings?.distillBackflowMode === 'writeback') {
-                for (const candidate of pending) {
-                    try {
-                        const recordPath = distillRecordPathForBody(candidate.path);
-                        if (!(await fs.exists(recordPath))) continue;
-                        const record = parseDistillRecord(await fs.read(recordPath));
-                        if (record) await applyDistillBackflow(app, fs, project, record);
-                    } catch { // silent-ok: 单章回写失败不影响其余章节；蒸馏结果已落盘
-                    }
-                }
-            }
+                project,
+                pending,
+            );
             notice.hide();
+            if (!result.ok) {
+                showErrorNotice(result.error || 'distill batch failed');
+                return;
+            }
             if (result.cancelled) {
                 showWarningNotice(t('distillBatch.cancelled', {
                     saved: String(result.saved),
