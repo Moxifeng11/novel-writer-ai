@@ -1,6 +1,6 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮 + AR13 第十三轮）
 
-> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11` / `AR12`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
+> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11` / `AR12` / `AR13`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
 
 ## 审查方法
@@ -21,6 +21,7 @@
 | 输出契约 × 摘要提取 | 提示词要求的字段形态与实际输出/解析形态是否一致、「只有标题的非空串」是否被当成有效内容 | 第十轮（AR10）发现缺陷 14：卷摘要提取只认 Markdown 标题小节，而 AI 按契约输出 `- **字段**：` 行，前情提要/前序卷摘要恒为空壳 |
 | 改名迁移 × 路径重写 | 同一批次内「旧值」是否是新值的前缀（级联替换）、替换串里的 `$` 是否被展开成匹配片段、迁移后旧路径引用是否仍可解析 | 第十一轮（AR11）发现缺陷 15、16：改名时附件目录被二次替换成 `书A22-<hash>`；名称含 `$&` 时头像/元数据替换串被 JS 展开 |
 | 多实现 × 全路径消费 | 同一能力是否还有第二套实现未被收口、其解析是否已跟随共享真源、空占位行/异常格式会不会变成业务数据 | 第十二轮（AR12）发现缺陷 17：跨卷快照的第二实现漏采 CRLF/BOM 人物卡、把伏笔库模板占位行当成空名伏笔 |
+| 迁移数据保全 × 多实现 | 迁移器是否按当前模板解析、派生视图是否保留 frontmatter/字段、空派生视图是否静默空转 | 第十三轮（AR13）发现缺陷 18：台账迁移当前模板丢主线纪元/对应章节/影响、伏笔库读到 0 条；知识库派生丢 frontmatter |
 
 ## 已确认并修复的缺陷
 
@@ -170,6 +171,15 @@
 - **影响**：卷首章正文与协同写作拿到的是「人物全空 + 一条空名伏笔」的快照，上一卷人物状态/势力变化完全丢失，跨卷续写容易人物设定漂移；大纲蓝图质量控制也拿不到上一卷真实人物/伏笔。用户端表现为跨卷快照文件里人物表整列空白、多出一条 `|  |  |  |  |`，且无任何报错。
 - **修复**：人物卡/势力卡改走 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM/CRLF），解析不到任何字段的说明文件直接跳过，`姓名`/`名称` 缺失时回退文件名；伏笔改走 `shared/foreshadow-table.ts#parseForeshadowRows`（按表头映射列、按 `##` 分节判定状态），只保留 `state === 'unrevealed'` 的行，空名占位行由解析器丢弃；删除已无调用方的私有 `parseYamlFrontmatter`。
 - **回归测试**：新增 `tests/unit/engine/cross-volume-integrator.test.ts` 6 条（8 列模板 + 占位行 / 旧无分节平表 / CRLF 人物卡 / BOM+CRLF 势力卡 / 无 frontmatter 说明文件 / `generateSnapshot` 端到端内容与落盘一致）；旧实现 6 failed / 0 passed。
+### 18（P1）台账/知识库迁移按旧表格式解析——当前模板下时间线丢主线纪元、伏笔库空转、派生知识库丢 frontmatter
+
+- **位置**：`shared/ledger-card-model.ts#parseTimelineBoard`（只取第一张「时间」表、列名只认 `章节/章/出处`）、`#parseForeshadowLibrary`（名称列只认 `伏笔/名称/伏笔名/内容`）；`shared/knowledge-card-model.ts#renderWorldview` / `#renderSettingLib`（固定输出标题与分节、丢弃 frontmatter/前言）；入口 `services/ledger-migration-service.ts`、`services/knowledge-migration-service.ts`，Agent 工具 `migrate_ledger_and_knowledge`。
+- **复现**：①现行 `02-时间线与伏笔/时间线看板.md` 模板是「背景纪元」与「主线纪元」两张 `###` 表（`| 时间 | 对应章节 | 事件 | 影响 |`）。旧解析器找到第一张含「时间」的表后，遇到下一个 `###` 标题即 `break`——主线纪元整表丢失；列名映射不认「对应章节」，章节字段恒空；卡片模型没有 `影响` 字段，迁移写卡与派生看板把它丢掉。②现行 `伏笔库.md` 三节表的名称列写「伏笔名称」，旧候选列表 `伏笔/名称/伏笔名/内容` 匹配不到 → 解析出 0 张卡；迁移服务见派生视图为空就跳过替换，用户执行迁移后伏笔库仍是单表、卡片目录也没有生成（静默空转）；即使解析出来，「关联主线/回收方式/原因/废弃章节」也在渲染时丢失。③旧 `renderWorldview`/`renderSettingLib` 固定写 `# 世界观总览` + 请勿手改 + 各 `##`，把原文 frontmatter（`世界名称` / `项目名称`）与简介丢弃；项目改名服务 `syncWorldview` 依赖 `项目名称:` 行，`wizard-checker` 依赖 `世界名称` 自动填充，两处随之失效。
+- **完整使用路径**：①`core/command-registry.ts:814 runLedgerMigrationCommand` 只做 dryRun 预览；实际执行入口是 Agent 工具 `engine/agent/harness/host-tools.ts:2161 migrate_ledger_and_knowledge`（`dryRun=false`）→ `ui/services/agent-port.ts:968` → `main.ts:2028 migrateKnowledge` / `:2040 migrateLedger`。②迁移结果：时间线事件卡/伏笔卡写入 `02-时间线与伏笔/时间线卡片/`、`伏笔卡片/`，并把原单表替换为「派生视图」；知识库把世界观总览/设定库按 `##` 拆成条目卡后重写原文件。
+- **影响**：用户点「迁移台账与知识库」后，界面成功、无任何报错，但：主线纪元事件没有进入新卡片与派生看板（跨卷上下文、时间线注入从此只剩背景纪元）；伏笔库卡片目录为空、派生库没有更新（迁移等于没做）；世界观/设定库原文件的 frontmatter 与简介丢失，导致项目改名不再同步世界观、新建项目向导自动填充失效，且原数据只在备份文件里。属「用户可见操作静默丢数据」。
+- **修复**：`parseTimelineBoard` 改为逐行扫描并跟踪 `###` 纪元标题（`era`），按表头名定位列（时间/事件名称/对应章节/地点/涉及人物/类型/影响），模型补 `impact`、`era`；`parseForeshadowLibrary` 按 `##`/`###` 分节标题判定状态（未回收/已回收/已废弃），名称列与各字段按表头名候选取，模型补 `mainline`/`method`/`reason`/`abandonedChapter`，跳过表头与空名占位行；`renderTimelineBoard` 按当前「时间/对应章节/事件/影响」列序并保留 `### 纪元` 分组，`renderForeshadowLibrary` 按当前模板三节列序输出，两者都清洗单元格 `|` 与换行，保证 `parse(render(x))` 往返一致；`services/ledger-migration-service.ts` 卡片渲染补「影响/纪元/关联主线/回收方式/原因/废弃章节」；`shared/knowledge-card-model.ts` 新增 `extractKnowledgePreamble()`，迁移时把首个 `##` 前的原文（frontmatter/H1/简介）作为前言写回派生视图，并修正知识库迁移 catch 里误标 kind `worldview` 的日志路径。
+- **回归测试**：新增 `tests/unit/shared/ledger-card-model-current-template.test.ts` 4 条（当前双纪元时间线 3 卡含 impact/era/对应章节、渲染往返、当前三节伏笔 3 卡状态与字段、渲染往返）；`tests/unit/services/ledger-migration-service.test.ts` +1 条（当前模板 6 张卡、派生看板含主线事件与章节、派生伏笔库含三节与关联主线、时间线卡含影响/章节）；`tests/unit/services/knowledge-migration-service.test.ts` +1 条（派生世界观保留 tags/世界名称/项目名称 与简介）；旧实现 6 failed / 11 passed，修复后 5 文件 30 条全部通过。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
 - **Agent 文件工具链**（`engine/agent/harness/host-tools.ts` + `ui/services/agent-port.ts`）：路径清洗、正文强制 BodyWriter、写入锁内重查存在性、删除/移动仅限当前项目等加固仍在位，未发现绕过。
@@ -192,7 +202,7 @@
 
 ## 验证
 
-- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）；第七轮（AR7）`rebuild-chapters-lock.test.ts` 15 条通过（旧实现 10 failed / 5 passed）；第八轮（AR8）`foreshadow-table.test.ts` 8 条 + `constraint-block.test.ts` / `post-generation-check.test.ts` 3 条共 11 条通过（旧实现 2 failed / 16 passed）；第九轮（AR9）`foreshadow-plan-table.test.ts` 7 条 + `pure-helpers-coverage.test.ts` 端到端 1 条共 8 条通过（旧实现 1 failed / 118 passed）；第十轮（AR10）`volume-outline-summarizer.test.ts` +3 / `long-term-memory.test.ts` +1 / `ai-outline-generator.test.ts` +1 共 5 条通过（旧实现 5 failed / 32 passed）。第十一轮（AR11）`session-path-rewrite.test.ts` 8 条 + `project-scoped-state-service.test.ts` +1 条 + `project-rename-service.test.ts` +1 条共 10 条通过（旧实现 6 failed / 14 passed）；第十二轮（AR12）`cross-volume-integrator.test.ts` 6 条通过（旧实现 6 failed / 0 passed）。
+- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）；第七轮（AR7）`rebuild-chapters-lock.test.ts` 15 条通过（旧实现 10 failed / 5 passed）；第八轮（AR8）`foreshadow-table.test.ts` 8 条 + `constraint-block.test.ts` / `post-generation-check.test.ts` 3 条共 11 条通过（旧实现 2 failed / 16 passed）；第九轮（AR9）`foreshadow-plan-table.test.ts` 7 条 + `pure-helpers-coverage.test.ts` 端到端 1 条共 8 条通过（旧实现 1 failed / 118 passed）；第十轮（AR10）`volume-outline-summarizer.test.ts` +3 / `long-term-memory.test.ts` +1 / `ai-outline-generator.test.ts` +1 共 5 条通过（旧实现 5 failed / 32 passed）。第十一轮（AR11）`session-path-rewrite.test.ts` 8 条 + `project-scoped-state-service.test.ts` +1 条 + `project-rename-service.test.ts` +1 条共 10 条通过（旧实现 6 failed / 14 passed）；第十二轮（AR12）`cross-volume-integrator.test.ts` 6 条通过（旧实现 6 failed / 0 passed）；第十三轮（AR13）`ledger-card-model-current-template.test.ts` 4 条 + `ledger-migration-service.test.ts` / `knowledge-migration-service.test.ts` 各 +1 条共 6 条通过（旧实现 6 failed / 11 passed）。
 - `npx tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1156 个测试文件 / 11813 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1157 个测试文件 / 11819 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，第十三轮 +1 文件 / +6 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
 

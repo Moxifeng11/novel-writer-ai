@@ -7,8 +7,8 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 378 | 154514 | 2033 | 1571 | 77% |
-| `services/` | 71 | 20633 | 305 | 210 | 69% |
-| `shared/` | 306 | 62144 | 2618 | 1983 | 76% |
+| `services/` | 71 | 20645 | 305 | 210 | 69% |
+| `shared/` | 306 | 62261 | 2619 | 1984 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 323 | 120406 | 1233 | 973 | 79% |
@@ -442,9 +442,9 @@
 | `services/id-registry-service.ts` | 138 | 1 | 1 |
 | `services/job-service.ts` | 364 | 9 | 1 |
 | `services/knowledge-base-manager.ts` | 1843 | 6 | 4 |
-| `services/knowledge-migration-service.ts` | 222 | 4 | 1 |
+| `services/knowledge-migration-service.ts` | 227 | 4 | 1 |
 | `services/knowledge-original-chunker.ts` | 135 | 4 | 4 |
-| `services/ledger-migration-service.ts` | 295 | 4 | 1 |
+| `services/ledger-migration-service.ts` | 302 | 4 | 1 |
 | `services/local-model-probe.ts` | 186 | 6 | 5 |
 | `services/manuscript-precheck-service.ts` | 58 | 2 | 1 |
 | `services/memory-graph-service.ts` | 260 | 2 | 2 |
@@ -614,9 +614,9 @@
 | `shared/iterative-refine.ts` | 165 | 6 | 6 |
 | `shared/keyboard.ts` | 29 | 1 | 1 |
 | `shared/keyword-tokens.ts` | 33 | 2 | 2 |
-| `shared/knowledge-card-model.ts` | 101 | 5 | 4 |
+| `shared/knowledge-card-model.ts` | 124 | 6 | 5 |
 | `shared/knowledge-position.ts` | 51 | 3 | 2 |
-| `shared/ledger-card-model.ts` | 230 | 7 | 5 |
+| `shared/ledger-card-model.ts` | 324 | 7 | 5 |
 | `shared/ledger-migration-model.ts` | 94 | 3 | 2 |
 | `shared/link-status-compute.ts` | 468 | 18 | 12 |
 | `shared/local-ai-queue.ts` | 89 | 2 | 1 |

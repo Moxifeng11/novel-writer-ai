@@ -238,6 +238,13 @@
 - **解析统一走共享真源**：人物卡/势力卡改用 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM/CRLF），解析不到任何字段的说明文件不再产出全空行，姓名/名称缺失时回退文件名；伏笔改走 `shared/foreshadow-table.ts#parseForeshadowRows`（按表头映射列、按 `##` 未回收/已回收/已废弃分节判定状态），只保留 `unrevealed` 行，空名占位行由解析器丢弃。删除已无调用方的私有 `parseYamlFrontmatter`。
 - **回归测试**：新增 `tests/unit/engine/cross-volume-integrator.test.ts` 6 条（8 列模板 + 占位行、旧无分节平表、CRLF 人物卡、BOM+CRLF 势力卡、无 frontmatter 说明文件、`generateSnapshot` 端到端快照内容与落盘一致）；旧实现 6 failed / 0 passed。
 
+### 第169轮：对抗性审查修复续（2026-12-05）
+
+- **台账迁移按旧表格式解析，当前模板下丢数据甚至空转**：`shared/ledger-card-model.ts#parseTimelineBoard` 只取「时间」表头的第一张表（旧模板只有一张平表），现行时间线看板是「背景纪元 / 主线纪元」两张 `###` 小节表——遇到 `### 主线纪元` 即停止，主线事件整表丢失；列名只认「章节/章/出处」，现行模板写「对应章节」→ 章节字段恒空，且卡片模型没有「影响」字段。`parseForeshadowLibrary` 只认名称列「伏笔/名称/伏笔名/内容」，现行模板写「伏笔名称」→ 一张卡都解析不出来，迁移服务拿到空派生视图后跳过替换，伏笔库实际没有拆分；同时「关联主线/回收方式/原因/废弃章节」在往返渲染中丢失。
+- **解析/渲染改按当前模板列结构收口**：`parseTimelineBoard` 改为逐行跟踪 `###` 纪元表头、按表头名定位列（时间/事件名称/对应章节/地点/涉及人物/类型/影响），卡片模型补 `impact`、`era`；`parseForeshadowLibrary` 按 `##` 未回收/已回收/已废弃分节判定状态、按表头名取名称与各字段，卡片模型补 `mainline`/`method`/`reason`/`abandonedChapter`；`renderTimelineBoard`/`renderForeshadowLibrary` 按当前模板列序输出并保留纪元分组，`parse(render(x))` 往返不丢字段（单元格内 `|` 与换行转全角/空格）。行迁移渲染同步补上「影响/纪元/关联主线/回收方式/原因/废弃章节」。
+- **知识库迁移派生视图不再丢 frontmatter**：`renderWorldview`/`renderSettingLib` 旧实现固定输出 `# 世界观总览` + 「请勿手改」+ 各 `##` 节，把原文件的 frontmatter（`世界名称` / `项目名称`）与简介整段丢弃。项目改名服务的 `syncWorldview` 依赖 `项目名称:` 行，派生视图丢失后改名不再同步世界观；`wizard-checker` 读取世界名称也失效。现新增 `extractKnowledgePreamble()` 在迁移时提取首个 `##` 前的原文（frontmatter/H1/说明）作为前言写回，并顺带修正设置条目 catch 里误标 kind `worldview` 的日志路径。
+- **回归测试**：新增 `tests/unit/shared/ledger-card-model-current-template.test.ts` 4 条（当前时间线双纪元 3 卡含 impact/era/对应章节、渲染往返、当前伏笔三节 3 卡状态与字段、渲染往返）；`ledger-migration-service.test.ts` +1 条（当前模板 6 张卡 + 派生看板/伏笔库内容 + 时间线卡影响/章节）；`knowledge-migration-service.test.ts` +1 条（派生世界观保留 frontmatter 与简介）；旧实现合计 6 failed / 11 passed。
+
 ### 验证
 
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
