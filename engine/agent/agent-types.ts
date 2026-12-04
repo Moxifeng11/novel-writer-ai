@@ -704,6 +704,50 @@ export interface GuideAgentPort {
      * @returns 写入文件列表
      */
     generateProjectBases?(project: string): Promise<{ ok: boolean; files?: string[]; error?: string }>;
+    /**
+     * 重建短篇/剧本的派生大纲视图（以各节/各集文件为真源）。
+     *
+     * @param project - 项目路径
+     * @param mode - short / script
+     * @param dryRun - true=只预览不写
+     * @returns 摘要
+     */
+    rebuildUnitOutline?(project: string, mode: 'short' | 'script', dryRun: boolean): Promise<{
+        ok: boolean;
+        summary?: string;
+        error?: string;
+    }>;
+    /**
+     * 迁移台账与设定为条目卡（先预览再执行）。
+     *
+     * @param project - 项目路径
+     * @param dryRun - true=只预览不写
+     * @returns 台账与知识库两部分摘要
+     */
+    migrateLedgerAndKnowledge?(project: string, dryRun: boolean): Promise<{
+        ok: boolean;
+        ledgerSummary?: string;
+        knowledgeSummary?: string;
+        error?: string;
+    }>;
+    /**
+     * 把 `元文件/` 设为只读保护（仅桌面端）。
+     *
+     * @returns 结果；移动端/非文件系统 vault 返回明确原因
+     */
+    protectMetaFiles?(): Promise<{ ok: boolean; error?: string; manualHint?: string }>;
+    /**
+     * 生成四版全书简介（不写文件）。
+     *
+     * @param project - 项目路径
+     * @param length - 篇幅档位
+     * @returns 四版简介文本
+     */
+    generateSynopsis?(project: string, length?: 'short' | 'standard' | 'long'): Promise<{
+        ok: boolean;
+        variants?: Array<{ style: string; title: string; text: string; wordCount: number }>;
+        error?: string;
+    }>;
     // ─── 长流程执行登记表（v4.21）───
     /** 最近的命令执行记录（新→旧），供 Agent 汇报「刚才那次跑得怎么样」 */
     getExecutionLedger?(limit?: number): AgentCommandRunRecord[];

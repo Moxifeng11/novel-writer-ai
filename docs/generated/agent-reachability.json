@@ -7,8 +7,8 @@
       "open-view": 16,
       "action": 36
     },
-    "agentTools": 68,
-    "generatedAt": "2026-12-04T02:02:08.174Z"
+    "agentTools": 72,
+    "generatedAt": "2026-12-04T02:15:29.703Z"
   },
   "commands": [
     {
@@ -1003,6 +1003,22 @@
     },
     {
       "name": "generate_project_bases",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "generate_synopsis",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "protect_meta_files",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "rebuild_unit_outline",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "migrate_ledger_and_knowledge",
       "file": "host-tools.ts"
     },
     {

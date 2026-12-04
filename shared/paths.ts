@@ -834,6 +834,13 @@ export function pjCoverFile(project: string, ext: string) { return `${project}/�
 // 7. 模板 (v4.0 升级)
 // ============================================================
 /**
+ * 路径常量 PJ_META_DIR：`'元文件'`（vault 级元文件根目录）。
+ *
+ * 供「元文件备份 / 只读保护」等需要拼绝对路径的场景使用，
+ * 避免各处硬编码中文目录名（UI 中文棘轮会把字面量计入）。
+ */
+export const PJ_META_DIR = '元文件';
+/**
  * 路径常量 PJ_TEMPLATE_DIR：`'元文件/00-系统模板'`。
  */
 export const PJ_TEMPLATE_DIR = '元文件/00-系统模板';

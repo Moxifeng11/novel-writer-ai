@@ -2056,6 +2056,137 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
         },
     });
 
+    // 全书简介（2026-12-03 口径 A）
+    tools.push({
+        name: 'generate_synopsis',
+        kind: 'write-setting',
+        description: '生成四版全书简介（不同风格），**不写文件**——返回文本由用户挑选。'
+            + '适合开书阶段确定简介，或在改了大纲后重新提炼。'
+            + '若要落盘，用 write_file 写入用户指定的路径，不要自作主张覆盖 全书简介.md。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            length: { type: 'string', description: '篇幅：short / standard / long（默认 standard）', enum: ['short', 'standard', 'long'] },
+        },
+        required: [],
+        sideEffect: 'write',
+        timeoutMs: 300_000,
+        execute: async (args) => {
+            if (!port.generateSynopsis) return { ok: false, content: '当前环境不支持简介生成' };
+            const length = String(args.length || 'standard');
+            if (!['short', 'standard', 'long'].includes(length)) {
+                return { ok: false, content: 'length 只能是 short / standard / long' };
+            }
+            const result = await port.generateSynopsis(
+                String(args.project || '').trim(),
+                length as 'short' | 'standard' | 'long',
+            );
+            if (!result.ok) {
+                if (result.error === 'project-not-found') return { ok: false, content: '未找到项目；请用 list_projects 确认完整路径' };
+                if (result.error === 'empty-result') return { ok: false, content: 'AI 未返回内容，请重试或检查模型配置' };
+                if (result.error === 'parse-failed') {
+                    return { ok: false, content: 'AI 返回内容无法解析成四版简介（格式不符），请重试' };
+                }
+                return { ok: false, content: `生成失败：${result.error || '未知原因'}` };
+            }
+            const lines = (result.variants ?? []).map(
+                variant => `### ${variant.title}（${variant.style}，${variant.wordCount} 字）\n${variant.text}`,
+            );
+            return {
+                ok: true,
+                content: `已生成 ${lines.length} 版简介（未写文件）：\n\n${lines.join('\n\n')}\n\n`
+                    + '请让用户挑一版；要落盘时用 write_file 写到用户指定路径。',
+                data: { variants: result.variants },
+            };
+        },
+    });
+
+    // 元文件保护 / 派生视图重建 / 台账迁移（2026-12-03 口径 A）
+    tools.push({
+        name: 'protect_meta_files',
+        kind: 'admin',
+        description: '把 `元文件/` 目录设为只读保护，防止误改误删。**仅桌面端可用**；'
+            + '移动端或非文件系统 vault 会返回明确原因与手动操作提示。'
+            + '设为只读后如需再改元文件，要先手动取消只读。',
+        parameters: {},
+        required: [],
+        sideEffect: 'dangerous',
+        timeoutMs: 60_000,
+        execute: async () => {
+            if (!port.protectMetaFiles) return { ok: false, content: '当前环境不支持元文件保护' };
+            const result = await port.protectMetaFiles();
+            if (!result.ok) {
+                if (result.error === 'mobile-not-supported') {
+                    return { ok: false, content: '移动端不支持只读保护，请在桌面版 Obsidian 中操作' };
+                }
+                if (result.error === 'not-desktop-fs') {
+                    return { ok: false, content: '当前 vault 不是本地文件系统（可能被同步工具接管），无法设置只读' };
+                }
+                const hint = result.manualHint ? `\n手动操作：${result.manualHint}` : '';
+                return { ok: false, content: `设置只读失败：${result.error || '未知原因'}${hint}` };
+            }
+            return { ok: true, content: '元文件已设为只读保护，无法误改误删。' };
+        },
+    });
+    tools.push({
+        name: 'rebuild_unit_outline',
+        kind: 'write-setting',
+        description: '重建短篇/剧本的派生大纲（以各节/各集文件为真源重新汇总）。'
+            + 'dryRun=true 时只预览摘要不写盘。仅适用于短篇小说/剧本项目。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            mode: { type: 'string', description: 'short 或 script', enum: ['short', 'script'], required: true },
+            dryRun: { type: 'boolean', description: '只预览不写（默认 false）' },
+        },
+        required: ['mode'],
+        sideEffect: 'write',
+        timeoutMs: 120_000,
+        execute: async (args) => {
+            if (!port.rebuildUnitOutline) return { ok: false, content: '当前环境不支持重建派生大纲' };
+            const mode = String(args.mode || '');
+            if (mode !== 'short' && mode !== 'script') return { ok: false, content: 'mode 只能是 short / script' };
+            const dryRun = args.dryRun === true;
+            const result = await port.rebuildUnitOutline(String(args.project || '').trim(), mode, dryRun);
+            if (!result.ok) {
+                if (result.error === 'project-not-found') return { ok: false, content: '未找到项目；请用 list_projects 确认完整路径' };
+                return { ok: false, content: `重建失败：${result.error || '未知原因'}` };
+            }
+            return {
+                ok: true,
+                content: `${dryRun ? '预览' : '重建'}完成：${result.summary || '（无摘要）'}`,
+                data: { ...result },
+            };
+        },
+    });
+    tools.push({
+        name: 'migrate_ledger_and_knowledge',
+        kind: 'write-setting',
+        description: '把时间线看板/伏笔库/世界观总览/设定库的单表 md 拆成条目卡（台账与设定迁移）。'
+            + 'dryRun=true 只预览不写。会改动多个文件，建议先 dryRun 看摘要再执行。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            dryRun: { type: 'boolean', description: '只预览不写（默认 true，安全优先）' },
+        },
+        required: [],
+        sideEffect: 'write',
+        timeoutMs: 180_000,
+        execute: async (args) => {
+            if (!port.migrateLedgerAndKnowledge) return { ok: false, content: '当前环境不支持台账迁移' };
+            // 默认 dryRun=true：这条迁移会改多个文件，Agent 不应默认写
+            const dryRun = args.dryRun !== false;
+            const result = await port.migrateLedgerAndKnowledge(String(args.project || '').trim(), dryRun);
+            if (!result.ok) {
+                if (result.error === 'project-not-found') return { ok: false, content: '未找到项目；请用 list_projects 确认完整路径' };
+                return { ok: false, content: `迁移失败：${result.error || '未知原因'}` };
+            }
+            return {
+                ok: true,
+                content: `${dryRun ? '迁移预览' : '迁移完成'}：\n- 台账：${result.ledgerSummary || '（无）'}\n- 知识库：${result.knowledgeSummary || '（无）'}`
+                    + (dryRun ? '\n\n确认无误后用 dryRun=false 执行。' : ''),
+                data: { ...result },
+            };
+        },
+    });
+
     // P2 新增工具（文件 patch / 章节 / 设定 / 统一打开视图）
     tools.push(...createP2Tools({ port }));
     return tools;

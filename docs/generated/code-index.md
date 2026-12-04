@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 376 | 153399 | 2025 | 1567 | 77% |
+| `engine/` | 377 | 153764 | 2028 | 1568 | 77% |
 | `services/` | 71 | 20595 | 305 | 210 | 69% |
-| `shared/` | 304 | 61634 | 2602 | 1970 | 76% |
+| `shared/` | 304 | 61641 | 2603 | 1971 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120681 | 1232 | 972 | 79% |
+| `ui/` | 323 | 120751 | 1232 | 972 | 79% |
 
 ## 文件清单
 
@@ -39,7 +39,7 @@
 | `domains/script/tool-catalog.ts` | 47 | 1 | 0 |
 | `domains/short/harness-profile.ts` | 42 | 1 | 1 |
 | `domains/short/tool-catalog.ts` | 46 | 1 | 0 |
-| `engine/agent/agent-types.ts` | 833 | 28 | 22 |
+| `engine/agent/agent-types.ts` | 877 | 28 | 22 |
 | `engine/agent/conversation-engine.ts` | 1267 | 1 | 1 |
 | `engine/agent/harness/agent-adapter.ts` | 83 | 2 | 1 |
 | `engine/agent/harness/agent-loop.ts` | 647 | 6 | 6 |
@@ -51,7 +51,7 @@
 | `engine/agent/harness/goal-tools.ts` | 94 | 2 | 2 |
 | `engine/agent/harness/harness-engine.ts` | 689 | 7 | 4 |
 | `engine/agent/harness/harness-types.ts` | 249 | 17 | 14 |
-| `engine/agent/harness/host-tools.ts` | 2134 | 5 | 5 |
+| `engine/agent/harness/host-tools.ts` | 2265 | 5 | 5 |
 | `engine/agent/harness/mcp-client.ts` | 164 | 6 | 3 |
 | `engine/agent/harness/mcp-http-transport.ts` | 61 | 1 | 1 |
 | `engine/agent/harness/mcp-manager.ts` | 159 | 7 | 4 |
@@ -402,6 +402,7 @@
 | `engine/style/v2-feature-section.ts` | 131 | 4 | 2 |
 | `engine/style/v2-quantitative-extractor.ts` | 171 | 2 | 2 |
 | `engine/suggestion-manager.ts` | 285 | 1 | 1 |
+| `engine/synopsis-service.ts` | 190 | 3 | 1 |
 | `engine/template-service.ts` | 795 | 2 | 2 |
 | `engine/text-segmenter.ts` | 510 | 10 | 10 |
 | `engine/token-bucket-rate-limiter.ts` | 294 | 3 | 3 |
@@ -639,7 +640,7 @@
 | `shared/obsidian-query.ts` | 100 | 3 | 2 |
 | `shared/opening-explore.ts` | 246 | 9 | 4 |
 | `shared/optimization-advisor.ts` | 617 | 16 | 6 |
-| `shared/paths.ts` | 2099 | 235 | 228 |
+| `shared/paths.ts` | 2106 | 236 | 229 |
 | `shared/pet-activity.ts` | 131 | 8 | 5 |
 | `shared/pet-geometry.ts` | 127 | 10 | 4 |
 | `shared/pet-image-model.ts` | 192 | 11 | 7 |
@@ -1017,7 +1018,7 @@
 | `ui/rewrite-suggestion-modal.ts` | 230 | 1 | 1 |
 | `ui/scene-confirm-modal.ts` | 514 | 5 | 2 |
 | `ui/services/agent-attachment-store.ts` | 172 | 10 | 6 |
-| `ui/services/agent-port.ts` | 1447 | 3 | 3 |
+| `ui/services/agent-port.ts` | 1517 | 3 | 3 |
 | `ui/services/agent-session-store.ts` | 224 | 5 | 5 |
 | `ui/services/agent-spill-store.ts` | 123 | 4 | 3 |
 | `ui/services/co-write-facade.ts` | 907 | 2 | 2 |

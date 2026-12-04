@@ -5,7 +5,7 @@
  * 章节读取、项目状态、协同写作与「执行任意插件命令」能力，
  * 让 Agent 能覆盖从新建项目到导出成稿的全部插件功能。
  */
-import { App, Notice, TFile, TFolder } from 'obsidian';
+import { App, FileSystemAdapter, Notice, Platform, TFile, TFolder } from 'obsidian';
 import { listObsidianCommands } from '@/shared/obsidian-internal-bridge';
 import NovelWriterPlugin from '@/main';
 import type { AgentChapterSummary, AgentCommandRunRecord, AgentContext, AgentFileReadResult, AgentHealthSummary, AgentManuscriptCompileResult, AgentPrecheckSummary, AgentProjectStatus, AgentVaultSearchHit, AgentWriteOptions, GuideAgentPort } from '@/engine/agent/agent-types';
@@ -17,7 +17,7 @@ import { getProjectMeta } from '@/ui/project-utils';
 import { compileManuscript } from '@/engine/export/manuscript-compiler';
 import { ReviewAgent } from '@/engine/review-agent';
 import { NOOP_NOTIFIER } from '@/shared/types';
-import { pjStepFile } from '@/shared/paths';
+import { pjStepFile, PJ_META_DIR } from '@/shared/paths';
 import { CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
 import { STEP_KEYS } from '@/shared/step-keys';
 import { parseVolumePlan } from '@/shared/volume-plan';
@@ -34,6 +34,8 @@ import { generateModeDoc as generateModeDocService } from '@/engine/mode-doc-ser
 import { ProjectRenameService } from '@/services/project-rename-service';
 import { importExampleProject } from '@/core/example-project-service';
 import { backupMetaFiles } from '@/engine/meta-backup-service';
+import { readOnlyManualHint, setPathReadOnly } from '@/shared/desktop-shell';
+import { generateSynopsis as generateSynopsisService } from '@/engine/synopsis-service';
 import {
     scanNoteMigration as scanNoteMigrationService,
     applyNoteMigration as applyNoteMigrationService,
@@ -863,6 +865,74 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             const target = resolveProjectArg(project);
             if (!target) return { ok: false, error: 'project-not-found' };
             return generateWorldviewFile({ app, aiEngine: plugin.aiEngine }, target, options ?? {});
+        },
+        // 全书简介（只生成不落盘）：复用 engine/synopsis-service
+        // 版本落盘由 UI 的 SynopsisStore 负责，Agent 拿到文本后可让用户决定采用哪版
+        generateSynopsis: async (project, length) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            const result = await generateSynopsisService(
+                {
+                    app,
+                    aiEngine: plugin.aiEngine,
+                    model: plugin.settings.proModel || plugin.settings.defaultModel || '',
+                    maxOutput: plugin.settings.maxOutput || 4096,
+                },
+                target,
+                length ?? 'standard',
+            );
+            return {
+                ok: result.ok,
+                variants: result.variants?.map(variant => ({
+                    style: variant.style,
+                    title: variant.title,
+                    text: variant.text,
+                    wordCount: variant.wordCount,
+                })),
+                error: result.error,
+            };
+        },
+        // 元文件只读保护（仅桌面端）：复用 shared/desktop-shell::setPathReadOnly
+        protectMetaFiles: async () => {
+            if (Platform.isMobile) return { ok: false, error: 'mobile-not-supported' };
+            const adapter = app.vault.adapter;
+            if (!(adapter instanceof FileSystemAdapter)) return { ok: false, error: 'not-desktop-fs' };
+            const yuanPath = `${adapter.getBasePath()}/${PJ_META_DIR}`;
+            try {
+                const result = await setPathReadOnly(yuanPath);
+                if (!result.ok) {
+                    return { ok: false, error: result.error || 'set-readonly-failed', manualHint: readOnlyManualHint() };
+                }
+                return { ok: true };
+            } catch (error) {
+                return {
+                    ok: false,
+                    error: error instanceof Error ? error.message : String(error),
+                    manualHint: readOnlyManualHint(),
+                };
+            }
+        },
+        // 派生视图与数据迁移（复用 plugin 的公开方法，均支持 dryRun）
+        rebuildUnitOutline: async (project, mode, dryRun) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            try {
+                const result = await plugin.generateUnitDerivedViews(target, mode, dryRun);
+                return { ok: true, summary: result.summary };
+            } catch (error) {
+                return { ok: false, error: error instanceof Error ? error.message : String(error) };
+            }
+        },
+        migrateLedgerAndKnowledge: async (project, dryRun) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            try {
+                const ledger = await plugin.migrateLedger(target, dryRun);
+                const knowledge = await plugin.migrateKnowledge(target, dryRun);
+                return { ok: true, ledgerSummary: ledger.summary, knowledgeSummary: knowledge.summary };
+            } catch (error) {
+                return { ok: false, error: error instanceof Error ? error.message : String(error) };
+            }
         },
         // 笔记级迁移（scan 只读 / apply 写入）：复用 engine/note-migration-service，
         // 与 MIGRATE_* / COMPLETE_PROPERTIES 命令同一 scan/apply 实现。
