@@ -37,6 +37,11 @@ export interface TabControllerDeps {
      * 不取消的话，后续步骤会用新章节的 vars 生成、却按旧 ctx 写盘，关掉视图也还在烧 AI。
      */
     cancelActiveRun?: () => void;
+    /**
+     * 切页签前落盘编辑器待保存内容。
+     * renderTabContent 会就地清空共享的 stepResults，晚到的防抖回调会把旧章正文写进新章节。
+     */
+    flushPendingEdits?: () => Promise<void> | void;
 }
 
 /**
@@ -158,6 +163,8 @@ export class TabController {
      * 渲染页签内容。
      */
     async renderTabContent(): Promise<void> {
+        // 必须先落盘再 empty/清空 stepResults：顺序颠倒会把待保存内容写进下一个章节
+        await this.deps.flushPendingEdits?.();
         const tabContent = this.deps.getTabContent();
         if (!tabContent) return;
         tabContent.empty();

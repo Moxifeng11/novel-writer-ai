@@ -279,6 +279,12 @@
 - **统一走 frontmatter 真源**：两处解析改 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM、CRLF、闭合行尾随空格，并把任意缩进的嵌套键拍平成顶层键），删除自写嵌套块/回退正则；审查人物卡输出格式（`- 名字：状态=…，动机=…`）保持不变。
 - **回归测试**：`tests/unit/engine/character-soul.test.ts` 新增 4 条（4 空格缩进、tab 缩进、CRLF、BOM+CRLF 均能提取 9 字段）+ 新增 `tests/unit/engine/review-agent-character-cards.test.ts` 3 条（CRLF/BOM 人物卡不被跳过、LF 输出格式回归）；旧实现 6 failed / 18 passed。
 
+### 第176轮：对抗性审查修复续（2026-12-05）
+
+- **润色编辑器切章会丢掉旧章最后一段编辑**：`ui/polish-editor.ts` 的自动保存用固定防抖 key `polish-save`，而编辑器实例由工作台跨章节复用。在 A 章输入后 500ms 内切到 B 章并在润色编辑器继续输入，同一 key 的新调度会 `clearTimeout` 掉 A 章的待保存任务——A 章最后一段修改静默丢失，界面只显示「已保存」。更隐蔽的一面：共享的 `stepResults` 在切章时被就地清空改写，迟到的 A 章回调会把 A 章正文写进 B 章的 `stepResults`（B 章没正文时润色编辑器显示 A 章内容，再编辑就会用 B 的章目录把 A 的内容写进 B 的正文文件）；保存成功的 `onSaved` 还会误把 B 章的下游步骤标成失效。
+- **切章/重渲染/销毁前先落盘，迟到回调只写旧章**：`PolishEditor` 新增 `flushPendingAutoSave()`（flush 防抖 + 等待在途写盘），`render()` 换章前先 flush 并自增 `renderSeq`；自动保存回调抽出 `runAutoSave(renderSeq, …)`，写盘始终按发起时的章目录执行，但内存回写 / 状态栏 / 失败回滚 / `onSaved` 只在目标仍是当前章时生效。接线：`ui/full-writer-view.ts` 的 `handleFileChange`、`resetAndGoToSelector`、`onClose`（`destroy()` 改为 async 且先 flush），`ui/full-writer/tab-controller.ts#renderTabContent` 在清空共享 `stepResults` 之前调用新增的 `flushPendingEdits`。
+- **回归测试**：新增 `tests/unit/ui/polish-editor-autosave-switch.test.ts` 9 条（切章前落盘、迟到回调不污染新章、同章重渲染、destroy 前落盘、写失败回滚、无待保存不写盘 + 3 条接线断言），旧实现 5 failed / 1 passed；关联页签/工作台契约/润色编辑器套件 5 文件 32 条回归通过。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

@@ -849,6 +849,8 @@ export class FullWriterView extends ItemView {
             calcResumeStepIndex: () => this._calcResumeStepIndex(),
             rebuildChapDirIfNeeded: (project, chapterName, volume, chapterNum) =>
                 this._rebuildChapDir(project, chapterName, volume, chapterNum),
+            // 切页签/切章前先落盘润色待保存内容：TabController 会就地清空共享的 stepResults
+            flushPendingEdits: () => this.polishEditor.flushPendingAutoSave(),
             cancelActiveRun: () => {
                 this.unitWriterController?.cancelActiveGeneration();
                 this.abortActiveManualStep();
@@ -1246,6 +1248,8 @@ export class FullWriterView extends ItemView {
         }
         this.flowPanelController?.dispose();
         this.unitWriterController?.dispose();
+        // 关闭前把润色编辑器 500ms 防抖内的待保存内容落盘（destroy 内部先 flush 再清理）
+        await this.polishEditor.destroy();
         // v4.79.0：销毁 Tab 栏持有的模型切换器（否则 refreshers 集合保留已脱离 DOM 的按钮）
         this.tabController?.dispose();
         // 移除 onOpen 注入到 <html> 的响应式变量（构建脚本无法校验，只能靠这里成对清理）
@@ -1281,6 +1285,10 @@ export class FullWriterView extends ItemView {
         // v73: wizard tab 期间跳过文件变更处理，防止 AI 写文件触发 renderInContainer 产生幽灵 UI
         const activeTab = this.tabs.find(t => t.id === this.activeTabId);
         if (activeTab && (activeTab.type === 'wizard' || activeTab.type === 'flow' || activeTab.type === 'unit')) return;
+
+        // 切章前先把润色编辑器 500ms 防抖窗口内的待保存内容落盘：
+        // 否则旧章最后一段编辑会被新章节的同键防抖直接取消（丢稿）
+        await this.polishEditor.flushPendingAutoSave();
 
         const oldProject = this.project;
         const oldChapter = this.chapterName;
@@ -1584,6 +1592,8 @@ export class FullWriterView extends ItemView {
         if (currentProject) {
             this.contextManager.invalidateContextCache(currentProject);
         }
+        // 回项目选择前先落盘润色待保存内容（与切章同口径），否则编辑随旧章一起丢失
+        await this.polishEditor.flushPendingAutoSave();
         this.state.resetNavState();
         this.chapterStateManager.reset();
         this.context = null;
@@ -2593,9 +2603,14 @@ export class FullWriterView extends ItemView {
                 });
                 return;
             }
+            // 保存是异步的：回调触发时可能已切到别的章节，必须按目标身份判断
+            const targetProject = this.project;
+            const targetChapDir = this.chapDir;
             await this.polishEditor.render(
                 area, this.stepResults, this.project, this.chapDir, this.chapterName, this.volume,
                 () => {
+                    // 目标已切换：不能把旧章的保存算到新章节头上（会误标新章下游失效）
+                    if (this.project !== targetProject || this.chapDir !== targetChapDir) return;
                     // A7: 润色自动保存写回正文 → 下游审查/分析/结算失效（与手动保存正文口径一致）
                     this.chapterStateManager.invalidateSteps([...BODY_CHANGE_INVALIDATED_STEPS]);
                 },

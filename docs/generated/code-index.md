@@ -11,7 +11,7 @@
 | `shared/` | 306 | 62261 | 2619 | 1984 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120459 | 1234 | 974 | 79% |
+| `ui/` | 323 | 120563 | 1234 | 974 | 79% |
 
 ## 文件清单
 
@@ -909,7 +909,7 @@
 | `ui/fingerprint-library-modal.ts` | 319 | 1 | 1 |
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
-| `ui/full-writer-view.ts` | 3043 | 2 | 2 |
+| `ui/full-writer-view.ts` | 3058 | 2 | 2 |
 | `ui/full-writer/batch-pipeline-runner.ts` | 526 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 28 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |
@@ -939,7 +939,7 @@
 | `ui/full-writer/status-bar-controller.ts` | 106 | 2 | 2 |
 | `ui/full-writer/step-render-controller.ts` | 689 | 2 | 2 |
 | `ui/full-writer/streamlined-nav-presenter.ts` | 294 | 12 | 12 |
-| `ui/full-writer/tab-controller.ts` | 382 | 2 | 2 |
+| `ui/full-writer/tab-controller.ts` | 389 | 2 | 2 |
 | `ui/full-writer/template-vars-builder.ts` | 1375 | 7 | 7 |
 | `ui/full-writer/title-bar-controller.ts` | 218 | 2 | 2 |
 | `ui/full-writer/tool-catalog.ts` | 12 | 1 | 1 |
@@ -1000,7 +1000,7 @@
 | `ui/planning/outline-bridge.ts` | 128 | 5 | 3 |
 | `ui/plot-canvas-modal.ts` | 365 | 2 | 2 |
 | `ui/plot-canvas-parser.ts` | 93 | 4 | 2 |
-| `ui/polish-editor.ts` | 934 | 5 | 5 |
+| `ui/polish-editor.ts` | 1016 | 5 | 5 |
 | `ui/pre-research-modal.ts` | 738 | 2 | 2 |
 | `ui/project-health-modal.ts` | 313 | 1 | 1 |
 | `ui/project-side-panel-view.ts` | 550 | 5 | 5 |

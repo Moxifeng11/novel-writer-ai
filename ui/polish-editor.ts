@@ -40,6 +40,13 @@ const log = createLogger('PolishEditor');
 
 /** 强度映射是纯函数，模块级共享一个实例即可 */
 const intensityEngine = getStyleIntensityEngine();
+
+/** 润色自动保存的调度键：编辑器实例跨章节复用，切章前必须显式 flush，否则新章节的同键调度会取消旧章节的待保存 */
+const POLISH_AUTO_SAVE_KEY = 'polish-save';
+/** 润色自动保存延迟（ms） */
+const POLISH_AUTO_SAVE_DELAY = 500;
+/** 低于该字数不自动保存，避免把半句/占位内容覆盖进正文 */
+const POLISH_MIN_AUTO_SAVE_LENGTH = 100;
 // ============================================================
 // 工具函数 (纯函数，无 this 依赖)
 // ============================================================
@@ -137,6 +144,12 @@ export class PolishEditor {
     private stepRunner: StepRunner;
     private plugin: NovelWriterPlugin;
     private debounceManager = new AdaptiveDebounceManager({ debug: false });
+    /** 在途的自动保存任务（用于切章前等待落盘） */
+    private pendingSave: Promise<void> | null = null;
+    /** 渲染序号：切目标后自增，迟到回调只能落盘、不能回写新章节的内存状态 */
+    private renderSeq = 0;
+    /** 待保存内容所属目标（project + 章节目录），用于判断同章重渲染时是否允许更新内存 */
+    private pendingTarget: { project: string; chapDir: string } | null = null;
 
     constructor(stepRunner: StepRunner, plugin: NovelWriterPlugin) {
         this.stepRunner = stepRunner;
@@ -144,10 +157,31 @@ export class PolishEditor {
     }
 
     /**
-     * 销毁编辑器，清理资源
+     * 销毁编辑器：先把待写内容落盘，再清理防抖资源。
+     * 直接 dispose 会取消 500ms 内的待保存，用户刚改的正文静默丢失。
      */
-    destroy(): void {
+    async destroy(): Promise<void> {
+        await this.flushPendingAutoSave();
         this.debounceManager.dispose();
+    }
+
+    /**
+     * 立即把待写的润色内容落盘并等待完成。
+     *
+     * 编辑器实例跨章节复用且防抖 key 固定：切章/回项目选择/关闭工作台前必须调用，
+     * 否则旧章节的待保存会被新章节的输入取消（丢稿），或在任务结果被清空后写进新章节。
+     */
+    async flushPendingAutoSave(): Promise<void> {
+        this.debounceManager.flush(POLISH_AUTO_SAVE_KEY);
+        const task = this.pendingSave;
+        this.pendingSave = null;
+        this.pendingTarget = null;
+        if (!task) return;
+        try {
+            await task;
+        } catch (e) {
+            log.warn('[PolishEditor] flush pending auto-save failed:', e);
+        }
     }
 
     /**
@@ -169,6 +203,14 @@ export class PolishEditor {
         volume: string,
         onSaved?: () => void,
     ): Promise<void> {
+        // 切目标前先把旧章待保存内容写掉。同章重渲染允许回写内存（保持最新），
+        // 换章则先自增序号：迟到的保存只落旧章的盘，不能污染新章节的步骤结果。
+        const sameTargetAsPending = this.pendingTarget !== null
+            && this.pendingTarget.project === project
+            && this.pendingTarget.chapDir === chapDir;
+        if (!sameTargetAsPending) this.renderSeq++;
+        await this.flushPendingAutoSave();
+        const renderSeq = ++this.renderSeq;
         const bodyText = stepResults[STEP_KEYS.BODY_GENERATION];
         if (!bodyText || !project) {
             log.warn('[小说工坊] PolishEditor.render: 跳过 (bodyText=%s, project=%s)', !!bodyText, project || '(空)');
@@ -268,32 +310,22 @@ export class PolishEditor {
         // 自动保存：debounce 500ms
         const triggerAutoSave = () => {
             statusSpan.setText(t('polishEditor.statusSaving'));
-            this.debounceManager.debounceFixed('polish-save', async () => {
-                try {
-                    // 从 contenteditable 提取纯文本（去掉 HTML 标签 + 实体 span）
-                    const plainText = extractPlainTextFromEditor(editorDiv, entityMap);
-                    if (plainText.trim().length < 100) {
-                        statusSpan.setText(t('polishEditor.statusTooShort'));
-                        return;
-                    }
-                    const previousBody = stepResults[STEP_KEYS.BODY_GENERATION] || '';
-                    stepResults[STEP_KEYS.BODY_GENERATION] = plainText;
-                    const saved = await this.stepRunner.writeFixToBody(plainText, chapDir, chapterName, volume);
-                    if (!saved) {
-                        // 写盘失败：内存稿回滚，不能显示“已保存”并失效下游
-                        stepResults[STEP_KEYS.BODY_GENERATION] = previousBody;
-                        statusSpan.setText(t('polishEditor.statusSaveFailed'));
-                        return;
-                    }
-                    statusSpan.setText(t('polishEditor.statusSavedAt', { time: new Date().toLocaleTimeString() }));
-                    // A7: 正文已实际改动 → 下游审查/分析/结算必须失效（落盘成功后再失效，失败不误伤）
-                    onSaved?.();
-                    log.warn('[小说工坊] 润色编辑器自动保存:', plainText.length, '字');
-                } catch (e) {
-                    statusSpan.setText(t('polishEditor.statusSaveFailed'));
-                    log.error('[小说工坊] 润色编辑器保存失败:', e);
-                }
-            }, 500);
+            this.pendingTarget = { project, chapDir };
+            this.debounceManager.debounceFixed(POLISH_AUTO_SAVE_KEY, () => {
+                // 返回 Promise 供 flushPendingAutoSave 等待；固定 renderSeq 用于识别迟到回调
+                const task = this.runAutoSave(renderSeq, {
+                    editorDiv,
+                    entityMap,
+                    stepResults,
+                    chapDir,
+                    chapterName,
+                    volume,
+                    statusSpan,
+                    onSaved,
+                });
+                this.pendingSave = task;
+                return task;
+            }, POLISH_AUTO_SAVE_DELAY);
         };
 
         // 监听输入事件实现实时保存
@@ -386,6 +418,56 @@ export class PolishEditor {
                 new Notice(t('polishEditor.noticeStyleError', { msg: e instanceof Error ? e.message : String(e) }));
             }
         };
+    }
+
+    /**
+     * 执行一次自动保存。
+     *
+     * @param renderSeq - 调度时的渲染序号；与当前序号不一致说明章节已切换
+     * @param ctx - 该次保存的目标上下文（章节/容器/状态位）
+     */
+    private async runAutoSave(renderSeq: number, ctx: {
+        editorDiv: HTMLDivElement;
+        entityMap: Map<string, { type: string; color: string }>;
+        stepResults: Record<string, string>;
+        chapDir: string;
+        chapterName: string;
+        volume: string;
+        statusSpan: HTMLElement;
+        onSaved?: () => void;
+    }): Promise<void> {
+        const isCurrentTarget = (): boolean => this.renderSeq === renderSeq;
+        try {
+            // 从 contenteditable 提取纯文本（去掉 HTML 标签 + 实体 span）
+            const plainText = extractPlainTextFromEditor(ctx.editorDiv, ctx.entityMap);
+            if (plainText.trim().length < POLISH_MIN_AUTO_SAVE_LENGTH) {
+                if (isCurrentTarget()) ctx.statusSpan.setText(t('polishEditor.statusTooShort'));
+                return;
+            }
+            const previousBody = ctx.stepResults[STEP_KEYS.BODY_GENERATION] || '';
+            // 目标已切换时只落旧章的盘：绝不能把旧章正文写进新章节共享的步骤结果
+            if (isCurrentTarget()) ctx.stepResults[STEP_KEYS.BODY_GENERATION] = plainText;
+            const saved = await this.stepRunner.writeFixToBody(plainText, ctx.chapDir, ctx.chapterName, ctx.volume);
+            if (!saved) {
+                // 写盘失败：仅当前目标回滚内存稿，不能显示“已保存”并失效下游
+                if (isCurrentTarget()) {
+                    ctx.stepResults[STEP_KEYS.BODY_GENERATION] = previousBody;
+                    ctx.statusSpan.setText(t('polishEditor.statusSaveFailed'));
+                }
+                return;
+            }
+            if (!isCurrentTarget()) {
+                log.warn('[PolishEditor] auto-save finished after chapter switch, skip memory writeback');
+                return;
+            }
+            ctx.statusSpan.setText(t('polishEditor.statusSavedAt', { time: new Date().toLocaleTimeString() }));
+            // A7: 正文已实际改动 → 下游审查/分析/结算必须失效（落盘成功后再失效，失败不误伤）
+            ctx.onSaved?.();
+            log.warn('[小说工坊] 润色编辑器自动保存:', plainText.length, '字');
+        } catch (e) {
+            if (isCurrentTarget()) ctx.statusSpan.setText(t('polishEditor.statusSaveFailed'));
+            log.error('[小说工坊] 润色编辑器保存失败:', e);
+        }
     }
 
     /** 渲染节奏分析面板 */
