@@ -2187,6 +2187,126 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
         },
     });
 
+    // 恢复中断结算（2026-12-03 口径 A：两段式，默认 dryRun）
+    tools.push({
+        name: 'recover_interrupted_settlement',
+        kind: 'write-setting',
+        description: '按结算回滚日志，回滚崩溃/退出遗留的半套结算写入。'
+            + 'dryRun=true（默认）只预览有多少条待回滚，不写；确认后用 dryRun=false 执行。'
+            + '用于「上次结算中途失败」导致的数据不一致。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            chapter: { type: 'string', description: '只恢复指定章（省略则扫全部）' },
+            dryRun: { type: 'boolean', description: '只预览不写（默认 true，安全优先）' },
+        },
+        required: [],
+        sideEffect: 'write',
+        timeoutMs: 180_000,
+        execute: async (args) => {
+            if (!port.recoverInterruptedSettlement) return { ok: false, content: '当前环境不支持结算恢复' };
+            const dryRun = args.dryRun !== false;
+            const chapter = args.chapter !== undefined ? String(args.chapter) : undefined;
+            const result = await port.recoverInterruptedSettlement(
+                String(args.project || '').trim(),
+                chapter,
+                dryRun,
+            );
+            if (!result.ok) {
+                if (result.error === 'project-not-found') return { ok: false, content: '未找到项目；请用 list_projects 确认完整路径' };
+                return { ok: false, content: `恢复失败：${result.error || '未知原因'}` };
+            }
+            const rows = result.rows ?? [];
+            if (rows.length === 0) {
+                return { ok: true, content: '没有中断的结算记录，无需恢复。', data: { ...result } };
+            }
+            const lines = rows.map(row => {
+                if (dryRun) return `- ${row.chapterName}：待回滚 ${row.entries} 条`;
+                return `- ${row.chapterName}：已回滚 ${row.reverted} 条${row.failed > 0 ? `，失败 ${row.failed} 条` : ''}${row.cleaned ? '（日志已清理）' : ''}`;
+            }).join('\n');
+            const hasFailure = rows.some(row => row.failed > 0);
+            return {
+                ok: !hasFailure,
+                content: `${dryRun ? '恢复预览' : '恢复完成'}（${rows.length} 章）：\n${lines}`
+                    + (dryRun ? '\n\n确认无误后用 dryRun=false 执行。' : '')
+                    + (hasFailure ? '\n\n⚠️ 有回滚失败的条目，请检查后手动处理。' : ''),
+                data: { ...result },
+            };
+        },
+    });
+
+    // 跨卷状态快照（2026-12-03 口径 A）
+    tools.push({
+        name: 'generate_cross_volume_snapshot',
+        kind: 'write-setting',
+        description: '生成某卷的「状态快照」（人物当前状态 / 未揭示伏笔 / 当前时间线），'
+            + '写入 04-项目总控/。下一卷开头靠它继承上下文。'
+            + '不调 AI，纯聚合已有数据；建议在本卷最后一章结算后生成。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            volume: { type: 'string', description: '卷名（如「第1卷」）', required: true },
+        },
+        required: ['volume'],
+        sideEffect: 'write',
+        timeoutMs: 60_000,
+        execute: async (args) => {
+            if (!port.generateCrossVolumeSnapshot) return { ok: false, content: '当前环境不支持跨卷快照' };
+            const volume = String(args.volume || '').trim();
+            if (!volume) return { ok: false, content: '缺少 volume 参数' };
+            const result = await port.generateCrossVolumeSnapshot(String(args.project || '').trim(), volume);
+            if (!result.ok) {
+                const err = String(result.error || '');
+                if (err === 'project-not-found') return { ok: false, content: '未找到项目；请用 list_projects 确认完整路径' };
+                if (err === 'invalid-volume') return { ok: false, content: `卷名「${volume}」无法解析出卷号；应形如「第1卷」` };
+                return { ok: false, content: `生成快照失败：${err || '未知原因'}` };
+            }
+            return {
+                ok: true,
+                content: `已生成「${volume}」状态快照：末章第${result.lastChapter ?? 0}章，`
+                    + `聚合 ${result.characterCount ?? 0} 个人物、${result.foreshadowCount ?? 0} 条未揭示伏笔。`
+                    + `\n路径：${result.path}`,
+                data: { ...result },
+            };
+        },
+    });
+
+    // 高级维护（2026-12-03 口径 A：两段式，默认 dryRun）
+    tools.push({
+        name: 'run_maintenance',
+        kind: 'write-setting',
+        description: '项目维护动作。action 取值：'
+            + 'sync（同步关系图：把实体卡的归属/关系字段写成图谱边）/ '
+            + 'assertions（重建设定断言索引）。'
+            + '两者默认 dryRun=true 只预览；确认后用 dryRun=false 执行。'
+            + '适合在批量改实体卡后、或关系图/断言索引与文件不一致时修复。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            action: { type: 'string', description: 'sync 或 assertions', enum: ['sync', 'assertions'], required: true },
+            dryRun: { type: 'boolean', description: '只预览不写（默认 true，安全优先）' },
+        },
+        required: ['action'],
+        sideEffect: 'write',
+        timeoutMs: 180_000,
+        execute: async (args) => {
+            if (!port.runMaintenance) return { ok: false, content: '当前环境不支持维护动作' };
+            const action = String(args.action || '');
+            if (action !== 'sync' && action !== 'assertions') {
+                return { ok: false, content: 'action 只能是 sync / assertions' };
+            }
+            const dryRun = args.dryRun !== false;
+            const result = await port.runMaintenance(String(args.project || '').trim(), action, dryRun);
+            if (!result.ok) {
+                if (result.error === 'project-not-found') return { ok: false, content: '未找到项目；请用 list_projects 确认完整路径' };
+                return { ok: false, content: `维护失败：${result.error || '未知原因'}` };
+            }
+            return {
+                ok: true,
+                content: `${action === 'sync' ? '关系图同步' : '断言索引重建'}${dryRun ? '（预览）' : '（已执行）'}：\n${result.summary || '（无摘要）'}`
+                    + (dryRun ? '\n\n确认无误后用 dryRun=false 执行。' : ''),
+                data: { ...result },
+            };
+        },
+    });
+
     // P2 新增工具（文件 patch / 章节 / 设定 / 统一打开视图）
     tools.push(...createP2Tools({ port }));
     return tools;

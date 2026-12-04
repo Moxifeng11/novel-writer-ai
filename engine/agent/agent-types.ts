@@ -748,6 +748,47 @@ export interface GuideAgentPort {
         variants?: Array<{ style: string; title: string; text: string; wordCount: number }>;
         error?: string;
     }>;
+    /**
+     * 恢复中断的结算（按结算回滚日志回滚崩溃/退出遗留的半套写入）。
+     *
+     * @param project - 项目路径
+     * @param chapter - 可选：只恢复指定章
+     * @param dryRun - true=只预览（默认）
+     * @returns 各章恢复情况
+     */
+    recoverInterruptedSettlement?(project: string, chapter: string | undefined, dryRun: boolean): Promise<{
+        ok: boolean;
+        rows?: Array<{ chapterName: string; entries: number; reverted: number; failed: number; cleaned?: boolean }>;
+        error?: string;
+    }>;
+    /**
+     * 生成跨卷状态快照（人物状态/未揭示伏笔/时间线），供下一卷继承。
+     *
+     * @param project - 项目路径
+     * @param volumeName - 卷名（如「第1卷」）
+     * @returns 快照路径与聚合统计
+     */
+    generateCrossVolumeSnapshot?(project: string, volumeName: string): Promise<{
+        ok: boolean;
+        path?: string;
+        lastChapter?: number;
+        characterCount?: number;
+        foreshadowCount?: number;
+        error?: string;
+    }>;
+    /**
+     * 高级维护：同步关系图 / 重建断言索引（均支持 dryRun）。
+     *
+     * @param project - 项目路径
+     * @param action - sync=关系图同步 / assertions=断言索引重建
+     * @param dryRun - true=只预览
+     * @returns 摘要
+     */
+    runMaintenance?(project: string, action: 'sync' | 'assertions', dryRun: boolean): Promise<{
+        ok: boolean;
+        summary?: string;
+        error?: string;
+    }>;
     // ─── 长流程执行登记表（v4.21）───
     /** 最近的命令执行记录（新→旧），供 Agent 汇报「刚才那次跑得怎么样」 */
     getExecutionLedger?(limit?: number): AgentCommandRunRecord[];

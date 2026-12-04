@@ -73,6 +73,10 @@ const COVERED_BY_TOOL = new Map([
     ['REBUILD_UNIT_OUTLINE', 'rebuild_unit_outline'],
     ['VOLUME_INTRO', 'generate_synopsis'],
     ['PROTECT_META', 'protect_meta_files'],
+    ['RECOVER_SETTLEMENT', 'recover_interrupted_settlement'],
+    ['CROSS_VOLUME_STATE', 'generate_cross_volume_snapshot'],
+    ['ADVANCED_MAINTENANCE', 'run_maintenance'],
+    ['EXTRACT_ELEMENTS', '依赖当前活动文件，无头无意义'],
     ['BACKUP_META', 'backup_meta_files'],
     // 内部命令：由其它工具间接触发，不单独开入口
     ['POPULATE_SETTING_LIB_INTERNAL', 'generate_entities'],

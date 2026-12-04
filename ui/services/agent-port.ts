@@ -36,6 +36,8 @@ import { importExampleProject } from '@/core/example-project-service';
 import { backupMetaFiles } from '@/engine/meta-backup-service';
 import { readOnlyManualHint, setPathReadOnly } from '@/shared/desktop-shell';
 import { generateSynopsis as generateSynopsisService } from '@/engine/synopsis-service';
+import { generateCrossVolumeSnapshot as generateCrossVolumeSnapshotService } from '@/engine/cross-volume-snapshot-service';
+import { summarizeMaintenanceResult } from '@/shared/maintenance-model';
 import {
     scanNoteMigration as scanNoteMigrationService,
     applyNoteMigration as applyNoteMigrationService,
@@ -865,6 +867,46 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             const target = resolveProjectArg(project);
             if (!target) return { ok: false, error: 'project-not-found' };
             return generateWorldviewFile({ app, aiEngine: plugin.aiEngine }, target, options ?? {});
+        },
+        // 高级维护（sync 关系图 / assertions 断言索引）：复用 plugin 的公开方法，
+        // 两者都支持 dryRun；返回摘要用 shared/maintenance-model 统一格式化。
+        runMaintenance: async (project, action, dryRun) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            try {
+                const raw = action === 'sync'
+                    ? await plugin.syncRelationGraph(target, dryRun)
+                    : await plugin.rebuildAssertions(target, dryRun);
+                return { ok: true, summary: summarizeMaintenanceResult(raw).join('\n') };
+            } catch (error) {
+                return { ok: false, error: error instanceof Error ? error.message : String(error) };
+            }
+        },
+        // 跨卷状态快照（写文件，无 AI）：复用 engine/cross-volume-snapshot-service
+        generateCrossVolumeSnapshot: async (project, volumeName) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            return generateCrossVolumeSnapshotService({ app }, target, String(volumeName || '').trim());
+        },
+        // 恢复中断结算（复用 plugin.recoverInterruptedSettlement，支持 dryRun）
+        recoverInterruptedSettlement: async (project, chapter, dryRun) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            try {
+                const result = await plugin.recoverInterruptedSettlement(target, chapter, dryRun);
+                return {
+                    ok: true,
+                    rows: result.chapters.map(row => ({
+                        chapterName: row.chapterName,
+                        entries: row.entries,
+                        reverted: row.reverted,
+                        failed: row.failed,
+                        cleaned: row.cleared,
+                    })),
+                };
+            } catch (error) {
+                return { ok: false, error: error instanceof Error ? error.message : String(error) };
+            }
         },
         // 全书简介（只生成不落盘）：复用 engine/synopsis-service
         // 版本落盘由 UI 的 SynopsisStore 负责，Agent 拿到文本后可让用户决定采用哪版
