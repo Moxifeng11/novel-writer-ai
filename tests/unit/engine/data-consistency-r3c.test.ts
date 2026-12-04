@@ -87,7 +87,12 @@ describe('D3-16 跨卷快照', () => {
     });
 
     it('状态弹窗快照写入持同一路径锁', () => {
-        const src = read('ui/cross-volume-state-modal.ts');
-        expect(src).toContain('await withWriteLock(snapshotPath, async () => {');
+        // 2026-12-04：写入逻辑从弹窗抽到 engine/cross-volume-snapshot-service
+        // （UI 与 Agent 共用），锁随之移到服务里。断言跟随真源，防回退到无锁写。
+        const serviceSrc = read('engine/cross-volume-snapshot-service.ts');
+        expect(serviceSrc).toContain('await withWriteLock(snapshotPath, async () => {');
+        // 弹窗侧已改为调用服务，不再自己拼快照内容/写盘
+        const modalSrc = read('ui/cross-volume-state-modal.ts');
+        expect(modalSrc).toContain('generateCrossVolumeSnapshot');
     });
 });

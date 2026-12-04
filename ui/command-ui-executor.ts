@@ -37,6 +37,7 @@ import { PreResearchModal } from './pre-research-modal';
 import { ModeDocumentModal } from './mode-document-modal';
 import { OperationConfirmModal } from './components/progress';
 import { showErrorNotice, showSuccessNotice, showWarningNotice } from './components/notice-helpers';
+import { scanNoteMigration, applyNoteMigration, generateProjectBases } from '@/engine/note-migration-service';
 import { openSceneConfirmForChapter } from './services/scene-confirm-entry';
 import { t } from '@/i18n';
 import { getTtsPlayer } from './tts/tts-player';
@@ -122,27 +123,30 @@ export class CommandUiExecutor implements CommandUiPort {
             new Notice('请先选择一个项目（工作台项目卡或正文页）', 6000);
             return;
         }
-        const { scanEntityLinkMigration, applyEntityLinkMigration } = await import('@/engine/entity-link-migrator');
-        const plan = scanEntityLinkMigration(app, project);
-        if (plan.changes.length === 0) {
-            new Notice(`✅ 「${project}」共扫描 ${plan.scanned} 个实体，归属字段已是 wiki-link，无需迁移`, 6000);
+        // 2026-12-04 消除双实现：scan/apply 走 engine/note-migration-service（与 Agent 工具同源），
+        // 确认框与文案仍留在 UI（这是界面职责）。
+        const scan = scanNoteMigration({ app }, project, 'entityLinks');
+        if (scan.changes === 0) {
+            new Notice(`✅ 「${project}」共扫描 ${scan.scanned} 个实体，归属字段已是 wiki-link，无需迁移`, 6000);
             return;
         }
-        const sample = plan.changes.slice(0, 6)
-            .map((change: { entity: string; field: string; from: string; to: string | string[] }) => `${change.entity}·${change.field}: ${change.from} → ${Array.isArray(change.to) ? change.to.join('、') : change.to}`)
-            .join('\n');
+        const sample = scan.samples.slice(0, 6).join('\n');
         const confirmed = await OperationConfirmModal.confirm(app, {
             title: '实体链接迁移（存量关系图谱化）',
-            description: `扫描 ${plan.scanned} 个实体，发现 ${plan.changes.length} 处归属字段是纯字符串。\n\n${sample}
+            description: `扫描 ${scan.scanned} 个实体，发现 ${scan.changes} 处归属字段是纯字符串。\n\n${sample}
 
 执行后这些字段将变为 wiki-link，出现在 Obsidian 关系图谱中。`,
             warning: '会直接修改实体文件 frontmatter（仅改动列出的字段）',
-            confirmText: `执行迁移（${plan.changes.length} 处）`,
+            confirmText: `执行迁移（${scan.changes} 处）`,
             cancelText: '取消',
         });
         if (!confirmed) return;
-        const written = await applyEntityLinkMigration(app, project, plan);
-        showSuccessNotice(`链接迁移完成：写入 ${written} 个实体文件，共 ${plan.changes.length} 处`, { timeout: 8000 });
+        const result = await applyNoteMigration({ app }, project, 'entityLinks');
+        if (!result.ok) {
+            showErrorNotice(result.error || t('commands.MigrateEntityLinksFailed'), { timeout: 8000 });
+            return;
+        }
+        showSuccessNotice(`链接迁移完成：写入 ${result.written} 个实体文件，共 ${result.applied ?? 0} 处`, { timeout: 8000 });
     }
 
     /** 生成/刷新项目 Bases 看板 */
@@ -155,8 +159,10 @@ export class CommandUiExecutor implements CommandUiPort {
         const ledger = getExecutionLedger();
         const runId = ledger.begin({ commandId: 'novel-writer-generate-bases', project, source: 'ui', label: '生成项目看板' });
         try {
-            const { writeProjectBases } = await import('@/engine/note-properties-service');
-            const written = await writeProjectBases(app, project);
+            // 2026-12-04 消除双实现：走 engine/note-migration-service（与 Agent 同源）
+            const result = await generateProjectBases({ app }, project);
+            if (!result.ok) throw new Error(result.error || '生成看板失败');
+            const written = result.files ?? [];
             ledger.finish(runId, { status: 'done', detail: `已生成 ${written.length} 个看板` });
             showSuccessNotice(`已生成 ${written.length} 个看板到「${project}/.看板/」；可拖到右侧栏使用`, { timeout: 7000 });
         } catch (e) {
@@ -173,28 +179,29 @@ export class CommandUiExecutor implements CommandUiPort {
             new Notice('请先选择一个项目（工作台项目卡或正文页）', 6000);
             return;
         }
-        const { scanTagMigration, applyTagMigration } = await import('@/engine/note-properties-service');
-        const changes = scanTagMigration(app, project);
-        if (changes.length === 0) {
+        // 2026-12-04 消除双实现：走 engine/note-migration-service（与 Agent 同源）
+        const scan = scanNoteMigration({ app }, project, 'namespaceTags');
+        if (scan.changes === 0) {
             new Notice(`✅ 「${project}」的笔记已含层级标签，无需迁移`, 5000);
             return;
         }
-        const totalTags = changes.reduce((sum, change) => sum + change.add.length, 0);
-        const sample = changes.slice(0, 8)
-            .map((change) => `${change.path.split('/').pop()}：+${change.add.join('、')}`)
-            .join('\n');
+        const sample = scan.samples.slice(0, 8).join('\n');
         const confirmed = await OperationConfirmModal.confirm(app, {
             title: '补齐分层标签（保留原标签）',
-            description: `共 ${changes.length} 个文件、${totalTags} 个标签待追加。\n\n${sample}
+            description: `共 ${scan.changes} 个文件待追加层级标签。\n\n${sample}
 
 层级标签让 Obsidian 标签面板折叠成组，并供 Bases 看板筛选。`,
             warning: '只追加 nw/* 标签，不会删除或改名任何现有标签',
-            confirmText: `执行（${changes.length} 个文件）`,
+            confirmText: `执行（${scan.changes} 个文件）`,
             cancelText: '取消',
         });
         if (!confirmed) return;
-        const result = await applyTagMigration(app, changes);
-        showSuccessNotice(`标签迁移完成：写入 ${result.written} 个文件，追加 ${result.added} 个标签`, { timeout: 7000 });
+        const result = await applyNoteMigration({ app }, project, 'namespaceTags');
+        if (!result.ok) {
+            showErrorNotice(result.error || t('commands.TagMigrationFailed'), { timeout: 8000 });
+            return;
+        }
+        showSuccessNotice(`标签迁移完成：写入 ${result.written} 个文件，追加 ${result.applied ?? 0} 个标签`, { timeout: 7000 });
     }
 
     /** 补齐笔记属性（dry-run 预览 → 执行，只补空值） */
@@ -204,28 +211,29 @@ export class CommandUiExecutor implements CommandUiPort {
             new Notice('请先选择一个项目（工作台项目卡或正文页）', 6000);
             return;
         }
-        const { scanPropertyCompletion, applyPropertyCompletion } = await import('@/engine/note-properties-service');
-        const changes = scanPropertyCompletion(app, project);
-        if (changes.length === 0) {
+        // 2026-12-04 消除双实现：走 engine/note-migration-service（与 Agent 同源）
+        const scan = scanNoteMigration({ app }, project, 'completeProperties');
+        if (scan.changes === 0) {
             new Notice(`✅ 「${project}」的笔记属性已完整`, 5000);
             return;
         }
-        const totalProps = changes.reduce((sum, change) => sum + change.fill.length, 0);
-        const sample = changes.slice(0, 8)
-            .map((change) => `${change.path.split('/').pop()}：+${change.fill.map((item) => item.key).join('、')}`)
-            .join('\n');
+        const sample = scan.samples.slice(0, 8).join('\n');
         const confirmed = await OperationConfirmModal.confirm(app, {
             title: '补齐笔记属性',
-            description: `共 ${changes.length} 个文件、${totalProps} 个属性缺失。\n\n${sample}
+            description: `共 ${scan.changes} 个文件属性缺失。\n\n${sample}
 
 补齐后原生属性面板与 Bases 看板才能完整显示。`,
             warning: '只补缺失的空属性，已有值一律不覆盖',
-            confirmText: `执行（${changes.length} 个文件）`,
+            confirmText: `执行（${scan.changes} 个文件）`,
             cancelText: '取消',
         });
         if (!confirmed) return;
-        const result = await applyPropertyCompletion(app, changes);
-        showSuccessNotice(`属性补齐完成：写入 ${result.written} 个文件，补 ${result.filled} 个属性`, { timeout: 7000 });
+        const result = await applyNoteMigration({ app }, project, 'completeProperties');
+        if (!result.ok) {
+            showErrorNotice(result.error || t('commands.PropertyCompletionFailed'), { timeout: 8000 });
+            return;
+        }
+        showSuccessNotice(`属性补齐完成：写入 ${result.written} 个文件，补 ${result.applied ?? 0} 个属性`, { timeout: 7000 });
     }
 
     /**

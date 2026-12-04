@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 378 | 154118 | 2031 | 1569 | 77% |
+| `engine/` | 378 | 154139 | 2031 | 1569 | 77% |
 | `services/` | 71 | 20595 | 305 | 210 | 69% |
 | `shared/` | 304 | 61641 | 2603 | 1971 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120793 | 1232 | 972 | 79% |
+| `ui/` | 323 | 120656 | 1232 | 972 | 79% |
 
 ## 文件清单
 
@@ -257,7 +257,7 @@
 | `engine/memory/chapter-digest.ts` | 403 | 9 | 7 |
 | `engine/memory/memory-shard-writer.ts` | 142 | 5 | 5 |
 | `engine/meta-backup-service.ts` | 165 | 4 | 2 |
-| `engine/mode-doc-service.ts` | 148 | 3 | 1 |
+| `engine/mode-doc-service.ts` | 169 | 3 | 1 |
 | `engine/mode-document-writer.ts` | 177 | 5 | 2 |
 | `engine/mode-injection.ts` | 117 | 3 | 1 |
 | `engine/mode-runtime.ts` | 189 | 6 | 5 |
@@ -800,7 +800,7 @@
 | `ui/appearance-settings.ts` | 605 | 3 | 3 |
 | `ui/asset-registry-modal.ts` | 163 | 1 | 1 |
 | `ui/backup-center-modal.ts` | 286 | 1 | 1 |
-| `ui/backup-yuan-modal.ts` | 134 | 1 | 1 |
+| `ui/backup-yuan-modal.ts` | 90 | 1 | 1 |
 | `ui/batch-create-modal.ts` | 553 | 1 | 1 |
 | `ui/batch-import-modal.ts` | 1756 | 1 | 1 |
 | `ui/batch-novels-modal.ts` | 236 | 1 | 1 |
@@ -851,7 +851,7 @@
 | `ui/co-writing/text-diff.ts` | 135 | 5 | 2 |
 | `ui/co-writing/word-goal.ts` | 116 | 5 | 3 |
 | `ui/co-writing/writing-advice.ts` | 185 | 3 | 3 |
-| `ui/command-ui-executor.ts` | 1076 | 2 | 2 |
+| `ui/command-ui-executor.ts` | 1084 | 2 | 2 |
 | `ui/components/ai-detection-report.ts` | 110 | 2 | 1 |
 | `ui/components/analysis-report-panel.ts` | 266 | 1 | 1 |
 | `ui/components/button-compat.ts` | 38 | 1 | 1 |
@@ -888,7 +888,7 @@
 | `ui/cowrite/suggestion-edit-modal.ts` | 161 | 1 | 1 |
 | `ui/cowrite/suggestion-history-store.ts` | 111 | 1 | 1 |
 | `ui/create-project-modal.ts` | 496 | 2 | 2 |
-| `ui/cross-volume-state-modal.ts` | 226 | 1 | 1 |
+| `ui/cross-volume-state-modal.ts` | 129 | 1 | 1 |
 | `ui/diagnose-writer-modal.ts` | 368 | 1 | 1 |
 | `ui/draggable-panel.ts` | 379 | 2 | 2 |
 | `ui/existing-entity-manager.ts` | 556 | 1 | 1 |
@@ -975,7 +975,7 @@
 | `ui/memory-preview.ts` | 158 | 2 | 1 |
 | `ui/metrics-format.ts` | 103 | 6 | 4 |
 | `ui/mini-settings-modal.ts` | 190 | 1 | 0 |
-| `ui/mode-document-modal.ts` | 224 | 2 | 2 |
+| `ui/mode-document-modal.ts` | 220 | 2 | 2 |
 | `ui/model-editor-modal.ts` | 150 | 2 | 1 |
 | `ui/model-picker-modal.ts` | 290 | 4 | 4 |
 | `ui/model-picker-popover.ts` | 298 | 4 | 3 |

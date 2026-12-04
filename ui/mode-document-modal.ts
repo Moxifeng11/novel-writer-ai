@@ -10,9 +10,7 @@ import { creationModeDisplayName, type CreationMode } from '@/shared/creation-mo
 import { modeDocPath, modeDocStarter } from '@/shared/mode-content';
 import { resolveProjectMode } from '@/shared/project-mode';
 import { writeVaultText } from '@/shared/file-system-port';
-import { generateModeDocument } from '@/engine/mode-document-writer';
-import { ENGINE_NAMES } from '@/shared/engine-names';
-import { StyleFingerprintLibrary } from '@/engine/style-fingerprint-library';
+import { generateModeDoc } from '@/engine/mode-doc-service';
 import { pushUsageScope } from '@/services/usage-ledger';
 import { t } from '@/i18n';
 import { OperationConfirmModal } from './components/progress';
@@ -170,25 +168,23 @@ export class ModeDocumentModal extends Modal {
             // 归因到用量账本：本次 AI 调用记在 document / doc:<kind> 名下
             const exitUsage = pushUsageScope({ source: 'document', project: this.project, stepKey: `doc:${this.kind}` });
             try {
-                const text = await generateModeDocument(
-                    this.app,
-                    this.plugin.aiEngine,
+                // 2026-12-04 消除双实现：生成走 engine/mode-doc-service（与 Agent 同源）。
+                // persist:false —— 只生成文本，由本弹窗填进编辑框让用户改，再手动保存。
+                const result = await generateModeDoc(
+                    { app: this.app, plugin: this.plugin },
                     this.project,
                     this.mode,
                     this.kind,
                     {
-                        model: this.plugin.settings.proModel || this.plugin.settings.defaultModel || '',
-                        maxTokens: this.plugin.settings.maxOutput || 4096,
                         instruction: instruction.trim(),
                         existingText: existing,
-                        injectionDeps: {
-                            vectorStore: this.plugin.engineRegistry.getOrNull(ENGINE_NAMES.KNOWLEDGE_VECTOR_STORE),
-                            fingerprintLibrary: StyleFingerprintLibrary.get(this.app, this.project),
-                            project: this.project,
-                        },
+                        persist: false,
                     },
                 );
-                textarea.value = text;
+                if (!result.ok) {
+                    throw new Error(result.error || 'generate failed');
+                }
+                textarea.value = result.text ?? '';
                 showSuccessNotice(t('modeDoc.generatedNotice'), { timeout: 5000 });
             } finally {
                 exitUsage();

@@ -49,6 +49,8 @@ export interface ModeDocOutcome {
     kind?: ModeDocumentKind;
     path?: string;
     chars?: number;
+    /** 生成出的文本（`persist: false` 时返回，供 UI 填入编辑框） */
+    text?: string;
     error?: string;
 }
 
@@ -65,7 +67,7 @@ export interface ModeDocDeps {
  * @param project - 项目路径
  * @param mode - 创作模式（short / script）
  * @param kind - 文档类型
- * @param options - 生成要求与是否覆盖
+ * @param options - 生成要求与是否覆盖/是否落盘
  * @returns 结果
  * @example
  * ```ts
@@ -77,9 +79,24 @@ export async function generateModeDoc(
     project: string,
     mode: CreationMode,
     kind: ModeDocumentKind,
-    options: { instruction?: string; overwrite?: boolean } = {},
+    options: {
+        instruction?: string;
+        overwrite?: boolean;
+        /**
+         * 是否直接落盘（默认 true）。
+         *
+         * `false` 时只生成文本并返回 `text`，不写任何文件——
+         * 供 `ModeDocumentModal` 使用：它要先把文本填进编辑框让用户改，再手动保存。
+         * 这样 UI 与 Agent 共用同一套「收集上下文 + 构建提示词 + 调 AI」，
+         * 只在「落盘时机」上不同。
+         */
+        persist?: boolean;
+        /** 已有内容（persist:false 时由调用方传入，用于让 AI 在原文基础上改写） */
+        existingText?: string;
+    } = {},
 ): Promise<ModeDocOutcome> {
     const { app, plugin } = deps;
+    const persist = options.persist !== false;
 
     // 模式守卫：短篇文档写进 short 项目、剧本文档写进 script 项目
     const actualMode = await resolveProjectMode(app, project).catch(() => null);
@@ -98,16 +115,17 @@ export async function generateModeDoc(
 
     const path = modeDocPath(project, mode, kind);
     const existingFile = app.vault.getAbstractFileByPath(path);
-    let existingText = '';
-    if (existingFile) {
+    let existingText = String(options.existingText ?? '');
+    if (!existingText && existingFile) {
         try {
             existingText = String(await app.vault.read(existingFile as never));
         } catch (error) {
             log.warn('[ModeDocService] read existing failed:', error);
         }
     }
-    // 已有内容时默认拒绝覆盖（避免 Agent 一生成就把用户手写内容换掉）
-    if (existingText.trim().length > 0 && options.overwrite !== true) {
+    // 已有内容时默认拒绝覆盖（避免 Agent 一生成就把用户手写内容换掉）。
+    // persist:false 时由 UI 自己弹确认框，这里不再拦。
+    if (persist && existingText.trim().length > 0 && options.overwrite !== true) {
         return { ok: false, path, error: 'already-exists' };
     }
 
@@ -132,6 +150,9 @@ export async function generateModeDoc(
         );
         if (!text || !text.trim()) {
             return { ok: false, error: 'empty-result' };
+        }
+        if (!persist) {
+            return { ok: true, mode, kind, path, chars: text.length, text };
         }
         // 与弹窗一致：空文件时先用 starter 建骨架再写，保证目录与 frontmatter 一致
         if (!existingFile) {
