@@ -25,6 +25,7 @@ import { scoreAndFilterEntitiesByType, ScoredEntity } from '@/engine/entity-scor
 import { buildCharacterSoulSummary, getProtagonistSoulDetail } from '@/engine/character-soul';
 import { parseInfoPlanFields, formatInfoPlanPromptBlock } from '@/shared/info-plan-fields';
 import { buildEntityRelationsBlock } from '@/engine/entity-graph';
+import { parseForeshadowPlanTable } from '@/shared/foreshadow-plan-table';
 import { buildInjectionLedger } from '@/shared/injection-ledger';
 import { auditContextBlocks, resolveStyleConflicts } from '@/shared/context-hygiene';
 import { renderChapterDigestBlock } from '@/engine/memory/chapter-digest';
@@ -593,28 +594,23 @@ ${toShow.map((f) => `- ${f.name}（${f.importance || "中"}，计划:${f.planned
     try {
       const outlineRaw = await readMergedVolumeOutline(deps.app, deps.project, undefined, undefined, vaultFiles);
       if (outlineRaw) {
-        const tableMatch = outlineRaw.match(/## 伏笔布局规划\n\n([\s\S]*?)(?=\n## |\n---|$)/);
+        // AR9：旧实现用裸 split + filter(Boolean) 固定下标取列，中间空单元格会把列整体
+        // 左移；章节单元格又用 parseInt 直读，模板/示例项目惯用的「第1章」一律 NaN。
+        // 现统一走 shared/foreshadow-plan-table（表头按列名定位 + 章号走唯一真源）。
+        const tableMatch = outlineRaw.match(/##\s*伏笔布局规划[\s\S]*?\n\n([\s\S]*?)(?=\r?\n## |\r?\n---|$)/);
         if (tableMatch) {
-          const rows = tableMatch[1].split("\n").filter((l) => l.startsWith("|") && !l.includes("---"));
-          if (rows.length >= 2) {
-            const planHints = [];
-            for (const row of rows) {
-              const cells = row.split("|").map((c) => c.trim()).filter((c) => c.length > 0);
-              if (cells.length < 5 || cells[0] === "伏笔名")
-                continue;
-              const name = cells[0], plant = parseInt(cells[2]) || 0, reveal = parseInt(cells[4]) || 0;
-              const hintNums = (cells[3] || "").split(/[,，/]/).map((s) => parseInt(s)).filter((n) => !isNaN(n));
-              if (deps.chapterNum === plant)
-                planHints.push(`[埋入]伏笔「${name}」`);
-              if (hintNums.includes(deps.chapterNum))
-                planHints.push(`[暗示]伏笔「${name}」(→第${reveal}章揭示)`);
-              if (deps.chapterNum === reveal)
-                planHints.push(`[揭示]伏笔「${name}」(埋于第${plant}章)`);
-            }
-            if (planHints.length > 0) {
-              const existingHint = vars["forcedRevealHint"] && !vars["forcedRevealHint"].includes("伏笔生态健康") ? vars["forcedRevealHint"] : "";
-              vars["forcedRevealHint"] = (existingHint ? existingHint + "\n" : "") + "\u{1F4CB} 本章计划伏笔操作：\n" + planHints.join("\n");
-            }
+          const planHints: string[] = [];
+          for (const row of parseForeshadowPlanTable(tableMatch[1])) {
+            if (deps.chapterNum === row.plantChapter)
+              planHints.push(`[埋入]伏笔「${row.name}」`);
+            if (row.hintChapters.includes(deps.chapterNum))
+              planHints.push(`[暗示]伏笔「${row.name}」(→第${row.revealChapter ?? "?"}章揭示)`);
+            if (deps.chapterNum === row.revealChapter)
+              planHints.push(`[揭示]伏笔「${row.name}」(埋于第${row.plantChapter ?? "?"}章)`);
+          }
+          if (planHints.length > 0) {
+            const existingHint = vars["forcedRevealHint"] && !vars["forcedRevealHint"].includes("伏笔生态健康") ? vars["forcedRevealHint"] : "";
+            vars["forcedRevealHint"] = (existingHint ? existingHint + "\n" : "") + "\u{1F4CB} 本章计划伏笔操作：\n" + planHints.join("\n");
           }
         }
       }

@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 378 | 154477 | 2032 | 1570 | 77% |
 | `services/` | 71 | 20631 | 305 | 210 | 69% |
-| `shared/` | 305 | 62012 | 2615 | 1981 | 76% |
+| `shared/` | 306 | 62126 | 2618 | 1983 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120410 | 1233 | 973 | 79% |
+| `ui/` | 323 | 120406 | 1233 | 973 | 79% |
 
 ## 文件清单
 
@@ -588,6 +588,7 @@
 | `shared/first-run-guide.ts` | 43 | 2 | 1 |
 | `shared/foreshadow-config.ts` | 112 | 4 | 4 |
 | `shared/foreshadow-loop.ts` | 157 | 3 | 3 |
+| `shared/foreshadow-plan-table.ts` | 114 | 3 | 2 |
 | `shared/foreshadow-status.ts` | 61 | 3 | 2 |
 | `shared/foreshadow-table.ts` | 189 | 2 | 1 |
 | `shared/format-constants.ts` | 524 | 67 | 15 |
@@ -938,7 +939,7 @@
 | `ui/full-writer/step-render-controller.ts` | 689 | 2 | 2 |
 | `ui/full-writer/streamlined-nav-presenter.ts` | 294 | 12 | 12 |
 | `ui/full-writer/tab-controller.ts` | 382 | 2 | 2 |
-| `ui/full-writer/template-vars-builder.ts` | 1379 | 7 | 7 |
+| `ui/full-writer/template-vars-builder.ts` | 1375 | 7 | 7 |
 | `ui/full-writer/title-bar-controller.ts` | 218 | 2 | 2 |
 | `ui/full-writer/tool-catalog.ts` | 12 | 1 | 1 |
 | `ui/full-writer/unit-tab.ts` | 57 | 2 | 2 |

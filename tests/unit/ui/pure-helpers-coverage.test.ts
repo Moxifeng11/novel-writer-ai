@@ -1977,6 +1977,39 @@ describe('template-vars-builder（ui/full-writer/template-vars-builder.ts）', (
         expect(vars.chapPosition).toBe('第1章（第1卷）');
     });
 
+    it('buildContextVars：分卷大纲伏笔布局规划写「第N章」也能生成本章计划提示（AR9）', async () => {
+        // 模板与官方示例项目的「埋入章/暗示章/揭示章」都写「第1章」格式，
+        // 且「伏笔简述」可能留空；旧实现 parseInt + filter(Boolean) 会同时踩两个坑。
+        const outline = [
+            '### 第1卷',
+            '',
+            '## 伏笔布局规划',
+            '',
+            '| 伏笔名 | 伏笔简述 | 埋入章 | 暗示章 | 揭示章 | 关联人物 | 关联主线 |',
+            '|--------|---------|--------|--------|--------|----------|----------|',
+            '| 断剑铭文 | | 第1章 | 第2章 | 第3章 | 林昭 | 身世主线 |',
+            '| 旧信 | 身世线索 | 第3章 | 第4章 | 第1章 | | |',
+            '|  | 空名占位 | 第1章 | 第1章 | 第1章 | | |',
+            '',
+            '## 分卷大纲',
+            '',
+        ].join('\n');
+        const deps = makeTplDeps({
+            seed: { [pjVolumeOutlineFile(TPL_PROJECT, 1)]: outline },
+            stepResults: {},
+        });
+        const d = { foreshadows: { unrevealed: [], revealed: [], abandoned: [] } } as never;
+        const vars: Record<string, string> = {};
+
+        await buildContextVars(deps, vars, d);
+
+        expect(vars.forcedRevealHint).toContain('📋 本章计划伏笔操作：');
+        expect(vars.forcedRevealHint).toContain('[埋入]伏笔「断剑铭文」');
+        expect(vars.forcedRevealHint).toContain('[揭示]伏笔「旧信」(埋于第3章)');
+        // 空名称占位行不应变成一条伏笔提示
+        expect(vars.forcedRevealHint).not.toContain('[埋入]伏笔「」');
+    });
+
     it('buildContextVars：compressed 总线数据优先，空设定库回落世界观提取，首章无上一章有显式占位', async () => {
         const deps = makeTplDeps();
         const d = {

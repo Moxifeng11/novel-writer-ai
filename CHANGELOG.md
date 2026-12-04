@@ -216,6 +216,11 @@
 - **正文生成的结构化约束块不再丢高重要度伏笔**：`services/constraint-block-service.ts` 用裸 `split('|')` 取 `cells[1]`/`cells[4]`，标准 8 列伏笔模板下列下标整体偏移 1（「名称」取到 `#` 序号、「重要程度」取到「埋设章节」），`/高/` 永不命中——高重要度未回收伏笔的「不得改设定」约束从未进入正文生成必须层（章节逐场生成与协同写作结构化约束开关都受影响）。现改走 `shared/foreshadow-table.ts#parseForeshadowRows`（表头映射列 + `##` 分节判状态），只取未回收且高重要度项。
 - **生成后校验的「伏笔逾期」不再恒为空**：`services/post-generation-check-service.ts#checkForeshadowOverdue` 同样按裸 split 固定下标取列（名称取到 `#`、`chapterNumber(cells[3])` 取到「重要程度」），所有行被跳过，逾期伏笔永远不报；此前针对「中文数字章名」的修复正好落在这个取错列的死路径上，实际效果为零。现改走共享解析器，只统计未回收项，章节引用仍走 `shared/chapter-ref`（中文/阿拉伯数字都支持）。
 - **共享解析器扩展**：`shared/foreshadow-table.ts` 原只返回名称/状态，现按表头映射返回 `state`/`importance`/`plannedReveal`/`buryChapter`，支持标准三节模板、历史平表与旧无表头格式，状态判定复用 `shared/foreshadow-status.ts` 真源。新增 11 条回归用例（旧实现 2 failed / 16 passed）。
+### 第165轮：对抗性审查修复续（2026-12-05）
+
+- **分卷大纲的「伏笔布局规划」重新进入提示词**：`ui/full-writer/template-vars-builder.ts` 解析规划表时用 `split('|').map(trim).filter(len > 0)`，把中间空单元格也过滤掉——模板占位行全空、用户常只填部分，列整体左移；同时 `parseInt(cells[2])` 读「第1章」得 `NaN`。两者叠加导致「📋 本章计划伏笔操作：[埋入]/[暗示]/[揭示]」几乎永不出现，用户按模板规划的跨章伏笔节奏不进入正文/规划提示词（`engine/step-settlement.ts` 的强制揭示名单也读同一变量）。
+- **新增分卷大纲规划表解析真源**：`shared/foreshadow-plan-table.ts#parseForeshadowPlanTable` 按表头名定位列（兼容「伏笔名/名称」「埋入章/埋设章」「暗示章」「揭示章/计划回收」），章节单元格走 `shared/chapter-table.ts#parseChapterNumberCell`（支持 `1` / `第1章` / `1（开篇）`），暗示章支持逗号/顿号/斜杠/分号多值；`template-vars-builder` 的表标题匹配同时放宽到 CRLF 与无引用块写法。
+- **回归测试**：新增 `tests/unit/shared/foreshadow-plan-table.test.ts` 7 条 + `tests/unit/ui/pure-helpers-coverage.test.ts` 端到端 1 条（第N章 + 空「伏笔简述」+ 空名占位；旧实现 1 failed / 118 passed）。
 ### 验证
 
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
