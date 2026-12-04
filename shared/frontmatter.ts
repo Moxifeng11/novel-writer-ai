@@ -154,7 +154,7 @@ export function dedupeFrontmatterKeys(content: string): string {
  * @param value - 原始值
  * @returns YAML 标量文本
  */
-function yamlScalar(value: string | number | boolean): string {
+export function yamlScalar(value: string | number | boolean): string {
     if (typeof value !== 'string') return String(value);
     const risky = value === ''
         // eslint-disable-next-line no-control-regex -- YAML 标量不能含控制字符
@@ -210,5 +210,61 @@ export function setFrontmatterValue(content: string, key: string, value: string 
     if (!replaced) out.unshift(newLine);
 
     // 函数式替换：新值里的 `$&`/`$'` 不会被 String.replace 当替换模式展开
+    return content.replace(FM_BLOCK, () => `---${eol}${out.join(eol)}${eol}---${eol}`);
+}
+
+
+/**
+ * 判断一行是否是 frontmatter 中某个键的「续行」（块状值）：缩进行或顶格序列项。
+ * @param line - frontmatter 内的一行
+ * @returns 是否为续行
+ */
+export function isYamlContinuationLine(line: string): boolean {
+    return /^[ \t]/.test(line) || /^-(?:[ \t]|$)/.test(line);
+}
+
+/**
+ * 设置 frontmatter 顶层键的数组值（YAML 流式序列，如 `涉及人物: ["甲","乙"]`）。
+ *
+ * 与旧的「键行 + `  - ` 块」正则替换相比：
+ * - 内联数组 `涉及人物: ["甲"]`、块状数组、空值行都能命中（旧实现只认块状，
+ *   BodyWriter 写出的内联格式永远匹配不到，新增涉及人物被静默丢弃）；
+ * - 覆盖时连同旧值续行一起替换，不留孤儿 `  - 旧值` 行；
+ * - 历史重复键收敛为一行。
+ * @param content - 完整 Markdown 文本
+ * @param key - 顶层键名
+ * @param values - 数组值
+ * @returns 更新后的文本（无 frontmatter 时原样返回）
+ */
+export function setFrontmatterArray(content: string, key: string, values: string[]): string {
+    const fm = content.match(FM_BLOCK);
+    if (!fm) return content;
+    if (!key.trim() || /[\r\n:]/.test(key)) return content;
+
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const keyLine = new RegExp(`^${escaped}[ \\t]*:`);
+    const eol = fm[0].includes('\r\n') ? '\r\n' : '\n';
+    const lines = fm[1].split(/\r?\n/);
+    const newLine = `${key}: ${JSON.stringify(values)}`;
+    const out: string[] = [];
+    let replaced = false;
+    let skipping = false;
+    for (const line of lines) {
+        if (skipping) {
+            if (isYamlContinuationLine(line)) continue;
+            skipping = false;
+        }
+        if (keyLine.test(line)) {
+            if (!replaced) {
+                out.push(newLine);
+                replaced = true;
+            }
+            // 其余同名重复行连同其续行一起丢弃，收敛成一行
+            skipping = true;
+            continue;
+        }
+        out.push(line);
+    }
+    if (!replaced) out.unshift(newLine);
     return content.replace(FM_BLOCK, () => `---${eol}${out.join(eol)}${eol}---${eol}`);
 }

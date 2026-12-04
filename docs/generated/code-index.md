@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 378 | 154445 | 2032 | 1570 | 77% |
+| `engine/` | 378 | 154467 | 2032 | 1570 | 77% |
 | `services/` | 71 | 20631 | 305 | 210 | 69% |
-| `shared/` | 305 | 61745 | 2608 | 1974 | 76% |
+| `shared/` | 305 | 61801 | 2611 | 1977 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120347 | 1233 | 973 | 79% |
+| `ui/` | 323 | 120362 | 1233 | 973 | 79% |
 
 ## 文件清单
 
@@ -91,7 +91,7 @@
 | `engine/batch-create-service.ts` | 302 | 6 | 2 |
 | `engine/batch-import-manager.ts` | 922 | 9 | 9 |
 | `engine/beat-verifier.ts` | 70 | 3 | 1 |
-| `engine/body-writer.ts` | 771 | 10 | 10 |
+| `engine/body-writer.ts` | 808 | 10 | 10 |
 | `engine/cache/index.ts` | 17 | 2 | 0 |
 | `engine/canon-vector-indexer.ts` | 112 | 4 | 2 |
 | `engine/chapter-brief.ts` | 343 | 9 | 6 |
@@ -199,7 +199,7 @@
 | `engine/entity-graph.ts` | 199 | 6 | 6 |
 | `engine/entity-link-migrator.ts` | 168 | 5 | 5 |
 | `engine/entity-scorer.ts` | 197 | 6 | 5 |
-| `engine/entity-state-manager.ts` | 530 | 4 | 3 |
+| `engine/entity-state-manager.ts` | 515 | 4 | 3 |
 | `engine/export/docx-builder.ts` | 232 | 1 | 1 |
 | `engine/export/epub-builder.ts` | 420 | 7 | 7 |
 | `engine/export/manuscript-compiler.ts` | 288 | 12 | 12 |
@@ -593,7 +593,7 @@
 | `shared/format-constants.ts` | 524 | 67 | 15 |
 | `shared/free-write.ts` | 13 | 2 | 0 |
 | `shared/frontmatter-schema.ts` | 487 | 15 | 10 |
-| `shared/frontmatter.ts` | 215 | 6 | 5 |
+| `shared/frontmatter.ts` | 271 | 9 | 8 |
 | `shared/ghost-trigger.ts` | 26 | 1 | 1 |
 | `shared/github-repo.ts` | 81 | 11 | 11 |
 | `shared/goal-model.ts` | 177 | 12 | 7 |
@@ -1021,7 +1021,7 @@
 | `ui/scene-confirm-modal.ts` | 565 | 6 | 3 |
 | `ui/services/agent-attachment-store.ts` | 173 | 10 | 6 |
 | `ui/services/agent-port.ts` | 1559 | 3 | 3 |
-| `ui/services/agent-session-store.ts` | 233 | 5 | 5 |
+| `ui/services/agent-session-store.ts` | 248 | 5 | 5 |
 | `ui/services/agent-spill-store.ts` | 125 | 4 | 3 |
 | `ui/services/co-write-facade.ts` | 907 | 2 | 2 |
 | `ui/services/flow-diagnosis-collectors.ts` | 209 | 1 | 1 |

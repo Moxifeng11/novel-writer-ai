@@ -118,3 +118,30 @@ describe('数据一致性接线契约', () => {
         expect(lockIdx).toBeGreaterThan(-1);
     });
 });
+
+describe('EntityStateManager.updateInvolvedEntities — 内联数组格式（BodyWriter 写出的 涉及人物: ["甲"]）', () => {
+    const INLINE_BODY = [
+        '---',
+        'status: written',
+        '涉及人物: ["甲"]',
+        '---',
+        '',
+        '正文内容',
+    ].join('\n');
+
+    it('新人物必须合并进内联数组（块状正则匹配不到内联格式 → 旧实现静默不写）', async () => {
+        const { manager, writes } = makeManager(INLINE_BODY, ['乙']);
+        await manager.updateInvolvedEntities('书A', '书A/第1章_正文.md', '正文内容');
+
+        expect(writes).toHaveLength(1);
+        expect(writes[0]).toContain('乙');
+        // 顶层键只能出现一次，且仍是合法 YAML 流式数组
+        expect((writes[0].match(/涉及人物:/g) || [])).toHaveLength(1);
+    });
+
+    it('没有新人物时不写盘（内联格式）', async () => {
+        const { manager, writes } = makeManager(INLINE_BODY, ['甲']);
+        await manager.updateInvolvedEntities('书A', '书A/第1章_正文.md', '正文内容');
+        expect(writes).toHaveLength(0);
+    });
+});

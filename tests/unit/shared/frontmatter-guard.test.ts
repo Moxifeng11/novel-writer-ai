@@ -7,7 +7,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { TFile } from 'obsidian';
-import { dedupeFrontmatterKeys, setFrontmatterValue } from '../../../shared/frontmatter';
+import { dedupeFrontmatterKeys, setFrontmatterArray, setFrontmatterValue } from '../../../shared/frontmatter';
 import { ObsidianFrontmatter } from '../../../shared/file-system-port';
 
 describe('dedupeFrontmatterKeys', () => {
@@ -166,5 +166,58 @@ describe('ObsidianFrontmatter.processFrontmatter 重复键自愈', () => {
         const fm = new ObsidianFrontmatter(app as never);
         await expect(fm.processFrontmatter(new TFile() as never, () => undefined)).rejects.toThrow('disk full');
         expect(app.vault.modify).not.toHaveBeenCalled();
+    });
+});
+
+
+describe('setFrontmatterArray', () => {
+    it('块状数组整体替换为内联流式数组，不留孤儿缩进行', () => {
+        const input = ['---', '涉及人物:', '  - 沈砚', '  - 姜晚', 'status: written', '---', '', '正文'].join('\n');
+        const output = setFrontmatterArray(input, '涉及人物', ['沈砚', '顾青']);
+        expect(output).toContain('涉及人物: ["沈砚","顾青"]');
+        expect(output).not.toContain('  - 沈砚');
+        expect(output.match(/涉及人物:/g)?.length).toBe(1);
+        expect(output).toContain('status: written');
+        expect(output).toContain('正文');
+    });
+
+    it('内联数组格式能被命中并合并（旧实现只认块状，永远匹配不到）', () => {
+        const input = ['---', '涉及人物: ["甲"]', '---', '', '正文'].join('\n');
+        const output = setFrontmatterArray(input, '涉及人物', ['甲', '乙']);
+        expect(output).toContain('涉及人物: ["甲","乙"]');
+        expect(output.match(/涉及人物:/g)?.length).toBe(1);
+    });
+
+    it('历史重复键连同各自的续行收敛为一行', () => {
+        const input = ['---', '涉及人物:', '  - 甲', '涉及人物: ["乙"]', '---', '', '正文'].join('\n');
+        const output = setFrontmatterArray(input, '涉及人物', ['甲', '丙']);
+        expect(output.match(/涉及人物:/g)?.length).toBe(1);
+        expect(output).toContain('涉及人物: ["甲","丙"]');
+        expect(output).not.toContain('  - 甲');
+    });
+
+    it('空值行 key: 也能替换', () => {
+        const input = ['---', '涉及人物:', '---', '', '正文'].join('\n');
+        const output = setFrontmatterArray(input, '涉及人物', ['甲']);
+        expect(output).toContain('涉及人物: ["甲"]');
+    });
+
+    it('值里的 $& 不会被 String.replace 当替换模式展开', () => {
+        const input = ['---', '涉及人物:', '---', '', '正文'].join('\n');
+        const output = setFrontmatterArray(input, '涉及人物', ['A$&B']);
+        expect(output).toContain('A$&B');
+    });
+
+    it('无 frontmatter 时原样返回', () => {
+        const input = '正文没有 frontmatter';
+        expect(setFrontmatterArray(input, '涉及人物', ['甲'])).toBe(input);
+    });
+
+    it('CRLF 文件保持 CRLF', () => {
+        const input = ['---', 'status: written', '涉及人物:', '  - 甲', '---', '', '正文'].join('\r\n');
+        const output = setFrontmatterArray(input, '涉及人物', ['甲', '乙']);
+        expect(output).toContain('\r\n');
+        expect(output.split('\r\n').some(line => line.includes('涉及人物: ["甲","乙"]'))).toBe(true);
+        expect(output.replace(/\r\n/g, '')).not.toContain('\n');
     });
 });

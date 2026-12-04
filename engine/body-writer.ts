@@ -18,7 +18,7 @@
  */
 import { FileTxService } from '@/services/file-tx';
 import { App } from 'obsidian';
-import { parseFrontmatter } from '@/shared/frontmatter';
+import { parseFrontmatter, yamlScalar } from '@/shared/frontmatter';
 import {
     FileSystemPort, FrontmatterPort, ObsidianFileSystem, ObsidianFrontmatter,
 } from '@/shared/file-system-port';
@@ -720,8 +720,28 @@ ${fmRaw}
  * 供批量/自动写作等没有现成路径的入口使用。
  */
 /**
+ * 顶层键行（非缩进、非序列项、非注释）；键名支持中文等任意字符。
+ */
+const PATCH_KEY_LINE = /^(?![ \t-])([^:#][^:]*)[ \t]*:/;
+
+/**
+ * 序列化 patch 值：字符串按 YAML 标量规则（必要时加双引号），其余走 JSON。
+ * @param value - patch 值
+ * @returns YAML 片段中的值文本
+ */
+function serializePatchValue(value: unknown): string {
+    if (typeof value === 'string') return yamlScalar(value);
+    if (value === undefined) return 'null';
+    return JSON.stringify(value);
+}
+
+/**
  * 把 patch 合并进 frontmatter 原文（纯文本级）：已有键覆盖、新键按行追加。
- * 值统一 JSON 序列化后去引号——字符串不带引号、数组为内联、布尔/数字原样。
+ *
+ * 键识别覆盖中文等任意顶层键（旧实现只认 ASCII，导致「涉及人物」永远匹配不到，
+ * 第二次写同一章会追加出同名键，Obsidian 解析时报 Map keys must be unique）；
+ * 覆盖时连同旧值续行（块状数组/块状映射）一起替换，避免残留孤儿缩进行。
+ * 值序列化：字符串按 YAML 标量规则必要时加引号，数组/对象走 JSON（YAML 兼容）。
  * @param fmRaw - 原始 frontmatter
  * @param patch - 补丁
  * @returns 文本结果
@@ -733,20 +753,37 @@ ${fmRaw}
  */
 export function mergeFrontmatterRaw(fmRaw: string, patch: Record<string, unknown>): string {
     const lines = String(fmRaw || '').split('\n');
-    const remaining = new Map(Object.entries(patch));
+    const values = new Map(Object.entries(patch));
+    const pending = new Set(values.keys());
+    const replaced = new Set<string>();
     const out: string[] = [];
-    for (const line of lines) {
-        const key = line.match(/^([A-Za-z_][\w/]*)\s*:/)?.[1];
-        if (key && remaining.has(key)) {
-            const value = remaining.get(key);
-            remaining.delete(key);
-            out.push(`${key}: ${JSON.stringify(value).replace(/^"|"$/g, '')}`);
+
+    // 旧值的续行：缩进行的块状映射/数组，或顶格序列项（`- 沈砚`）
+    const isContinuation = (line: string): boolean => /^[ \t]/.test(line) || /^-(?:[ \t]|$)/.test(line);
+    const skipContinuation = (from: number): number => {
+        let i = from;
+        while (i < lines.length && isContinuation(lines[i])) i++;
+        return i;
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+        const key = lines[i].match(PATCH_KEY_LINE)?.[1]?.trim();
+        if (key && pending.has(key)) {
+            out.push(`${key}: ${serializePatchValue(values.get(key))}`);
+            pending.delete(key);
+            replaced.add(key);
+            i = skipContinuation(i + 1) - 1;
             continue;
         }
-        out.push(line);
+        if (key && replaced.has(key)) {
+            // 历史遗留的同名重复键：连同它的块状值一起丢弃，收敛成一行
+            i = skipContinuation(i + 1) - 1;
+            continue;
+        }
+        out.push(lines[i]);
     }
-    for (const [key, value] of remaining) {
-        out.push(`${key}: ${JSON.stringify(value).replace(/^"|"$/g, '')}`);
+    for (const key of pending) {
+        out.push(`${key}: ${serializePatchValue(values.get(key))}`);
     }
     return out.join('\n');
 }

@@ -17,7 +17,7 @@ import type { CharacterRepository } from './repository';
 import type { Character, CharacterProps } from './repository/domain/aggregates/character-aggregate';
 import type { EngineRegistry } from './engine-registry';
 import { createLogger } from '@/shared/logger';
-import { setFrontmatterValue } from '@/shared/frontmatter';
+import { setFrontmatterArray, setFrontmatterValue } from '@/shared/frontmatter';
 
 
 const log = createLogger('EntityStateManager');
@@ -276,11 +276,8 @@ export class EntityStateManager {
 
             // 只在确实有新增时才写入
             if (mergedChars.length <= existing.chars.length) return;
-            const updated = this.updateFrontmatterArray(
-                content,
-                '涉及人物',
-                mergedChars.map(n => `  - ${n}`)
-            );
+            const updated = setFrontmatterArray(content, '涉及人物', mergedChars);
+            if (updated === content) return;
             await this.getFS().write(chapterBodyPath, updated);
         });
     }
@@ -448,18 +445,6 @@ ${bodyContent.slice(0, 6000)}
     private updateFrontmatterField(content: string, fieldName: string, value: string): string {
         // 统一走 shared/frontmatter：空值行与历史重复键都能正确收敛（旧实现会插出重复键）
         return setFrontmatterValue(content, fieldName, value);
-    }
-
-    /**
-     * 更新 frontmatter 中的数组字段（如"涉及人物"）
-     */
-    private updateFrontmatterArray(content: string, fieldName: string, lines: string[]): string {
-        // 找到字段所在行，替换整个数组块
-        const fieldRegex = new RegExp(`^(${fieldName}\\s*:\\s*\\n)((?:  - .+\\n)*)`, 'm');
-        if (fieldRegex.test(content)) {
-            return content.replace(fieldRegex, `$1${lines.join('\n')}\n`);
-        }
-        return content;
     }
 
     /**
