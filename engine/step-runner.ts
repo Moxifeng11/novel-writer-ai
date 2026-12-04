@@ -7,6 +7,7 @@ import { parseEmotionIntensities } from '@/shared/emotion-plan-parse';
 import { detectRhythmDeviations, renderRhythmReport } from '@/shared/rhythm-baseline-model';
 import { renderVoiceSampleSection, selectVoiceSamples } from '@/shared/voice-sample-model';
 import { isChapterSettledText } from '@/shared/chapter-status';
+import { parseChapterNumberFromName, parseVolumeNumberFromText } from '@/shared/mode-content';
 import { CommandIds } from '@/shared/command-ids';
 import { AIEngine, APIResponse } from './ai-engine';
 import './prompt-templates';
@@ -2009,7 +2010,8 @@ ${userPrompt}`),
                         let characterReport = undefined;
                         try {
                             characterReport = await runProjectCharacterConsistency(this.app, ctx.project, finalContent);
-                            const volumeNum = Number.parseInt(ctx.volume.match(/第(\d+)卷/)?.[1] ?? '1', 10) || 1;
+                            // 卷号解析走唯一真源（D2 收敛），失败时保留原兜底值 1
+                            const volumeNum = parseVolumeNumberFromText(ctx.volume) || 1;
                             await writeConsistencyReport(
                                 this.getFS(), ctx.project, volumeNum, ctx.chapterNum, ctx.chapterName, characterReport,
                             );
@@ -2427,10 +2429,14 @@ ${userPrompt}`),
             ? { status: 'done', detail: `${chapterName} 回写完成`, settlement: summarizeSettlement(result) }
             : { status: 'failed', failure: `${chapterName} 结算未产出结果（缺分析报告或已中断）` });
         if (result) {
-            const chapterNum = parseInt(chapterName.match(/第(\d+)章/)?.[1] || '0', 10);
+            // 章号解析走唯一真源（D2 收敛），解析失败按原兜底 0
+            const chapterNum = parseChapterNumberFromName(chapterName);
+            // 卷号解析走唯一真源（D2 收敛），再拼回「第N卷」标签（原实现取的是匹配文本）
+            const volN = parseVolumeNumberFromText(chapDir);
+            const volumeLabel = volN > 0 ? `第${volN}卷` : '';
             const artifactReport = await writeSettlementArtifacts({
                 chapterName,
-                volume: (chapDir.match(/第(\d+)卷/)?.[0]) || '',
+                volume: volumeLabel,
                 mode: 'full',
                 result,
             }, {
@@ -2438,7 +2444,7 @@ ${userPrompt}`),
                 writeSettlementTable: async (text) => {
                     await writeSettlementTableFile(this.getFS(), {
                         project,
-                        volume: (chapDir.match(/第(\d+)卷/)?.[0]) || '',
+                        volume: volumeLabel,
                         chapterNum,
                         chapterName,
                         content: text,
@@ -2471,10 +2477,11 @@ ${userPrompt}`),
     /** 解析磁盘上真实的正文路径（优先带章名的现有文件；找不到返回 undefined） */
     private resolveDiskBodyPath(project: string, chapDir: string, chapterName: string): string | undefined {
         const v4 = chapDir.match(/\/03-大纲与章节\/步骤结果\/第(\d+)卷\/第(\d+)章$/);
-        const chapterNum = v4 ? parseInt(v4[2], 10) : parseInt(chapterName.match(/第(\d+)章/)?.[1] || '0', 10) || undefined;
+        // 章号解析走唯一真源（D2 收敛）：路径优先，其次章节名
+        const chapterNum = (v4 ? parseChapterNumberFromName(v4[0]) : parseChapterNumberFromName(chapterName)) || undefined;
         if (!chapterNum) return undefined;
         if (v4) {
-            const volN = parseInt(v4[1], 10);
+            const volN = parseVolumeNumberFromText(v4[0]);
             const existing = findBodyFileByChapterNum(
                 this.getVaultMeta().getFiles(),
                 `${pjBodyDir(project, volN)}/`,

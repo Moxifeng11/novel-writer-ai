@@ -3,6 +3,7 @@ import NovelWriterPlugin from '@/main';
 import type { AIEngine } from './ai-engine';
 import { findChapterFile, getChapterFileName, CHAPTER_FILE_TYPES } from './chapter-utils';
 import { pjBodyDir, pjStepDir, pjStepFile, pjSettingLib, pjWorldview, isInCharsDir } from '@/shared/paths';
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
 import type { Notifier } from '@/shared/types';
 import { NOOP_NOTIFIER } from '@/shared/types';
 import { FileSystemPort, VaultMetaPort, ObsidianFileSystem, ObsidianVaultMeta } from '@/shared/file-system-port';
@@ -132,8 +133,8 @@ export class ReviewAgent {
                 const proj = pathMatch[1];
                 const volume = pathMatch[2];
                 const currentChapterNum = parseInt(pathMatch[3], 10);
-                const volMatch = volume.match(/第(\d+)卷/);
-                const volN = volMatch ? parseInt(volMatch[1], 10) : 0;
+                // 卷号解析走唯一真源（D2 收敛）
+                const volN = parseVolumeNumberFromText(volume);
                 if (currentChapterNum > 1 && volN > 0) {
                     const prevBodyDir = pjBodyDir(proj, volN);
                     const prevChapterFile = findChapterFile(this.getVaultMeta().getFiles(), prevBodyDir, CHAPTER_FILE_TYPES.body, this.app);
@@ -283,8 +284,8 @@ ${result.content}
         const hideProgressVol = this.notifier.showProgress?.(resolveUiMessage(REVIEW_MSG.collectingVolumeContext));
 
         // v4.0: 整卷正文位于 03-大纲与章节/正文/第X卷/
-        const volMatchN = volume.match(/第(\d+)卷/);
-        const volN = volMatchN ? parseInt(volMatchN[1], 10) : 0;
+        // 卷号解析走唯一真源（D2 收敛）
+        const volN = parseVolumeNumberFromText(volume);
         const volBodyDir = volN > 0 ? pjBodyDir(project, volN) : `${project}/03-大纲与章节/正文/${volume}`;
         const chapterFiles = this.getVaultMeta().getFiles().filter(f =>
             f.path.startsWith(`${volBodyDir}/`) &&

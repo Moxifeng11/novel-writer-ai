@@ -21,7 +21,7 @@ import { BodyWriter } from '@/engine/body-writer';
 import { isWrittenOrSettledStatus } from '@/shared/chapter-status';
 import { describeBodyFormat } from '@/shared/body-format';
 import { listFolderFiles } from '@/shared/vault-tree';
-import { parseBodyPathVolume } from '@/shared/mode-content';
+import { parseBodyPathVolume, parseVolumeNumberFromText } from '@/shared/mode-content';
 import { createLogger } from '@/shared/logger';
 import { showErrorNotice, showSuccessNotice } from './components/notice-helpers';
 import { t } from '@/i18n';
@@ -134,8 +134,8 @@ export class ContinueChaptersModal extends Modal {
         for (const chapter of chapters) {
             for (const vol of this.getVolumes(project)) {
                 // v4.0: 正文文件直接通过 pjBodyFile 查找
-                const vmN = vol.match(/第(\d+)卷/);
-                const vN = vmN ? parseInt(vmN[1], 10) : 0;
+                // 卷号解析走唯一真源（D2 收敛），解析失败保留 0
+                const vN = parseVolumeNumberFromText(vol);
                 const bodyPath = vN > 0 ? resolveBodyFilePath(this.app, project, vN, chapter.num) : '';
                 const bodyFile = bodyPath ? (this.app.vault.getAbstractFileByPath(bodyPath) as TFile | null) : null;
                 if (bodyFile) {
@@ -188,8 +188,8 @@ export class ContinueChaptersModal extends Modal {
         let lastChapterFile = 0;
         for (const chapter of chapters) {
             for (const vol of this.getVolumes(project)) {
-                const vmN = vol.match(/第(\d+)卷/);
-                const vN = vmN ? parseInt(vmN[1], 10) : 0;
+                // 卷号解析走唯一真源（D2 收敛），解析失败保留 0
+                const vN = parseVolumeNumberFromText(vol);
                 const bodyPath = vN > 0 ? resolveBodyFilePath(this.app, project, vN, chapter.num) : '';
                 const bodyFile = bodyPath ? (this.app.vault.getAbstractFileByPath(bodyPath) as TFile | null) : null;
                 if (bodyFile) lastChapterFile = chapter.num;
@@ -215,8 +215,8 @@ export class ContinueChaptersModal extends Modal {
         for (const chapter of targetChapters) {
             const volume = this.findVolumeForChapter(project, chapter.num);
             const chapName = `第${chapter.num}章`;
-            const volMatchN = volume.match(/第(\d+)卷/);
-            const volN = volMatchN ? parseInt(volMatchN[1], 10) : 0;
+            // 卷号解析走唯一真源（D2 收敛），解析失败保留 0
+            const volN = parseVolumeNumberFromText(volume);
             // v4.0: basePath = 步骤结果目录；正文写入 pjBodyFile
             const basePath = volN > 0
                 ? pjStepDir(project, volN, chapter.num)
@@ -555,8 +555,8 @@ ${contextParts.join('\n\n')}`;
         if (chapterNum <= 1) return '';
         const prevNum = chapterNum - 1;
         for (const vol of this.getVolumes(project)) {
-            const vmN = vol.match(/第(\d+)卷/);
-            const vN = vmN ? parseInt(vmN[1], 10) : 0;
+            // 卷号解析走唯一真源（D2 收敛），解析失败保留 0
+            const vN = parseVolumeNumberFromText(vol);
             if (vN <= 0) continue;
             const bodyPath = resolveBodyFilePath(this.app, project, vN, prevNum);
             const bodyFile = this.app.vault.getAbstractFileByPath(bodyPath) as TFile | null;
@@ -644,8 +644,8 @@ ${contextParts.join('\n\n')}`;
         let currentVol = '第1卷';
         // 在已存在的卷里挑 chapter.num 所在卷（按现存正文文件存在性）
         for (const vol of this.getVolumes(project)) {
-            const vmN = vol.match(/第(\d+)卷/);
-            const vN = vmN ? parseInt(vmN[1], 10) : 0;
+            // 卷号解析走唯一真源（D2 收敛），解析失败保留 0
+            const vN = parseVolumeNumberFromText(vol);
             if (vN > 0) {
                 const path = pjBodyFile(project, vN, chapterNum);
                 if (this.app.vault.getAbstractFileByPath(path)) return vol;

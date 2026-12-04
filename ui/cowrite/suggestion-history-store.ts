@@ -10,6 +10,7 @@ import { TFile } from 'obsidian';
 import type { CoWritingView } from '@/ui/co-writing-view';
 import { SentenceEditRecord } from '@/shared/types';
 import { pjStepDir } from '@/shared/paths';
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
 import { createLogger } from '@/shared/logger';
 
 
@@ -33,8 +34,7 @@ export class SuggestionHistoryStore {
     const view = this.view;
     if (!view.project || !view.volume || !view.chapterNum)
       return "";
-    const volMatch = view.volume.match(/第(\d+)卷/);
-    const volN = volMatch ? parseInt(volMatch[1], 10) : 0;
+    const volN = parseVolumeNumberFromText(view.volume);
     if (volN <= 0) return "";
     return `${pjStepDir(view.project, volN, view.chapterNum)}/协同历史.json`;
   }

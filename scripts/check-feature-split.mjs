@@ -89,8 +89,9 @@ const FAMILIES = [
             'engine/quality/four-check-refresh.ts': '四项校验刷新：只读正文算校验，不写正文',
             // ── 已接入（2026-12-04）────────────────────────────────
             'ui/co-writing-view.ts': '已接入：生成走 CoWriterEngine.buildUserWritingOptionsBlock（视角+侧重+节奏）',
-            // ── 真缺口（P0，待接入）─────────────────────────────────
-            'ui/scene-confirm-modal.ts': 'TODO(P0): 逐场生成入口，待接入上下文注入',
+            // ── 非正文生成（经确认无需接入）─────────────────────────
+            // ui/scene-confirm-modal.ts 已于 2026-12-04 接入（buildSceneConfirmContextModules），
+            // 不再豁免：它现在必须自己命中 channel，删掉豁免就是它的回归测试。
             'ui/outline-expand-modal.ts': '扩写只扩大纲文字，不产正文（经确认无需接入）',
             'engine/ai-scene-expander.ts': '场景展开产的是场景描述而非正文，由后续正文步骤消费',
         },
@@ -131,15 +132,22 @@ const FAMILIES = [
         // 只认「用正则从路径/文件名里取序号」的写法；单纯出现「第N章」字面量不算
         does: /\.match\(\s*\/[^/]*第\s*[（(]?\\?d/,
         channel: /parseModeUnitPath|parseBodyPathVolume|parseChapterNumberFromName|parseVolumeNumberFromText/,
-        // 「第N卷」已全量收敛（22 处）；「第N章/节/集」仍有约 40 处存量，
-        // 属同一性质但工作量独立，列为专项（INTEGRATION-PLAN §7 P2）。
-        // 门禁基线取「当前存量」，只许下降——见 baseline 段。
+        // 2026-12-04 D2 收口：卷号 22 处 + 章号 40 余处全部收敛到 mode-content，
+        // 未走通道数 33 → 0；剩下的 6 处经逐条核对都不是「取序号」，登记为豁免（见下）。
+        // 基线归零锁死棘轮：任何新写的「第N章/卷」解析都必须走真源，否则 preflight 失败。
         allowBaseline: true,
-        baseline: 38,
+        baseline: 0,
         exempt: {
             'shared/mode-content.ts': '真源本身',
             'shared/paths.ts': '路径构造函数，按序号拼字符串而非解析',
             'shared/format-constants.ts': '正则常量定义处，供他人引用',
+            // ── 2026-12-04 D2 逐条核对：命中「第N…」但不是取章节/卷序号 ──
+            'ui/co-writing/quality-report.ts': '问题定位子串（第N段/第N字/「实体」），不是章节序号',
+            'ui/full-writer/wizard-step-logic.ts': '统计大纲里「### 第N卷」标题数量，不取序号',
+            'ui/wizard-checker.ts': '同上：统计卷标题数量并做切片，不取序号',
+            'ui/step-result-viewer-modal.ts': '从「第N章_标题」截取标题标签，不取章号',
+            'engine/knowledge-usage.ts': '从步骤文件名截取展示标签（第1章_大纲摘要.md → 大纲摘要）',
+            'engine/outline-contract.ts': '校验「第A章 - 第B章」范围区间，需同取两端比对，非单点解析',
         },
     },
 ];

@@ -12,6 +12,7 @@
 
 import { copyText } from '@/shared/clipboard';
 import { isVolumeOutlineFileName } from '@/shared/paths';
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
 import { App, Modal, Notice, TFile } from 'obsidian';
 import type NovelWriterPlugin from '@/main';
 import { pjVolumeOutlineDir, pjStepDir } from '@/shared/paths';
@@ -145,11 +146,8 @@ export class PlotCanvasModal extends Modal {
             const dir = pjVolumeOutlineDir(this.project);
             const volFiles = this.app.vault.getFiles()
                 .filter(f => f.path.startsWith(`${dir}/`) && isVolumeOutlineFileName(f.name))
-                .sort((a, b) => {
-                    const na = parseInt(a.name.match(/第(\d+)卷/)?.[1] || '0');
-                    const nb = parseInt(b.name.match(/第(\d+)卷/)?.[1] || '0');
-                    return na - nb;
-                });
+                // 卷号解析走唯一真源（D2 收敛）；无「第N卷」时同为 0，排序行为不变
+                .sort((a, b) => parseVolumeNumberFromText(a.name) - parseVolumeNumberFromText(b.name));
             for (const f of volFiles) {
                 const content = await this.app.vault.read(f);
                 this.sources.push({ path: f.path, lines: content.split('\n') });

@@ -4,6 +4,7 @@ import { ObsidianFileSystem, ObsidianVaultMeta } from '../shared/file-system-por
 import type { FileSystemPort, VaultMetaPort } from '../shared/file-system-port';
 import { createLogger } from '../shared/logger';
 import { trashVaultEntry } from '@/shared/file-removal';
+import { parseChapterNumberFromName, parseVolumeNumberFromText } from '@/shared/mode-content';
 
 
 const log = createLogger('Helpers');
@@ -142,8 +143,9 @@ export function extractVolumeFromPath(path: string): string | null {
 }
 
 export function extractChapterNumber(path: string): number | null {
-    const match = path.match(/第(\d+)章/);
-    return match ? parseInt(match[1]) : null;
+    // 章号解析走唯一真源（D2 收敛）；解析不出按原语义返回 null
+    const num = parseChapterNumberFromName(path);
+    return num > 0 ? num : null;
 }
 
 export function getNextRowNum(content: string): number {
@@ -316,9 +318,9 @@ export async function writeVolumeOutlines(app: App, project: string, outlineBody
     if (dirFile instanceof TFolder) {
         for (const child of dirFile.children) {
             if (!child.name || !isVolumeOutlineFileName(child.name)) continue;
-            const volMatch = child.name.match(/第(\d+)卷/);
-            if (volMatch) {
-                const oldVolN = parseInt(volMatch[1]);
+            // 卷号解析走唯一真源（D2 收敛）
+            const oldVolN = parseVolumeNumberFromText(child.name);
+            if (oldVolN > 0) {
                 if (!newVolNumbers.has(oldVolN)) {
                     try {
                         await trashVaultEntry(app, child);

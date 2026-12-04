@@ -12,6 +12,7 @@ import {
     type BatchChapterResult,
 } from './full-writer/batch-pipeline-runner';
 import { showSuccessNotice, showWarningNotice } from './components/notice-helpers';
+import { parseChapterNumberFromName } from '@/shared/mode-content';
 
 /**
  * BatchNovelsModal 类。
@@ -227,8 +228,9 @@ export class BatchNovelsModal extends Modal {
         let max = 0;
         for (const file of this.app.vault.getFiles()) {
             if (!file.path.startsWith(prefix)) continue;
-            const match = file.name.match(/第(\d+)章/);
-            if (match) max = Math.max(max, parseInt(match[1], 10));
+            // 章号解析走唯一真源（D2 收敛）
+            const num = parseChapterNumberFromName(file.name);
+            if (num > 0) max = Math.max(max, num);
         }
         return max + 1;
     }

@@ -4,6 +4,9 @@
  * 用途：在重新生成大纲或调整分卷结构时，检测数据层已有卷与新大纲配置之间的冲突。
  */
 
+// 卷/章序号解析走唯一真源（D2 收敛）
+import { parseChapterNumberFromName, parseVolumeNumberFromText } from './mode-content';
+
 // ============================================================
 // 数据模型
 // ============================================================
@@ -103,14 +106,13 @@ export function scanExistingVolumes(
 
     for (const filePath of filePaths) {
         // 匹配 03-大纲与章节/正文/第N卷/ 或旧版 volumes/第N卷/ 路径下的文件
-        const volumeMatch = filePath.match(
-            new RegExp(`^(?:${escapeRegex(bodyDir)}|${escapeRegex(legacyVolumesDir)})/(第\\d+卷)/`)
-        );
-        if (!volumeMatch) continue;
+        // 形态判定：只接受两个卷目录下的路径；卷号取值走唯一真源（D2 收敛）
+        const inVolumeDir = filePath.startsWith(`${bodyDir}/`) || filePath.startsWith(`${legacyVolumesDir}/`);
+        if (!inVolumeDir) continue;
 
-        const volumeName = volumeMatch[1];
-        const volumeNumber = parseInt(volumeName.match(/\d+/)?.[0] || '0', 10);
+        const volumeNumber = parseVolumeNumberFromText(filePath);
         if (volumeNumber <= 0) continue;
+        const volumeName = `第${volumeNumber}卷`;
 
         if (!volumeMap.has(volumeNumber)) {
             volumeMap.set(volumeNumber, {
@@ -125,12 +127,10 @@ export function scanExistingVolumes(
         volInfo.filePaths.push(filePath);
 
         // 识别章节文件：第M章_正文.md、第M章 正文.md、第M章.md 等格式
-        const chapterMatch = filePath.match(/第(\d+)章[^/]*\.md$/);
-        if (chapterMatch) {
-            volInfo.chapterCount = Math.max(
-                volInfo.chapterCount,
-                parseInt(chapterMatch[1], 10)
-            );
+        // 章号解析走唯一真源（D2 收敛）
+        const chapterNum = parseChapterNumberFromName(filePath);
+        if (chapterNum > 0) {
+            volInfo.chapterCount = Math.max(volInfo.chapterCount, chapterNum);
         }
     }
 
@@ -236,12 +236,3 @@ export function detectVolumeConflict(
 // 辅助函数
 // ============================================================
 
-/**
- * 转义正则特殊字符
- *
- * @param str - 字符串
- * @returns 文本结果
- */
-function escapeRegex(str: string): string {
-    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}

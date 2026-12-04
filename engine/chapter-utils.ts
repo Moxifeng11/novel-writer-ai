@@ -5,6 +5,7 @@ import { ObsidianFileSystem, ObsidianVaultMeta } from '@/shared/file-system-port
 import { listFolderFiles } from '@/shared/vault-tree';
 import { createLogger } from '@/shared/logger';
 import { isWrittenOrSettledStatus, readFrontmatterStatus } from '@/shared/chapter-status';
+import { parseChapterNumberFromName } from '@/shared/mode-content';
 
 
 const log = createLogger('ChapterUtils');
@@ -180,6 +181,7 @@ export async function migrateLegacyFile(
             const legacyTitleMatch = file.name.match(/^[\s_]*(.+?)_(正文|大纲摘要|信息规划|分析报告|结算表|连贯性审查)\.md$/);
             if (legacyTitleMatch) {
                 const extracted = legacyTitleMatch[1].trim();
+                // 这里是「形态判定」（整段是否就是章节号），不取序号，故不走 mode-content
                 if (extracted && !extracted.match(/^第\d+章$/)) {
                     title = extracted;
                 }
@@ -287,14 +289,20 @@ export function listChapterNumbers(app: App, project: string, volN: number): num
     const stepVol = app.vault.getAbstractFileByPath(stepVolDir);
     if (stepVol instanceof TFolder) {
         for (const child of stepVol.children) {
-            const m = child.name.match(/^第(\d+)章/);
-            if (m) nums.add(parseInt(m[1], 10));
+            // 形态（以「第N章」开头）保留，序号取值走唯一真源（D2 收敛）
+            if (child.name.startsWith('第')) {
+                const num = parseChapterNumberFromName(child.name);
+                if (num > 0) nums.add(num);
+            }
         }
     }
     // 只列本卷正文目录：getFiles() 会构造整库数组
     for (const f of listFolderFiles<TFile>(app.vault, pjBodyDir(project, volN))) {
-        const m = f.name.match(/^第(\d+)章.*_正文\.md$/);
-        if (m) nums.add(parseInt(m[1], 10));
+        // 形态（以「第N章」开头、以 _正文.md 结尾）保留，序号取值走唯一真源（D2 收敛）
+        if (f.name.startsWith('第') && f.name.endsWith('_正文.md')) {
+            const num = parseChapterNumberFromName(f.name);
+            if (num > 0) nums.add(num);
+        }
     }
     return Array.from(nums).sort((a, b) => a - b);
 }
@@ -485,6 +493,7 @@ export function readTitle(app: App, file: TFile): string {
     const title = cache?.frontmatter?.['标题'];
     if (typeof title === 'string' && title.trim()) return title.trim();
     // 回退：从文件名提取标题
+    // 标题截取（取「第N章」之后的标题），不是序号解析
     const nameMatch = file.name.match(/第\d+章_+(.+?)_正文\.md$/);
     if (nameMatch) return nameMatch[1].trim();
     return '';

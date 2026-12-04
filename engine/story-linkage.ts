@@ -12,6 +12,7 @@
  * 重复数据只做合并与告警，不改写原文件（用户选择「只提示不修改」）。
  */
 import { chapterOutlineSection } from '@/shared/format-constants';
+import { parseChapterNumberFromName } from '@/shared/mode-content';
 
 /**
  * 计划范围。
@@ -308,7 +309,8 @@ export function buildStoryLinkage(input: StoryLinkageInput): StoryLinkage {
         }
         seen.add(key);
 
-        const eventNum = parseInt(chapter.match(/第(\d+)章/)?.[1] || '0', 10);
+        // 章号解析走唯一真源（D2 收敛），解析失败按原兜底 0
+        const eventNum = parseChapterNumberFromName(chapter);
         const state: LinkageTimelineEvent['state'] = eventNum === chapterNum && chapterNum > 0
             ? 'in-chapter'
             : (eventNum > 0 && eventNum < chapterNum ? 'past' : 'future');

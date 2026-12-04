@@ -33,18 +33,23 @@
 | 分裂 | 数量 | 修复 |
 | --- | ---: | --- |
 | 自写 `/第(\d+)卷/` 解析 | **22 处 / 22 文件** | 收敛到 `parseVolumeNumberFromText` |
+| 自写 `/第(\d+)章/`、`/第(\d+)节/集/` 解析 | **33 文件 / 59 处**（D2 审计口径） | 收敛到 `parseChapterNumberFromName` / `parseBodyPathVolume` / `parseModeUnitPath`；门禁基线归零 |
 | 续写弹窗绕过专注模式/视角/衔接/侧重/节奏 | 1 个入口 | 接入 `shared/write-*` |
 | 无头服务与 UI 双实现 | 11 个服务 | 全部接入 UI（`persist:false` 模式保留编辑体验） |
 | 命令只开界面、Agent 用不了 | 71 → 0 | 补 29 个工具 + 分类登记 |
 
 ### 2.2 仍待收敛（`check:feature-split` 报告）
 
-| 能力族 | 成员 | 未走通道 | 性质 |
+| 能力族 | 成员 | 未走通道 | 状态 |
 | --- | ---: | ---: | --- |
-| 正文生成：接入上下文模块 | 14 | 12 | 见下 §2.3 |
-| 字数门禁：走 `bodyMinWordsForWrite` | 8 | **1**（`body-writer.ts`） | 需确认是否真缺口 |
-| 章节状态：走 `chapter-status` | 3 | 2 | 多为只比较、不写入 |
-| 章/节/集序号解析 | 45 | 42 | 大半是「拼文件名」而非「解析」，检测规则需再收紧 |
+| 正文生成：接入上下文模块 | 14 | **0** | 2026-12-04 清零（§2.3） |
+| 字数门禁：走 `bodyMinWordsForWrite` | 8 | **0** | 2026-12-04 清零 |
+| 章节状态：走 `chapter-status` | 3 | **0** | 2026-12-04 清零 |
+| 章/节/集序号解析 | 12 | **0** | 2026-12-04 D2 全量收敛，基线 38 → 0 |
+
+> 2026-12-04 收口：四族「未走通道」全部归零，序号解析族基线从 38 降到 0（棘轮锁死）。
+> 剩余 6 个文件命中「第N…」但不是取序号（问题定位/计数/标签截取/范围校验），已在
+> `scripts/check-feature-split.mjs` 的 `exempt` 逐条登记理由。
 
 ### 2.3 正文生成族：为什么有 12 个「成员」不算问题
 
@@ -58,11 +63,16 @@
 | `ui/cowrite/body-save-controller.ts` | 协同写作保存 | 不产正文 |
 | `engine/quality/four-check-refresh.ts` | 四项校验刷新 | 不产正文 |
 | `ui/co-writing-view.ts` | 协同写作视图 | 产正文，**真缺口** |
-| `ui/scene-confirm-modal.ts` | 逐场生成 | 产正文，**真缺口** |
+| `ui/scene-confirm-modal.ts` | 逐场生成 | 已接入（2026-12-04）：`buildSceneConfirmContextModules` 在 `callAI` 包装层注入；**豁免已删除**，门禁直接覆盖 |
 | `engine/mode-unit-writer.ts` | 短篇/剧本单元写作 | 产正文，**真缺口** |
 
 **真正需要接入的只有 3 个**：`co-writing-view` / `scene-confirm-modal` / `mode-unit-writer`。
 其余应登记为 exempt（并在脚本里写明理由），否则检测器会长期噪声化。
+
+**进展（2026-12-04，DSH D1）**：`ui/scene-confirm-modal.ts` 已接入并从 exempt 中删除——
+它现在自己命中 `channel`，删掉豁免本身就是它的回归测试；`engine/mode-unit-writer.ts` 由调用方传入
+`contextModules` 并在 `stepCtx` 消费；`ui/co-writing-view.ts` 仍登记为豁免（注入在 `CoWriterEngine`
+内部完成，文件本身不出现通道关键字）。
 
 ---
 
@@ -90,7 +100,7 @@
       ┌─────────────────┼─────────────────┬──────────────┐
       ▼                 ▼                 ▼              ▼
    步骤流水线        续写弹窗          逐场生成       协同写作
-  （已接入）        （已接入）        （待接入）      （待接入）
+  （已接入）        （已接入）        （已接入）      （待接入）
 ```
 
 **约束**：新增任何生成入口，必须经 `prompt-resolver`，否则 `check:feature-split` 报警。
@@ -128,7 +138,7 @@
 | --- | --- | --- |
 | 章节状态 | `shared/chapter-status.ts` | 1 处未走（`planning-canvas-view`） |
 | 字数门禁 | `shared/thresholds.ts::bodyMinWordsForWrite` | 1 处待确认 |
-| 单元序号 | `shared/mode-content.ts` | 已收敛 22 处 |
+| 单元序号 | `shared/mode-content.ts` | 卷号+章号全量收敛（2026-12-04 D2）；门禁基线 0 |
 | 正文路径 | `shared/body-path.ts` | 未发现分裂 |
 | 内容处理模式 | `shared/mode-content.ts` | 未发现分裂 |
 
@@ -152,7 +162,7 @@
 
 | 缺口 | 表现 | 建议 |
 | --- | --- | --- |
-| **生成入口不一致** | 协同写作/逐场生成不读「专注模式」等设置 | 按 §3.1 接入 |
+| **生成入口不一致** | 逐场生成已接入（2026-12-04，§2.3）；协同写作经 `CoWriterEngine.buildUserWritingOptionsBlock` 注入（豁免中，未过门禁直检） | 剩余入口按 §3.1 接入；协同写作待取消豁免 |
 | **长篇 vs 短篇/剧本割裂** | 短篇单元写作不走 11 步流水线 | 把「上下文注入」下沉到两模式共用层 |
 | **AI 用量不可见** | 用户不知道一次生成花了多少 token | `ContextBudget` 已有数据，缺 UI 暴露 |
 

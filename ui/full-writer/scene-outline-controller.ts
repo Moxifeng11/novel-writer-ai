@@ -15,6 +15,7 @@ import { App, Modal, TFile, Notice } from 'obsidian';
 import { t } from '@/i18n';
 import { ExtendedSceneData, createDefaultScene, SceneStatus, ConflictType, PleasureType } from '@/shared/types';
 import { pjStepDir, pjStepFile } from '@/shared/paths';
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
 import { parseSceneCards } from '@/shared/scene-card-parser';
 import { ReaderInteractionModal } from '@/ui/reader-interaction-modal';
 import { createLogger } from '@/shared/logger';
@@ -809,8 +810,8 @@ export class SceneOutlineController {
         }
 
         const volume = this.deps.getVolume();
-        const volMatch = volume.match(/第(\d+)卷/);
-        const volNum = volMatch ? parseInt(volMatch[1], 10) : 1;
+        // 卷号解析走唯一真源（D2 收敛），失败时保留原兜底值 1
+        const volNum = parseVolumeNumberFromText(volume) || 1;
         const chapterName = `第${chapNum}章`;
 
         new Notice(t('fullwriter.scene.generating'), 3000);
@@ -907,8 +908,8 @@ export class SceneOutlineController {
         if (!project || chapNum <= 0) return;
 
         const volume = this.deps.getVolume();
-        const volMatch = volume.match(/第(\d+)卷/);
-        const volNum = volMatch ? parseInt(volMatch[1]) : 1;
+        // 卷号解析走唯一真源（D2 收敛），失败时保留原兜底值 1
+        const volNum = parseVolumeNumberFromText(volume) || 1;
 
         const filePath = pjStepFile(project, volNum, chapNum, 'Scene展开');
         const file = this.app.vault.getAbstractFileByPath(filePath);
@@ -1004,8 +1005,8 @@ export class SceneOutlineController {
         const chapNum = this.deps.getChapterNum();
         if (!project || chapNum <= 0) return null;
         const volume = this.deps.getVolume();
-        const volMatch = volume.match(/第(\d+)卷/);
-        return { project, volNum: volMatch ? parseInt(volMatch[1]) : 1, chapNum };
+        // 卷号解析走唯一真源（D2 收敛），失败时保留原兜底值 1
+        return { project, volNum: parseVolumeNumberFromText(volume) || 1, chapNum };
     }
 
     /**
@@ -1085,8 +1086,8 @@ export class SceneOutlineController {
         }
 
         const volume = this.deps.getVolume();
-        const volMatch = volume.match(/第(\d+)卷/);
-        const volNum = volMatch ? parseInt(volMatch[1]) : 1;
+        // 卷号解析走唯一真源（D2 收敛），失败时保留原兜底值 1
+        const volNum = parseVolumeNumberFromText(volume) || 1;
 
         const filePath = pjStepFile(project, volNum, chapNum, 'Scene展开');
         const file = this.app.vault.getAbstractFileByPath(filePath);

@@ -13,6 +13,7 @@ import type { KnowledgeBaseManager } from '@/services/knowledge-base-manager';
 import type { KnowledgeSearchResult, KnowledgeVectorStore } from './knowledge-vector-store';
 import type { ForeshadowItem } from './context/context-types';
 import { createLogger } from '@/shared/logger';
+import { parseChapterNumberFromName } from '@/shared/mode-content';
 import {
     BodyFormatContract,
     DEFAULT_BODY_FORMAT,
@@ -713,12 +714,12 @@ export class PromptBuilder {
         if (!snap) return [];
         const unrevealed = snap.foreshadows?.unrevealed ?? [];
         if (unrevealed.length === 0) return [];
-        const m = (snap.chapterName || '').match(/第(\d+)章/);
-        if (!m) return [];
-        const currentChapter = parseInt(m[1], 10);
+        // 章号解析走唯一真源（D2 收敛）
+        const currentChapter = parseChapterNumberFromName(snap.chapterName || '');
+        if (currentChapter <= 0) return [];
         const due = unrevealed.filter(item => {
-            const p = (item?.plannedReveal || '').match(/第(\d+)章/);
-            return p ? parseInt(p[1], 10) <= currentChapter : false;
+            const plannedChap = parseChapterNumberFromName(item?.plannedReveal || '');
+            return plannedChap > 0 ? plannedChap <= currentChapter : false;
         });
         if (due.length === 0) return [];
         const lines = due.slice(0, 10).map((item, i) => {

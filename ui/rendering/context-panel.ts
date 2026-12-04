@@ -4,6 +4,7 @@ import { GatheredContext, CharacterData, ForeshadowData, TimelineEvent, Markdown
 import '@/shared/types';
 import { TimelineRow } from '@/shared/template-validator';
 import { getWritingStylePath } from '@/shared/paths';
+import { parseChapterNumberFromName } from '@/shared/mode-content';
 import { findWritingStyleFile } from '@/ui/writing-style-paths';
 import { readMergedVolumeOutline } from '@/utils/helpers';
 import type { NovelWriterPluginAPI } from '@/plugin-api';
@@ -435,8 +436,8 @@ export class ContextPanel {
                     if (chapColIdx >= 0 && chapColIdx < cols.length) {
                         const chapCell = cols[chapColIdx].trim();
                         // 兼容两种格式：纯数字 "1" 和 "第1章"
-                        const named = chapCell.match(/第(\d+)章/);
-                        const cellNum = named ? parseInt(named[1]) : parseInt(chapCell);
+                        // 纯数字优先按数字解析，否则章号解析走唯一真源（D2 收敛）
+                        const cellNum = parseInt(chapCell, 10) || parseChapterNumberFromName(chapCell);
                         if (!isNaN(cellNum) && cellNum === chapterNum) {
                             matchedRow = cols;
                             break;
@@ -484,8 +485,9 @@ export class ContextPanel {
             }
             // 按与当前章节的接近度排序，取最近15条
             const sorted = [...tl].sort((a, b) => {
-                const aNum = parseInt(a.chapter.match(/第(\d+)章/)?.[1] || '0');
-                const bNum = parseInt(b.chapter.match(/第(\d+)章/)?.[1] || '0');
+                // 章号解析走唯一真源（D2 收敛），解析失败按原兜底 0
+                const aNum = parseChapterNumberFromName(a.chapter);
+                const bNum = parseChapterNumberFromName(b.chapter);
                 return Math.abs(aNum - chapterNum) - Math.abs(bNum - chapterNum);
             });
             const recent = sorted.slice(0, 15);

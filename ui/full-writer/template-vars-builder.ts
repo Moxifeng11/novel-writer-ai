@@ -1,5 +1,5 @@
 import { buildContextPrompt, buildPresetSelection } from '@/shared/write-context-modules';
-import { parseVolumeNumberFromText } from '@/shared/mode-content';
+import { parseChapterNumberFromName, parseVolumeNumberFromText } from '@/shared/mode-content';
 import {
   buildGenerationOptionsPrompt,
   buildOutlineSummaryEnding,
@@ -514,9 +514,9 @@ export async function buildContextVars(
 
       let urgencyScore = 1;
       const plannedStr = f.plannedReveal || "";
-      const plannedMatch = plannedStr.match(/第(\d+)章/);
-      if (plannedMatch) {
-        const plannedChap = parseInt(plannedMatch[1], 10);
+      // 章号解析走唯一真源（D2 收敛），解析不出保留原「待定」分支
+      const plannedChap = parseChapterNumberFromName(plannedStr);
+      if (plannedChap > 0) {
         const diff = plannedChap - deps.chapterNum;
         if (diff < 0) urgencyScore = 10;
         else if (diff <= 2) urgencyScore = 8;
@@ -535,9 +535,9 @@ export async function buildContextVars(
 
     const isInRevealWindow = (f: ForeshadowItem): boolean => {
       const plannedStr = f.plannedReveal || "";
-      const plannedMatch = plannedStr.match(/第(\d+)章/);
-      if (!plannedMatch) return false;
-      const plannedChap = parseInt(plannedMatch[1], 10);
+      // 章号解析走唯一真源（D2 收敛）
+      const plannedChap = parseChapterNumberFromName(plannedStr);
+      if (plannedChap <= 0) return false;
       const diff = plannedChap - deps.chapterNum;
       return diff >= -FORCED_REVEAL_WINDOW_BACKWARD && diff <= FORCED_REVEAL_WINDOW_FORWARD;
     };

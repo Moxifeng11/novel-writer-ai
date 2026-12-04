@@ -90,6 +90,23 @@ describe('scanExistingVolumes — 卷目录扫描', () => {
     expect(result.volumeFiles[0].chapterCount).toBe(1);
     expect(result.volumeFiles[0].filePaths).toHaveLength(3);
   });
+
+  // 2026-12-04 D2：卷/章号取值改走 shared/mode-content 唯一真源，
+  // 下面的用例锁定「形态判定（两个卷目录前缀）+ 真源取值」的组合行为。
+  it('新版正文目录（03-大纲与章节/正文）与旧版 volumes 同口径识别', () => {
+    const files = ['我的小说/03-大纲与章节/正文/第2卷/第4章_正文.md'];
+    const result = scanExistingVolumes(projectPath, files);
+    expect(result.volumeCount).toBe(1);
+    expect(result.volumeFiles[0].volumeNumber).toBe(2);
+    expect(result.volumeFiles[0].chapterCount).toBe(4);
+  });
+
+  it('前导零卷号（第02卷）按真源解析为 2', () => {
+    const files = ['我的小说/volumes/第02卷/第1章_正文.md'];
+    const result = scanExistingVolumes(projectPath, files);
+    expect(result.volumeFiles[0].volumeNumber).toBe(2);
+    expect(result.volumeFiles[0].volumeName).toBe('第2卷');
+  });
 });
 
 describe('detectVolumeConflict — 冲突检测', () => {

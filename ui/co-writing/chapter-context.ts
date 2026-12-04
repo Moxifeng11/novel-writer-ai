@@ -5,6 +5,7 @@
  * 章节身份比对与 vault 目录确保。纯函数不依赖视图实例，便于单元测试。
  */
 import { SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT } from '@/shared/paths';
+import { parseChapterNumberFromName } from '@/shared/mode-content';
 
 /** 章节身份：项目 + 卷 + 章号 */
 export interface ChapterIdentity {
@@ -138,6 +139,7 @@ export function extractChapterTitleFromOutline(content: string): string {
     if (titleMatch1 && titleMatch1[1].trim()) {
         return titleMatch1[1].trim();
     }
+    // 标题截取（「第N章」后面的标题文字），不是序号解析
     const titleMatch2 = firstLine.match(/^#\s*第\d+章\s+(.+?)\s*(大纲摘要|大纲|章节大纲)?\s*$/);
     if (titleMatch2 && titleMatch2[1].trim()) {
         return titleMatch2[1].trim();
@@ -248,7 +250,8 @@ export function resolveChapterLocation(
     chapterNum?: number,
     resolveVolume?: (chapterNum: number) => string | null | undefined,
 ): ChapterLocation {
-    const parsed = parseInt(chapterName.match(/第(\d+)章/)?.[1] || '', 10) || 1;
+    // 章号解析走唯一真源（D2 收敛），解析失败保留原兜底 1
+    const parsed = parseChapterNumberFromName(chapterName) || 1;
     const resolvedChapterNum = chapterNum && chapterNum > 0 ? chapterNum : parsed;
     const resolvedVolume = volume || resolveVolume?.(resolvedChapterNum) || '第1卷';
     return { chapterNum: resolvedChapterNum, volume: resolvedVolume };

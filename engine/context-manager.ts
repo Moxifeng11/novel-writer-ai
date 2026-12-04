@@ -1,5 +1,5 @@
 import { App, TFile, TFolder } from 'obsidian';
-import { parseVolumeNumberFromText } from '@/shared/mode-content';
+import { parseChapterNumberFromName, parseVolumeNumberFromText } from '@/shared/mode-content';
 import { splitTableCells } from '@/shared/chapter-table';
 import { getChapterFileName, findBodyFileV4, findBodyFileByChapterNum } from './chapter-utils';
 import NovelWriterPlugin from '@/main';
@@ -674,7 +674,7 @@ export class ContextManager {
             { name: '世界观', task: this.gatherWorldView(project) },
             // DSH-20261114-01：事实库 → 生成用图节点（audit §四-1 断链修复）。
             // 事实过期判定需要章号，这里与下方压缩段的解析口径保持一致。
-            { name: '事实库', task: this.gatherFactNodes(project, currentChapter ? (parseInt(currentChapter.match(/第(\d+)章/)?.[1] || '0') || 0) : 0) },
+            { name: '事实库', task: this.gatherFactNodes(project, currentChapter ? parseChapterNumberFromName(currentChapter) : 0) },
         ];
 
         if (currentChapter) {
@@ -732,7 +732,7 @@ export class ContextManager {
 
         // 上下文智能压缩
         const outlineText = (context.data.outline as MarkdownContent)?.raw || '';
-        const chapterNum = currentChapter ? (parseInt(currentChapter.match(/第(\d+)章/)?.[1] || '0') || 0) : 0;
+        const chapterNum = currentChapter ? parseChapterNumberFromName(currentChapter) : 0;
 
         const fsData = context.data.foreshadows as ForeshadowData;
         const foreshadowStr = fsData ? [
@@ -1475,7 +1475,10 @@ export class ContextManager {
      */
     async gatherChapterDigests(project: string, currentChapter?: string): Promise<ContextData> {
         try {
-            const num = currentChapter ? Number.parseInt(currentChapter.match(/第?(\d+)/)?.[1] ?? '', 10) : null;
+            // 章号解析走唯一真源（D2 收敛）；无「第N章」形态时保留原「任意数字」兜底
+            const num = currentChapter
+                ? (parseChapterNumberFromName(currentChapter) || Number.parseInt(currentChapter.match(/\d+/)?.[0] ?? '', 10))
+                : null;
             const digests = await loadRecentChapterDigests(
                 this.app,
                 this.getFS(),
@@ -1499,10 +1502,8 @@ export class ContextManager {
      */
     async gatherPreviousChapter(project: string, currentChapter: string): Promise<ContextData> {
         try {
-            const match = currentChapter.match(/第(\d+)章/);
-            if (!match) return { previous_chapter: null };
-
-            const currentNum = parseInt(match[1]);
+            const currentNum = parseChapterNumberFromName(currentChapter);
+            if (currentNum <= 0) return { previous_chapter: null };
             const prevNum = currentNum - 1;
 
             if (prevNum < 1) return { previous_chapter: null };
@@ -1661,10 +1662,8 @@ export class ContextManager {
      */
     async gatherOutline(project: string, currentChapter: string): Promise<ContextData> {
         try {
-            const match = currentChapter.match(/第(\d+)章/);
-            if (!match) return { outline: null };
-
-            const chapterNum = parseInt(match[1]);
+            const chapterNum = parseChapterNumberFromName(currentChapter);
+            if (chapterNum <= 0) return { outline: null };
             const volumes = this.findVolumes(project);
             if (volumes.length === 0) {
                 volumes.push('第1卷');
@@ -1710,10 +1709,8 @@ export class ContextManager {
      */
     async gatherEmotionPlan(project: string, currentChapter: string): Promise<ContextData> {
         try {
-            const match = currentChapter.match(/第(\d+)章/);
-            if (!match) return { emotion_plan: null };
-
-            const chapterNum = parseInt(match[1]);
+            const chapterNum = parseChapterNumberFromName(currentChapter);
+            if (chapterNum <= 0) return { emotion_plan: null };
             const volumes = this.findVolumes(project);
             if (volumes.length === 0) volumes.push('第1卷');
             const { ordered, preferred } = this.orderVolumesByBody(volumes, project, chapterNum);
@@ -1747,10 +1744,8 @@ export class ContextManager {
      */
     async gatherSceneExpansion(project: string, currentChapter: string): Promise<ContextData> {
         try {
-            const match = currentChapter.match(/第(\d+)章/);
-            if (!match) return { scene_expansion: null };
-
-            const chapterNum = parseInt(match[1]);
+            const chapterNum = parseChapterNumberFromName(currentChapter);
+            if (chapterNum <= 0) return { scene_expansion: null };
             const volumes = this.findVolumes(project);
             if (volumes.length === 0) volumes.push('第1卷');
             const { ordered, preferred } = this.orderVolumesByBody(volumes, project, chapterNum);
@@ -1805,8 +1800,8 @@ export class ContextManager {
         }
         
         return volumes.sort((a, b) => {
-            const numA = parseInt(a.match(/第(\d+)卷/)?.[1] || '0');
-            const numB = parseInt(b.match(/第(\d+)卷/)?.[1] || '0');
+            const numA = parseVolumeNumberFromText(a);
+            const numB = parseVolumeNumberFromText(b);
             return numA - numB;
         });
     }
@@ -1977,9 +1972,8 @@ export class ContextManager {
                 if (eraName) ev.era = eraName;
                 events.push(ev);
 
-                const chMatch = chapter.match(/第(\d+)章/);
-                if (chMatch) {
-                    const chNum = parseInt(chMatch[1], 10);
+                const chNum = parseChapterNumberFromName(chapter);
+                if (chNum > 0) {
                     if (prevChapterNum > 0 && chNum < prevChapterNum) {
                         inconsistencies.push(
                             `${eraName || '默认纪元'}: 章节倒序 — 第${prevChapterNum}章(${prevTimeStr}) → 第${chNum}章(${time})`
@@ -2423,7 +2417,7 @@ ${usable}`;
      */
     async buildStoryLinkage(project: string, chapterName: string): Promise<StoryLinkage | null> {
         try {
-            const chapterNum = parseInt(chapterName.match(/第(\d+)章/)?.[1] || '0', 10);
+            const chapterNum = parseChapterNumberFromName(chapterName);
             if (chapterNum <= 0) return null;
 
             const [foreshadowData, timelineData, settingLib, worldView, planningText, characterData, locations, factions, items] = await Promise.all([
@@ -2529,9 +2523,9 @@ ${usable}`;
     private resolveLatestBodyChapterNum(project: string): number {
         let max = 0;
         for (const file of this.getFilesInFolder(`${project}/${SUBDIR_BODY_ROOT}`)) {
-            const match = file.path.match(/第(\d+)章/);
-            if (!match) continue;
-            max = Math.max(max, parseInt(match[1], 10) || 0);
+            const num = parseChapterNumberFromName(file.path);
+            if (num <= 0) continue;
+            max = Math.max(max, num);
         }
         return max;
     }

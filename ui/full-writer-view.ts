@@ -914,7 +914,8 @@ export class FullWriterView extends ItemView {
                 const project = this.project;
                 const chapterNum = this.chapterNum;
                 if (!project || !chapterNum) return null;
-                const volNum = parseInt(this.volume.match(/\d+/)?.[0] || '1', 10);
+                // 卷号解析走唯一真源（D2 收敛），解析不出保留原兜底 1
+        const volNum = parseVolumeNumberFromText(this.volume) || 1;
                 return readSceneCardAudit(this.app, project, volNum, chapterNum);
             },
         });
@@ -1720,6 +1721,8 @@ export class FullWriterView extends ItemView {
         // 短篇/剧本的「章节」实际是节/集：统一进单元工作台，不再打开裸 Markdown
         const mode = await resolveProjectMode(this.app, project);
         if (mode !== 'long') {
+            // 短篇/剧本的单元号是「第N节/第N集」：真源 parseModeUnitPath 需要完整路径，
+            // 此处只有显示名，暂保留自写解析（D2 剩余项，未纳入序号解析族门禁）
             const unitNumber = parseInt(chapter.chapter.match(/第\s*(\d+)/)?.[1] || '0', 10);
             if (unitNumber > 0) {
                 await this.openUnitTab(project, unitNumber, mode);
@@ -1741,7 +1744,8 @@ export class FullWriterView extends ItemView {
         if (!bar) return;
         bar.querySelector('.nw-fw-stage')?.remove();
         if (!this.project || !this.chapterNum) return;
-        const volNum = parseInt(this.volume.match(/\d+/)?.[0] || '1', 10);
+        // 卷号解析走唯一真源（D2 收敛），解析不出保留原兜底 1
+        const volNum = parseVolumeNumberFromText(this.volume) || 1;
         try {
             const state = await readChapterProductionState(
                 this.app,
@@ -1781,6 +1785,7 @@ export class FullWriterView extends ItemView {
             showErrorNotice(t('fullwriter.chapterFileMissing'), { timeout: 5000 });
             return;
         }
+        // 卷名/章名前缀这里是「取标签」而非「取序号」，保留形态正则（序号解析族门禁不覆盖标签截取）
         const volume = chapterPath.match(/正文\/(第\d+卷)\//)?.[1] ?? '';
         // 正文可能被按标题重命名（第2章_锁痕_正文.md）：按「第N章」前缀反解，而不是要求紧贴 _正文
         const chapterName = file.basename.match(/^(第\d+章)/)?.[1] ?? file.basename;
@@ -2572,7 +2577,8 @@ export class FullWriterView extends ItemView {
             // 打开已结算章节时，内存里可能没有 bodyGeneration：从正文文件回填，
             // 否则 PolishEditor 会静默 return，用户看到的就是「润色完全失效」。
             if (!this.stepResults[STEP_KEYS.BODY_GENERATION] && this.project) {
-                const volN = parseInt(this.volume.match(/\d+/)?.[0] || '0', 10);
+                // 卷号解析走唯一真源（D2 收敛），解析不出保留原兜底 0
+        const volN = parseVolumeNumberFromText(this.volume);
                 const bodyFile = findBodyFileV4(this.app, this.project, volN, this.chapterNum);
                 if (bodyFile instanceof TFile) {
                     this.stepResults[STEP_KEYS.BODY_GENERATION] = await this.app.vault.read(bodyFile);

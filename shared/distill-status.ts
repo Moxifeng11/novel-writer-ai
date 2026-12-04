@@ -12,6 +12,7 @@
  */
 import type { FileSystemPort } from './file-system-port';
 import { distillRecordPathForBody, distillStatePathForBody } from './paths';
+import { parseBodyPathVolume } from './mode-content';
 import {
     isDistillProcessingExpired,
     parseDistillState,
@@ -55,8 +56,10 @@ export async function scanDistillCandidates(fs: FileSystemPort, project: string)
     const out: DistillCandidate[] = [];
     for (const file of files) {
         if (!file.name.endsWith('_正文.md')) continue;
-        const chapterNum = Number.parseInt(file.name.match(/第(\d+)章/)?.[1] ?? '', 10);
-        if (!Number.isFinite(chapterNum)) continue;
+        // 路径「第N卷/第N章」解析走唯一真源（D2 收敛）；解析不出则跳过（与原语义一致）
+        const located = parseBodyPathVolume(file.path);
+        if (!located || located.chapter <= 0) continue;
+        const chapterNum = located.chapter;
         let bodyHash = '';
         try {
             bodyHash = distillBodyHash(await fs.read(file.path));

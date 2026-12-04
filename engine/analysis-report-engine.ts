@@ -1,5 +1,6 @@
 import { App, TFile } from 'obsidian';
 import { splitTableCells } from '@/shared/chapter-table';
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
 import '@/shared/foreshadow-status';
 import { listEntityFiles } from '@/shared/entity-reader';
 import { AIEngine } from './ai-engine';
@@ -189,7 +190,8 @@ export class AnalysisReportEngine {
             if (infos.length === 0) return report;
             const updated = await this.attachCharacterConsistencyToReport(report, chapterText, infos);
             if (updated.characterConsistency) {
-                const volumeNum = Number.parseInt(volume.match(/第(\d+)卷/)?.[1] ?? '1', 10) || 1;
+                // 卷号解析走唯一真源（D2 收敛），失败时保留原兜底值 1
+                const volumeNum = parseVolumeNumberFromText(volume) || 1;
                 await writeConsistencyReport(
                     this.getFS(),
                     project,

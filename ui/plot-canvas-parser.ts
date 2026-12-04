@@ -4,6 +4,8 @@
  * 从分卷大纲文件文本解析出「卷 → 章」结构。纯文本解析，不依赖 Obsidian App/vault，
  * 便于单元测试。plot-canvas-modal.ts 复用本模块。
  */
+// 卷号解析走唯一真源（D2 收敛）
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
 
 /** 卷节点 */
 export interface VolumeNode {
@@ -39,10 +41,10 @@ export function parseVolumeOutline(lines: string[], sourceIdx: number): VolumeNo
         const trimmed = lines[i].trim();
 
         // 卷标题：### 第N卷
-        const volMatch = trimmed.match(/^###\s*第(\d+)卷/);
-        if (volMatch) {
+        // 形态判定用 test（只判「是不是卷标题」），卷号取值走真源（D2 收敛）
+        if (/^###\s*第\d+卷/.test(trimmed)) {
             if (currentVol) volumes.push(currentVol);
-            currentVol = { volNum: parseInt(volMatch[1], 10), volName: '', chapters: [] };
+            currentVol = { volNum: parseVolumeNumberFromText(trimmed), volName: '', chapters: [] };
             inChapterTable = false;
             continue;
         }

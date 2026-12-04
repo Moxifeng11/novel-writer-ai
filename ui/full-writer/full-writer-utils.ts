@@ -4,6 +4,7 @@ import type { GatheredContext } from '@/engine/context-manager';
 import { parseChapterLocation, pjStepDir, projectIdFromPath } from '@/shared/paths';
 import { createLogger } from '@/shared/logger';
 import { chapterNumber } from '@/shared/chapter-ref';
+import { parseChapterNumberFromName, parseVolumeNumberFromText } from '@/shared/mode-content';
 
 
 const log = createLogger('FullWriterUtils');
@@ -38,10 +39,9 @@ export function rebuildChapDir(
     volume: string,
     chapterNum?: number
 ): string {
-    const volMatchNum = volume.match(/第(\d+)卷/);
-    const chapMatchNum = chapterName.match(/第(\d+)章/);
-    const volN = volMatchNum ? parseInt(volMatchNum[1], 10) : 1;
-    const chapN = chapMatchNum ? parseInt(chapMatchNum[1], 10) : (chapterNum || 1);
+    // 卷号/章号解析走唯一真源（D2 收敛），失败时保留原兜底值（卷 1 / 传入章号或 1）
+    const volN = parseVolumeNumberFromText(volume) || 1;
+    const chapN = parseChapterNumberFromName(chapterName) || (chapterNum || 1);
     return pjStepDir(project, volN, chapN);
 }
 

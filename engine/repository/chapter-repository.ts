@@ -7,6 +7,7 @@
 
 import type { FileSystemPort } from '@/shared/file-system-port';
 import { pjBodyFile, pjBodyDir } from '@/shared/paths';
+import { parseBodyPathVolume } from '@/shared/mode-content';
 import { BaseMarkdownRepository } from './base-markdown-repository';
 import type { BaseMarkdownRepositoryOptions } from './base-markdown-repository';
 import { Chapter } from './domain/aggregates';
@@ -82,13 +83,10 @@ export class ChapterRepository extends BaseMarkdownRepository<Chapter, string> {
     }
 
     protected idFromFilePath(filePath: string): string {
-        const volMatch = filePath.match(/第(\d+)卷/);
-        const chapMatch = filePath.match(/第(\d+)章_正文\.md$/);
-        if (volMatch && chapMatch) {
-            return buildChapterId(
-                parseInt(volMatch[1], 10),
-                parseInt(chapMatch[1], 10),
-            );
+        // 路径「第N卷/第N章」解析走唯一真源（D2 收敛）；解析不出章号时退回文件名
+        const located = parseBodyPathVolume(filePath);
+        if (located && located.chapter > 0) {
+            return buildChapterId(located.volume, located.chapter);
         }
         const fileName = filePath.split('/').pop() || '';
         return fileName.replace(/\.md$/, '');

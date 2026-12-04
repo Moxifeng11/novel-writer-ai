@@ -20,6 +20,7 @@ import {
 } from './style/fingerprint-selection';
 import { getDegradationNotifier } from '@/shared/degradation-notifier';
 import { createLogger } from '@/shared/logger';
+import { parseChapterNumberFromName } from '@/shared/mode-content';
 import type { RagSource } from '@/shared/rag-sources';
 import { retrieve, type RetrievalTelemetry } from './rag/retrieval-service';
 import { canonBookIdFor, CANON_DIMENSION } from './canon-vector-indexer';
@@ -1754,9 +1755,9 @@ export class KnowledgeInjector {
             let upcomingItems: ForeshadowItem[] = [];
 
             for (const item of items) {
-                const plannedMatch = (item.plannedReveal || '').match(/第(\d+)章/);
-                if (plannedMatch && currentChapter !== undefined) {
-                    const plannedChap = parseInt(plannedMatch[1], 10);
+                // 章号解析走唯一真源（D2 收敛）
+                const plannedChap = parseChapterNumberFromName(item.plannedReveal || '');
+                if (plannedChap > 0 && currentChapter !== undefined) {
                     if (plannedChap <= currentChapter) {
                         dueItems.push(item);
                     } else if (plannedChap - currentChapter <= 3) {

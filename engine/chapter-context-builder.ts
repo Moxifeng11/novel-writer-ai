@@ -1,5 +1,6 @@
 import { App, TFile, parseFrontMatterStringArray } from 'obsidian';
 import { splitTableCells } from '@/shared/chapter-table';
+import { parseChapterNumberFromName } from '@/shared/mode-content';
 import { isForeshadowRevealed } from '@/shared/foreshadow-status';
 import '@/shared/types';
 
@@ -112,8 +113,8 @@ export function filterForeshadowsByChapter(
             ? (cols[nameCol] || '')
             : '';
 
-        const chMatch = plannedReveal.match(/第(\d+)章/);
-        const revealChNum: number | null = chMatch ? parseInt(chMatch[1], 10) : null;
+        // 章号解析走唯一真源（D2 收敛）；解析不出（如「待揭示」）按原语义归为 null
+        const revealChNum: number | null = parseChapterNumberFromName(plannedReveal) || null;
 
         if (revealChNum === null) {
             // 无法解析章号（如"待揭示"、"关键转折点"）→ 保守策略，归入 relevant

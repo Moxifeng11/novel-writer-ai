@@ -57,6 +57,7 @@ import {
 } from '@/shared/paths';
 import { serializeDistillState, type DistillState } from '@/shared/distill-state';
 import { withWriteLock } from '@/shared/write-lock';
+import { parseChapterNumberFromName, parseVolumeNumberFromText } from '@/shared/mode-content';
 import { entityDir } from '@/shared/entity-reader';
 import { findBodyFileByChapterNum } from './chapter-utils';
 import { listFolderFiles } from '@/shared/vault-tree';
@@ -723,7 +724,9 @@ export class StepResultSaver {
         chapterNum: number,
         options: { bodyHash?: string; model?: string } = {},
     ): Promise<boolean> {
-        const volume = Number.parseInt(bodyPath.match(/第(\d+)卷/)?.[1] ?? '', 10);
+        // 卷号解析走唯一真源（D2 收敛）；无卷号（原 NaN）时按缺省处理
+        const volN = parseVolumeNumberFromText(bodyPath);
+        const volume = volN > 0 ? volN : undefined;
         const project = projectIdFromPath(bodyPath);
         const protocol = parseDistillProtocol(raw);
         if (protocol.是否有效) {
@@ -734,7 +737,7 @@ export class StepResultSaver {
                 chapterName,
                 chapterNum,
                 project,
-                Number.isFinite(volume) ? volume : undefined,
+                volume,
                 options,
             );
             return true;
@@ -750,7 +753,7 @@ export class StepResultSaver {
             chapterName,
             chapterNum,
             project,
-            Number.isFinite(volume) ? volume : undefined,
+            volume,
         );
         if (options.bodyHash) {
             await this.writeDistillStateSafe(bodyPath, {
@@ -1084,12 +1087,10 @@ export class StepResultSaver {
     // 内部辅助方法
     // ============================================================
 
-    /** 从「第3章」这类章节名解析序号 */
+    /** 从「第3章」这类章节名解析序号（走唯一真源，D2 收敛） */
     private parseChapterNum(chapterName: string): number | undefined {
-        const m = (chapterName || '').match(/第(\d+)章/);
-        if (!m) return undefined;
-        const n = parseInt(m[1], 10);
-        return Number.isFinite(n) ? n : undefined;
+        const n = parseChapterNumberFromName(chapterName || '');
+        return n > 0 ? n : undefined;
     }
 
     /**

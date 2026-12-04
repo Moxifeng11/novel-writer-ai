@@ -10,6 +10,7 @@
  */
 
 import { isWrittenOrSettledStatus, readFrontmatterStatus, SETTLED_STATUS_VALUES } from '@/shared/chapter-status';
+import { parseChapterNumberFromName } from '@/shared/mode-content';
 import { TFile, TFolder } from 'obsidian';
 import { ProjectIndexService } from '@/services/project-index-service';
 import { WritebackReviewService } from '@/services/writeback-review-service';
@@ -67,8 +68,9 @@ const log = createLogger('SettlementEngine');
 const CONTINUITY_APPEND_FIELDS = new Set(['已知信息', '伤势', '持有物品']);
 
 function chapterNameOf(ctx: SettleContext): string {
-    const num = ctx.chapDir.match(/第(\d+)章$/)?.[1] || '';
-    return ctx.chapName || (num ? `第${num}章` : '');
+    // 章号解析走唯一真源（D2 收敛），再拼回「第N章」标签
+    const num = parseChapterNumberFromName(ctx.chapDir);
+    return ctx.chapName || (num > 0 ? `第${num}章` : '');
 }
 
 /**

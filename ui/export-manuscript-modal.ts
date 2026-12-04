@@ -23,7 +23,7 @@ import { getChapterFileName, CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
 import { getProjectMeta, findProjectCoverFile, loadProjectCover } from './project-utils';
 import { showErrorNotice, showSuccessNotice, showWarningNotice } from './components/notice-helpers';
 import type { CreationMode } from '@/shared/creation-mode';
-import { collectModeManuscript, listModeUnits } from '@/shared/mode-content';
+import { collectModeManuscript, listModeUnits, parseVolumeNumberFromText } from '@/shared/mode-content';
 import { formatExportPrecheck } from '@/shared/export-precheck';
 import { checkManuscript, formatPrecheckSummary } from '@/shared/manuscript-precheck';
 import { ManuscriptPrecheckModal } from './manuscript-precheck-modal';
@@ -517,8 +517,9 @@ export class ExportManuscriptModal extends Modal {
                 const label = `${chapter.chapter}${chapter.title ? ` ${chapter.title}` : ''}`;
                 const settled = isChapterSettledText(chapter.content);
                 if (!settled) unsettled.push(label);
-                const volN = chapter.volume.match(/第(\d+)卷/)?.[1] || '1';
-                const stepDir = pjStepDir(request.project, parseInt(volN, 10), chapter.chapterNum);
+                // 卷号解析走唯一真源（D2 收敛）；解析失败仍按原兜底取第 1 卷
+                const volN = parseVolumeNumberFromText(chapter.volume) || 1;
+                const stepDir = pjStepDir(request.project, volN, chapter.chapterNum);
                 const qcFile = this.app.vault.getAbstractFileByPath(`${stepDir}/${getChapterFileName(chapter.chapter, CHAPTER_FILE_TYPES.qualityControl)}`);
                 if (!(qcFile instanceof TFile)) unreviewed.push(label);
             }

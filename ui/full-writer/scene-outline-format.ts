@@ -12,6 +12,7 @@
  * 注意：格式变更会影响已有项目文件的解析，本文件只做等价抽取。
  */
 import type { ExtendedSceneData } from '@/shared/types';
+import { parseBodyPathVolume } from '@/shared/mode-content';
 
 /** 冲突类型 → 中文（写文件用） */
 const CONFLICT_TYPE_LABELS: Record<string, string> = {
@@ -160,12 +161,11 @@ export function parseStepChapterPath(
     const root = String(stepDir || '').replace(/\\/g, '/').replace(/\/+$/, '');
     if (!root || !normalized.startsWith(`${root}/`)) return null;
     const rest = normalized.slice(root.length + 1);
-    const match = rest.match(/^第(\d+)卷\/第(\d+)章(?:\/|$)/);
-    if (!match) return null;
-    const volNum = Number(match[1]);
-    const chapNum = Number(match[2]);
-    if (!Number.isFinite(volNum) || !Number.isFinite(chapNum)) return null;
-    return { volNum, chapNum };
+    // 锚定判定保留（只接受路径开头就是「第N卷/第N章」），卷/章号取值走唯一真源（D2 收敛）
+    if (!/^第\d+卷\/第\d+章(?:\/|$)/.test(rest)) return null;
+    const located = parseBodyPathVolume(rest);
+    if (!located || located.chapter <= 0) return null;
+    return { volNum: located.volume, chapNum: located.chapter };
 }
 
 /**

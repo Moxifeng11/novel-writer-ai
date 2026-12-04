@@ -1,5 +1,5 @@
 import { App, Notice, TFolder, TFile } from 'obsidian';
-import { parseVolumeNumberFromText } from '@/shared/mode-content';
+import { parseChapterNumberFromName, parseVolumeNumberFromText } from '@/shared/mode-content';
 import { getChapterFile, CHAPTER_FILE_TYPES, normalizeChapterFiles, findBodyFileV4 } from '@/engine/chapter-utils';
 import { migrateStepIndex } from '@/engine/step-definitions';
 import { validateStepResult, isTemplateSkeleton, StepLevel } from '@/engine/step-validator';
@@ -417,7 +417,8 @@ export class ChapterStateManager {
         const mi = chapDir.indexOf(marker);
         const project = mi > 0 ? chapDir.slice(0, mi) : '';
         const volN = (parseVolumeNumberFromText(chapDir) || 0);
-        const chapN = parseInt(chapDir.match(/第(\d+)章/)?.[1] || '0', 10);
+        // 章号解析走唯一真源（D2 收敛），解析不出为 0
+        const chapN = parseChapterNumberFromName(chapDir);
         return { project, volN, chapN };
     }
 }

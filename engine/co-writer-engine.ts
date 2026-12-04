@@ -75,6 +75,7 @@ import { VectorEnhancer } from './vector-enhancer';
 import { PRECISION_MODE_SYSTEM_APPEND } from './prompts/co-write-prompts';
 import { readProjectMeta } from '@/shared/paths';
 import { getCreationModePromptBlock, parseCreationModeMeta } from '@/shared/creation-mode';
+import { parseChapterNumberFromName, parseVolumeNumberFromText } from '@/shared/mode-content';
 import {
     buildChapterBrief,
     buildBriefPromptParts,
@@ -703,8 +704,9 @@ export class CoWriterEngine {
         // ===== 长篇记忆：事实索引中已确认的事实（跨章累积） =====
         try {
             if (this.snapshot) {
-                const volumeMatch = (volume || '').match(/第(\d+)卷/);
-                const beforeVolume = volumeMatch ? parseInt(volumeMatch[1], 10) : undefined;
+                // 卷号解析走唯一真源（D2 收敛）；无卷号时保持 undefined（原「无匹配」语义）
+                const volN = parseVolumeNumberFromText(volume || '');
+                const beforeVolume = volN > 0 ? volN : undefined;
                 // v4.20：把当前分卷定位/前情提要作为相关度查询，优先带出与本章相关的事实
                 const memoryQuery = [
                     this.snapshot?.chapPlan || '',
@@ -969,8 +971,8 @@ export class CoWriterEngine {
                 }
                 const profile = await this.writingProfileManager.load(this.session.project);
                 if (profile && profile.fingerprint.injectionStrength > 0) {
-                    const chapterMatch = this.session.chapterName.match(/第(\d+)章/);
-                    const chapterIndex = chapterMatch ? parseInt(chapterMatch[1], 10) : undefined;
+                    // 章号解析走唯一真源（D2 收敛）；解析不出为 0，与原「undefined」分支语义一致
+                    const chapterIndex = parseChapterNumberFromName(this.session.chapterName) || undefined;
                     knowledgeInjection = await this.knowledgeInjector.injectForBodyGeneration(profile, {
                         projectPath: this.session.project,
                         chapterIndex,
@@ -997,13 +999,14 @@ export class CoWriterEngine {
         let associationText = '';
         try {
             if (this.session) {
-                const chapterMatch = this.session.chapterName.match(/第(\d+)章/);
+                // 章号解析走唯一真源（D2 收敛）；解析不出为 0 → 原 null
+                const chapterNum = parseChapterNumberFromName(this.session.chapterName);
                 const bundle = await resolveAssociations({
                     app: this.app,
                     project: this.session.project,
                     task: 'suggestion',
                     text: precedingText.slice(-1200),
-                    chapter: chapterMatch ? Number.parseInt(chapterMatch[1], 10) : null,
+                    chapter: chapterNum > 0 ? chapterNum : null,
                     budgetTokens: 600,
                 });
                 associationText = bundle.text;
@@ -1513,8 +1516,8 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
                 }
                 const profile = await this.writingProfileManager.load(this.session.project);
                 if (profile && profile.fingerprint.injectionStrength > 0) {
-                    const chapterMatch = this.session.chapterName.match(/第(\d+)章/);
-                    const chapterIndex = chapterMatch ? parseInt(chapterMatch[1], 10) : undefined;
+                    // 章号解析走唯一真源（D2 收敛）；解析不出为 0，与原「undefined」分支语义一致
+                    const chapterIndex = parseChapterNumberFromName(this.session.chapterName) || undefined;
                     knowledgeInjection = await this.knowledgeInjector.injectForBodyGeneration(profile, {
                         projectPath: this.session.project,
                         chapterIndex,
@@ -2439,8 +2442,9 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
             const pluginSettings = this.aiEngine.getPlugin()?.settings;
             const tier = resolveStoryContextTier(pluginSettings, 'co-write');
             const budget = this.getCoWriteInputBudget();
+            // 章号解析走唯一真源（D2 收敛）
             const chapterNum = this.session?.chapterNum
-                || parseInt(String(this.snapshot.chapterName || '').match(/第\s*(\d+)\s*章/)?.[1] || '0', 10)
+                || parseChapterNumberFromName(this.snapshot.chapterName || '')
                 || 0;
             const result = buildStoryContext({
                 context: this.lastGatheredContext,

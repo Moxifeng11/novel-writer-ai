@@ -10,6 +10,7 @@ import { getInfoDebtMax, FORCED_REVEAL_OVER_20, FORCED_REVEAL_OVER_15, FORCED_RE
 import { pjForeshadowDB, pjForeshadowTracker, pjTimelineDir, pjInfoDebtBoard, pjControlDir } from '@/shared/paths';
 import type { Notifier } from '@/shared/types';
 import { isWrittenOrSettledStatus } from '@/shared/chapter-status';
+import { parseChapterNumberFromName } from '@/shared/mode-content';
 import { withWriteLock } from '@/shared/write-lock';
 import { writeInfoDebtBoard } from '@/shared/info-debt-board';
 import { NOOP_NOTIFIER } from '@/shared/types';
@@ -244,9 +245,9 @@ ${charStateMissing > 0 ? `- ⚠️ ${charStateMissing}个人物未填写当前�
 
         const isInRevealWindow = (f: ForeshadowItem): boolean => {
             if (currentChapter === undefined || currentChapter <= 0) return true;
-            const plannedMatch = (f.plannedReveal || '').match(/第(\d+)章/);
-            if (!plannedMatch) return false;
-            const plannedChap = parseInt(plannedMatch[1], 10);
+            // 章号解析走唯一真源（D2 收敛）；解析不出按原语义不入窗口
+            const plannedChap = parseChapterNumberFromName(f.plannedReveal || '');
+            if (plannedChap <= 0) return false;
             const diff = plannedChap - currentChapter;
             return diff >= -FORCED_REVEAL_WINDOW_BACKWARD && diff <= FORCED_REVEAL_WINDOW_FORWARD;
         };
@@ -259,9 +260,9 @@ ${charStateMissing > 0 ? `- ⚠️ ${charStateMissing}个人物未填写当前�
 
             let urgencyScore = 1;
             if (currentChapter !== undefined && currentChapter > 0) {
-                const plannedMatch = (f.plannedReveal || '').match(/第(\d+)章/);
-                if (plannedMatch) {
-                    const plannedChap = parseInt(plannedMatch[1], 10);
+                // 章号解析走唯一真源（D2 收敛）
+                const plannedChap = parseChapterNumberFromName(f.plannedReveal || '');
+                if (plannedChap > 0) {
                     const diff = plannedChap - currentChapter;
                     if (diff < 0) urgencyScore = 10;
                     else if (diff <= 2) urgencyScore = 8;
