@@ -38,6 +38,14 @@ import { computePromptHash } from '@/engine/prompt-hash';
 import { ENGINE_NAMES } from '@/shared/engine-names';
 import type NovelWriterPlugin from '@/main';
 import { t } from '@/i18n';
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
+import { buildContextPrompt, buildPresetSelection } from '@/shared/write-context-modules';
+import {
+    buildGenerationOptionsPrompt,
+    normalizeContentFocus,
+    normalizeContinuationMode,
+    normalizePacing,
+} from '@/shared/write-generation-options';
 
 /** 断点恢复配置（可选注入；提供后失败场景保存断点，重试时展示恢复选项） */
 export interface SceneConfirmCheckpointConfig {
@@ -65,6 +73,38 @@ export interface SceneConfirmWizardOptions {
 export interface SceneConfirmHooks {
     /** 把整章正文写入 vault，返回实际路径与字数 */
     writeBody?: (body: string) => Promise<{ path: string; wordCount: number }>;
+}
+
+/**
+ * 组装逐场生成用的写作上下文片段（专注模式 / 视角 / 衔接 / 侧重 / 节奏）。
+ *
+ * 与主链路（unit-writer-controller / co-writer-engine / continue-chapters-modal）
+ * 共用 `shared/write-context-modules` 与 `shared/write-generation-options`；
+ * 逐场生成此前完全绕过这些设置，用户在设置页改的选项在这里不生效。
+ *
+ * @param settings - 插件设置中的写作偏好子集（均可选，缺省走默认值）
+ * @returns 追加到 system prompt 末尾的片段；组装失败或无内容时返回空串
+ */
+export function buildSceneConfirmContextModules(settings: {
+    writeContextPreset?: 'normal' | 'focus' | 'minimal';
+    writingPerspective?: string;
+    continuationMode?: 'bodyText' | 'outlineSummary';
+    contentFocus?: string[];
+    writingPace?: 'fast' | 'medium' | 'slow';
+}): string {
+    try {
+        const preset = settings.writeContextPreset || 'focus';
+        const view = settings.writingPerspective || 'thirdLimited';
+        const contextBlock = buildContextPrompt(buildPresetSelection(preset), view);
+        const optionsBlock = buildGenerationOptionsPrompt({
+            continuationMode: normalizeContinuationMode(settings.continuationMode),
+            contentFocus: normalizeContentFocus(settings.contentFocus),
+            pacing: normalizePacing(settings.writingPace),
+        });
+        return [contextBlock, optionsBlock].filter(part => part.trim().length > 0).join('\n\n');
+    } catch { // silent-ok: 上下文模块组装失败不应阻断写作，退化为不注入
+        return '';
+    }
 }
 
 /**
@@ -104,6 +144,13 @@ export async function openSceneConfirmWizard(opts: SceneConfirmWizardOptions): P
     const injector = plugin.knowledgeInjector;
     const bodyWriter = new BodyWriter({ app: plugin.app });
     const bodyFormat = await bodyWriter.resolveContract(project);
+    // 2026-12-04：逐场生成此前绕过专注模式/视角/衔接/侧重/节奏——用户在设置页
+    // 改的选项在这里不生效（与续写弹窗/单元写作是同一类分裂）。
+    // engine 的 system prompt 只拼格式/规则/注入层，故在 callAI 包装层把
+    // 上下文片段补在末尾；组装失败时为空串，行为与修复前一致。
+    const contextModules = buildSceneConfirmContextModules(plugin.settings);
+    const withContextModules = (systemPrompt: string): string =>
+        contextModules ? `${systemPrompt}\n\n${contextModules}` : systemPrompt;
     const primaryGenerator = createSceneBodyGenerator({
         projectPath: project,
         model,
@@ -111,7 +158,10 @@ export async function openSceneConfirmWizard(opts: SceneConfirmWizardOptions): P
         injectForSceneBodyLayers: (ctx, o) => injector
             ? injector.injectForSceneBodyLayers(ctx, o)
             : Promise.resolve({ system: '', user: '' }),
-        callAI: (sys, usr, m) => plugin.aiEngine.callAI(sys, usr, m, 0.7, Math.min(bodyConfig.maxOutput, 8192), bodyCallOptions),
+        // 逐场生成的 system prompt 由 engine 拼装，上下文模块在这里补在末尾；
+        // 注入为空时原样透传（行为不变）。
+        callAI: (sys, usr, m) => plugin.aiEngine.callAI(
+            withContextModules(sys), usr, m, 0.7, Math.min(bodyConfig.maxOutput, 8192), bodyCallOptions),
         // 2026-11-28：逐场生成此前不带写作规则（主链路每章都注入），同一份单一来源补齐
         getWritingRules: () => RulesService.getInstance(plugin.app).getWritingRules(projectIdFromPath(project) || project),
         snapshot,
@@ -179,7 +229,8 @@ export async function openSceneConfirmWizard(opts: SceneConfirmWizardOptions): P
     const loop = plugin.engineRegistry.get(ENGINE_NAMES.SCENE_GENERATION_LOOP);
     const store = plugin.engineRegistry.get(ENGINE_NAMES.GENERATION_CHECKPOINT_STORE);
 
-    const volumeNum = parseInt((opts.volumeName || '').match(/第(\d+)卷/)?.[1] || '1', 10) || 1;
+    // 卷号解析走唯一真源（D2 序号解析族收敛）；解析失败仍按原兜底取第 1 卷。
+    const volumeNum = parseVolumeNumberFromText(opts.volumeName || '') || 1;
     const volumeName = opts.volumeName || `第${volumeNum}卷`;
     const bodyPath = findBodyFileV4(plugin.app, project, volumeNum, chapterNumber)?.path
         ?? defaultBodyPath(project, volumeNum, chapterNumber, chapterName);
