@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 378 | 154246 | 2032 | 1570 | 77% |
+| `engine/` | 378 | 154274 | 2032 | 1570 | 77% |
 | `services/` | 71 | 20595 | 305 | 210 | 69% |
 | `shared/` | 304 | 61641 | 2603 | 1971 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
@@ -403,7 +403,7 @@
 | `engine/style/v2-feature-section.ts` | 131 | 4 | 2 |
 | `engine/style/v2-quantitative-extractor.ts` | 171 | 2 | 2 |
 | `engine/suggestion-manager.ts` | 285 | 1 | 1 |
-| `engine/synopsis-service.ts` | 190 | 3 | 1 |
+| `engine/synopsis-service.ts` | 218 | 3 | 1 |
 | `engine/template-service.ts` | 795 | 2 | 2 |
 | `engine/text-segmenter.ts` | 510 | 10 | 10 |
 | `engine/token-bucket-rate-limiter.ts` | 294 | 3 | 3 |

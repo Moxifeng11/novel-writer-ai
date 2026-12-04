@@ -36,6 +36,7 @@ import { listFolderFiles } from '@/shared/vault-tree';
 import { parsePromiseLedger } from '@/engine/promise-ledger';
 import { formatOpenPromisesForPrompt } from '@/engine/promise-ledger';
 import { parseVolumeSummary, formatVolumePromptSummary } from '@/shared/volume-summary';
+import type { ThinkingMode } from '@/shared/task-model';
 import { readProjectMeta } from '@/shared/paths';
 import { createLogger } from '@/shared/logger';
 
@@ -55,8 +56,25 @@ export interface SynopsisOutcome {
 export interface SynopsisDeps {
     app: App;
     aiEngine: AIEngine;
+    /** 兜底模型（未传 taskModel 时使用） */
     model: string;
     maxOutput?: number;
+    /**
+     * 任务级模型配置（可选）。
+     *
+     * 弹窗用 `resolveTaskModelConfig(settings, 'quality', ...)` 做任务路由，
+     * 传入本字段即可保持与弹窗完全一致的模型/endpoint/thinking 行为；
+     * Agent 侧不传则用 `model` 兜底。
+     */
+    taskModel?: {
+        model: string;
+        endpoint?: string;
+        apiKey?: string;
+        sourceType?: string;
+        maxOutput?: number;
+        thinkingMode?: string;
+        thinkingBudget?: number;
+    };
 }
 
 /**
@@ -167,12 +185,22 @@ export async function generateSynopsis(
     try {
         const ctx = await buildContext(deps.app, project);
         const prompts = buildSynopsisPrompts(ctx, length);
+        // 有任务级配置就完全按它走（与弹窗一致）；否则用 model 兜底
+        const task = deps.taskModel;
+        const callOptions = task ? {
+            endpoint: task.endpoint,
+            apiKey: task.apiKey,
+            disableFallback: task.sourceType === 'local',
+            thinkingMode: task.thinkingMode as ThinkingMode | undefined,
+            thinkingBudget: task.thinkingBudget,
+        } : undefined;
         const response = await deps.aiEngine.callAI(
             prompts.system,
             prompts.user,
-            deps.model || undefined,
+            task?.model ?? (deps.model || undefined),
             0.9,
-            Math.min(4096, deps.maxOutput ?? 4096),
+            Math.min(4096, task?.maxOutput ?? deps.maxOutput ?? 4096),
+            callOptions,
         );
         if (response.error) return { ok: false, error: response.error };
         const content = String(response.content || '').trim();

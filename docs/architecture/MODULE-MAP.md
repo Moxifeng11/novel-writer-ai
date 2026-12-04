@@ -270,6 +270,38 @@
 > `writeContextModules` / `generationOptionsPrompt`。建议后续加门禁：
 > 扫描所有调用 `aiEngine.callAI(...isWritingTask)` 的位置，要求同一批上下文变量。
 
+### 5.5 双实现清理（2026-12-04，5 批）
+
+新增 11 个无头服务后，UI 仍走旧路径，形成「Agent 用服务、UI 用自实现」的双份代码。
+已按「服务负责逻辑，UI 保留确认框/进度/编辑体验」的原则逐批合并：
+
+| 批 | 内容 | 净行数 |
+| --- | --- | ---: |
+| 1 | note-migration（4 条迁移命令）+ meta-backup + mode-doc + cross-volume | -107 |
+| 2 | settlement 弹窗（+ 新增 R-A7 正则门禁） | -137 |
+| 3 | 三个实体生成弹窗（faction/location/item） | -2 |
+| 4 | batch-create 弹窗（补短篇/剧本分支） | -22 |
+| 5 | distill-run（批量蒸馏命令） | -35 |
+
+**结果**：10/11 个服务的 UI 侧已接入（仅 `synopsis-service` 例外，见下）。
+
+**必须保留的 UI 职责**（不能移入服务）：
+- 确认框（OperationConfirmModal）与危险操作警告
+- 进度提示（progressHandle / Notice）与取消按钮
+- 生成后的「预览 → 编辑 → 手动保存」体验（用服务 `persist: false` 模式实现）
+
+**例外：`synopsis-service` 未接入 UI**
+
+`ui/volume-intro-modal.ts` 的生成段混着版本存储、草稿防抖、生成代次守卫
+（防止切项目后旧结果写入新项目），改造需要同时理顺这三者。当前选择：
+**服务保留给 Agent 用，UI 不动**。服务已加 `taskModel` 选项，
+保证与弹窗的 `resolveTaskModelConfig('quality')` 行为一致，后续可安全接入。
+
+**踩坑记录**：本会话 4 次被 Git Bash 的转义/展开吃掉内容
+（`\d` → `d`、反斜杠、`${...}`、`⏳`）。已新增 `check:bad-regex` 门禁
+专门拦「`\d` 被吃成 `d`」这类静默错误。批量改写含反斜杠或模板字符串的代码，
+一律用文件写入，不用 shell heredoc。
+
 ---
 
 ## 六、本轮新功能（v4.98.0 后）的 agent 缺口
