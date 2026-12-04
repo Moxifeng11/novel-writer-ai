@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 378 | 154290 | 2032 | 1570 | 77% |
+| `engine/` | 378 | 154353 | 2032 | 1570 | 77% |
 | `services/` | 71 | 20595 | 305 | 210 | 69% |
 | `shared/` | 305 | 61735 | 2608 | 1974 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
@@ -105,13 +105,13 @@
 | `engine/character-context.ts` | 46 | 1 | 1 |
 | `engine/character-recognition-pipeline.ts` | 451 | 1 | 1 |
 | `engine/character-soul.ts` | 268 | 10 | 7 |
-| `engine/co-writer-engine.ts` | 3366 | 4 | 2 |
+| `engine/co-writer-engine.ts` | 3403 | 4 | 2 |
 | `engine/co-writer-state-sync.ts` | 53 | 1 | 1 |
 | `engine/co-writer/ai-response-parse.ts` | 186 | 4 | 4 |
 | `engine/co-writer/co-write-options.ts` | 369 | 14 | 13 |
 | `engine/co-writer/co-writer-types.ts` | 108 | 6 | 6 |
 | `engine/co-writer/create-session-store.ts` | 247 | 4 | 4 |
-| `engine/co-writer/directional-prompt.ts` | 141 | 2 | 1 |
+| `engine/co-writer/directional-prompt.ts` | 158 | 2 | 1 |
 | `engine/co-writer/evaluation-prompt.ts` | 102 | 2 | 1 |
 | `engine/co-writer/index.ts` | 69 | 3 | 1 |
 | `engine/co-writer/local-model-utils.ts` | 194 | 9 | 7 |
@@ -279,7 +279,7 @@
 | `engine/preference-memory.ts` | 293 | 0 | 0 |
 | `engine/project-migration-service.ts` | 259 | 5 | 5 |
 | `engine/promise-ledger.ts` | 270 | 12 | 11 |
-| `engine/prompt-builder.ts` | 1497 | 2 | 1 |
+| `engine/prompt-builder.ts` | 1506 | 2 | 1 |
 | `engine/prompt-cache.ts` | 81 | 3 | 2 |
 | `engine/prompt-hash.ts` | 51 | 1 | 1 |
 | `engine/prompt-resolver.ts` | 179 | 4 | 2 |

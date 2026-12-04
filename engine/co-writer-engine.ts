@@ -123,6 +123,13 @@ export type {
 } from './co-writer/co-writer-types';
 import type { WritingMode, PlotNode, PlotProgress, ContextSnapshot, SettingGuardReport } from './co-writer/co-writer-types';
 import { buildSnapshot as buildSnapshotFromContext } from './co-writer/snapshot-builder';
+import { buildContextPrompt, buildPresetSelection } from '@/shared/write-context-modules';
+import {
+    buildGenerationOptionsPrompt,
+    normalizeContentFocus,
+    normalizeContinuationMode,
+    normalizePacing,
+} from '@/shared/write-generation-options';
 import {
     buildCoWriteOptions,
     canCoWrite,
@@ -2845,7 +2852,37 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
             writingRules: this.snapshot?.writingRules || '',
             promptBuilder: this.promptBuilder,
             inputBudget: this.getCoWriteInputBudget(),
+            skipCachedContext,
+            // 2026-12-04：把用户配置的视角/侧重/节奏注入协同写作的 system。
+            // 此前该 system 把「第三人称限知」写死，用户换了视角也不生效。
+            extraSystem: this.buildUserWritingOptionsBlock(),
         });
+    }
+
+    /**
+     * 组装用户写作选项片段（视角 + 衔接/侧重/节奏）。
+     *
+     * 与正文流水线、续写弹窗、短篇单元写作共用同一套共享模块，
+     * 避免「同一设置在某些入口不生效」。
+     *
+     * @returns 片段；组装失败返回空串（不阻断写作）
+     */
+    private buildUserWritingOptionsBlock(): string {
+        try {
+            const settings = this.aiEngine.getPlugin().settings;
+            const preset = settings.writeContextPreset || 'focus';
+            const view = settings.writingPerspective || 'thirdLimited';
+            return [
+                buildContextPrompt(buildPresetSelection(preset), view),
+                buildGenerationOptionsPrompt({
+                    continuationMode: normalizeContinuationMode(settings.continuationMode),
+                    contentFocus: normalizeContentFocus(settings.contentFocus),
+                    pacing: normalizePacing(settings.writingPace),
+                }),
+            ].filter(part => part.trim().length > 0).join('\n\n');
+        } catch { // silent-ok: 选项组装失败不应阻断协同写作，退化为不注入
+            return '';
+        }
     }
 
     // D2: 跨卷一致性——注入前面卷的状态快照（人物/势力/伏笔/时间线）

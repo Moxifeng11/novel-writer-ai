@@ -87,10 +87,9 @@ const FAMILIES = [
             'engine/pending-body-service.ts': '待确认正文的落盘/采纳：搬运已有正文，不生成',
             'ui/cowrite/body-save-controller.ts': '协同写作保存：保存用户手写/已生成内容，不产正文',
             'engine/quality/four-check-refresh.ts': '四项校验刷新：只读正文算校验，不写正文',
+            // ── 已接入（2026-12-04）────────────────────────────────
+            'ui/co-writing-view.ts': '已接入：生成走 CoWriterEngine.buildUserWritingOptionsBlock（视角+侧重+节奏）',
             // ── 真缺口（P0，待接入）─────────────────────────────────
-            // 以下三个确实产正文且未接入，暂列 exempt 仅为了让门禁可用；
-            // 每项都带 TODO 标记，INTEGRATION-PLAN §7 已列为 P0。
-            'ui/co-writing-view.ts': 'TODO(P0): 协同写作生成入口，待接入上下文注入',
             'ui/scene-confirm-modal.ts': 'TODO(P0): 逐场生成入口，待接入上下文注入',
             'ui/outline-expand-modal.ts': '扩写只扩大纲文字，不产正文（经确认无需接入）',
             'engine/ai-scene-expander.ts': '场景展开产的是场景描述而非正文，由后续正文步骤消费',

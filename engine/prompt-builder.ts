@@ -138,13 +138,16 @@ export class PromptBuilder {
         return rules.trim() ? deriveBodyFormat(rules) : { ...DEFAULT_BODY_FORMAT };
     }
 
-    private getSystemPrompt(writingRules = ''): string {
+    private getSystemPrompt(writingRules = '', extraSystem = ''): string {
         // 格式契约来自项目写作规则：同一 prompt 里不允许再硬编码「Tab / 空两格」两套说法
         const contract = writingRules.trim() ? deriveBodyFormat(writingRules) : { ...DEFAULT_BODY_FORMAT };
         const formatKey = `${contract.separator}|${contract.indent}`;
-        if (this.cachedSystemPrompt && this.cachedFormatKey === formatKey) return this.cachedSystemPrompt;
+        // 2026-12-04：extraSystem（视角/上下文模块片段）必须进缓存 key，
+        // 否则用户改了视角后协同写作仍拿旧 system（缓存命中）。
+        const cacheKey = `${formatKey}|${extraSystem.length}`;
+        if (this.cachedSystemPrompt && this.cachedFormatKey === cacheKey) return this.cachedSystemPrompt;
 
-        this.cachedFormatKey = formatKey;
+        this.cachedFormatKey = cacheKey;
         this.cachedSystemPrompt = [
                 '你是一位第三人称限知视角的叙事者。你不是在"写小说"，你是在用镜头紧贴主角，把他/她正在经历的一切原样呈现出来。',
                 '',
@@ -171,6 +174,12 @@ export class PromptBuilder {
                 '',
                 '输出语言：简体中文。所有叙事内容必须用纯中文输出，禁止出现任何英文单词或句子。',
             ].join('\n');
+        // 2026-12-04：用户可配置的视角/侧重/节奏片段。
+        // 原来这段 system 把「第三人称限知」写死，用户设了第一人称或全知也不生效。
+        // 追加在末尾而不参与上面的 join，避免破坏段落空行。
+        if (extraSystem.trim()) {
+            this.cachedSystemPrompt = `${this.cachedSystemPrompt}\n\n${extraSystem}`;
+        }
         return this.cachedSystemPrompt;
     }
 
@@ -926,14 +935,14 @@ export class PromptBuilder {
         knowledgeInjection?: string,
         briefParts?: string[],
         budget?: { maxInputTokens: number; modelId?: string },
-        options?: { skipCachedContext?: boolean }
+        options?: { skipCachedContext?: boolean; extraSystem?: string }
     ): { system: string; user: string } {
         const dirPrompt = DIRECTION_PROMPTS[direction] || DIRECTION_PROMPTS.action;
         const snap = this.getSnapshot();
 
         // system 只放静态硬规则：知识注入属于增强信息，拼进 system 会绕过预算裁剪，
         // 把整段 prompt 顶过窗口后由本地模型从尾部截断（正好切掉已写内容与写作方向）
-        const systemPrompt = this.getSystemPrompt(snap?.writingRules || '');
+        const systemPrompt = this.getSystemPrompt(snap?.writingRules || '', options?.extraSystem || '');
 
         const hasBrief = !!briefParts && briefParts.length > 0;
         const hasStoryContext = this.getStoryContextPackParts(false).length > 0;

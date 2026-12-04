@@ -40,6 +40,14 @@ export interface DirectionalPromptInput {
     inputBudget?: { maxInputTokens: number; modelId?: string };
     /** M7：跳过与 storyContext 重复的缓存上下文块（默认关） */
     skipCachedContext?: boolean;
+    /**
+     * 用户配置的视角/侧重/节奏片段（2026-12-04）。
+     *
+     * 原来协同写作的 system prompt 把「第三人称限知」写死，
+     * 用户在设置页选第一人称或全知在这里不生效——与续写弹窗同一类分裂。
+     * 由调用方拼好后传入（视角片段 + 生成选项片段）。
+     */
+    extraSystem?: string;
 }
 
 /**
@@ -76,6 +84,15 @@ export function buildDirectionalPrompt(input: DirectionalPromptInput): { system:
     } = input;
 
     if (promptBuilder) {
+        // 2026-12-04：extraSystem 与 skipCachedContext 都是可选；两者都没设时
+        // 仍传 undefined（不传 options），保持「默认路径零变化」的既有契约。
+        const hasExtra = Boolean(input.extraSystem && input.extraSystem.trim());
+        const promptOptions = skipCachedContext || hasExtra
+            ? {
+                ...(skipCachedContext ? { skipCachedContext: true } : {}),
+                ...(hasExtra ? { extraSystem: input.extraSystem } : {}),
+            }
+            : undefined;
         return promptBuilder.buildSuggestionPrompt(
             precedingText,
             direction,
@@ -87,7 +104,7 @@ export function buildDirectionalPrompt(input: DirectionalPromptInput): { system:
             knowledgeInjection,
             briefParts,
             inputBudget,
-            skipCachedContext ? { skipCachedContext: true } : undefined
+            promptOptions,
         );
     }
 
