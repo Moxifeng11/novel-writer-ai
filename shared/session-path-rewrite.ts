@@ -13,6 +13,11 @@
 /** 额外的字面量替换：[旧前缀, 新前缀] */
 export type SessionPathReplacement = readonly [string, string];
 
+/** 把字符串转义成正则字面量（`$&` 写安全：不参与替换串展开） */
+function escapeRegExp(text: string): string {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /**
  * 替换文本中的项目路径。
  *
@@ -31,17 +36,30 @@ export function swapSessionProjectPaths(
     literalReplacements: ReadonlyArray<SessionPathReplacement> = [],
 ): string {
     let next = String(text ?? '');
-    // 目录类替换必须先做：它们的名字是 slug+hash，不等于项目路径，
-    // 项目路径替换命中不了；且先替换长前缀可避免项目名被局部替换后不再匹配。
+    // 目录类替换必须先做：它们的名字是 slug+hash，不等于项目路径，项目路径替换命中不了。
+    // 必须单遍替换：逐条 split/join 时，若「旧目录」是另一条规则「新目录」的前缀
+    // （项目 书A 改名 书A2 时，legacy 规则 attachments/书A 会命中已经替换出来的
+    // attachments/书A2-<hash>），会把路径二次改成 书A22-<hash> 这种不存在的目录。
+    // 单遍替换按最长优先匹配，每条命中只替换一次，不会级联。
+    const literalMap = new Map<string, string>();
     for (const [from, to] of literalReplacements) {
         if (!from || !to || from === to) continue;
-        next = next.split(from).join(to);
+        literalMap.set(from, to);
+    }
+    if (literalMap.size > 0) {
+        const literalPattern = [...literalMap.keys()]
+            .sort((a, b) => b.length - a.length)
+            .map(escapeRegExp)
+            .join('|');
+        next = next.replace(new RegExp(literalPattern, 'g'), matched => literalMap.get(matched) ?? matched);
     }
     if (!oldProject || !newProject || oldProject === newProject) return next;
-    const escaped = oldProject.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escaped = escapeRegExp(oldProject);
+    // 替换用函数返回值：新名称可能含 `$1`/`$&` 等字符，字符串替换串会被 JS 当成
+    // 替换模式展开，把项目路径重写成 `书 /` 或重复匹配片段。
     return next.replace(
         new RegExp(`(^|[^\\w\\u4e00-\\u9fff-])${escaped}(?=$|[/\\s"'）)，。；：])`, 'g'),
-        `$1${newProject}`,
+        (_match, boundary: string) => `${boundary}${newProject}`,
     );
 }
 

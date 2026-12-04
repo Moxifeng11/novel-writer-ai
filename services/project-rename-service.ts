@@ -125,9 +125,10 @@ export class ProjectRenameService {
         await withWriteLock(path, async () => {
             const content = await adapter.read(path);
             const line = `项目名称: ${name}`;
+            // 用函数替换：名称可能含 `$&`/`$'` 等字符，直接传替换串会被展开成匹配片段
             const updated = /^项目名称:\s*.*$/m.test(content)
-                ? content.replace(/^项目名称:\s*.*$/m, line)
-                : content.replace(/^---\s*$/m, `---\n${line}`);
+                ? content.replace(/^项目名称:\s*.*$/m, () => line)
+                : content.replace(/^---\s*$/m, () => `---\n${line}`);
             if (updated !== content) await writeVaultText(this.app, path, updated);
         });
     }
@@ -138,9 +139,10 @@ export class ProjectRenameService {
         if (!(await adapter.exists(path))) return;
         await withWriteLock(path, async () => {
             const content = await adapter.read(path);
+            // 用函数替换：名称可能含 `$&`/`$'` 等字符，直接传替换串会被展开成匹配片段
             const updated = /^projectName:\s*.*$/m.test(content)
-                ? content.replace(/^projectName:\s*.*$/m, `projectName: ${name}`)
-                : content.replace(/^---\s*$/m, `---\nprojectName: ${name}`);
+                ? content.replace(/^projectName:\s*.*$/m, () => `projectName: ${name}`)
+                : content.replace(/^---\s*$/m, () => `---\nprojectName: ${name}`);
             if (updated !== content) await writeVaultText(this.app, path, updated);
         });
     }

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectScopedStateService } from '../../../services/project-scoped-state-service';
 import { pjRollbackHistoryFile, pjVersionsDir, pluginPreferenceFile, pluginStylePatternsFile } from '../../../shared/paths';
-import { agentSessionPathFor, agentSpillFolderFor } from '../../../shared/project-scoped-paths';
+import {
+    agentAttachmentFolderFor,
+    agentSessionPathFor,
+    agentSpillFolderFor,
+    legacyAgentAttachmentFolderFor,
+} from '../../../shared/project-scoped-paths';
 
 function makeApp(seed: Record<string, string> = {}) {
     const files = new Map<string, string>(Object.entries(seed));
@@ -198,5 +203,36 @@ describe('ProjectScopedStateService', () => {
         }).migrate(oldProject, newProject);
 
         expect(calls).toEqual([`canon:${oldProject}`]);
+    });
+
+    it('migrate：改名为同前缀名称（书A → 书A2）时会话附件路径不被级联重写', async () => {
+        const oldProject = '长篇小说/书A';
+        const newProject = '长篇小说/书A2';
+        const fromSession = agentSessionPathFor(oldProject);
+        const toSession = agentSessionPathFor(newProject);
+        const attachment = `${agentAttachmentFolderFor(oldProject)}/1.png`;
+        const legacy = `${legacyAgentAttachmentFolderFor(oldProject)}/old.png`;
+        const snapshot = {
+            version: 1,
+            title: 't',
+            events: [{ type: 'user_message', text: `【图片附件】\n- ${attachment}\n- ${legacy}` }],
+            callSeq: 1,
+            memory: {},
+            plan: [],
+            updatedAt: 1,
+            context: { projects: [oldProject], activeProject: oldProject },
+        };
+        const { app, files } = makeApp({ [fromSession]: `${JSON.stringify(snapshot)}\n` });
+
+        await new ProjectScopedStateService(app).migrate(oldProject, newProject);
+
+        const saved = files.get(toSession);
+        expect(saved).toBeTruthy();
+        const lines = String(saved).trim().split('\n');
+        const parsed = JSON.parse(lines[lines.length - 1]);
+        expect(parsed.context).toEqual({ projects: [newProject], activeProject: newProject });
+        expect(parsed.events[0].text).toContain(`${agentAttachmentFolderFor(newProject)}/1.png`);
+        expect(parsed.events[0].text).toContain(`${legacyAgentAttachmentFolderFor(newProject)}/old.png`);
+        expect(parsed.events[0].text).not.toContain('书A22');
     });
 });

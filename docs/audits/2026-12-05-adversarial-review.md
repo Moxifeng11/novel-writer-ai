@@ -1,6 +1,6 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮）
 
-> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
+> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
 
 ## 审查方法
@@ -19,6 +19,7 @@
 | 表格解析 × 业务消费方 | 裸 split 固定下标是否随表头漂移、解析到的数据是否真有业务消费方 | 第八轮（AR8）发现缺陷 11、12：结构化约束块的高重要度伏笔永不生成；生成后校验的伏笔逾期恒不报。根因同为裸 split 列下标整体偏移 1 |
 | 大纲表格 × 提示词变量 | 专题表是否按表头取列、章节单元格是否走唯一真源、变量是否真有提示词消费方 | 第九轮（AR9）发现缺陷 13：分卷大纲「伏笔布局规划」空单元格错列 + 「第N章」写法解析失败，「本章计划伏笔操作」几乎永不进入提示词 |
 | 输出契约 × 摘要提取 | 提示词要求的字段形态与实际输出/解析形态是否一致、「只有标题的非空串」是否被当成有效内容 | 第十轮（AR10）发现缺陷 14：卷摘要提取只认 Markdown 标题小节，而 AI 按契约输出 `- **字段**：` 行，前情提要/前序卷摘要恒为空壳 |
+| 改名迁移 × 路径重写 | 同一批次内「旧值」是否是新值的前缀（级联替换）、替换串里的 `$` 是否被展开成匹配片段、迁移后旧路径引用是否仍可解析 | 第十一轮（AR11）发现缺陷 15、16：改名时附件目录被二次替换成 `书A22-<hash>`；名称含 `$&` 时头像/元数据替换串被 JS 展开 |
 
 ## 已确认并修复的缺陷
 
@@ -142,6 +143,24 @@
 - **修复**：`extract()` 改为 `readItems`/`readText`：优先 `outline-contract#extractFieldValue` 读 AI 契约字段行（同行内联 + 换行子列表都支持，`isBlankValue` 判占位符），读不到时回退旧标题小节；`伏笔安排` 支持「埋设：A、B；回收：C」一条多值的拆分（保留前缀，pending/已回收分开）。`isBlankValue` 由私有改为导出复用，`toItems`/`splitForeshadowItems` 均为纯函数。
 - **回归测试**：`tests/unit/engine/volume-outline-summarizer.test.ts` +3 条（契约字段行全字段提取、单条多伏笔拆分、压缩结果含真实内容）；`tests/unit/engine/long-term-memory.test.ts` +1 条（bullet 格式卷大纲 → 前情提要含「青云宗覆灭」等真实内容）；`tests/unit/engine/ai-outline-generator.test.ts` +1 条（2 卷生成时第 2 卷提示词含第 1 卷「主角完成初步成长」「事件一」「血脉真相」）。旧实现 **5 failed / 32 passed**，修复后 37/37 通过。
 
+### 15（P1）改名时附件/spill 目录被级联二次替换——恢复会话后图片/spill 定位符全部失效
+
+- **位置**：`shared/session-path-rewrite.ts#swapSessionProjectPaths`（旧版按顺序 `next.split(from).join(to)` 逐条替换 `literalReplacements`）；调用链 `services/project-scoped-state-service.ts:341-349#rewriteAgentSessionRaw`。
+- **复现**：Agent 会话里带图片时，`ui/services/agent-attachment-store.ts#buildAttachmentBlock` 会把 `.sessions/agent/attachments/<slug>-<hash>/1.png` 写进消息文本。项目 `长篇小说/书A` 改名为 `长篇小说/书A2`（`validateProjectName` 允许，合法），迁移传入三条字面量：旧附件目录→新附件目录、旧「无哈希附件目录」→新无哈希目录、旧 spill 目录→新 spill 目录。第一条先把旧附件目录替换成 `.../attachments/长篇小说-书A2-<newHash>`；第二条的旧值 `.../attachments/长篇小说-书A` 恰是这个新目录的前缀 → 再次命中，产出 `.../attachments/长篇小说-书A22-<newHash>`。
+- **完整使用路径**：`ui/rename-project-modal.ts` → `services/project-rename-service.ts#rename` → `ProjectScopedStateService.migrateAgentSession`（会话 JSONL 逐行 `rewriteSessionLineProjectPaths`）→ 目录也已被 `migrateDir` 搬到新名字。恢复会话后历史消息里的附件/spill 链接指向不存在的目录，用户点开图片、Agent 读取附件、spill 恢复都失败；磁盘上实际文件完好，属于「数据在但引用坏」。
+- **影响**：改名是用户可见的常规操作，同前缀改名（书A→书A2、第二部→第二部修订）非常常见；只要用过图片附件就一定触发。
+- **修复**：改为单遍替换——把有效替换收集进 `Map`，键按长度降序拼成正则（最长优先），用 `next.replace(new RegExp(...,'g'), m => map.get(m) ?? m)` 一次扫描完成；每条命中只替换一次，新值里的内容不会被其它规则再次命中。注释写明级联机制。
+- **回归测试**：`tests/unit/shared/session-path-rewrite.test.ts` 级联用例 + `tests/unit/services/project-scoped-state-service.test.ts` 新增 1 条 `migrate` 全路径用例；旧实现 2 failed。
+
+### 16（P2）项目名称含 `$` 时替换串被展开——世界观/写作配置元数据被写成 `新项目名称: 旧名`
+
+- **位置**：`shared/session-path-rewrite.ts#swapSessionProjectPaths` 的项目路径替换串；`services/project-rename-service.ts#syncWorldview` / `#syncWritingProfile`。
+- **复现**：`String.replace(re, \`$1${newProject}\`)` 与 `content.replace(/^项目名称:\s*.*$/m, line)` 都把新名称直接当替换串。名称含 `$1` → `` 见 长篇小说/书 /第1章_正文.md ``；名称含 `$&` → 被展开成整段匹配（`见 长篇小说/书 长篇小说/书A/第1章_正文.md`）；世界观文件则写成 `项目名称: 新项目名称: 旧名`。
+- **可达性**：UI 改名弹窗 `ui/rename-project-modal.ts` 的 `validateProjectName` 用 `ALLOWED_RE = /^[\u4e00-\u9fa5a-zA-Z0-9_-]+$/` 拦住了 `$`；但 Agent 工具 `rename_project`（`engine/agent/harness/host-tools.ts` → `ui/services/agent-port.ts`）与 `ui/wizard-checker.ts` 只走 `services/project-rename-service.ts#isSafeProjectFolderName`（只拦 `\\/:*?"<>|`、控制字符、首点、盘符、保留名），`$` 可以进入。另一条路径是旧会话/旧项目里已经存在带 `$` 的名字被再次迁移。
+- **影响**：会话文本里的旧路径被重写成错误路径（项目引用失效）；世界观 `项目名称` / 写作配置 `projectName` 字段被写成 `新$&` 或展开后的错误字符串，后续读取项目名称/风格配置的模块拿到脏值。
+- **修复**：项目路径替换改函数 `(_m, boundary) => boundary + newProject`；世界观/写作配置两处 `replace` 也改 `() => line`（与已有的 `syncProjectMeta` 注释口径一致）。
+- **回归测试**：`tests/unit/shared/session-path-rewrite.test.ts` 的 `$1` / `$&` 两条 + `tests/unit/services/project-rename-service.test.ts` 新增 1 条；旧实现 4 failed。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
 - **Agent 文件工具链**（`engine/agent/harness/host-tools.ts` + `ui/services/agent-port.ts`）：路径清洗、正文强制 BodyWriter、写入锁内重查存在性、删除/移动仅限当前项目等加固仍在位，未发现绕过。
@@ -164,7 +183,7 @@
 
 ## 验证
 
-- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）；第七轮（AR7）`rebuild-chapters-lock.test.ts` 15 条通过（旧实现 10 failed / 5 passed）；第八轮（AR8）`foreshadow-table.test.ts` 8 条 + `constraint-block.test.ts` / `post-generation-check.test.ts` 3 条共 11 条通过（旧实现 2 failed / 16 passed）；第九轮（AR9）`foreshadow-plan-table.test.ts` 7 条 + `pure-helpers-coverage.test.ts` 端到端 1 条共 8 条通过（旧实现 1 failed / 118 passed）；第十轮（AR10）`volume-outline-summarizer.test.ts` +3 / `long-term-memory.test.ts` +1 / `ai-outline-generator.test.ts` +1 共 5 条通过（旧实现 5 failed / 32 passed）。
+- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）；第七轮（AR7）`rebuild-chapters-lock.test.ts` 15 条通过（旧实现 10 failed / 5 passed）；第八轮（AR8）`foreshadow-table.test.ts` 8 条 + `constraint-block.test.ts` / `post-generation-check.test.ts` 3 条共 11 条通过（旧实现 2 failed / 16 passed）；第九轮（AR9）`foreshadow-plan-table.test.ts` 7 条 + `pure-helpers-coverage.test.ts` 端到端 1 条共 8 条通过（旧实现 1 failed / 118 passed）；第十轮（AR10）`volume-outline-summarizer.test.ts` +3 / `long-term-memory.test.ts` +1 / `ai-outline-generator.test.ts` +1 共 5 条通过（旧实现 5 failed / 32 passed）。第十一轮（AR11）`session-path-rewrite.test.ts` 8 条 + `project-scoped-state-service.test.ts` +1 条 + `project-rename-service.test.ts` +1 条共 10 条通过（旧实现 6 failed / 14 passed）。
 - `npx tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1154 个测试文件 / 11797 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1155 个测试文件 / 11807 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
 

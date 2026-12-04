@@ -227,6 +227,11 @@
 - **前情提要 / 前序卷摘要不再是空壳**：`engine/volume-outline-summarizer.ts` 的 `extract()` 只认 `## 人物弧光` 这类 Markdown 标题小节，而 AI 大纲生成契约（`engine/ai-outline-generator.ts`）输出的是 `- **人物弧光**：` 字段行——生产卷大纲里五个摘要小节全部提取为空，`compress()` 又总会输出 `## 第N卷摘要` 标题（非空串），于是「长篇记忆·前情提要」和递进式大纲的「前序卷关键信息摘要」只剩一串卷标题，跨卷事件/伏笔/势力链条实际断裂。这正是 `engine/outline-contract.ts` 注释记录过的历史缺口：当年只给提示词补了「伏笔安排」「势力变动」两个字段，没有同步改提取器。
 - **摘要提取兼容两种来源**：`extract()` 现在优先走 `outline-contract#extractFieldValue` 读取 AI 契约字段行（支持同行内联与换行子列表），读不到时回退旧标题小节；`伏笔安排` 里「埋设：A、B；回收：C」这类一条写多条的形式会按分号/顿号拆开并保留前缀，pending 与已回收不再互相误判。
 - **回归测试**：`volume-outline-summarizer.test.ts` +3 条（契约字段行 / 多条伏笔拆分 / 压缩结果含真实内容）、`long-term-memory.test.ts` +1 条（bullet 卷大纲 → 前情提要含真实事件与伏笔）、`ai-outline-generator.test.ts` +1 条（第 2 卷提示词含第 1 卷真实摘要；旧实现 5 failed / 32 passed）。
+### 第167轮：对抗性审查修复续（2026-12-05）
+
+- **项目改名后 Agent 会话里的附件/spill 路径不再被二次改坏**：`shared/session-path-rewrite.ts#swapSessionProjectPaths` 旧实现按顺序逐条 `split(from).join(to)` 做字面量目录替换。项目 `书A` 改名为同前缀的 `书A2` 时，第一条规则把附件目录改成 `.../长篇小说-书A2-<hash>`，第二条「旧版无哈希目录」规则的旧值恰好是这个新目录的前缀，再次命中 → 变成不存在的 `.../长篇小说-书A22-<hash>`。目录随后已被搬迁，恢复会话后历史消息里的附件定位符全部指向空目录（spill 目录同理）。现改为单遍最长优先替换，每条命中只替换一次，不会级联。
+- **项目名称里的 `$` 不再被当成替换模式展开**：同一函数的项目路径替换串、以及 `services/project-rename-service.ts` 同步世界观/写作配置时的替换串，都直接把新名称拼进 `String.replace` 的第二参数——名称含 `$&` / `$1` 时会被 JS 展开成匹配片段（`项目名称: 新项目名称: 旧名`）。UI 改名弹窗的 `validateProjectName` 拦 `$`，但 Agent `rename_project` 工具与 `wizard-checker` 只走 `isSafeProjectFolderName`，`$` 可以进来。三处全部改成函数替换。
+- **回归测试**：新增 `tests/unit/shared/session-path-rewrite.test.ts` 8 条（完整段替换/同前缀不误伤/`$1`/`$&`/级联/旧版附件/spill/snapshot 与 JSONL 行），`project-scoped-state-service.test.ts` +1 条（书A → 书A2 的 `migrate` 全路径），`project-rename-service.test.ts` +1 条（名称含 `$&` 的元数据同步）；旧实现 6 failed / 14 passed。
 ### 验证
 
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。

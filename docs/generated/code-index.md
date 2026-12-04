@@ -7,8 +7,8 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 378 | 154554 | 2033 | 1571 | 77% |
-| `services/` | 71 | 20631 | 305 | 210 | 69% |
-| `shared/` | 306 | 62126 | 2618 | 1983 | 76% |
+| `services/` | 71 | 20633 | 305 | 210 | 69% |
+| `shared/` | 306 | 62144 | 2618 | 1983 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 323 | 120406 | 1233 | 973 | 79% |
@@ -455,7 +455,7 @@
 | `services/post-generation-check-service.ts` | 231 | 2 | 2 |
 | `services/project-health-service.ts` | 221 | 5 | 2 |
 | `services/project-index-service.ts` | 246 | 1 | 1 |
-| `services/project-rename-service.ts` | 149 | 2 | 2 |
+| `services/project-rename-service.ts` | 151 | 2 | 2 |
 | `services/project-scoped-state-service.ts` | 539 | 3 | 3 |
 | `services/project-standard-service.ts` | 68 | 3 | 1 |
 | `services/prompt-manager.ts` | 880 | 6 | 5 |
@@ -718,7 +718,7 @@
 | `shared/secret-value.ts` | 67 | 3 | 3 |
 | `shared/semantic-keywords.ts` | 124 | 11 | 3 |
 | `shared/serialized-writer.ts` | 195 | 3 | 3 |
-| `shared/session-path-rewrite.ts` | 131 | 4 | 3 |
+| `shared/session-path-rewrite.ts` | 149 | 4 | 3 |
 | `shared/session-preset-model.ts` | 144 | 9 | 6 |
 | `shared/session-retention.ts` | 187 | 6 | 6 |
 | `shared/settings-migrator.ts` | 303 | 7 | 7 |
