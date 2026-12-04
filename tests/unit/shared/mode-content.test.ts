@@ -7,6 +7,7 @@ import {
     findNextModeUnit,
     listModeUnits,
     parseBodyPathVolume,
+    parseVolumeNumberFromText,
     parseChapterNumberFromName,
     parseModeUnitPath,
     modeBodyDir,
@@ -195,5 +196,29 @@ describe('parseChapterNumberFromName', () => {
     it('无法解析时返回 0（而不是 NaN，避免污染下游计算）', () => {
         expect(parseChapterNumberFromName('序章')).toBe(0);
         expect(parseChapterNumberFromName('')).toBe(0);
+    });
+});
+
+describe('parseVolumeNumberFromText — 卷号解析（R-A8 收敛 22 处自写正则）', () => {
+    it('从「第N卷」解析', () => {
+        expect(parseVolumeNumberFromText('第2卷')).toBe(2);
+    });
+
+    it('从正文路径解析', () => {
+        expect(parseVolumeNumberFromText('03-大纲与章节/正文/第12卷/第3章_开端_正文.md')).toBe(12);
+    });
+
+    it('前导零可接受（第02卷 → 2）', () => {
+        expect(parseVolumeNumberFromText('第02卷')).toBe(2);
+    });
+
+    it('三位数卷号不截断', () => {
+        expect(parseVolumeNumberFromText('第100卷')).toBe(100);
+    });
+
+    it('无卷号返回 0（与 parseChapterNumberFromName 约定一致）', () => {
+        expect(parseVolumeNumberFromText('第3章')).toBe(0);
+        expect(parseVolumeNumberFromText('')).toBe(0);
+        expect(parseVolumeNumberFromText('卷')).toBe(0);
     });
 });

@@ -1,3 +1,5 @@
+import { parseVolumeNumberFromText } from './mode-content';
+
 /**
  * chapter-target.ts — 命令层的章节上下文解析（纯函数）
  *
@@ -5,6 +7,9 @@
  * 解析优先级固定为：工作台上下文 > activeFile 标准正文 > activeFile 步骤结果目录。
  */
 
+/**
+ * 工作台当前章节上下文（由 FullWriterView 提供）。
+ */
 export interface WorkbenchChapterContext {
     project: string;
     volume: string;
@@ -55,7 +60,7 @@ function chapterNumber(chapterName: string): number {
  * @returns 数值结果
  */
 export function volumeNumber(volume: string): number {
-    return parseInt(volume.match(/第(\d+)卷/)?.[1] || '0', 10);
+    return parseVolumeNumberFromText(volume);
 }
 
 /**

@@ -1,4 +1,5 @@
 import { App, Notice, TFile } from 'obsidian';
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
 import { t } from '@/i18n';
 import { FullWriterStore, WriterTab } from './full-writer-store';
 import { WizardTab } from './wizard-types';
@@ -330,7 +331,7 @@ export class TabController {
         const volumeKey = chapter.volume || '';
         const chapKey = `${project}/${volumeKey}/${chapter.chapter}`;
         const chapterNum = parseInt(chapter.chapter.match(/\d+/)?.[0] || '0');
-        const selVolN = parseInt(chapter.volume.match(/第(\d+)卷/)?.[1] || '1', 10);
+        const selVolN = (parseVolumeNumberFromText(chapter.volume) || 1);
         const chapDir = (chapter.volume && chapterNum > 0) ? pjStepDir(project, selVolN, chapterNum) : '';
 
         // Rev 185：chapterKey 必须带卷。旧实现只用 `项目/第N章`，跨卷同名章会复用错 tab；

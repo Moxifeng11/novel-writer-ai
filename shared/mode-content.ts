@@ -462,6 +462,32 @@ export function parseChapterNumberFromName(chapterName: string): number {
     return Number.isFinite(num) ? num : 0;
 }
 
+/**
+ * 从任意文本（路径/卷名/标签）解析卷号（如「第2卷」→ 2）。
+ *
+ * 为什么要这个：2026-12-04 审计发现全仓有 **22 处**自写 `/第(\d+)卷/`，
+ * 散在导出/结算/审查/画布/协同等 22 个文件里。同一种解析 22 份实现，
+ * 任何一处写错（如支持「第02卷」而别处不支持）就会让该功能单独出错。
+ *
+ * 与 `parseBodyPathVolume` 的区别：后者要求「第N卷/第N章」同时出现（正文路径），
+ * 本函数只取卷号，适用于「第2卷」这种单独字符串。
+ *
+ * @param text - 任意含「第N卷」的文本
+ * @returns 卷号；无法解析返回 0（与 parseChapterNumberFromName 的约定一致）
+ * @example
+ * ```ts
+ * parseVolumeNumberFromText('第2卷'); // 2
+ * parseVolumeNumberFromText('03-大纲与章节/正文/第12卷/第3章_开端_正文.md'); // 12
+ * parseVolumeNumberFromText('第02卷'); // 2（前导零可接受）
+ * ```
+ */
+export function parseVolumeNumberFromText(text: string): number {
+    const match = String(text || '').match(/第(\d+)卷/);
+    if (!match) return 0;
+    const num = parseInt(match[1], 10);
+    return Number.isFinite(num) ? num : 0;
+}
+
 function readUnitNumber(file: TFile, mode: CreationMode): number | null {
     // 不限制位数：第1000节/集也必须能识别
     const pattern = mode === 'short' ? /第(\d+)节/ : mode === 'script' ? /第(\d+)集/ : /第(\d+)章/;

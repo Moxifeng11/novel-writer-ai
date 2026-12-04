@@ -1,4 +1,5 @@
 import { App, TFile, TFolder } from 'obsidian';
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
 import { splitTableCells } from '@/shared/chapter-table';
 import { getChapterFileName, findBodyFileV4, findBodyFileByChapterNum } from './chapter-utils';
 import NovelWriterPlugin from '@/main';
@@ -1539,7 +1540,7 @@ export class ContextManager {
                 if (prevPreferred && volume !== prevPreferred) {
                     log.warn(`[ContextManager] 第${prevNum}章 在首选卷 ${prevPreferred} 未命中，跨卷回退到 ${volume}`);
                 }
-                const volN = parseInt(volume.match(/第(\d+)卷/)?.[1] || '0', 10);
+                const volN = (parseVolumeNumberFromText(volume) || 0);
                 const bodyPath = volN > 0 ? pjBodyFile(project, volN, prevNum) : `${project}/${SUBDIR_BODY_ROOT}/${volume}/第${prevNum}章_正文.md`;
                 const stepBase = volN > 0 ? pjStepDir(project, volN, prevNum) : `${project}/${SUBDIR_STEP_ROOT}/${volume}/第${prevNum}章`;
                 
@@ -1635,7 +1636,7 @@ export class ContextManager {
     private findBodyVolumeForChapter(project: string, chapterNum: number): string | null {
         try {
             for (const volume of this.findVolumes(project)) {
-                const volN = parseInt(volume.match(/第(\d+)卷/)?.[1] || '0', 10);
+                const volN = (parseVolumeNumberFromText(volume) || 0);
                 if (volN <= 0) continue;
                 const hit = findBodyFileByChapterNum(this.getFilesInFolder(pjBodyDir(project, volN)), `${pjBodyDir(project, volN)}/`, chapterNum);
                 if (hit) return volume;
@@ -1674,7 +1675,7 @@ export class ContextManager {
                 if (preferred && volume !== preferred) {
                     log.warn(`[ContextManager] ${currentChapter} 在首选卷 ${preferred} 未命中，跨卷回退到 ${volume}（疑似残留旧卷数据）`);
                 }
-                const volN = parseInt(volume.match(/第(\d+)卷/)?.[1] || '0', 10);
+                const volN = (parseVolumeNumberFromText(volume) || 0);
                 const stepDir = volN > 0
                     ? pjStepDir(project, volN, chapterNum)
                     : `${project}/${SUBDIR_STEP_ROOT}/${volume}/第${chapterNum}章`;
@@ -1721,7 +1722,7 @@ export class ContextManager {
                 if (preferred && volume !== preferred) {
                     log.warn(`[ContextManager] ${currentChapter} 在首选卷 ${preferred} 未命中，跨卷回退到 ${volume}（疑似残留旧卷数据）`);
                 }
-                const volN = parseInt(volume.match(/第(\d+)卷/)?.[1] || '0', 10);
+                const volN = (parseVolumeNumberFromText(volume) || 0);
                 const stepDir = volN > 0
                     ? pjStepDir(project, volN, chapterNum)
                     : `${project}/${SUBDIR_STEP_ROOT}/${volume}/第${chapterNum}章`;
@@ -1758,7 +1759,7 @@ export class ContextManager {
                 if (preferred && volume !== preferred) {
                     log.warn(`[ContextManager] ${currentChapter} 在首选卷 ${preferred} 未命中，跨卷回退到 ${volume}（疑似残留旧卷数据）`);
                 }
-                const volN = parseInt(volume.match(/第(\d+)卷/)?.[1] || '0', 10);
+                const volN = (parseVolumeNumberFromText(volume) || 0);
                 const stepDir = volN > 0
                     ? pjStepDir(project, volN, chapterNum)
                     : `${project}/${SUBDIR_STEP_ROOT}/${volume}/第${chapterNum}章`;

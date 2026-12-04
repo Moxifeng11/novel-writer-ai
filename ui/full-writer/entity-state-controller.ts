@@ -1,4 +1,5 @@
 import { App, Notice, TFile } from 'obsidian';
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
 import NovelWriterPlugin from '@/main';
 import { AIEngine } from '@/engine/ai-engine';
 import { EntityStateManager } from '@/engine/entity-state-manager';
@@ -47,7 +48,7 @@ export class EntityStateController {
         if (this.deps.plugin.settings.contextScope !== 'compact') return;
 
         try {
-            const volN = parseInt(this.deps.state.volume.match(/第(\d+)卷/)?.[1] || '0', 10);
+            const volN = (parseVolumeNumberFromText(this.deps.state.volume) || 0);
             const bodyFile = findBodyFileV4(this.deps.app, this.deps.state.project, volN, this.deps.state.chapterNum);
             if (bodyFile instanceof TFile) {
                 const involved = getInvolvedEntities(this.deps.app, bodyFile);
@@ -91,7 +92,7 @@ export class EntityStateController {
                     this.deps.state.chapterName
                 );
 
-                const volN = parseInt(this.deps.state.volume.match(/第(\d+)卷/)?.[1] || '0', 10);
+                const volN = (parseVolumeNumberFromText(this.deps.state.volume) || 0);
                 const bodyFile = findBodyFileV4(this.deps.app, this.deps.state.project, volN, this.deps.state.chapterNum);
                 if (bodyFile instanceof TFile) {
                     const bodyPath = bodyFile.path;

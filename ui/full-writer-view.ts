@@ -41,7 +41,7 @@ import { createViewOpenGuard } from '@/shared/view-open-guard';
 import { PreResearchModal } from './pre-research-modal';
 import { ModeDocumentModal } from './mode-document-modal';
 import { ExportManuscriptModal } from './export-manuscript-modal';
-import { listModeUnits, modeUnitLabel } from '@/shared/mode-content';
+import { listModeUnits, modeUnitLabel, parseVolumeNumberFromText } from '@/shared/mode-content';
 import { isChapterWrittenRecord, isWrittenOrSettledStatus } from '@/shared/chapter-status';
 import type { CreationMode } from '@/shared/creation-mode';
 import { InterventionController } from './full-writer/intervention-controller';
@@ -1201,7 +1201,7 @@ export class FullWriterView extends ItemView {
         const activeTab = this.tabs.find(t => t.id === this.activeTabId);
         if (activeTab && (activeTab.type === 'wizard' || activeTab.type === 'flow' || activeTab.type === 'unit')) return;
 
-        const volNum = parseInt(this.volume.match(/第(\d+)卷/)?.[1] || '0', 10);
+        const volNum = (parseVolumeNumberFromText(this.volume) || 0);
         const currentBody = volNum > 0
             ? findBodyFileV4(this.app, this.project, volNum, this.chapterNum)
             : null;
@@ -1565,7 +1565,7 @@ export class FullWriterView extends ItemView {
         this.chapterNum = parsed.chapterNum;
 
         if (this.chapterName && this.volume && this.project) {
-            const volN = parseInt(this.volume.match(/第(\d+)卷/)?.[1] || '1', 10);
+            const volN = (parseVolumeNumberFromText(this.volume) || 1);
             this.chapDir = pjStepDir(this.project, volN, this.chapterNum);
         } else {
             this.chapDir = '';

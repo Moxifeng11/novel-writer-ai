@@ -1,4 +1,5 @@
 import { buildContextPrompt, buildPresetSelection } from '@/shared/write-context-modules';
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
 import {
   buildGenerationOptionsPrompt,
   buildOutlineSummaryEnding,
@@ -179,7 +180,7 @@ export async function buildEntityVars(deps: TemplateVarsDeps, vars: Record<strin
   let involvedFactions = /* @__PURE__ */ new Set();
   let involvedItems = /* @__PURE__ */ new Set();
   if (deps.plugin.settings.contextScope === "compact") {
-    const volN = parseInt(deps.volume.match(/第(\d+)卷/)?.[1] || "0", 10);
+    const volN = (parseVolumeNumberFromText(deps.volume) || 0);
     const bodyFile = findBodyFileV4(deps.app, deps.project, volN, deps.chapterNum);
     if (bodyFile instanceof TFile) {
       const involved = getInvolvedEntities(deps.app, bodyFile);
@@ -952,7 +953,7 @@ export async function buildTemplateVars(deps: TemplateVarsDeps): Promise<Record<
   // 同人约束：非同人项目返回空串；设定失效（未绑定/不存在/读取失败/全空）时提示一次
   vars["fanficRules"] = await readFanficPromptBlockWithNotice(deps.app, deps.project);
   // 长篇记忆：前序卷摘要 + 已确认事实；无数据时为空串，模板不留痕迹
-  const beforeVolume = parseInt(deps.volume?.match(/第(\d+)卷/)?.[1] || '0', 10) || undefined;
+  const beforeVolume = parseVolumeNumberFromText(deps.volume || '') || undefined;
   vars["longTermMemory"] = await loadLongTermMemory(
     new ObsidianFileSystem(deps.app),
     deps.project,

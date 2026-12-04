@@ -5,6 +5,7 @@
  */
 
 import { App, TFile } from 'obsidian';
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
 import { findBodyFileV4 } from './chapter-utils';
 import { pjBodyFile } from '@/shared/paths';
 import { ObsidianFileSystem, ObsidianVaultMeta } from '@/shared/file-system-port';
@@ -105,7 +106,7 @@ export function analyzePlotRedundancy(currentBody: string, previousBodies: strin
 export async function loadPreviousChapterBodies(app: App, project: string, volume: string, chapterNum: number, limit = 10): Promise<string[]> {
     const bodies: string[] = [];
     const start = Math.max(1, chapterNum - limit);
-    const volN = parseInt(volume.match(/第(\d+)卷/)?.[1] || '0', 10);
+    const volN = (parseVolumeNumberFromText(volume) || 0);
     const vaultMeta = new ObsidianVaultMeta(app);
     const fs = new ObsidianFileSystem(app);
     for (let n = start; n < chapterNum; n++) {

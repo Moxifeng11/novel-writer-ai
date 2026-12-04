@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 378 | 154278 | 2032 | 1570 | 77% |
+| `engine/` | 378 | 154280 | 2032 | 1570 | 77% |
 | `services/` | 71 | 20595 | 305 | 210 | 69% |
-| `shared/` | 305 | 61704 | 2607 | 1973 | 76% |
+| `shared/` | 305 | 61735 | 2608 | 1974 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120202 | 1232 | 972 | 79% |
+| `ui/` | 323 | 120206 | 1232 | 972 | 79% |
 
 ## 文件清单
 
@@ -141,7 +141,7 @@
 | `engine/consistency/risk-targeting.ts` | 222 | 9 | 6 |
 | `engine/content-safety-checker.ts` | 123 | 5 | 5 |
 | `engine/context-compressor.ts` | 342 | 2 | 2 |
-| `engine/context-manager.ts` | 2660 | 3 | 3 |
+| `engine/context-manager.ts` | 2661 | 3 | 3 |
 | `engine/context-readiness.ts` | 239 | 3 | 3 |
 | `engine/context/association-resolver.ts` | 286 | 6 | 2 |
 | `engine/context/context-diff-detector.ts` | 405 | 5 | 4 |
@@ -275,7 +275,7 @@
 | `engine/planning-step-advance.ts` | 58 | 5 | 2 |
 | `engine/plot-completion-engine.ts` | 804 | 6 | 6 |
 | `engine/plot-divergence-engine.ts` | 954 | 8 | 8 |
-| `engine/plot-redundancy-checker.ts` | 128 | 4 | 4 |
+| `engine/plot-redundancy-checker.ts` | 129 | 4 | 4 |
 | `engine/preference-memory.ts` | 293 | 0 | 0 |
 | `engine/project-migration-service.ts` | 259 | 5 | 5 |
 | `engine/promise-ledger.ts` | 270 | 12 | 11 |
@@ -520,7 +520,7 @@
 | `shared/chapter-run.ts` | 2 | 1 | 0 |
 | `shared/chapter-status.ts` | 150 | 12 | 9 |
 | `shared/chapter-table.ts` | 115 | 7 | 7 |
-| `shared/chapter-target.ts` | 118 | 5 | 5 |
+| `shared/chapter-target.ts` | 123 | 5 | 5 |
 | `shared/chapter-version-port.ts` | 23 | 1 | 1 |
 | `shared/character-rules.ts` | 180 | 10 | 6 |
 | `shared/clipboard.ts` | 43 | 1 | 1 |
@@ -630,7 +630,7 @@
 | `shared/mcp-file-browse.ts` | 184 | 7 | 5 |
 | `shared/mcp-launch.ts` | 190 | 9 | 6 |
 | `shared/memory-rank.ts` | 104 | 4 | 4 |
-| `shared/mode-content.ts` | 581 | 26 | 26 |
+| `shared/mode-content.ts` | 607 | 27 | 27 |
 | `shared/mode-unit-outline.ts` | 87 | 2 | 2 |
 | `shared/model-capabilities.ts` | 168 | 11 | 9 |
 | `shared/model-pricing.ts` | 266 | 10 | 6 |
@@ -916,7 +916,7 @@
 | `ui/full-writer/context-loader-controller.ts` | 275 | 2 | 2 |
 | `ui/full-writer/cover-picker-controller.ts` | 148 | 1 | 1 |
 | `ui/full-writer/creation-flow-state.ts` | 261 | 5 | 4 |
-| `ui/full-writer/entity-state-controller.ts` | 136 | 2 | 2 |
+| `ui/full-writer/entity-state-controller.ts` | 137 | 2 | 2 |
 | `ui/full-writer/execution-panels.ts` | 392 | 4 | 4 |
 | `ui/full-writer/execution-run-store.ts` | 280 | 5 | 5 |
 | `ui/full-writer/fanfic-settings-utils.ts` | 305 | 13 | 13 |
@@ -937,8 +937,8 @@
 | `ui/full-writer/status-bar-controller.ts` | 106 | 2 | 2 |
 | `ui/full-writer/step-render-controller.ts` | 688 | 2 | 2 |
 | `ui/full-writer/streamlined-nav-presenter.ts` | 294 | 12 | 12 |
-| `ui/full-writer/tab-controller.ts` | 381 | 2 | 2 |
-| `ui/full-writer/template-vars-builder.ts` | 1378 | 7 | 7 |
+| `ui/full-writer/tab-controller.ts` | 382 | 2 | 2 |
+| `ui/full-writer/template-vars-builder.ts` | 1379 | 7 | 7 |
 | `ui/full-writer/title-bar-controller.ts` | 218 | 2 | 2 |
 | `ui/full-writer/tool-catalog.ts` | 12 | 1 | 1 |
 | `ui/full-writer/unit-tab.ts` | 57 | 2 | 2 |
@@ -1052,7 +1052,7 @@
 | `ui/settings/writing-sections.ts` | 1080 | 6 | 6 |
 | `ui/settlement-recovery-modal.ts` | 149 | 1 | 1 |
 | `ui/sidebar-component.ts` | 37 | 1 | 1 |
-| `ui/states/chapter-state-manager.ts` | 423 | 1 | 1 |
+| `ui/states/chapter-state-manager.ts` | 424 | 1 | 1 |
 | `ui/step-result-viewer-modal.ts` | 442 | 1 | 1 |
 | `ui/story-linkage-modal.ts` | 391 | 1 | 1 |
 | `ui/story-settings-form.ts` | 274 | 2 | 2 |

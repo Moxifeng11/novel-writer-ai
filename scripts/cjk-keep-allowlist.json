@@ -207,6 +207,11 @@
       "reclassifiedAs": "ai-prompt"
     },
     {
+      "path": "shared/mode-content.ts",
+      "reason": "单元身份解析真源：中文字面量是解析锚点（「第N卷」「第N章」「节」「集」）与短篇/剧本骨架文案，属于落盘文件命名与模板契约；解析正则必须匹配中文命名，翻译会让已有章节失去可识别性",
+      "reclassifiedAs": "structured"
+    },
+    {
       "path": "engine/settlement-service.ts",
       "reason": "结算服务：中文字面量全部是落盘契约（「第N卷」路径片段、「分析报告」/「Scene展开」文件名、「结算表」frontmatter 字段）与执行登记表文本（用户可见的结算历史），不是界面组件文案；改为 {code,params} 会破坏既有结算表与登记表的读回",
       "reclassifiedAs": "structured"
