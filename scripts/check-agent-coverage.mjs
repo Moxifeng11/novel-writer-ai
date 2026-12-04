@@ -90,8 +90,9 @@ const DESIGNED_INTERACTIVE = new Set([
     // P2 交互选择类：本质要人挑（颜色/文件/模型/项目/布局）
     'OPEN_SETTINGS', 'MCP_MANAGER', 'CONTEXT_INJECTOR', 'ADD_FANFIC',
     'PROJECT_SIDE_PANEL', 'OPEN_ONBOARDING', 'OPEN_HOME',
-    'MODEL_PICKER', 'MODEL_EDITOR', 'FONT_MANAGER', 'PASSWORD',
-    'MINI_SETTINGS', 'WELCOME',
+    // 2026-12-04：清理 MODEL_PICKER / MODEL_EDITOR / FONT_MANAGER / PASSWORD /
+    // MINI_SETTINGS / WELCOME 六条已删除命令的过期豁免（映射 id 不在 107 条命令里，
+    // 会让「设计上保留交互」的统计虚高：74 → 实际 67）。
     // P3 人机协作设计类：逐步问出来的流程，保留交互
     'IDEATION', 'OPENING_EXPLORE', 'GOLDEN_OPENING', 'AI_BUILDER',
     'CHARACTER_RECOGNITION', 'PLAN_BOOK',
@@ -115,7 +116,7 @@ const DESIGNED_INTERACTIVE = new Set([
     // 依赖「当前活动文件/编辑器选区」，无头无意义
     'APPLY_DISTILL_BACKFLOW', 'EXPAND_TEXT', 'OUTLINE_EXPAND', 'REWRITE_SUGGESTION',
     'TTS_READ_CHAPTER', 'TTS_READ_SELECTION', 'TTS_STOP',
-    'VERSION_HISTORY', 'CHAPTER_VERSION', 'TOGGLE_PET',
+    'VERSION_HISTORY', 'TOGGLE_PET',
     // 纯视图/展示类：Agent 已有结构化等价物（check_project_health 等），开窗只是给人看
     'OPEN_KNOWLEDGE_BASE', 'FINGERPRINT_LIBRARY', 'MEMORY_GRAPH', 'PLANNING_CANVAS',
     'WORLD_MAP', 'ASSET_REGISTRY', 'USAGE_LEDGER', 'BACKUP_CENTER', 'JOB_CENTER',
@@ -139,13 +140,28 @@ const uncovered = commands
     .map(c => c.id);
 
 const coveredCount = commands.filter(c => COVERED_BY_TOOL.has(c.id)).length;
+const interactiveCount = commands.filter(c => DESIGNED_INTERACTIVE.has(c.id)).length;
+/**
+ * 映射表里的「过期条目」：id 已不在 COMMANDS 表中（命令被删/改名后没清理）。
+ *
+ * 这类条目不会造成漏检（新命令 id 仍会被判为未覆盖），但会让统计数字虚高，
+ * 且掩盖「映射表与命令表不同步」这一事实。只告警不阻断：清理属渐进整治。
+ */
+const commandIds = new Set(commands.map(c => c.id));
+const staleEntries = [
+    ...COVERED_BY_TOOL.keys(),
+    ...DESIGNED_INTERACTIVE,
+].filter(id => !commandIds.has(id));
 
 const baseline = fs.existsSync(baselinePath)
     ? JSON.parse(fs.readFileSync(baselinePath, 'utf8'))
     : { uncovered: uncovered.length, total, note: '初始基线（未落盘）' };
 
 console.log('=== Agent 覆盖棘轮（R-A6） ===');
-console.log(`命令总数 ${total} / 已有等价工具 ${coveredCount} / 设计上保留交互 ${DESIGNED_INTERACTIVE.size} / 待补 ${uncovered.length}`);
+console.log(`命令总数 ${total} / 已有等价工具 ${coveredCount} / 设计上保留交互 ${interactiveCount} / 待补 ${uncovered.length}`);
+if (staleEntries.length > 0) {
+    console.warn(`⚠️  映射表有 ${staleEntries.length} 条过期条目（命令已不存在，建议清理）：${staleEntries.join(', ')}`);
+}
 if (uncovered.length > 0) {
     console.log(`待补清单（前 30）：${uncovered.slice(0, 30).join(', ')}`);
 }

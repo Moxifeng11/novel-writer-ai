@@ -26,10 +26,10 @@
 | 层 | 目录 | 允许依赖 | 文件数 |
 | --- | --- | ---: | ---: |
 | UI 层 | `ui/` | engine / services / domains / utils / shared / core | 323 |
-| Engine 层 | `engine/` | services / domains / utils / shared / core / repository | 369 |
-| Services 层 | `services/` | domains / shared / core | 70 |
+| Engine 层 | `engine/` | services / domains / utils / shared / core / repository | 378 |
+| Services 层 | `services/` | domains / shared / core | 71 |
 | Domains 领域层 | `domains/` | shared | 15 |
-| Shared 层 | `shared/` | shared | 305 |
+| Shared 层 | `shared/` | shared | 306 |
 | Core 层 | `core/` | shared | 7 |
 | Utils 工具层 | `utils/` | shared | 1 |
 
@@ -37,7 +37,8 @@
 这条约束是「为什么很多常量放在 shared」的原因——例如 `shared/engine-names.ts`
 若放进 `engine/engine-registry.ts`，会让 `core/command-registry` 反向依赖 engine 并成环。
 
-源码规模：**1075 个 TS 文件 / 约 130,529 行**（不含 tests）。
+源码规模（2026-12-04 实测）：**1112 个 TS 文件 / 273,473 行有效代码**（物理行 383,498，含空行 32,949、注释行 77,076；均不含 tests）。
+统计口径：`git ls-files "*.ts" | grep -v '^tests/'`，有效行 = 物理行去掉空行与整行注释。
 
 ---
 
@@ -374,6 +375,11 @@ node scripts/check-agent-coverage.mjs       # 校验「待补」数量未上升�
 
 **当前状态（2026-12-04 收口）**：107 条命令 = **40 条已有等价工具** + **67 条设计上保留交互**
 + **0 条待补**。
+
+> 2026-12-04 DSH 口径修正：`DESIGNED_INTERACTIVE` 里曾有 7 条**已删除命令**的过期 id
+> （MODEL_PICKER / MODEL_EDITOR / FONT_MANAGER / PASSWORD / MINI_SETTINGS / WELCOME / CHAPTER_VERSION），
+> 导致旧输出把「设计上保留交互」虚报为 74（40+74=114≠107）。已清理过期 id，并改为
+> 按实际命令取交集输出、对残留过期条目告警；此后该数字与 107 条命令恒等。
 
 ### 8.2 收口过程（30 → 0）
 
