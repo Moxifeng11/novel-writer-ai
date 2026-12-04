@@ -91,11 +91,15 @@ async function buildContext(app: App, project: string): Promise<SynopsisContext>
 
     const worldview = await readFileCapped(app, pjWorldview(project), 2000);
 
-    // 角色名册：只在 characters 目录内列举（不扫全库）
+    // 角色名册：只在 characters 目录内列举（不扫全库）。
+    // 显式按路径排序后再取前 3 —— 原 Modal 用 vault.getFiles() 的全局顺序，
+    // 那个顺序不稳定（受其它笔记增删影响），同一项目两次生成可能喂入不同人物。
+    // 排序后「前 3 个」可预测，是本次改造顺带的改进（不影响提示词结构）。
     const characterParts: string[] = [];
     const charDir = entityDir(project, 'characters');
     const charFiles = listFolderFiles<TFile>(app.vault, charDir, { recursive: false })
         .filter(file => file.extension === 'md')
+        .sort((a, b) => a.path.localeCompare(b.path, 'zh-Hans-CN'))
         .slice(0, 3);
     for (const file of charFiles) {
         try {

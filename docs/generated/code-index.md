@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 378 | 154274 | 2032 | 1570 | 77% |
+| `engine/` | 378 | 154278 | 2032 | 1570 | 77% |
 | `services/` | 71 | 20595 | 305 | 210 | 69% |
-| `shared/` | 304 | 61641 | 2603 | 1971 | 76% |
+| `shared/` | 305 | 61704 | 2607 | 1973 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120278 | 1232 | 972 | 79% |
+| `ui/` | 323 | 120202 | 1232 | 972 | 79% |
 
 ## 文件清单
 
@@ -403,7 +403,7 @@
 | `engine/style/v2-feature-section.ts` | 131 | 4 | 2 |
 | `engine/style/v2-quantitative-extractor.ts` | 171 | 2 | 2 |
 | `engine/suggestion-manager.ts` | 285 | 1 | 1 |
-| `engine/synopsis-service.ts` | 218 | 3 | 1 |
+| `engine/synopsis-service.ts` | 222 | 3 | 1 |
 | `engine/template-service.ts` | 795 | 2 | 2 |
 | `engine/text-segmenter.ts` | 510 | 10 | 10 |
 | `engine/token-bucket-rate-limiter.ts` | 294 | 3 | 3 |
@@ -501,6 +501,7 @@
 | `shared/array-move.ts` | 48 | 2 | 2 |
 | `shared/assertion-batch-model.ts` | 138 | 8 | 6 |
 | `shared/assertion-source-model.ts` | 113 | 2 | 2 |
+| `shared/async-guard.ts` | 63 | 4 | 2 |
 | `shared/attachment-model.ts` | 81 | 7 | 5 |
 | `shared/auto-context-block.ts` | 87 | 5 | 5 |
 | `shared/behavior-log.ts` | 132 | 7 | 7 |
@@ -1103,7 +1104,7 @@
 | `ui/views/memory-graph-view.ts` | 321 | 3 | 2 |
 | `ui/views/planning-canvas-view.ts` | 1025 | 4 | 3 |
 | `ui/views/writing-fingerprint-view.ts` | 2033 | 3 | 3 |
-| `ui/volume-intro-modal.ts` | 523 | 1 | 1 |
+| `ui/volume-intro-modal.ts` | 447 | 1 | 1 |
 | `ui/welcome-modal.ts` | 232 | 1 | 1 |
 | `ui/wizard-checker.ts` | 598 | 3 | 2 |
 | `ui/workspace-manager.ts` | 139 | 2 | 2 |

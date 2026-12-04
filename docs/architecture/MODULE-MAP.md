@@ -283,19 +283,31 @@
 | 4 | batch-create 弹窗（补短篇/剧本分支） | -22 |
 | 5 | distill-run（批量蒸馏命令） | -35 |
 
-**结果**：10/11 个服务的 UI 侧已接入（仅 `synopsis-service` 例外，见下）。
+**结果**：**11/11 个服务的 UI 侧已全部接入**（无例外）。
+
+**`synopsis-service` 的接入方式（2026-12-04 补）**
+
+`ui/volume-intro-modal.ts` 的生成段夹在四层异步守卫中间（`generationSeq` /
+`projectEpoch` / 草稿防抖 / 保存循环）。做法：
+
+1. **先抽守卫**：`shared/async-guard.ts` 提供 `isEpochCurrent` / `bumpEpoch`，
+   配 8 例单测锁定四种情形（项目变/代次变/都变/都没变）；
+   Modal 的 `isProjectCurrent` 改为调用它，判定与 Agent 侧同源。
+2. **再改生成段**：调 `generateSynopsis`，用 `taskModel` 传
+   `resolveTaskModelConfig('quality')` 的结果，模型/endpoint/thinking 行为不变。
+3. **逐个删死代码**：`buildContext` + 5 个读取辅助方法共 74 行，
+   确认调用数为 0 后一次删除，`tsc` 立即验证。
+
+**顺带改进**：角色名册改为「按路径排序后取前 3」。原实现用 `vault.getFiles()`
+的全局顺序，受其它笔记增删影响，同一项目两次生成可能喂入不同人物；
+排序后可预测（不影响提示词结构）。
+
+文件从 522 → 446 行，lint 零警告。
 
 **必须保留的 UI 职责**（不能移入服务）：
 - 确认框（OperationConfirmModal）与危险操作警告
 - 进度提示（progressHandle / Notice）与取消按钮
 - 生成后的「预览 → 编辑 → 手动保存」体验（用服务 `persist: false` 模式实现）
-
-**例外：`synopsis-service` 未接入 UI**
-
-`ui/volume-intro-modal.ts` 的生成段混着版本存储、草稿防抖、生成代次守卫
-（防止切项目后旧结果写入新项目），改造需要同时理顺这三者。当前选择：
-**服务保留给 Agent 用，UI 不动**。服务已加 `taskModel` 选项，
-保证与弹窗的 `resolveTaskModelConfig('quality')` 行为一致，后续可安全接入。
 
 **踩坑记录**：本会话 4 次被 Git Bash 的转义/展开吃掉内容
 （`\d` → `d`、反斜杠、`${...}`、`⏳`）。已新增 `check:bad-regex` 门禁

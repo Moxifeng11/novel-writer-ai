@@ -1,24 +1,18 @@
-import { App, Modal, Notice, TFile } from 'obsidian';
+import { App, Modal, Notice } from 'obsidian';
 import NovelWriterPlugin from '@/main';
 import { AIEngine } from '@/engine/ai-engine';
 import { showSuccess, showError, progressHandle } from '@/utils/helpers';
-import { isVolumeOutlineFileName } from '@/shared/paths';
-import { parseVolumeSummary, formatVolumePromptSummary, type VolumeBookSummary, type VolumeEntry } from '@/shared/volume-summary';
-import { pjPromiseLedger, pjVolumeOutlineDir, pjWorldview, readProjectMeta } from '@/shared/paths';
-import { parsePromiseLedger, formatOpenPromisesForPrompt } from '@/engine/promise-ledger';
 import { resolveTaskModelConfig } from '@/shared/task-model';
-import { entityDir } from '@/shared/entity-reader';
 import {
-    buildSynopsisPrompts,
-    parseSynopsisVariants,
     styleLabel,
     SYNOPSIS_STYLE_META,
-    SynopsisContext,
     SynopsisLength,
     SynopsisStyle,
     SynopsisVariant,
 } from '@/shared/synopsis-spec';
 import { SynopsisStore, SynopsisSnapshot } from '@/services/synopsis-store';
+import { isEpochCurrent } from '@/shared/async-guard';
+import { generateSynopsis } from '@/engine/synopsis-service';
 import { createLogger } from '@/shared/logger';
 import { OperationConfirmModal } from '@/ui/components/progress/operation-confirm-modal';
 import { t } from '@/i18n';
@@ -276,44 +270,47 @@ export class VolumeIntroModal extends Modal {
         button.textContent = '⏳ 生成中...';
         const notice = progressHandle('volume-intro-generate', '⏳ 正在生成四版全书简介...');
         try {
-            const ctx = await this.buildContext(projectAtStart);
-            const prompts = buildSynopsisPrompts(ctx, this.length);
+            // 2026-12-04 消除双实现：上下文收集 + 提示词 + 调 AI + 解析走
+            // engine/synopsis-service（与 Agent 同源）。
+            // taskModel 传任务级配置，与改造前的 resolveTaskModelConfig('quality') 完全一致。
             const config = resolveTaskModelConfig(
                 this.plugin.settings,
                 'quality',
                 (model, endpoint) => this.plugin.resolveModelLimits(model, endpoint),
             );
-            const result = await this.aiEngine.callAI(
-                prompts.system,
-                prompts.user,
-                config.model,
-                0.9,
-                Math.min(4096, config.maxOutput),
+            const generation = await generateSynopsis(
                 {
-                    endpoint: config.endpoint,
-                    apiKey: config.apiKey,
-                    disableFallback: config.sourceType === 'local',
-                    thinkingMode: config.thinkingMode,
-                    thinkingBudget: config.thinkingBudget,
+                    app: this.app,
+                    aiEngine: this.aiEngine,
+                    model: config.model,
+                    maxOutput: config.maxOutput,
+                    taskModel: {
+                        model: config.model,
+                        endpoint: config.endpoint,
+                        apiKey: config.apiKey,
+                        sourceType: config.sourceType,
+                        maxOutput: config.maxOutput,
+                        thinkingMode: config.thinkingMode,
+                        thinkingBudget: config.thinkingBudget,
+                    },
                 },
+                projectAtStart,
+                this.length,
             );
+            // 代次守卫：生成期间切项目则丢弃续体（原有语义，一处不少）
             if (generationSeq !== this.generationSeq || this.currentProject !== projectAtStart) {
                 showError(t('volumeIntro.projectSwitched'));
                 return;
             }
-            if (result.error) {
-                showError(`全书简介生成失败：${result.error}`);
+            if (!generation.ok) {
+                if (generation.error === 'parse-failed') {
+                    showError('模型没有返回可解析的简介版本，请重试');
+                } else {
+                    showError(`全书简介生成失败：${generation.error || '未知原因'}`);
+                }
                 return;
             }
-            const variants = parseSynopsisVariants(result.content);
-            if (variants.length === 0) {
-                showError('模型没有返回可解析的简介版本，请重试');
-                return;
-            }
-            if (generationSeq !== this.generationSeq || this.currentProject !== projectAtStart) {
-                showError(t('volumeIntro.projectSwitched'));
-                return;
-            }
+            const variants = generation.variants ?? [];
             for (const variant of variants) {
                 await this.store.saveVariant(projectAtStart, variant, { model: config.model });
             }
@@ -412,7 +409,8 @@ export class VolumeIntroModal extends Modal {
 
     /** 保存续体是否仍属于发起时的项目（项目切换后一律丢弃） */
     private isProjectCurrent(project: string, epoch: number): boolean {
-        return this.currentProject === project && this.projectEpoch === epoch;
+        // 判定逻辑与 Agent 侧共用 shared/async-guard（有单测锁定四种情形）
+        return isEpochCurrent({ project, epoch }, { project: this.currentProject, epoch: this.projectEpoch });
     }
 
     private scheduleDraftSave(): void {
@@ -434,80 +432,6 @@ export class VolumeIntroModal extends Modal {
         }
     }
 
-    private async buildContext(project: string): Promise<SynopsisContext> {
-        const meta = await readProjectMeta(this.app, project) || '';
-        const genre = meta.match(/##\s*题材\s*\n\s*(.+)/)?.[1]?.trim() || '';
-        const description = meta.match(/##\s*描述\s*\n([\s\S]*?)(?=\n## |$)/)?.[1]?.trim() || '';
-        const worldview = await this.readVaultFile(pjWorldview(project), 2000);
-        const characters = await this.readCharacterExcerpt(project);
-        const promises = await this.readOpenPromises(project);
-        const { bookSummary, volumes } = await this.readVolumes(project);
-        return {
-            project,
-            genre,
-            description,
-            worldviewExcerpt: worldview,
-            protagonist: characters,
-            volumeSummary: this.buildFullSummary(bookSummary, volumes),
-            openPromises: promises,
-        };
-    }
-
-    private async readVaultFile(path: string, maxChars: number): Promise<string> {
-        const file = this.app.vault.getAbstractFileByPath(path);
-        if (!(file instanceof TFile)) return '';
-        try {
-            return (await this.app.vault.read(file)).slice(0, maxChars);
-        } catch {
-            return '';
-        }
-    }
-
-    private async readCharacterExcerpt(project: string): Promise<string> {
-        const prefix = `${entityDir(project, 'characters')}/`;
-        const files = this.app.vault.getFiles()
-            .filter(file => file.path.startsWith(prefix) && file.extension === 'md')
-            .slice(0, 3);
-        const parts: string[] = [];
-        for (const file of files) {
-            try {
-                const content = await this.app.vault.read(file);
-                const name = content.match(/^姓名:\s*(.+)$/m)?.[1]?.trim() || file.basename;
-                const motivation = content.match(/核心动机[：:]\s*(.+)/)?.[1]?.trim() || '';
-                parts.push(`- ${name}${motivation ? `：${motivation}` : ''}`);
-            } catch {
-                // 单个人物读取失败不影响简介生成
-            }
-        }
-        return parts.join('\n');
-    }
-
-    private async readOpenPromises(project: string): Promise<string> {
-        const file = this.app.vault.getAbstractFileByPath(pjPromiseLedger(project));
-        if (!(file instanceof TFile)) return '';
-        try {
-            const items = parsePromiseLedger(await this.app.vault.read(file));
-            return formatOpenPromisesForPrompt(items, 999, 6);
-        } catch {
-            return '';
-        }
-    }
-
-    private async readVolumes(project: string): Promise<{ bookSummary: VolumeBookSummary; volumes: VolumeEntry[] }> {
-        const volumeDir = pjVolumeOutlineDir(project);
-        const volumeFiles = this.app.vault.getFiles()
-            .filter(f => f.path.startsWith(`${volumeDir}/`) && isVolumeOutlineFileName(f.name))
-            .sort((a, b) => a.path.localeCompare(b.path, 'zh-Hans-CN'));
-        const parts: string[] = [];
-        for (const file of volumeFiles) {
-            try { parts.push(await this.app.vault.read(file)); } catch (e) { log.warn('[VolumeIntroModal] 读取失败:', file.path, e); }
-        }
-        return parseVolumeSummary(parts.join('\n\n'));
-    }
-
-    private buildFullSummary(bookSummary: VolumeBookSummary, volumes: VolumeEntry[]): string {
-        return formatVolumePromptSummary(volumes, { bookSummary, maxChars: 6000 });
-    }
 
     /**
      * onClose 方法。

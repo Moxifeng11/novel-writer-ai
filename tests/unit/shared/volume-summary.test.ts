@@ -135,11 +135,23 @@ describe('分卷大纲文件名常量（shared/paths）', () => {
 describe('两个弹窗共用同一解析器（源码级不变量）', () => {
     const read = (rel: string) => readFileSync(resolve(process.cwd(), rel), 'utf8');
 
-    it.each(['ui/novel-tags-modal.ts', 'ui/volume-intro-modal.ts'])('%s 不再自写卷头/KV/表格正则', (file) => {
+    it.each(['ui/novel-tags-modal.ts'])('%s 不再自写卷头/KV/表格正则', (file) => {
         const src = read(file);
         expect(src).toContain("from '@/shared/volume-summary'");
         expect(src).not.toMatch(/line\.match\(\/\^###\\s\+\(第\\d\+卷\)\//);
         expect(src).not.toMatch(/line\.match\(\/\^-\\s\*\\\(\\\.\*\?\\\)/);
+    });
+
+    it('volume-intro-modal：解析已下沉到 synopsis-service，弹窗只调服务', () => {
+        // 2026-12-04：简介的上下文收集（含分卷解析）从弹窗抽到
+        // engine/synopsis-service（UI 与 Agent 共用）。
+        // 解析器仍必须是共享的 volume-summary，不能在服务里自写正则。
+        const service = read('engine/synopsis-service.ts');
+        expect(service).toContain("from '@/shared/volume-summary'");
+        expect(service).not.toMatch(/line\.match\(\/\^###\\s\+\(第\\d\+卷\)\//);
+        expect(service).not.toMatch(/line\.match\(\/\^-\\s\*\\\(\\\.\*\?\\\)/);
+        // 弹窗侧改为调服务，不再自己解析
+        expect(read('ui/volume-intro-modal.ts')).toContain('generateSynopsis');
     });
 
     it('运行时代码不再就地判断「_分卷大纲.md」后缀', () => {
