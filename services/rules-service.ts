@@ -1,4 +1,4 @@
-import { App, TFile } from 'obsidian';
+import { App, Notice, TFile } from 'obsidian';
 import { WRITING_RULES, WRITING_RULES_BUILTIN_VERSION } from '@/shared/writing-rules';
 import { VAULT_RULES_PATH, BUILTIN_RULES_VERSION, listRulesVersions } from './rules-registry';
 import { composeWritingRules } from '@/shared/writing-rules-mode-addons';
@@ -7,6 +7,7 @@ import type { CreationMode } from '@/shared/creation-mode';
 import { createLogger } from '@/shared/logger';
 import { withWriteLock } from '@/shared/write-lock';
 import { trashVaultEntry } from '@/shared/file-removal';
+import { t } from '@/i18n';
 
 const log = createLogger('RulesService');
 
@@ -229,18 +230,25 @@ export class RulesService {
             const versionMatch = content.match(/^version:\s*"?([^"\n]+)"?/m);
             const version = (versionMatch?.[1] || '').trim();
             if (version !== WRITING_RULES_BUILTIN_VERSION) {
-                // D3-18：覆写前把用户当前规则留一份 .bak，误覆盖可恢复
+                // D3-18：覆写前把用户当前规则留一份 .bak，误覆盖可恢复。
+                // 备份失败则中止覆写——否则用户唯一的规则来源会被静默覆盖且无从恢复。
+                let backupFailed = false;
                 await withWriteLock(VAULT_RULES_PATH, async () => {
                     try {
                         // write-entry-allow: 写作规则覆写前备份（Markdown 副本，位于元文件目录）
                         await this.app.vault.adapter.write(`${VAULT_RULES_PATH}.bak`, content);
                     } catch (e) {
-                        log.warn('[RulesService] 规则备份失败，继续覆写:', e);
+                        backupFailed = true;
+                        log.error('[RulesService] 规则备份失败，已中止覆写以免丢失用户规则:', e);
+                        new Notice(t('settings.general.rulesBackupAborted'), 8000);
+                        return;
                     }
                     await this.app.vault.modify(existing, WRITING_RULES);
                 });
-                result.overwrote = true;
-                log.info(`[RulesService] 元文件写作规则已覆写为 v${WRITING_RULES_BUILTIN_VERSION}（原 version=${version || '未知'}，旧版已备份为 .bak）`);
+                if (!backupFailed) {
+                    result.overwrote = true;
+                    log.info(`[RulesService] 元文件写作规则已覆写为 v${WRITING_RULES_BUILTIN_VERSION}（原 version=${version || '未知'}，旧版已备份为 .bak）`);
+                }
             }
         } else {
             const dir = VAULT_RULES_PATH.slice(0, VAULT_RULES_PATH.lastIndexOf('/'));
@@ -253,6 +261,7 @@ export class RulesService {
                 log.info(`[RulesService] 已创建唯一规则来源：${VAULT_RULES_PATH}`);
             } catch (e) {
                 log.error('[RulesService] 创建元文件写作规则失败:', e);
+                new Notice(t('settings.general.rulesCreateFailed'), 8000);
             }
         }
 

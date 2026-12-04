@@ -5,7 +5,8 @@
  * `.sessions/agent/<项目>.jsonl`；重新打开工作台时读最后一行恢复。
  * 追加而不是覆盖，保留少量历史快照便于排查；文件超过上限后退化为「只留最新一行」。
  */
-import type { App } from 'obsidian';
+import { Notice, type App } from 'obsidian';
+import { t } from '@/i18n';
 import {
     parseSnapshotFromJsonl,
     type HarnessSessionSnapshot,
@@ -95,6 +96,7 @@ export async function listAgentSessionFiles(app: App): Promise<Array<{ path: str
             }
         }
         return files;
+    // silent-ok: 列举失败按空目录处理，下次打开重试
     } catch (e) {
         log.warn('[AgentSession] 列举会话存档失败（按空目录处理）:', e);
         return [];
@@ -124,6 +126,8 @@ export function createAgentSessionStore(app: App, scope: () => string): AgentSes
     /** 快照登记时的项目作用域：路径不能在 flush 时才求值，否则切项目会把旧快照写进新项目 */
     let pendingScope = '';
     let writing: Promise<void> = Promise.resolve();
+    /** 落盘失败只提示一次：flush 是节流的，反复 Notice 会淹没用户操作 */
+    let saveFailureNotified = false;
 
     const pathOf = (): string => agentSessionPathFor(scope());
 
@@ -163,6 +167,10 @@ export function createAgentSessionStore(app: App, scope: () => string): AgentSes
             }
         } catch (e) {
             log.warn('[AgentSession] 保存会话失败:', e);
+            if (!saveFailureNotified) {
+                saveFailureNotified = true;
+                new Notice(t('common.agentSessionSaveFailed'), 6000);
+            }
         }
     };
 
@@ -215,6 +223,7 @@ export function createAgentSessionStore(app: App, scope: () => string): AgentSes
             for (const path of paths) {
                 try {
                     if (await app.vault.adapter.exists(path)) await app.vault.adapter.remove(path);
+                // silent-ok: 清空会话失败保留原存档，下次重试
                 } catch (e) {
                     log.warn('[AgentSession] 清空会话失败:', e);
                 }

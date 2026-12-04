@@ -1812,6 +1812,10 @@ export const enUS: MessageTree = {
         cancel: 'Cancel',
         confirm: 'OK',
         confirmTitle: 'Please confirm',
+        draftSaveFailed: '⚠️ Draft autosave failed — copy the current content manually to avoid losing it',
+        favoritesSaveFailed: '⚠️ Failed to save favorites; they may be lost after reload',
+        agentSessionSaveFailed: '⚠️ Failed to save the agent session; this conversation may not be written to disk',
+        protagonistMarkFailed: '⚠️ Failed to mark the protagonist automatically — add "Role: protagonist" to a character card manually',
         readOnlyCommandBlocked: '🔒 Read-only mode is on: this command would modify the work and was blocked. Turn off read-only mode in settings to allow it.',
         confirmTexts: {
             rebuildChapters: {
@@ -2487,6 +2491,8 @@ export const enUS: MessageTree = {
             rulesOpen: '📂 Open in Obsidian',
             rulesMissingWarn: 'Rules file does not exist — click "Re-check" to generate it',
             rulesCheckFailed: '❌ Check failed: {message}',
+            rulesBackupAborted: '❌ Failed to back up the writing rules; overwrite aborted so your existing rules are kept. Check disk/permissions and restart to retry.',
+            rulesCreateFailed: '❌ Failed to create the writing rules file. Check disk/permissions.',
             rulesKeywordTitle: '🧩 Keyword fallback (extra words)',
             rulesKeywordDesc: 'Add wording the built-in lists miss (comma separated). Only affects the keyword fallback layer, never the structured verdicts.',
             kwInjury: 'Injury words',

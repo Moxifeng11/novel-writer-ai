@@ -84,6 +84,8 @@ describe('D3-7 接线契约', () => {
     it('三个附加步骤的 catch 都走 markPostStepFailure', () => {
         const src = read('engine/settlement-engine.ts');
         expect(src).toContain("this.markPostStepFailure(ctx, '关系状态')");
+        // 2026-12-05 P3：角色行为摘要（出场记录）写失败同样必须可见，否则步骤被当成「已结算」
+        expect(src).toContain("this.markPostStepFailure(ctx, '角色行为摘要')");
         expect(src).toContain("this.markPostStepFailure(ctx, '承诺账本')");
         expect(src).toContain("this.markPostStepFailure(ctx, '角色弧线')");
     });

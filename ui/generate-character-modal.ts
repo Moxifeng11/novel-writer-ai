@@ -93,6 +93,7 @@ export class GenerateCharacterModal extends Modal {
         const callbacks = this.plugin._entityModalCloseCallbacks;
         while (callbacks.length > 0) {
             const cb = callbacks.shift();
+            // silent-ok: 关闭回调异常不影响实体生成结果
             try { cb?.(); } catch (e) { log.warn('[小说工坊] 实体Modal关闭回调异常:', e); }
         }
     }
@@ -229,6 +230,7 @@ export class GenerateCharacterModal extends Modal {
                 try {
                     const wf = this.app.vault.getAbstractFileByPath(pjWorldview(project));
                     if (wf instanceof TFile) worldView = await this.app.vault.read(wf);
+                // silent-ok: 操作异常已记录日志，弹窗关闭不影响已写入数据
                 } catch (e) { log.warn('[小说工坊] 操作异常:', e instanceof Error ? e.message : e); }
 
                 if (!worldView) { new Notice(t('characterGen.noWorldview'), 5000); }
@@ -266,6 +268,7 @@ export class GenerateCharacterModal extends Modal {
                                     hasProtagonist = true;
                                     break;
                                 }
+                            // silent-ok: 读取失败按空白表单处理，不阻断生成
                             } catch (e) { log.warn('[小说工坊] 读取人物文件失败:', file?.path, e instanceof Error ? e.message : e); }
                         }
                         isFirstCharacter = !hasProtagonist;
@@ -513,7 +516,10 @@ export class GenerateCharacterModal extends Modal {
                     log.info('[小说工坊] 已自动标记主角:', firstFile.path);
                 }
             }
-        } catch (e) { log.warn('[小说工坊] 标记主角失败:', e instanceof Error ? e.message : e); }
+        } catch (e) {
+            log.warn('[小说工坊] 标记主角失败:', e instanceof Error ? e.message : e);
+            showWarningNotice(t('common.protagonistMarkFailed'));
+        }
     }
 
     private async collectExistingEntities(project: string): Promise<string> {

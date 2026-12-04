@@ -99,7 +99,9 @@ export async function appendQualityHistory(
             // 读到坏数据时先留档再重建：否则「合并空数组 + 覆盖写」等于把用户
             // 最多 200 条历史永久抹掉（趋势曲线与基线随之失效），且无法人工抢救。
             if (loaded.readFailed || loaded.parseFailed) {
-                await archiveCorruptQualityHistory(app, project);
+                if (!(await archiveCorruptQualityHistory(app, project))) {
+                    throw new Error('[QualityHistory] 质量历史损坏但留档失败，已中止重建以免覆盖原文件');
+                }
             }
             const existing = loaded.records;
             // 趋势统一在唯一写入口按「章」重算：调用方（协同实时落盘、面板 B 节流落盘）
@@ -164,18 +166,20 @@ async function ensureControlDir(app: App, project: string): Promise<void> {
  *
  * @param app - Obsidian 应用实例
  * @param project - 项目（路径或对象）
- * @returns 是否成功留档（失败不阻断主流程，但会在控制台留痕）
+ * @returns 是否成功留档；返回 false 时调用方**不得**覆盖原文件（否则等于静默抹掉用户历史）
  */
-async function archiveCorruptQualityHistory(app: App, project: string): Promise<void> {
+async function archiveCorruptQualityHistory(app: App, project: string): Promise<boolean> {
     const path = qualityHistoryPath(project);
     const backup = path.replace(/\.json$/i, `.corrupt-${Date.now()}.json`);
     try {
-        if (!(await app.vault.adapter.exists(path))) return;
+        if (!(await app.vault.adapter.exists(path))) return true;
         const raw = await app.vault.adapter.read(path);
         // write-entry-allow: 备份是 .corrupt-<ts>.json 索引外文件，只能走 adapter
         await app.vault.adapter.write(backup, raw);
         log.warn('[QualityHistory] 质量历史读取/解析失败，已留档:', backup);
+        return true;
     } catch (e) {
-        log.warn('[QualityHistory] 质量历史留档失败（继续重建，但原文件可能被覆盖）:', e);
+        log.error('[QualityHistory] 质量历史留档失败，已中止重建以免覆盖原文件:', e);
+        return false;
     }
 }

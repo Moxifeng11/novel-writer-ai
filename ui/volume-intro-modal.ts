@@ -429,6 +429,7 @@ export class VolumeIntroModal extends Modal {
             this.draftDirty = false;
         } catch (e) {
             log.warn('[VolumeIntroModal] 自动保存草稿失败:', e);
+            new Notice(t('common.draftSaveFailed'), 6000);
         }
     }
 

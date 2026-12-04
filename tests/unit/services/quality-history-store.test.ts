@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { App, Vault } from 'obsidian';
 import { Vault as MockVault } from 'obsidian';
 import {
@@ -178,5 +178,21 @@ describe('quality-history-store — 损坏文件不得被覆盖（数据丢失�
             .filter(([k]) => k.includes('.corrupt-'))
             .map(([, v]) => v);
         expect(corruptValues).toContain('not json at all');
+    });
+
+    it('损坏且留档失败时中止重建，不覆盖原历史（用户数据可见地保留）', async () => {
+        const { app, vault } = await makeApp();
+        const path = qualityHistoryPath(PROJECT);
+        await vault.write(path, 'not json at all');
+        const modifySpy = vi.spyOn(vault, 'modify');
+        // 留档写失败（磁盘满/权限）时不能继续覆盖原文件
+        (vault.adapter as unknown as { write: (p: string, c: string) => Promise<void> }).write = async () => {
+            throw new Error('磁盘写满');
+        };
+
+        await expect(appendQualityHistory(app, PROJECT, record(2000))).rejects.toThrow('留档失败');
+
+        expect(modifySpy).not.toHaveBeenCalled();
+        expect(await vault.readByPath(path)).toBe('not json at all');
     });
 });

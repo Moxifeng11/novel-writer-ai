@@ -809,12 +809,14 @@ export class SettlementEngine {
         if (!ctx.hasPartialFailure && !ctx.rollbackFailed) {
             try {
                 await writeChapterDigestFromProject(this.app, this.getFS(), ctx.project, ctx.chapName, ctx.bodyText);
+            // silent-ok: 章节摘要为派生产物，失败不影响结算结果
             } catch (e) {
                 log.warn('[SettlementEngine] 章节摘要生成失败（不影响结算）:', e);
             }
             // 图谱兜底：只读校验，5 秒防抖；报告只写诊断文件
             try {
                 scheduleGraphValidation(this.app, ctx.project);
+            // silent-ok: 图谱校验调度失败不影响结算，下次结算重试
             } catch (e) {
                 log.warn('[SettlementEngine] 图谱校验调度失败（不影响结算）:', e);
             }
@@ -1283,6 +1285,9 @@ export class SettlementEngine {
             ctx.result.recordedBehaviors = incoming.length;
         } catch (e) {
             log.warn('[SettlementEngine] 记录角色行为摘要失败:', e);
+            // D3-7：出场记录是结算产物的一部分；写失败必须进 partialFailure，
+            // 否则步骤会被当成「已结算」，重跑也不会提示补齐。
+            this.markPostStepFailure(ctx, '角色行为摘要');
         }
     }
 
@@ -2077,6 +2082,7 @@ ${ni.description || '暂无描述'}
             journal?.recordAppend(file.path, entry.trim());
             await this.getFS().write(file.path, content);
             });
+        // silent-ok: 互信息追加失败不影响结算主结果，重跑可补
         } catch (e) { log.warn('[SettlementEngine] 追加互信息失败:', file.path, e); }
     }
 
@@ -2258,6 +2264,7 @@ tags: [看板]
             const fp = pjInfoDebtBoard(project);
             // D3-17：与批量/伏笔管理器共用同一路径锁
             await writeInfoDebtBoard(fp, content, (path, text) => this.getFS().write(path, text));
+        // silent-ok: 信息债看板为派生展示，失败下次刷新重建
         } catch (e) { log.warn('[SettlementEngine] 刷新信息债看板失败:', e); }
     }
 

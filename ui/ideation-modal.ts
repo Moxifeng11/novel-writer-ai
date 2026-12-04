@@ -716,6 +716,7 @@ export class IdeationModal extends Modal {
             vaultSave(STORAGE_KEYS.ideationFavorites, JSON.stringify(this.savedIdeas), this.app);
         } catch (e) {
             log.warn('[IdeationModal] 保存收藏失败:', e);
+            new Notice(t('common.favoritesSaveFailed'), 6000);
         }
     }
 

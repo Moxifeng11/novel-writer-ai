@@ -86,6 +86,34 @@ describe('D3-18 写作规则覆写前备份', () => {
         RulesService.resetInstance();
     });
 
+    it('备份失败时中止覆写并提示用户（不静默覆盖用户规则）', async () => {
+        RulesService.resetInstance();
+        const oldRules = '---\nversion: 3.0.0\n---\n\n# 用户自己的写作规则\n';
+        const file = new TFile();
+        file.path = VAULT_RULES_PATH;
+        let modified: string | null = null;
+
+        const app = {
+            vault: {
+                getAbstractFileByPath: (p: string) => (p === VAULT_RULES_PATH ? file : null),
+                read: async () => oldRules,
+                modify: async (_f: unknown, content: string) => { modified = content; },
+                getFiles: () => [],
+                adapter: {
+                    mkdir: async () => undefined,
+                    write: async () => { throw new Error('磁盘写满'); },
+                },
+            },
+        };
+
+        const service = RulesService.getInstance(app as never);
+        const result = await service.migrateToVaultSingleSource();
+
+        expect(result.overwrote).toBe(false);
+        expect(modified).toBeNull();
+        RulesService.resetInstance();
+    });
+
     it('契约：备份在 modify 之前且持路径锁', () => {
         const src = read('services/rules-service.ts');
         const lockIdx = src.indexOf('await withWriteLock(VAULT_RULES_PATH, async () => {');

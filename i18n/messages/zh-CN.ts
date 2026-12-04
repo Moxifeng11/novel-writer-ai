@@ -1815,6 +1815,10 @@ export const zhCN: MessageTree = {
         cancel: '取消',
         confirm: '确定',
         confirmTitle: '请确认',
+        draftSaveFailed: '⚠️ 草稿自动保存失败，请手动复制当前内容，避免丢失',
+        favoritesSaveFailed: '⚠️ 收藏保存失败，重载后可能丢失本次收藏',
+        agentSessionSaveFailed: '⚠️ Agent 会话保存失败，本次对话记录可能未写入磁盘',
+        protagonistMarkFailed: '⚠️ 自动标记主角失败，请手动在人物卡里写「身份：主角」',
         readOnlyCommandBlocked: '🔒 只读模式已开启：该命令会修改作品，已阻止。可在设置中关闭只读模式。',
         confirmTexts: {
             rebuildChapters: {
@@ -2490,6 +2494,8 @@ export const zhCN: MessageTree = {
             rulesOpen: '📂 在 Obsidian 中打开',
             rulesMissingWarn: '规则文件不存在，点击「重新检查」生成',
             rulesCheckFailed: '❌ 检查失败: {message}',
+            rulesBackupAborted: '❌ 写作规则备份失败，已中止覆写以免丢失你现有的规则；请检查磁盘/权限后重启重试',
+            rulesCreateFailed: '❌ 创建写作规则文件失败，请检查磁盘/权限',
             rulesKeywordTitle: '🧩 关键词兜底（追加）',
             rulesKeywordDesc: '内置词表没覆盖的说法可在此补充（逗号分隔）。只影响「词表兜底」层，不改变结构化判定。',
             kwInjury: '伤情词',

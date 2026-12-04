@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SynopsisStore } from '../../../services/synopsis-store';
+import { pjSynopsisIndexFile } from '../../../shared/paths';
 
 function makeApp() {
     const files = new Map<string, string>();
@@ -44,5 +45,23 @@ describe('SynopsisStore — 多版本', () => {
         await store.deleteVersion('书甲', v1.id);
         const afterDelete = await store.load('书甲');
         expect(afterDelete.versions).toHaveLength(1);
+    });
+
+    it('索引损坏且留档失败时中止覆盖写，保留原文件', async () => {
+        const { app, files } = makeApp();
+        const store = new SynopsisStore(app);
+        const indexPath = pjSynopsisIndexFile('书甲');
+        const badRaw = '{ 坏索引';
+        files.set(indexPath, badRaw);
+        const adapter = (app as unknown as { vault: { adapter: { write: (p: string, c: string) => Promise<void> } } })
+            .vault.adapter;
+        const originalWrite = adapter.write.bind(adapter);
+        adapter.write = async (p: string, c: string) => {
+            if (p.includes('index.corrupt-')) throw new Error('磁盘写满');
+            await originalWrite(p, c);
+        };
+
+        await expect(store.load('书甲')).rejects.toThrow('留档失败');
+        expect(files.get(indexPath)).toBe(badRaw);
     });
 });
