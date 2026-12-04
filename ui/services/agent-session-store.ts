@@ -174,6 +174,26 @@ export function createAgentSessionStore(app: App, scope: () => string): AgentSes
         }
     };
 
+    const doClear = async (): Promise<void> => {
+        // 排队执行时再取消一次：等待在途写入期间用户可能又触发节流保存，
+        // 这些快照属于「清空前」的状态，不能删完再写回。
+        if (timer) {
+            window.clearTimeout(timer);
+            timer = null;
+        }
+        pending = null;
+        pendingScope = '';
+        const paths = [pathOf(), legacyAgentSessionPathFor(scope())];
+        for (const path of paths) {
+            try {
+                if (await app.vault.adapter.exists(path)) await app.vault.adapter.remove(path);
+            // silent-ok: 清空会话失败保留原存档，下次重试
+            } catch (e) {
+                log.warn('[AgentSession] 清空会话失败:', e);
+            }
+        }
+    };
+
     const schedule = (): void => {
         if (timer) return;
         timer = window.setTimeout(() => {
@@ -219,15 +239,10 @@ export function createAgentSessionStore(app: App, scope: () => string): AgentSes
                 timer = null;
             }
             pending = null;
-            const paths = [pathOf(), legacyAgentSessionPathFor(scope())];
-            for (const path of paths) {
-                try {
-                    if (await app.vault.adapter.exists(path)) await app.vault.adapter.remove(path);
-                // silent-ok: 清空会话失败保留原存档，下次重试
-                } catch (e) {
-                    log.warn('[AgentSession] 清空会话失败:', e);
-                }
-            }
+            // 与在途写入串行：clear 排到 writing 链尾，等 append/write 全部落地后再删。
+            // 否则删除完成后，未落地的 append 会把旧快照写回，重新打开工作台时已清空会话「复活」。
+            writing = writing.then(doClear, doClear);
+            await writing;
         },
     };
 }
