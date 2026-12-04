@@ -1,5 +1,5 @@
 import { App, Modal, Notice, Platform, TFile } from 'obsidian';
-import { splitTableCells } from '@/shared/chapter-table';
+import { parseForeshadowRows } from '@/shared/foreshadow-table';
 import NovelWriterPlugin from '@/main';
 import { ContextManager } from '@/engine/context-manager';
 import { findChapterFile, findBodyFileV4, CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
@@ -16,6 +16,30 @@ import { ENGINE_NAMES } from '@/shared/engine-names';
 
 
 const log = createLogger('DiagnoseWriterModal');
+
+/**
+ * 统计伏笔库中尚未揭示的伏笔名称（诊断报告「信息债状态」段）。
+ *
+ * 伏笔库是用户/AI 可编辑的 markdown 表格，列顺序随模板版本变化：当前 8 列模板
+ * 把「当前状态」放在最后一列，历史 6 列模板放在中间。固定下标读取会把
+ * 「相关人物」「关联主线」当成状态，让诊断报告里的未揭示数量与名单失真
+ * （AR14）。此处统一走 shared/foreshadow-table 的表头映射真源。
+ *
+ * @param content - 伏笔库.md 全文
+ * @returns 未揭示伏笔数量与名称（保持表内顺序，空名称行已由真源丢弃）
+ * @example
+ * ```ts
+ * summarizeUnrevealedForeshadows('| # | 伏笔名称 | 当前状态 |\n| 1 | 血玉来历 | 未回收 |');
+ * // { count: 1, names: ['血玉来历'] }
+ * ```
+ */
+export function summarizeUnrevealedForeshadows(content: string): { count: number; names: string[] } {
+    const names = parseForeshadowRows(content)
+        .filter(row => row.state === 'unrevealed')
+        .map(row => row.name);
+    return { count: names.length, names };
+}
+
 /**
  * DiagnoseWriterModal 类。
  */
@@ -197,19 +221,7 @@ export class DiagnoseWriterModal extends Modal {
             const ff = this.app.vault.getAbstractFileByPath(`${pjForeshadowDB(project)}`);
             if (ff instanceof TFile) {
                 const fc = await this.app.vault.read(ff);
-                let count = 0;
-                const names: string[] = [];
-                for (const line of fc.split('\n')) {
-                    if (!line.match(/^\|.*\|/)) continue;
-                    const cols = splitTableCells(line);
-                    if (cols.length === 0) continue;
-                    if (cols[0] === '#' || cols[0].includes('---')) continue;
-                    const status = cols.length >= 6 ? cols[5] : cols[1] || '';
-                    if (status.includes('未揭示') || status === '') {
-                        count++;
-                        names.push(cols.length >= 6 ? cols[1] : cols[0]);
-                    }
-                }
+                const { count, names } = summarizeUnrevealedForeshadows(fc);
                 report.push(`未揭示伏笔: ${count} 个`);
                 if (count > 10) {
                     const take = count > 20 ? 4 : count > 15 ? 3 : 2;

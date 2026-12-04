@@ -245,6 +245,12 @@
 - **知识库迁移派生视图不再丢 frontmatter**：`renderWorldview`/`renderSettingLib` 旧实现固定输出 `# 世界观总览` + 「请勿手改」+ 各 `##` 节，把原文件的 frontmatter（`世界名称` / `项目名称`）与简介整段丢弃。项目改名服务的 `syncWorldview` 依赖 `项目名称:` 行，派生视图丢失后改名不再同步世界观；`wizard-checker` 读取世界名称也失效。现新增 `extractKnowledgePreamble()` 在迁移时提取首个 `##` 前的原文（frontmatter/H1/说明）作为前言写回，并顺带修正设置条目 catch 里误标 kind `worldview` 的日志路径。
 - **回归测试**：新增 `tests/unit/shared/ledger-card-model-current-template.test.ts` 4 条（当前时间线双纪元 3 卡含 impact/era/对应章节、渲染往返、当前伏笔三节 3 卡状态与字段、渲染往返）；`ledger-migration-service.test.ts` +1 条（当前模板 6 张卡 + 派生看板/伏笔库内容 + 时间线卡影响/章节）；`knowledge-migration-service.test.ts` +1 条（派生世界观保留 frontmatter 与简介）；旧实现合计 6 failed / 11 passed。
 
+### 第170轮：对抗性审查修复续（2026-12-05）
+
+- **流程诊断报告的「信息债状态」按固定列下标读伏笔库，未揭示统计失真**：`ui/diagnose-writer-modal.ts` 旧实现用 `cols.length >= 6 ? cols[5] : cols[1]` 当状态列。现行 8 列模板（`| # | 伏笔名称 | 重要程度 | 埋设章节 | 计划回收 | 相关人物 | 关联主线 | 当前状态 |`）下 `cols[5]` 是「相关人物」：相关人物已填的未回收伏笔被漏计；已回收表（`| # | 伏笔名称 | 重要程度 | 埋设章节 | 相关人物 | 关联主线 | 回收章节 | 回收方式 |`）的「关联主线」为空时被误算成未揭示；模板占位行 `| | | | | | | | 待回收 |` 被当成一条空名伏笔。诊断报告的「未揭示伏笔 N 个」与「本批将揭示」名单因此失真并写入 `第N章_诊断报告.md`；只认字面「未揭示」也让「待揭示/待回收」状态漏计。
+- **统计改走共享伏笔表真源**：新增导出 `summarizeUnrevealedForeshadows(content)`，用 `shared/foreshadow-table.ts#parseForeshadowRows` 按表头映射状态列、按 `##` 分节推断、丢弃空名占位行，只统计 `state === 'unrevealed'`；`diagnose()` 直接消费该结果，报告文案与分支不变。
+- **回归测试**：新增 `tests/unit/ui/diagnose-foreshadow-count.test.ts` 6 条（8 列模板相关人物已填、已回收表关联主线为空、模板空占位行、历史 6 列平表含「待揭示」、已废弃 4 列表、空内容）；旧实现 4 failed / 2 passed，修复后 6 条全部通过。
+
 ### 验证
 
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。

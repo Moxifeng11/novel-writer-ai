@@ -11,7 +11,7 @@
 | `shared/` | 306 | 62261 | 2619 | 1984 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120406 | 1233 | 973 | 79% |
+| `ui/` | 323 | 120418 | 1234 | 974 | 79% |
 
 ## 文件清单
 
@@ -891,7 +891,7 @@
 | `ui/cowrite/suggestion-history-store.ts` | 113 | 1 | 1 |
 | `ui/create-project-modal.ts` | 498 | 2 | 2 |
 | `ui/cross-volume-state-modal.ts` | 128 | 1 | 1 |
-| `ui/diagnose-writer-modal.ts` | 361 | 1 | 1 |
+| `ui/diagnose-writer-modal.ts` | 373 | 2 | 2 |
 | `ui/draggable-panel.ts` | 379 | 2 | 2 |
 | `ui/existing-entity-manager.ts` | 556 | 1 | 1 |
 | `ui/expand-text-modal.ts` | 226 | 1 | 1 |
