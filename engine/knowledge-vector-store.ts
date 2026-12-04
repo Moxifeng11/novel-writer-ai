@@ -649,6 +649,7 @@ export class KnowledgeVectorStore {
         try {
             await fs.mkdir(dir);
             await fs.write(indexPath, JSON.stringify(index, null, 2));
+        // silent-ok: 向量索引为派生缓存，loadAllFromDisk 可从各书向量文件重建
         } catch (e) {
             log.warn(`[KnowledgeVectorStore] 保存索引文件失败: ${indexPath}`, e);
         }
@@ -1101,6 +1102,7 @@ export class KnowledgeVectorStore {
                             }
                             this.samples.set(data.bookId, data.samples);
                         }
+                    // silent-ok: 损坏向量文件跳过，其余文件继续入索引
                     } catch (e) {
                         log.warn(`[KnowledgeVectorStore] 重建索引时跳过损坏的文件: ${file.path}`, e);
                     }

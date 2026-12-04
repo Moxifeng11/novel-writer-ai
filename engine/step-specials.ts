@@ -93,6 +93,7 @@ export async function runCharacterSoulStep(
         if (ctx.onStepComplete) {
             try {
                 await ctx.onStepComplete('characterSoul', coresData);
+            // silent-ok: onStepComplete 回调异常不影响步骤结果写入
             } catch (e) {
                 log.warn('[StepRunner] onStepComplete 回调异常:', e);
             }
@@ -182,6 +183,7 @@ export async function runEmotionPlanStep(
         if (ctx.onStepComplete) {
             try {
                 await ctx.onStepComplete('emotionPlan', emoContent);
+            // silent-ok: onStepComplete 回调异常不影响步骤结果写入
             } catch (e) {
                 log.warn('[StepRunner] onStepComplete 回调异常:', e);
             }
@@ -255,6 +257,7 @@ export async function runSceneExpandStep(
         if (ctx.onStepComplete) {
             try {
                 await ctx.onStepComplete('sceneExpand', sceneContent);
+            // silent-ok: onStepComplete 回调异常不影响步骤结果写入
             } catch (e) {
                 log.warn('[StepRunner] onStepComplete 回调异常:', e);
             }

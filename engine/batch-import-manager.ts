@@ -223,6 +223,7 @@ export class BatchImportManager {
             const historyPath = kbImportHistoryFile(this.baseDir);
             try {
                 await fs.write(historyPath, JSON.stringify(this.history.slice(0, 100), null, 2));
+            // silent-ok: 导入历史为本地辅助记录，写失败只丢本次记录，后续导入会重写
             } catch (e) {
                 log.warn('[BatchImportManager] 历史记录保存失败:', e);
             }
@@ -249,6 +250,7 @@ export class BatchImportManager {
             const presetsPath = kbImportPresetsFile(this.baseDir);
             try {
                 await fs.write(presetsPath, JSON.stringify(this.presets, null, 2));
+            // silent-ok: 导入预设为本地辅助数据，写失败不影响导入结果
             } catch (e) {
                 log.warn('[BatchImportManager] 预设保存失败:', e);
             }
@@ -731,6 +733,7 @@ export class BatchImportManager {
         for (const cb of this.progressCallbacks) {
             try {
                 cb(progress);
+            // silent-ok: 进度回调异常不影响导入与落盘
             } catch (e) {
                 log.warn('[BatchImportManager] 进度回调失败:', e);
             }

@@ -60,6 +60,7 @@ function buildNoticeFragment(
             fragment.appendChild(detailEl);
         }
         return fragment;
+    // silent-ok: DOM 垫片异常时退回纯文本提示，不中断主流程
     } catch {
         // DOM 垫片行为异常时退回纯文本，保证提示不中断主流程
         return null;

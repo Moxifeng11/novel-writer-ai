@@ -59,6 +59,7 @@ export class SuggestionHistoryStore {
       const records = Array.isArray(parsed?.records) ? parsed.records : Array.isArray(parsed) ? parsed : [];
       view.suggestionHistory = records.filter((rec: SentenceEditRecord) => rec && rec.id).slice(-20);
       view.historyLoaded = true;
+    // silent-ok: 加载失败重置 loaded 标记，下次打开重试
     } catch (e) {
       // 读取/解析失败不能锁死：否则本次会话历史面板永远为空，也不会再重试
       view.historyLoaded = false;
@@ -103,6 +104,7 @@ export class SuggestionHistoryStore {
         if (!(raced instanceof TFile)) throw createError;
         await view.app.vault.modify(raced, payload);
       }
+    // silent-ok: 历史建议为辅助记录，写失败只丢本次建议
     } catch (e) {
       log.warn("[SuggestionHistoryStore] B3: 历史建议保存失败:", e);
     }

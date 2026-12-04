@@ -725,6 +725,7 @@ export class ChapterVersionService {
             if (typeof adapter.rename !== 'function') return;
             if (!(await adapter.exists(path))) return;
             await adapter.rename(path, `${path}.corrupt-${Date.now()}.bak`);
+        // silent-ok: 归档失败时保持原文件不动，调用方返回空索引（不覆盖）
         } catch {
             // 归档失败时保持原文件不动，调用方返回空索引
         }

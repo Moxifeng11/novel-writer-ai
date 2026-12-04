@@ -115,6 +115,7 @@ export class FileCache {
             this.persistIndex();
 
             return parsed;
+        // silent-ok: 缓存文件损坏已删除并返回未命中，调用方重新计算
         } catch (e) {
             log.warn(`[FileCache] 缓存文件损坏，已删除: ${key}`, e instanceof Error ? e.message : String(e));
             await this.delete(key);

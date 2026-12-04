@@ -123,6 +123,7 @@ export class NovelAnalysisModal extends Modal {
                 const content = await this.app.vault.read(activeFile);
                 return content.replace(/^---[\s\S]*?---\s*/, '').trim();
             }
+        // silent-ok: 非关键解析失败忽略，分析结果仍可用
         } catch {
             // ignore
         }

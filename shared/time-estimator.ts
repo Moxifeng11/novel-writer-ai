@@ -210,6 +210,7 @@ export class TimeEstimator {
             });
 
             vaultSave(this.storageKey, JSON.stringify(obj));
+        // silent-ok: 时间估算历史为辅助数据，写失败只影响下次估算精度
         } catch (e) {
             log.warn('[TimeEstimator] 保存历史数据失败:', e);
         }

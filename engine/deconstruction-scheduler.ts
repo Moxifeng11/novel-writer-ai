@@ -1705,6 +1705,7 @@ export class DeconstructionScheduler {
                     for (const cb of this.failedCallbacks) {
                         try {
                             cb(task);
+                        // silent-ok: 失败回调异常不影响拆解任务状态
                         } catch (e) {
                             log.warn('[DeconstructionScheduler] 失败回调执行失败:', e);
                         }
@@ -1950,6 +1951,7 @@ export class DeconstructionScheduler {
             const newFrontmatter = JSON.stringify(frontmatter, null, 2);
             const newContent = content.replace(match[0], `---\n${newFrontmatter}\n---`);
             this.pendingWrites.set(filePath, newContent);
+        // silent-ok: 质检分注入失败由报告 mtime 兜底判定（deconstruction-scheduler.ts:1415-1428）
         } catch (e) {
             log.warn(`[DeconstructionScheduler] Failed to inject quality score to ${filePath}:`, e);
         }
@@ -2317,6 +2319,7 @@ export class DeconstructionScheduler {
                 result,
                 this.baseDir
             );
+        // silent-ok: 保存失败由调用方按报告 mtime 兜底记入 failedDimensions（deconstruction-scheduler.ts:1415-1428）
         } catch (e) {
             log.warn('[DeconstructionScheduler] 保存风格分析结果失败:', e);
         }
@@ -2391,6 +2394,7 @@ export class DeconstructionScheduler {
                 result,
                 this.baseDir
             );
+        // silent-ok: 保存失败由调用方按报告 mtime 兜底记入 failedDimensions（deconstruction-scheduler.ts:1415-1428）
         } catch (e) {
             log.warn('[DeconstructionScheduler] 保存节奏分析结果失败:', e);
         }
@@ -2462,6 +2466,7 @@ export class DeconstructionScheduler {
                 result,
                 this.baseDir
             );
+        // silent-ok: 保存失败由调用方按报告 mtime 兜底记入 failedDimensions（deconstruction-scheduler.ts:1415-1428）
         } catch (e) {
             log.warn('[DeconstructionScheduler] 保存技巧分析结果失败:', e);
         }
@@ -2540,6 +2545,7 @@ export class DeconstructionScheduler {
                 result,
                 this.baseDir
             );
+        // silent-ok: 保存失败由调用方按报告 mtime 兜底记入 failedDimensions（deconstruction-scheduler.ts:1415-1428）
         } catch (e) {
             log.warn('[DeconstructionScheduler] 保存结构分析结果失败:', e);
         }
@@ -2614,6 +2620,7 @@ export class DeconstructionScheduler {
                 result,
                 this.baseDir
             );
+        // silent-ok: 保存失败由调用方按报告 mtime 兜底记入 failedDimensions（deconstruction-scheduler.ts:1415-1428）
         } catch (e) {
             log.warn('[DeconstructionScheduler] 保存人设分析结果失败:', e);
         }
@@ -2688,6 +2695,7 @@ export class DeconstructionScheduler {
                 result,
                 this.baseDir
             );
+        // silent-ok: 保存失败由调用方按报告 mtime 兜底记入 failedDimensions（deconstruction-scheduler.ts:1415-1428）
         } catch (e) {
             log.warn('[DeconstructionScheduler] 保存伏笔分析结果失败:', e);
         }
@@ -2762,6 +2770,7 @@ export class DeconstructionScheduler {
                 result,
                 this.baseDir
             );
+        // silent-ok: 保存失败由调用方按报告 mtime 兜底记入 failedDimensions（deconstruction-scheduler.ts:1415-1428）
         } catch (e) {
             log.warn('[DeconstructionScheduler] 保存商业价值分析结果失败:', e);
         }
@@ -2926,6 +2935,7 @@ export class DeconstructionScheduler {
                 result,
                 this.baseDir
             );
+        // silent-ok: 保存失败由调用方按报告 mtime 兜底记入 failedDimensions（deconstruction-scheduler.ts:1415-1428）
         } catch (e) {
             log.warn('[DeconstructionScheduler] 保存可读性分析结果失败:', e);
         }
@@ -3118,6 +3128,7 @@ export class DeconstructionScheduler {
         for (const cb of this.progressCallbacks) {
             try {
                 cb(progress);
+            // silent-ok: 进度回调异常不影响拆解结果
             } catch (e) {
                 log.warn('[DeconstructionScheduler] 进度回调执行失败:', e);
             }
@@ -3145,6 +3156,7 @@ export class DeconstructionScheduler {
 
             const newContent = existingContent + content;
             await fs.write(logPath, newContent);
+        // silent-ok: 拆解日志是过程记录，写失败不改任务结果
         } catch (e) {
             log.warn('[DeconstructionScheduler] 写入拆解日志失败:', e);
         }
@@ -3207,6 +3219,7 @@ export class DeconstructionScheduler {
             if (typeof this.knowledgeBaseManager.setVectorStatus === 'function') {
                 await this.knowledgeBaseManager.setVectorStatus(bookId, status, error);
             }
+        // silent-ok: 向量状态为派生缓存，失败可由源文件重建
         } catch (e) {
             log.warn('[DeconstructionScheduler] 向量状态落盘失败:', e);
         }

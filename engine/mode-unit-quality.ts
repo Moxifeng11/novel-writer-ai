@@ -233,6 +233,7 @@ export async function saveUnitQualityReport(
                 fm['quality_passed'] = report.passed;
                 fm['quality_checked_at'] = checked;
             });
+        // silent-ok: 报告已写盘，frontmatter 仅为索引字段
         } catch (error) {
             log.warn('回写单元质检 frontmatter 失败', error);
         }

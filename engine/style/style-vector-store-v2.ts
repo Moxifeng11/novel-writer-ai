@@ -272,6 +272,7 @@ export class StyleVectorStoreV2 {
                         try {
                             await fs.write(backupPath, content);
                             await fs.delete(file.path);
+                        // silent-ok: 不一致向量隔离失败不阻塞其余向量迁移
                         } catch (e) {
                             log.warn(`[StyleVectorStoreV2] 隔离模型不一致向量失败: ${file.path}`, e);
                         }
@@ -586,6 +587,7 @@ export class StyleVectorStoreV2 {
         try {
             const content = await fs.read(v1Path);
             v1Data = JSON.parse(content) as V1VectorsFile;
+        // silent-ok: 向量条目缺失按无该条目处理（派生物）
         } catch {
             return undefined;
         }
@@ -599,6 +601,7 @@ export class StyleVectorStoreV2 {
         try {
             await fs.mkdir(this.getVectorsDir());
             await fs.write(backupPath, JSON.stringify(v1Data, null, 2));
+        // silent-ok: 备份失败不阻塞迁移，V1 向量仍可由源数据重建
         } catch (e) {
             log.warn(`[StyleVectorStoreV2] 备份 V1 向量失败: ${backupPath}`, e);
             // 备份失败不阻塞迁移

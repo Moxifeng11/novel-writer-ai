@@ -206,6 +206,7 @@ export async function migrateLegacyFile(
                 if (oldBody.length > newBody.length) {
                     await fs.write(newPath, oldContent);
                 }
+            // silent-ok: 类型检测失败按未知类型继续，不写用户数据
             } catch { log.warn('[chapter-utils] 章节类型检测失败:', file?.path); }
         }
         // 删除旧文件
@@ -217,6 +218,7 @@ export async function migrateLegacyFile(
         await fs.rename(file.path, newPath);
         const migrated = vaultMeta.getAbstractFileByPath(newPath);
         return migrated instanceof TFile ? migrated : null;
+    // silent-ok: 旧格式迁移失败保留原文件不动，下次启动重试
     } catch (e) {
         log.warn('[小说工坊] 迁移旧格式文件失败:', file.path, e);
         return null;

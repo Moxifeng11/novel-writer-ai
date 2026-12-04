@@ -49,6 +49,7 @@ export class CoverPickerController {
         // 60秒安全清理定时器（防止用户取消对话框后 input 残留）
         const cleanupTimer = window.setTimeout(() => {
             clearActive();
+            // silent-ok: input 节点清理失败仅残留 DOM，不影响后续流程
             try { if (document.body.contains(input)) input.remove(); } catch (e) {
                 // P1-2: input 节点清理失败仅记录，不影响后续流程
                 log.warn('[cover-picker] 60s 超时清理 input 失败:', e instanceof Error ? e.message : String(e));
@@ -58,6 +59,7 @@ export class CoverPickerController {
         input.onchange = async () => {
             window.clearTimeout(cleanupTimer);
             const file = input.files?.[0];
+            // silent-ok: input 节点清理失败仅残留 DOM，不影响后续流程
             try { input.remove(); } catch (e) {
                 // P1-2: input 节点已可能在 cleanup 中移除，忽略但记录
                 log.warn('[cover-picker] onchange 清理 input 失败:', e instanceof Error ? e.message : String(e));

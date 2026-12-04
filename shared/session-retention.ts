@@ -175,6 +175,7 @@ export async function pruneSessions(targets: PruneTargetConfig[]): Promise<Prune
             try {
                 await target.port.remove(entry.path);
                 result.removed.push(entry.path);
+            // silent-ok: 删除会话文件失败仅留冗余文件，下次清理重试
             } catch (err) {
                 log.warn(`[${target.label}] 删除会话文件失败（跳过）: ${entry.path}`, err);
             }

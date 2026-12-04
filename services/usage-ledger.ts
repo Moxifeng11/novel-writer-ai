@@ -466,6 +466,7 @@ export class UsageLedger {
             if (!(await adapter.exists(dir))) await adapter.mkdir(dir);
             // write-entry-allow: 用量账本是 JSON，位于插件数据目录，不在 vault 索引。
             await adapter.write(path, JSON.stringify({ version: 1, records: this.records }));
+        // silent-ok: 用量记录保留内存，下次 record 触发 flush 重试（usage-ledger.ts:400-411）
         } catch (error) {
             log.warn('用量账本写入失败:', error);
         }

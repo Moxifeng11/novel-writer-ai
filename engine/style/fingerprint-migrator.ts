@@ -490,6 +490,7 @@ export async function migrateFileV1ToV2(
                 const backupRaw = await fs.read(backupPath);
                 await fs.write(filePath, backupRaw);
             }
+        // silent-ok: 迁移回滚也失败时保留现场并记录，下次 onload 重试
         } catch {
             // 回滚也失败，记录但不抛出
         }

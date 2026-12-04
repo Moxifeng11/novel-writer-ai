@@ -793,6 +793,7 @@ export class AgentWorkbenchView extends ItemView {
             const img = chip.createEl('img', { cls: 'nw-awb-attachment-thumb' });
             try {
                 img.src = this.app.vault.adapter.getResourcePath(item.path);
+            // silent-ok: 缩略图失败不影响发送，原路径仍有效
             } catch {
                 // 非桌面端/未索引时缩略图失败不影响发送（路径仍有效）
             }
@@ -1722,6 +1723,7 @@ export class AgentWorkbenchView extends ItemView {
                 const img = strip.createEl('img', { cls: 'nw-awb-attachment-thumb' });
                 try {
                     img.src = this.app.vault.adapter.getResourcePath(item.path);
+                // silent-ok: 缩略图失败不影响历史文本
                 } catch {
                     // 缩略图失败不影响历史文本
                 }

@@ -291,6 +291,7 @@ export class KnowledgeBaseManager {
             try {
                 await fs.mkdir(configDir).catch(() => undefined);
                 await fs.write(prefFile, JSON.stringify(data, null, 2));
+            // silent-ok: 分类偏好为体验优化，失败回落规则默认
             } catch (e) {
                 log.warn('[KnowledgeBaseManager] 分类偏好保存失败:', e);
             }
@@ -362,6 +363,7 @@ export class KnowledgeBaseManager {
         try {
             await fs.rename(indexPath, backupPath);
             log.warn(`[KnowledgeBaseManager] 损坏的索引文件已备份为: ${backupPath}`);
+        // silent-ok: 索引备份失败仍继续重建，原始索引文件保留在源路径
         } catch (renameError) {
             log.warn('[KnowledgeBaseManager] 备份索引文件失败，继续重建:', renameError);
         }
@@ -404,12 +406,14 @@ export class KnowledgeBaseManager {
                     } else {
                         log.warn(`[KnowledgeBaseManager] 跳过缺少有效书名或 id 的基本信息: ${bookName}`);
                     }
+                // silent-ok: 书籍基本信息读取失败按缺少信息继续，不写用户数据
                 } catch (bookError) {
                     log.warn(`[KnowledgeBaseManager] 读取书籍基本信息失败: ${bookName}`, bookError);
                 }
             }
 
             log.warn(`[KnowledgeBaseManager] 索引重建完成，共恢复 ${this.books.size} 本书籍`);
+        // silent-ok: 索引重建失败时旧索引保持可用，下次重建重试
         } catch (rebuildError) {
             log.warn('[KnowledgeBaseManager] 索引重建过程出错:', rebuildError);
         }
@@ -456,6 +460,7 @@ export class KnowledgeBaseManager {
         if (!match) return {};
         try {
             return JSON.parse(match[1]);
+        // silent-ok: 无索引数据时返回空对象即真实语义
         } catch {
             return {};
         }
@@ -557,6 +562,7 @@ export class KnowledgeBaseManager {
         if (options?.autoClassify) {
             try {
                 await this.classifyBook(book.id);
+            // silent-ok: 自动分类失败回落规则默认，不写用户设置
             } catch (e) {
                 log.warn('[KnowledgeBaseManager] 自动分类失败:', e);
             }
@@ -664,6 +670,7 @@ export class KnowledgeBaseManager {
                     freed += Number.isFinite(size) ? size : 0;
                     log.info(`[KnowledgeBaseManager] 已清理无主向量: ${base}（${size} 字节）`);
                 }
+            // silent-ok: 向量目录尚未生成属正常分支
             } catch (e) {
                 log.warn('[KnowledgeBaseManager] 扫描向量目录失败（可能尚未生成）:', e);
             }
@@ -716,6 +723,7 @@ export class KnowledgeBaseManager {
                 bytes += Number.isFinite(vector.size) ? vector.size : 0;
                 staleIds.push(id);
                 log.info(`[KnowledgeBaseManager] 已清理已删书的向量: ${id}（${vector.size} 字节）`);
+            // silent-ok: 已删书向量删除失败不影响索引一致性，下次扫描重试
             } catch (e) {
                 log.warn('[KnowledgeBaseManager] 删除已删书向量失败:', vector.path, e);
             }
@@ -729,6 +737,7 @@ export class KnowledgeBaseManager {
                 removedFiles += 1;
                 bytes += Number.isFinite(vector.size) ? vector.size : 0;
                 log.info(`[KnowledgeBaseManager] 已清理孤儿向量: ${id}（${vector.size} 字节）`);
+            // silent-ok: 孤儿向量删除失败只留冗余文件，不影响索引
             } catch (e) {
                 log.warn('[KnowledgeBaseManager] 删除孤儿向量失败:', vector.path, e);
             }
@@ -779,6 +788,7 @@ export class KnowledgeBaseManager {
             const books = data.books.filter(item => item.bookId !== bookId);
             if (books.length === data.books.length) return;
             await fs.write(indexPath, JSON.stringify({ ...data, version: data.version ?? 1, books }, null, 2));
+        // silent-ok: 索引不存在/损坏时向量已删除，下次重建自动收敛
         } catch {
             // 索引不存在或损坏：向量文件已删除，下次重建索引会自动收敛
         }

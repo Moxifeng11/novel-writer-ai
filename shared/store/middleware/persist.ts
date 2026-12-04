@@ -68,6 +68,7 @@ export function createObsidianSettingStorage<S extends State>(
             try {
                 const data = plugin.settings[key] as Record<string, PersistStorageValue<S>> | undefined;
                 return data?.[name] ?? null;
+            // silent-ok: 无持久化快照时返回 null 即真实语义
             } catch {
                 return null;
             }
@@ -79,6 +80,7 @@ export function createObsidianSettingStorage<S extends State>(
                 }
                 (plugin.settings[key] as Record<string, PersistStorageValue<S>>)[name] = value;
                 void plugin.saveSettings();
+            // silent-ok: 持久化为尽力而为，失败回落内存状态
             } catch {
                 // 持久化失败，静默降级
             }
@@ -90,6 +92,7 @@ export function createObsidianSettingStorage<S extends State>(
                     delete data[name];
                     void plugin.saveSettings();
                 }
+            // silent-ok: 删除持久化副本失败仅留冗余文件
             } catch {
                 // 忽略删除失败
             }

@@ -224,6 +224,7 @@ export class RebuildChaptersModal extends Modal {
                 pjTimelineBoard(project),
                 (cols) => cols.length >= 2 && chapNames.includes(cols[1].trim()),
             );
+        // silent-ok: 清理失败仅留冗余文件，下次重建重试
         } catch (e) { log.warn('清理伏笔/时间线失败:', e); }
 
         const templateService = this.plugin.engineRegistry.get(ENGINE_NAMES.TEMPLATE_SERVICE);

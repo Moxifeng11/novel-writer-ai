@@ -198,6 +198,7 @@ export class MonitorPanelB extends DraggablePanel {
       this.completionEngine = new PlotCompletionEngine();
       this.divergenceEngine = createPlotDivergenceEngine();
       this.qualityEngine = createWritingQualityEngine();
+    // silent-ok: 引擎初始化失败时面板显示未就绪，不写用户数据
     } catch (e) {
       log.warn("[MonitorPanelB] 引擎初始化失败:", e);
     }

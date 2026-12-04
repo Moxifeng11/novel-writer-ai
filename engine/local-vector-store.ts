@@ -224,6 +224,7 @@ export class LocalVectorStore implements VectorStore {
                     }
                     this.vectors.set(data.fingerprintId, data.samples);
                 }
+            // silent-ok: 单个向量文件加载失败跳过，不影响其他书
             } catch (e) {
                 log.warn(`[LocalVectorStore] 加载向量文件失败: ${file.path}`, e);
             }
@@ -243,6 +244,7 @@ export class LocalVectorStore implements VectorStore {
         if (!samples || samples.length === 0) {
             try {
                 await fs.delete(filePath);
+            // silent-ok: 文件不存在属正常分支（首次使用）
             } catch {
                 // 文件不存在时忽略
             }
@@ -263,6 +265,7 @@ export class LocalVectorStore implements VectorStore {
             await fs.write(filePath, JSON.stringify(data, null, 2));
             // 重新提取后该指纹已按当前模型写入，不再算作不一致
             this.modelMismatches = this.modelMismatches.filter(m => m.fingerprintId !== fingerprintId);
+        // silent-ok: 向量文件为派生物，写失败可由源数据重建
         } catch (e) {
             log.warn(`[LocalVectorStore] 保存向量文件失败: ${filePath}`, e);
         }

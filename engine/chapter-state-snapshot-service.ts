@@ -117,6 +117,7 @@ async function readOpenPromises(app: App, project: string): Promise<string[]> {
             .filter(i => i.status === 'open' || i.status === 'advanced')
             .map(i => `${i.name}${i.expectedChapter ? `（预期${i.expectedChapter}）` : ''}`)
             .slice(0, 10);
+    // silent-ok: 无开环承诺时返回空列表即真实语义
     } catch {
         return [];
     }
@@ -166,6 +167,7 @@ export async function writeChapterStateSnapshot(
         await fs.write(pjChapterStateSnapshot(input.project, input.chapterNum), markdown);
         log.info(`[ChapterStateSnapshot] 已写入第${input.chapterNum}章状态快照`);
         return snapshot;
+    // silent-ok: 章节快照为结算派生物，失败不改变结算结果（重跑可补）
     } catch (e) {
         log.warn('[ChapterStateSnapshot] 生成章节状态快照失败（不影响结算）:', e);
         return null;

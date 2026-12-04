@@ -267,6 +267,7 @@ export class ImportBookModal extends Modal {
 
             try {
                 await this.kbManager.classifyBook(book.id);
+            // silent-ok: 自动分类失败继续导入，不写分类结果
             } catch (e) {
                 log.warn('自动分类失败，继续导入:', e);
             }

@@ -280,6 +280,7 @@ ${result.content}`;
                             showSuccessNotice('设定库已自动填充');
                         }
                     }
+                // silent-ok: 自动填充失败可手动填写，不写用户数据
                 } catch (e) { log.warn('[小说工坊] 自动填充设定库失败:', e); }
             }
 

@@ -18,9 +18,9 @@
 - 代码体量：**1112 个 TS 文件（不含 tests）/ 273,473 行有效代码**
   （物理行 383,498，含 32,949 空行与 77,076 注释行）。
 - 仍存在的真实风险（按优先级）：①产物体积增长（main.js 6.37MB，+11.7%）未见拆包计划；
-  ②10 个文件的 `t()` 动态键无法静态校验；③silent-failures 尚有 144 处（基线 157）；
-  ④文档/门禁数字靠手工维护，本轮已发现两处过期（已修）。
-  （原 P1 两项——e2e 假绿、feature-split 文件级判定——已于 2026-12-04 修复，见 §5.1/§5.2。）
+  ②文档/门禁数字靠手工维护，本轮已发现两处过期（已修）。
+  （原 P1 两项——e2e 假绿、feature-split 文件级判定——已于 2026-12-04 修复，见 §5.1/§5.2；
+  原 P2 两项——`t()` 动态键、silent-failures——已于 2026-12-05 修复，见 §5.5/§5.6。）
 
 ## 1. 规模与分层（实测）
 
@@ -70,15 +70,15 @@
 | 架构分层 | `check:deps` `check-engines` `check:write-entry` `check:obsidian-api` | 全部 0 违规（私 API / 直连 fetch / 全局变量 / 动态 style 共 9 项） |
 | 能力一致性 | `check:feature-split`（R-A8）`check:agent-coverage`（R-A6） | 四族 0 未走通道；覆盖率 40+67+0 |
 | 唯一真源 | `check:format-contracts` `check:relationship-authority` `check:command-handlers` | 格式契约存量 53 文件/95 处；99 个 exec 命令均有执行体 |
-| 静默失败 | `check:silent-failures` `check:hotpaths` | 144 处（基线 157）；热路径全库扫描 0 次 |
+| 静默失败 | `check:silent-failures` `check:hotpaths` | 0 处（基线 0）；306 处 `silent-ok` 显式豁免；热路径全库扫描 0 次 |
 | 文案 / i18n | `check:i18n` `check:cjk-keep` `check:engine-msg` | UI 中文棘轮 201 文件/4849 条（基线 4964） |
 | 文档 | `check:docs` `check:doc-anchors` `check:standard-map` `check:changelog` | 22 个活跃文档锚点全有效；133 个版本节点 |
 | 产物 | `build` `check:bundle` `check:release` `check:workers-inline` `check:support-qr` | main.js 6.37MB；worker 2 个共 777KB |
 | 仅告警（不阻断） | CSS 预算 / 产物体积 / `t()` 非字面量 / changelog 历史重复 | 5 项 CSS 预算增长；main.js +11.7% |
 
 棘轮机制（只降不升，改基线要进 diff）：any=0、agent 待补=0、feature-split 四族=0、
-silent-failures=157、i18n=4964、格式契约=95、view-tests=63、hotpath=82、review-warn=120。
-**本轮把序号解析族基线从 38 收紧到 0。**
+silent-failures=0、i18n=4964、格式契约=95、view-tests=63、hotpath=82、review-warn=120。
+**本轮把序号解析族基线从 38、静默失败基线从 157 收紧到 0。**
 
 ## 4. 测试与验证体系
 
@@ -170,8 +170,25 @@ inflate」，模块从 517KB 降到 313KB（含 fflate inflate 代码，净省 2
 回归：`tests/unit/scripts/i18n-dynamic-keys.test.ts` 29 条（含接线断言：分类器必须在
 unresolved/missingKeys 处置 `failed = true`，旧的「动态键调用 N 处」文件级警告已删除）。
 
-### 5.6 P2 · silent-failures 还有 144 处（基线 157）
-已从 157 降 13，其中 171 处有豁免理由。属长期治理项，不必突击。
+### 5.6 ✅ P2 已修（2026-12-05）· silent-failures 144 → 0（基线一并收紧到 0）
+- 逐条分诊 144 处 catch（`tmp/` 临时清单 + 逐处读代码），分三类处理：
+  - **真缺陷 9 处改为可见失败**：`engine/settlement-engine.ts` 角色行为摘要写失败 → `markPostStepFailure`
+    （否则步骤被当成「已结算」）；`services/rules-service.ts` 备份失败**中止覆写** + Notice；
+    质量历史 / 简介索引「留档失败仍继续重建」→ 留档失败即抛错，不再覆盖用户原文件；
+    `ui/volume-intro-modal.ts` 草稿自动保存、`ui/ideation-modal.ts` 收藏、`ui/services/agent-session-store.ts`
+    会话存档、`ui/generate-character-modal.ts` 主角标记失败补用户可见 `Notice`（会话存档只提示一次，
+    避免节流 flush 反复打扰）。
+  - **合法降级 135 处**：逐处插入 `// silent-ok: 理由`（理由来自代码既有语义：派生物可重建、
+    断点/缓存尽力而为、归档失败不覆盖源文件、回调异常不影响主流程、UI 表现层降级、
+    派生摘要不影响结算等）；0 条理由为空。
+  - **死路径 4 处**只标注不修：`engine/preference-memory.ts` 的 `importPreferences`、
+    `engine/foreshadow-manager.ts` 的 `revealForeshadows` / `addForeshadow` / `saveTracker`
+    全仓无调用方（避免「修复落在死路径」）。
+- 回归：`tests/unit/services/quality-history-store.test.ts` / `synopsis-store.test.ts`（留档失败中止覆盖）、
+  `tests/unit/engine/data-consistency-r3d.test.ts`（规则备份失败中止覆写）、
+  `tests/unit/engine/settlement-partial-failure.test.ts`（角色行为摘要接线）、
+  `tests/unit/ui/services/agent-session-store-notice.test.ts`（只提示一次），共 28 条。
+- 机制：`.silent-failures-baseline.json` `total` 157 → **0**，后续任何新增静默失败直接失败。
 
 ### 5.7 已修（本轮顺带发现的「数字/门禁失真」）
 - `check-agent-coverage.mjs` 的 `DESIGNED_INTERACTIVE` 含 **7 条已删除命令的过期 id**
@@ -199,6 +216,14 @@ unresolved/missingKeys 处置 `failed = true`，旧的「动态键调用 N 处�
   `siteWindow` 行距、`siteExempt` 逐处豁免含过期检查、`--check` 对分裂/超基线/过期豁免均 exit 1；
   四族实测 0 处未走通道（文件级 20 / 逐处 13）；回归 19 条（`tests/unit/scripts/feature-split-lib.test.ts`）。
 
+## 6.2 后续 P3 交付（2026-12-05）
+
+- **P3-a 静默失败收敛（已完成）**：见 §5.6 —— 144 处 → 0，基线收紧到 0；
+  真正静默吞掉用户数据的 9 处已改为可见失败（含 2 处「备份失败仍覆盖」的数据丢失风险），
+  135 处合法降级逐处标注理由，死路径只标注不修。
+- **P3-b 大文件拆分（未动）**：`ui/co-writing-view.ts`、`i18n/messages/*`、`engine/deconstruction-scheduler.ts`
+  等仍超千行，属渐进项。
+
 ## 7. 建议的下一步（按优先级）
 
 1. ✅ **P1 已修（2026-12-04）** e2e 缺 `OBSIDIAN_PATH` 时 exit 1 + 把旅程测试接进发版前检查（`scripts/run-e2e.mjs` / `preflight:release`）。
@@ -210,7 +235,9 @@ unresolved/missingKeys 处置 `failed = true`，旧的「动态键调用 N 处�
    形态分类器（模板 / 三元 / 常量映射 / helper 返回 / 形参字面量 / owner 属性 / `hasMessage` 守卫），
    `check:i18n` 从「文件级 warn」升级为「按处分类 + 未分类 exit 1」；90 处动态调用已全部
    静态可校验（88）或显式标注（2），未分类 0（见 §5.5）。
-5. **P3** 大文件拆分与 silent-failures 继续收敛（均属渐进项，不阻碍发版）。
+5. ✅ **P2 已修（2026-12-05）** silent-failures 144 → 0：9 处真缺陷改为可见失败、135 处合法降级
+   逐处 `silent-ok` 标注、4 处死路径只标注不修；基线收紧到 0（见 §5.6）。
+6. **P3** 大文件拆分继续收敛（渐进项，不阻碍发版）。
 
 ## 8. 口径（可复现）
 

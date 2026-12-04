@@ -119,6 +119,7 @@ export async function ensureProtagonistMemoryShards(
     let raw = '';
     try {
         raw = await options.callAI(system, user);
+    // silent-ok: 记忆碎片为辅助产物，生成失败跳过不影响章节流程
     } catch (e) {
         log.warn('[MemoryShards] 记忆碎片生成调用失败（跳过，不影响章节流程）:', e);
         return null;
@@ -134,6 +135,7 @@ export async function ensureProtagonistMemoryShards(
         await app.vault.create(path, formatMemoryShardFile(shards));
         log.info(`[MemoryShards] 已为主角「${name}」生成 ${shards.length} 个记忆碎片: ${path}`);
         return path;
+    // silent-ok: 记忆碎片写盘失败返回 null，不影响章节主流程
     } catch (e) {
         log.warn('[MemoryShards] 记忆碎片写盘失败:', e);
         return null;

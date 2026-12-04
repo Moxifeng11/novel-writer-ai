@@ -215,6 +215,7 @@ export class PolishEditor {
         let entityNames: { chars: string[]; factions: string[]; locs: string[]; items: string[] } | null = null;
         try {
             entityNames = await this.stepRunner.getEntityNames(project);
+        // silent-ok: 实体名称获取失败按无名显示，不阻断编辑
         } catch (e) {
             log.warn('[小说工坊] 获取实体名称失败:', e);
         }

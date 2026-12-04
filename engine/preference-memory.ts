@@ -228,6 +228,7 @@ const log = createLogger('PreferenceMemory');
                 try {
                     await fs.rename(this.dataPath, `${this.dataPath}.corrupt-${Date.now()}.bak`);
                     log.warn('[PreferenceMemory] E3: 原偏好文件已留档，后续保存写入新文件');
+                // silent-ok: 原配置留档失败仍继续保存，新配置由用户主动触发生成
                 } catch (e) {
                     log.warn('[PreferenceMemory] E3: 留档失败，继续写入:', e);
                 }
@@ -285,6 +286,7 @@ const log = createLogger('PreferenceMemory');
                  this.preferences.set(id, pref as UserPreference);
              }
              await this.savePreferences();
+         // silent-ok: 遗留 API，当前无调用方（见审计报告 §5.6）
          } catch (e) {
              log.warn('[PreferenceMemory] E3: 导入失败:', e);
          }

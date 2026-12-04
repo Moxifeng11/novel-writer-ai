@@ -49,6 +49,7 @@ export function savePendingReloadState(state: PendingReloadState): void {
     if (!storage) return;
     try {
         storage.setItem(STORAGE_KEY, JSON.stringify({ state, savedAt: Date.now() }));
+    // silent-ok: 配额/禁用存储时放弃恢复，不阻断用户操作
     } catch {
         // 配额/禁用存储：放弃恢复，不阻断用户操作
     }
@@ -71,6 +72,7 @@ export function consumePendingReloadState(now: number = Date.now()): PendingRelo
     try {
         raw = storage.getItem(STORAGE_KEY);
         storage.removeItem(STORAGE_KEY);
+    // silent-ok: 无恢复状态时返回 null 即真实语义
     } catch {
         return null;
     }

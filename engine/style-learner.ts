@@ -294,6 +294,7 @@ const log = createLogger('StyleLearner');
              try {
                  const raw = await fs.read(this.dataPath);
                  await fs.write(this.dataPath.replace(/\.json$/i, `.corrupt-${Date.now()}.json`), raw);
+             // silent-ok: 连原文件都读不出来，无内容可留档（不覆盖源数据）
              } catch {
                  // 连读都读不出来，无从留档
              }

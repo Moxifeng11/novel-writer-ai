@@ -279,6 +279,7 @@ export class WritingProfileManager {
                 const existing = await this.getFS().read(filePath);
                 await this.getFS().write(`${filePath}.bak-${Date.now()}`, existing);
                 log.warn('[WritingProfileManager] 原配置解析失败，已留档备份:', filePath);
+            // silent-ok: 原配置留档失败仍继续保存，新配置可重新生成
             } catch (e) {
                 log.warn('[WritingProfileManager] 原配置留档失败（继续保存）:', e);
             }

@@ -3131,6 +3131,7 @@ ${directions.map((d, i) => `${i + 1}. ${d}`).join('\n')}
             if (relationshipChanges.length > 0) {
                 try {
                     await appendRelationshipChanges(this.app, this.session.project, this.session.chapterName, relationshipChanges);
+                // silent-ok: 关系队列写入失败时事实已入队，待处理项保留可重试
                 } catch (e) {
                     // 关系队列写入失败不应阻断事实入队；保留待处理项可重试
                     log.warn('[CoWriterEngine] 关系变更队列写入失败（不阻断事实入队）:', e);

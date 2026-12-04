@@ -131,6 +131,7 @@ export class PluginCacheManager {
             if (!(await adapter.exists(pluginDataDir()))) {
                 await adapter.mkdir(pluginDataDir());
             }
+        // silent-ok: 目录已存在属正常分支
         } catch {
             // 目录可能已存在，忽略
         }

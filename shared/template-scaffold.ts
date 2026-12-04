@@ -113,6 +113,7 @@ async function runEnsureTemplateScaffold(app: App): Promise<TemplateScaffoldResu
 
     try {
         await ensureParentDirs(adapter, missing);
+    // silent-ok: 目录创建失败后逐文件创建各自计数 failed，结果可见
     } catch (e) {
         log.error('[TemplateScaffold] 创建模板目录失败:', e);
     }

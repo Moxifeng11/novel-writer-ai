@@ -212,6 +212,7 @@ export function createPanelResizer(options: PanelResizerOptions): PanelResizerHa
         activePointer = null;
         try {
             el.releasePointerCapture(event.pointerId);
+        // silent-ok: capture 已被浏览器释放属预期分支
         } catch {
             // capture 已被浏览器释放，忽略
         }

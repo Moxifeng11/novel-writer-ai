@@ -114,6 +114,7 @@ export async function ensureFanficTemplate(app: App, project: string): Promise<s
   if (!(source instanceof TFile)) {
     try {
       await ensureTemplateScaffold(app);
+    // silent-ok: 读取失败改用内置骨架兜底
     } catch {
       // 忽略：下面用内置骨架兜底
     }

@@ -197,6 +197,7 @@ export class IncrementalResultAggregator {
         for (const callback of this.callbacks) {
             try {
                 callback(partialResult);
+            // silent-ok: 局部结果回调异常不影响已聚合结果
             } catch (e) {
                 log.warn('PartialResult callback error:', e);
             }

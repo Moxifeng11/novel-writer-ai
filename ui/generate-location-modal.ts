@@ -76,6 +76,7 @@ export class GenerateLocationModal extends Modal {
         const callbacks = this.plugin._entityModalCloseCallbacks;
         while (callbacks.length > 0) {
             const cb = callbacks.shift();
+            // silent-ok: 关闭回调异常不影响实体生成结果
             try { cb?.(); } catch (e) { log.warn('[小说工坊] 实体Modal关闭回调异常:', e); }
         }
     }

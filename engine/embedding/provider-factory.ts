@@ -170,6 +170,7 @@ export class EmbeddingProviderFactory {
                     log.warn(`[EmbeddingProviderFactory] 已按策略 ${policy} 降级到 ${fallbackType}`);
                     return fallbackProvider;
                 }
+            // silent-ok: 降级 provider 创建失败时仍尝试主 provider，失败会向上抛出
             } catch (e) {
                 log.warn(`[EmbeddingProviderFactory] 降级 provider ${fallbackType} 创建失败`, e);
             }

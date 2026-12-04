@@ -173,6 +173,7 @@ export class WritingFingerprintView extends ItemView {
         let project: string | null = null;
         try {
             project = this.plugin.getActiveProject();
+        // silent-ok: 项目解析失败按无项目处理，仍可打开全局指纹库
         } catch (e) {
             // 边界：项目解析异常不应阻断指纹库打开，按无项目处理并回落全局层
             log.warn('[WritingFingerprintView] 活动项目解析失败，按无项目处理:', e);
@@ -189,6 +190,7 @@ export class WritingFingerprintView extends ItemView {
             this.extractionProvider = embeddingProvider;
             this.vectorStore = new LocalVectorStore(this.app, project ? 'project' : 'global', embeddingProvider, project || 'default');
             this.extractor = new FingerprintExtractor(aiEngine, embeddingProvider, this.vectorStore);
+        // silent-ok: 提取器初始化失败时对应区块留空，不阻断视图
         } catch (e) {
             log.warn('[WritingFingerprintView] 提取器初始化失败:', e);
         }

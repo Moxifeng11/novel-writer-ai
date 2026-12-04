@@ -673,6 +673,7 @@ ${fmRaw}
         try {
             (this.app?.workspace as unknown as { trigger(name: string, data?: unknown): void } | undefined)
                 ?.trigger('novel-writer:body-adopted', { path: targetPath });
+        // silent-ok: 广播事件失败不影响正文写入
         } catch (e) {
             log.warn('[BodyWriter] failed to broadcast body-adopted event:', e);
         }

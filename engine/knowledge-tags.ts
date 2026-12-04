@@ -351,6 +351,7 @@ export class KnowledgeTagManager {
                     await (this.app.vault.adapter as unknown as {
                         rename(oldPath: string, newPath: string): Promise<void>;
                     }).rename(filePath, `${filePath}.corrupt-${Date.now()}.bak`);
+                // silent-ok: 标签改名失败时继续用默认标签，不写用户文件
                 } catch {
                     // 改名失败不阻塞：仍用默认标签继续
                 }

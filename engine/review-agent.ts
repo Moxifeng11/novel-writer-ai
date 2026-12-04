@@ -188,6 +188,7 @@ export class ReviewAgent {
         const stepDir = pjStepDir(proj, volN, chapN);
         if (!this.getVaultMeta().getAbstractFileByPath(stepDir)) {
             try { await this.getFS().mkdir(stepDir); }
+            // silent-ok: 目录创建失败后写报告会各自报错，异常向上抛出由调用方提示
             catch (e) { log.warn('[小说工坊] 创建步骤目录失败:', stepDir, e); }
         }
 
@@ -403,6 +404,7 @@ ${selectedChapters.map((c, i) => {
         const reportPath = `${volBodyRoot}/${getChapterFileName(volume, CHAPTER_FILE_TYPES.continuityReview)}`;
         if (!this.getVaultMeta().getAbstractFileByPath(volBodyRoot)) {
             try { await this.getFS().mkdir(volBodyRoot); }
+            // silent-ok: 目录创建失败后写报告会各自报错，异常向上抛出由调用方提示
             catch (e) { log.warn('[小说工坊] 创建卷正文目录失败:', volBodyRoot, e); }
         }
         const reportContent = `---

@@ -86,6 +86,7 @@ export class ContextPanel {
             // ✅ P0修复#1：切换后立即刷新上下文面板
             try {
                 plugin.refreshFullWriterContextPanel();
+            // silent-ok: 上下文面板刷新失败下次刷新重试
             } catch (e) {
                 log.warn('[ContextPanel] 刷新上下文面板失败:', e);
             }

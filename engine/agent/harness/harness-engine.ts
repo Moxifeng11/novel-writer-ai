@@ -388,6 +388,7 @@ export class AgentHarnessEngine {
                     text: t('engineMsg.agent.compacted', { count: removed }),
                 });
             }
+        // silent-ok: 会话压缩是优化步骤，本轮跳过不改变对话内容
         } catch (e) {
             logger.warn('会话压缩失败（本轮跳过）:', e);
         }
@@ -468,6 +469,7 @@ export class AgentHarnessEngine {
             if (key === this.lastTimeKey) return;
             this.lastTimeKey = key;
             this.log.append({ type: 'context_message', text: buildTimeContextMessage(now) });
+        // silent-ok: 运行时钟异常时跳过时间估算，不写用户数据
         } catch {
             // 时钟异常不影响对话
         }

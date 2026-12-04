@@ -600,6 +600,7 @@ async function runHarnessTurnInner(options: HarnessLoopOptions): Promise<Harness
                     result.spilledChars += Math.max(0, original.length - replacement.length);
                     resultContent = replacement;
                 }
+            // silent-ok: 大结果落盘失败时原始文本仍在内存并交回调用方，不丢结果
             } catch (e) {
                 logger.warn('大结果落盘失败，保留原文:', e);
             }

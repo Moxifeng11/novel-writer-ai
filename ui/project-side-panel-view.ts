@@ -183,6 +183,7 @@ export class ProjectSidePanelView extends ItemView {
     private saveCollapsed(): void {
         try {
             vaultSave(STORAGE_KEYS.sidePanelCollapsed, JSON.stringify([...this.collapsed]), this.app);
+        // silent-ok: 折叠状态只是体验优化
         } catch {
             // 忽略：折叠状态只是体验优化
         }

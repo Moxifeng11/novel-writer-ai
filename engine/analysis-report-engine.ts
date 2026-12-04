@@ -1448,6 +1448,7 @@ ${chapterText.slice(0, ANALYSIS_BODY_SLICE)}
                     log.warn('[AnalysisReportEngine] 时间线 apply 失败并回滚:', e, `恢复 ${rollback.reverted} 项`);
                     invalidateStoryLedger(project);
                 }
+            // silent-ok: 时间线回滚失败只影响本次分析结果，原始分析文件未被修改
             } catch (rollbackError) {
                 log.error('[AnalysisReportEngine] 时间线 apply 回滚失败:', rollbackError);
             }

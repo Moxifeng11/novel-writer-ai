@@ -349,6 +349,7 @@ export class GenrePreferenceMemory {
             try {
                 await this.saveCallback(this.data);
                 this.dirty = false;
+            // silent-ok: 流派偏好为体验优化，失败回落默认，下次操作重新学习
             } catch (e) {
                 log.warn('[GenrePreferenceMemory] 保存失败:', e);
             }
@@ -367,6 +368,7 @@ export class GenrePreferenceMemory {
             try {
                 await this.saveCallback(this.data);
                 this.dirty = false;
+            // silent-ok: 流派偏好为体验优化，flush 失败保留内存，下次写入重试
             } catch (e) {
                 log.warn('[GenrePreferenceMemory] flush 保存失败:', e);
             }

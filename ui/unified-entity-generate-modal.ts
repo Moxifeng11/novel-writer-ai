@@ -174,6 +174,7 @@ export class UnifiedEntityGenerateModal extends Modal {
             const cb = callbacks.shift();
             try {
                 cb?.();
+            // silent-ok: 关闭回调异常不影响实体生成结果
             } catch (e) {
                 log.warn('[小说工坊] 实体Modal关闭回调异常:', e);
             }

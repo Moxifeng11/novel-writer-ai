@@ -146,6 +146,7 @@ export async function probeOllamaModelCapability(
                 failedAt.set(key, Date.now());
             }
             return capability;
+        // silent-ok: 能力探测失败缓存失败结果，跳过该模型（不影响其他模型）
         } catch (e) {
             failedAt.set(key, Date.now());
             log.debug(`[LocalModelProbe] ${modelId} 能力探测失败: ${String(e)}`);

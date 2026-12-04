@@ -710,6 +710,7 @@ export class EngineRegistry {
             if (this.isDisposable(instance)) {
                 await Promise.resolve(instance.dispose());
             }
+        // silent-ok: dispose 失败不阻止其余引擎清理
         } catch (e) {
             log.warn(`[EngineRegistry] dispose "${name}" 失败:`, e);
             // 不抛错，继续清理
@@ -835,6 +836,7 @@ export class EngineRegistry {
                 if (this.isDisposable(instance)) {
                     await Promise.resolve((instance).dispose());
                 }
+            // silent-ok: disposeProject 失败不阻止其余项目清理
             } catch (e) {
                 log.warn(`[EngineRegistry] disposeProject "${name}" 失败:`, e);
             }

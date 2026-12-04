@@ -389,6 +389,7 @@ async function backupIfExists(adapter: DataAdapter, path: string, app?: App): Pr
         const backupPath = path.replace(/\.md$/, `.备份-${Date.now()}.md`);
         if (app) await writeVaultText(app, backupPath, old);
         else await adapter.write(backupPath, old); // write-entry-allow: 无 App 的兼容分支。
+    // silent-ok: 备份失败不阻断主写入，新内容仍会写入
     } catch {
         // 备份失败不阻断主写入；调用方仍会写新内容
     }
@@ -446,6 +447,7 @@ export async function readPreResearchData(
         }
         const base = createDefaultPreResearch('short', String(raw.name || project)) as ShortPreResearch;
         return { ...base, ...raw, mode: 'short' };
+    // silent-ok: 无预研数据时返回 null 即真实语义
     } catch {
         return null;
     }

@@ -2262,6 +2262,7 @@ export class StyleFingerprintLibrary {
                     await fs.write(globalPath, JSON.stringify(migrated, null, 2));
                     log.info('[StyleFingerprintLibrary] 全局指纹 v1→v2 迁移完成');
                 }
+            // silent-ok: 全局指纹迁移失败时保留原文件，下次启动重试
             } catch (e) {
                 log.warn('[StyleFingerprintLibrary] 全局指纹迁移失败:', e);
             }

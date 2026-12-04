@@ -261,6 +261,7 @@ export class StyleVectorStore {
         try {
             await fs.mkdir(dir);
             await fs.write(filePath, JSON.stringify(data, null, 2));
+        // silent-ok: 风格向量为派生物，写失败可由源数据重建
         } catch (e) {
             log.warn(`[StyleVectorStore] 保存风格向量文件失败: ${filePath}`, e);
         }

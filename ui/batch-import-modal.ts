@@ -202,6 +202,7 @@ export class BatchImportModal extends Modal {
         if (!this.options.onComplete) return;
         try {
             this.options.onComplete(result);
+        // silent-ok: onComplete 回调异常不影响导入结果
         } catch (error) {
             log.error('[BatchImportModal] onComplete callback failed:', error);
         }

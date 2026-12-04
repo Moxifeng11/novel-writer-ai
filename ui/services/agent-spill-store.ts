@@ -76,6 +76,7 @@ export function createVaultSpillSink(app: App, scope: () => string): SpillSink {
                 // write-entry-allow: Agent 溢出缓存，位于 .sessions 点目录。
                 await app.vault.adapter.write(path, content);
                 return path;
+            // silent-ok: 溢出内容写盘失败时交回内存内容，不丢生成结果
             } catch (e) {
                 log.warn('[AgentSpill] 写入失败:', e);
                 return null;
@@ -108,6 +109,7 @@ export async function pruneSpillArchive(app: App, keepDays = SPILL_KEEP_DAYS): P
                     await app.vault.adapter.remove(file);
                     removed++;
                 }
+            // silent-ok: 单个溢出文件失败继续处理其余文件
             } catch {
                 // 单个文件失败继续
             }

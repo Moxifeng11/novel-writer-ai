@@ -3007,6 +3007,7 @@ export class KnowledgeBaseView extends ItemView {
                     this.selectedTaskIds.delete(task.id);
                     successCount++;
                 }
+            // silent-ok: 删除单个书籍失败时其余任务继续，下次重试
             } catch (e) {
                 log.warn(`删除任务 ${task.bookName} 失败:`, e);
             }

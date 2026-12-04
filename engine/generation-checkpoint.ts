@@ -131,6 +131,7 @@ export class GenerationCheckpointStore {
         try {
             const key = makeCheckpointKey(locator.projectId, locator.chapter, locator.sceneNum, locator.promptHash);
             await this.port.remove(key);
+        // silent-ok: 断点清除是尽力而为，残留断点下次加载会覆盖
         } catch (e) {
             log.warn('断点清除失败:', e);
         }

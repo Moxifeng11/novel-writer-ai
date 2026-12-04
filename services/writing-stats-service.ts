@@ -420,6 +420,7 @@ export class WritingStatsService {
             if (typeof adapter.rename !== 'function') return;
             if (!(await adapter.exists(this.deps.ledgerPath))) return;
             await adapter.rename(this.deps.ledgerPath, `${this.deps.ledgerPath}.corrupt-${Date.now()}.bak`);
+        // silent-ok: 归档失败不阻断启动，原文件保留不删除
         } catch {
             // 归档失败不阻断启动；至少不会静默删除原文件
         }

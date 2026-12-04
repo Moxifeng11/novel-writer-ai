@@ -252,6 +252,7 @@ export class StepRenderController {
                 const warn = area.createDiv({ cls: 'novel-writer-fw-context-hint' });
                 warn.setText(`⚠️ ${tm.warnings.slice(0, 2).join('；')}`);
             }
+        // silent-ok: 覆盖度计算为展示指标，失败不影响步骤执行
         } catch (e) {
             log.warn('[StepRenderController] 故事上下文包覆盖度计算失败:', e);
         }

@@ -129,6 +129,7 @@ export async function deleteAgentAttachment(app: App, path: string): Promise<voi
     if (!path.startsWith(`${ATTACHMENT_ROOT}/`)) return;
     try {
         if (await app.vault.adapter.exists(path)) await app.vault.adapter.remove(path);
+    // silent-ok: 删除失败不阻塞 UI，文件随 .sessions 清理回收
     } catch {
         // 删除失败不阻塞 UI；文件会随 .sessions 清理策略回收
     }

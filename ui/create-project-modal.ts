@@ -267,6 +267,7 @@ ${preferredGenre
                         sourceWorldInput.disabled = true;
                     }
                 }
+            // silent-ok: 同人设定读取失败按默认设置继续
             } catch (e) {
                 log.warn('Failed to load fanfic settings:', e);
             }
@@ -333,6 +334,7 @@ ${preferredGenre
 
                 settingsList.createDiv({ cls: 'nw-fanfic-selector-items' });
                 renderFilteredItems('');
+            // silent-ok: 设定库加载失败按内置骨架兜底
             } catch (e) {
                 log.warn('Failed to load fanfic settings lib:', e);
             }

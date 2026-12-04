@@ -235,6 +235,7 @@ export class FullWriterView extends ItemView {
             await this.chapterStateManager.restoreChapterState(this.chapDir);
             this.chapterStateManager.currentStepIndex = this._calcResumeStepIndex();
             if (this.tabContent) await this.renderInContainer(this.tabContent);
+        // silent-ok: 状态刷新失败下次刷新重试，不写章节内容
         } catch (e) {
             log.warn('[FullWriter] 刷新章节状态失败:', e);
         }
@@ -549,6 +550,7 @@ export class FullWriterView extends ItemView {
                     infoSpan.setText(
                         `📐 ${bodyVariant} | 📜 ${cfg.version}${cfg.path ? '' : t('fullwriter.builtinSuffix')} | 🗣 ${voiceMode}`,
                     );
+                // silent-ok: 解析失败保留 auto 文案
                 } catch {
                     // 解析失败时保留 auto 文案
                 }

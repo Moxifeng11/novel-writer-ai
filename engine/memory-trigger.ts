@@ -401,6 +401,7 @@ revealed_chapter: ${chapterNumber}`,
     );
     await fs.write(path, replaced);
     notifier.showNotice(`📝 记忆碎片 ${memoryId} 已标记为在第 ${chapterNumber} 章揭示`);
+  // silent-ok: 记忆标记失败时下次触发会重新标记
   } catch (e) {
     log.warn(`[MemoryTrigger] 标记记忆 ${memoryId} 失败:`, e);
   }

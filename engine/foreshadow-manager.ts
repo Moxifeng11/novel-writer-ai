@@ -323,6 +323,7 @@ ${charStateMissing > 0 ? `- ⚠️ ${charStateMissing}个人物未填写当前�
                 this.notifier.showNotice(`✅ 已揭示 ${foreshadowNames.length} 个伏笔`, NOTICE_SUCCESS);
                 await this.refreshInfoDebt();
             }
+        // silent-ok: 遗留 API，当前无调用方（见审计报告 §5.6）
         } catch (e) {
             log.warn('Failed to reveal foreshadows:', e);
         }
@@ -362,6 +363,7 @@ ${newRow}
                 }
             });
             await this.refreshInfoDebt();
+        // silent-ok: 遗留 API，当前无调用方（见审计报告 §5.6）
         } catch (e) {
             log.warn('Failed to add foreshadow:', e);
         }
@@ -882,6 +884,7 @@ ${newRow}
             // v4.39：整份覆盖写也进锁，避免与 updateTracker 的读改写交错。
             await withWriteLock(fp, () => this.getFS().write(fp, content));
             this.tracker = data;
+        // silent-ok: 遗留 API，当前无调用方（见审计报告 §5.6）
         } catch (e) {
             log.warn('[ForeshadowManager] 保存伏笔追踪失败', e);
         }

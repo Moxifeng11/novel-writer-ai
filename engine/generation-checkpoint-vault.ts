@@ -51,6 +51,7 @@ export class VaultCheckpointStorage implements CheckpointStoragePort {
     async read(key: string): Promise<string | null> {
         try {
             return await this.fs.read(this.keyToPath(key));
+        // silent-ok: 断点文件不存在/损坏按无断点处理，不崩溃
         } catch {
             return null; // 文件不存在/损坏时返回 null，不崩溃
         }
@@ -63,6 +64,7 @@ export class VaultCheckpointStorage implements CheckpointStoragePort {
     async remove(key: string): Promise<void> {
         try {
             await this.fs.delete(this.keyToPath(key));
+        // silent-ok: 断点清除是尽力而为，残留断点下次加载会覆盖
         } catch {
             // 删除失败静默（断点清除是尽力而为）
         }

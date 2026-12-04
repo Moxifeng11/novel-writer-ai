@@ -81,6 +81,7 @@ export class StorySettingsModal extends Modal {
             if (settings && this.editor) {
                 this.editor.setSettings(settings);
             }
+        // silent-ok: 读取失败按默认故事结构继续
         } catch (e) {
             log.warn('[StorySettingsModal] 读取项目故事结构失败:', e);
         }

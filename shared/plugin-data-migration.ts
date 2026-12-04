@@ -93,6 +93,7 @@ export async function migrateLegacyPluginData(
                     renamed,
                     at: new Date().toISOString(),
                 }));
+            // silent-ok: 标记写失败不阻断迁移，下次启动重试（幂等，目标已存在不覆盖）
             } catch {
                 // 标记写失败不阻断迁移；下次启动会重试（幂等，目标已存在不覆盖）
             }
@@ -104,6 +105,7 @@ export async function migrateLegacyPluginData(
                     await adapter.rename(legacyData, currentData);
                     await writeMarker(true);
                     return { migrated: 1, renamed: true };
+                // silent-ok: 跨盘不支持目录 rename 时回退逐文件复制，属预期降级
                 } catch {
                     // 跨盘/移动端不支持目录 rename → 回退逐文件复制
                 }
@@ -112,6 +114,7 @@ export async function migrateLegacyPluginData(
         const copied = await copyDirectory(adapter, legacyData, currentData);
         await writeMarker(false);
         return { migrated: copied, renamed: false };
+    // silent-ok: 迁移失败不阻断启动，旧目录仍在，下次 onload 重试
     } catch {
         // 迁移失败不能阻断启动：旧目录仍在，下次 onload 会重试
         return { migrated: 0, renamed: false };
