@@ -232,6 +232,12 @@
 - **项目改名后 Agent 会话里的附件/spill 路径不再被二次改坏**：`shared/session-path-rewrite.ts#swapSessionProjectPaths` 旧实现按顺序逐条 `split(from).join(to)` 做字面量目录替换。项目 `书A` 改名为同前缀的 `书A2` 时，第一条规则把附件目录改成 `.../长篇小说-书A2-<hash>`，第二条「旧版无哈希目录」规则的旧值恰好是这个新目录的前缀，再次命中 → 变成不存在的 `.../长篇小说-书A22-<hash>`。目录随后已被搬迁，恢复会话后历史消息里的附件定位符全部指向空目录（spill 目录同理）。现改为单遍最长优先替换，每条命中只替换一次，不会级联。
 - **项目名称里的 `$` 不再被当成替换模式展开**：同一函数的项目路径替换串、以及 `services/project-rename-service.ts` 同步世界观/写作配置时的替换串，都直接把新名称拼进 `String.replace` 的第二参数——名称含 `$&` / `$1` 时会被 JS 展开成匹配片段（`项目名称: 新项目名称: 旧名`）。UI 改名弹窗的 `validateProjectName` 拦 `$`，但 Agent `rename_project` 工具与 `wizard-checker` 只走 `isSafeProjectFolderName`，`$` 可以进来。三处全部改成函数替换。
 - **回归测试**：新增 `tests/unit/shared/session-path-rewrite.test.ts` 8 条（完整段替换/同前缀不误伤/`$1`/`$&`/级联/旧版附件/spill/snapshot 与 JSONL 行），`project-scoped-state-service.test.ts` +1 条（书A → 书A2 的 `migrate` 全路径），`project-rename-service.test.ts` +1 条（名称含 `$&` 的元数据同步）；旧实现 6 failed / 14 passed。
+### 第168轮：对抗性审查修复续（2026-12-05）
+
+- **跨卷状态快照漏采 CRLF/BOM 人物卡、把模板占位行当成伏笔**：`engine/cross-volume-integration.ts` 是跨卷快照的第二套实现（另一套 `engine/cross-volume-snapshot-service.ts` 已在第六轮收口），卷首章注入正文提示词、协同写作、大纲蓝图质量控制都走它。旧实现私有的 `parseYamlFrontmatter` 只匹配 LF 开头的 `---`，Windows 用户手写/同步来的 CRLF 或带 BOM 的人物卡、势力卡整张解析为空；但它无论解析成功与否都会 push 一条记录，于是快照人物表全是 `|  |  |  |  |` 空行。伏笔扫描则按裸下标 `cols[1..4]` 取值，标准伏笔库模板的占位行 `| | | | | | | | 待回收 |`（首列为空）不被跳过，被当成一条空名伏笔写进快照与提示词。
+- **解析统一走共享真源**：人物卡/势力卡改用 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM/CRLF），解析不到任何字段的说明文件不再产出全空行，姓名/名称缺失时回退文件名；伏笔改走 `shared/foreshadow-table.ts#parseForeshadowRows`（按表头映射列、按 `##` 未回收/已回收/已废弃分节判定状态），只保留 `unrevealed` 行，空名占位行由解析器丢弃。删除已无调用方的私有 `parseYamlFrontmatter`。
+- **回归测试**：新增 `tests/unit/engine/cross-volume-integrator.test.ts` 6 条（8 列模板 + 占位行、旧无分节平表、CRLF 人物卡、BOM+CRLF 势力卡、无 frontmatter 说明文件、`generateSnapshot` 端到端快照内容与落盘一致）；旧实现 6 failed / 0 passed。
+
 ### 验证
 
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。

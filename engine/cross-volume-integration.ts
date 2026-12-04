@@ -1,6 +1,8 @@
 import { App, TFile } from 'obsidian';
 import { splitTableCells } from '@/shared/chapter-table';
 import { listEntityFiles } from '@/shared/entity-reader';
+import { parseFrontmatter } from '@/shared/frontmatter';
+import { parseForeshadowRows } from '@/shared/foreshadow-table';
 import { RE_VOLUME_HEADER, RE_CHAPTER_RANGE } from '@/shared/format-constants';
 import { readMergedVolumeOutline } from '@/utils/helpers';
 import { pjForeshadowDB, pjTimelineBoard, pjControlDir } from '@/shared/paths';
@@ -234,10 +236,12 @@ export class CrossVolumeIntegrator {
         for (const file of files) {
             try {
                 const content = await this.getFS().read(file.path);
-                const fm = this.parseYamlFrontmatter(content);
+                const fm = parseFrontmatter(content);
+                // 说明文件/损坏卡片（解析不到任何 frontmatter）不产出全空人物行
+                if (Object.keys(fm).length === 0) continue;
 
                 result.push({
-                    姓名: fm['姓名'] || '',
+                    姓名: fm['姓名'] || file.basename,
                     当前状态: fm['当前状态'] || '',
                     当前情绪: fm['当前情绪'] || '',
                     性格标签: fm['性格标签'] || '',
@@ -262,10 +266,12 @@ export class CrossVolumeIntegrator {
         for (const file of files) {
             try {
                 const content = await this.getFS().read(file.path);
-                const fm = this.parseYamlFrontmatter(content);
+                const fm = parseFrontmatter(content);
+                // 说明文件/损坏卡片不产出全空势力行
+                if (Object.keys(fm).length === 0) continue;
 
                 result.push({
-                    名称: fm['名称'] || '',
+                    名称: fm['名称'] || file.basename,
                     地位或排名: fm['地位/排名'] || fm['地位'] || '',
                 });
             } catch (e) {
@@ -289,37 +295,17 @@ export class CrossVolumeIntegrator {
 
         try {
             const content = await this.getFS().read(fp);
-            const lines = content.split('\n');
 
-            let inUnrevealedSection = false;
-
-            for (const line of lines) {
-                // 检测段落切换
-                if (line.trim().startsWith('## ') && line.includes('未回收')) {
-                    inUnrevealedSection = true;
-                    continue;
-                }
-                if (line.trim().startsWith('## ') && (line.includes('已回收') || line.includes('废弃'))) {
-                    inUnrevealedSection = false;
-                    continue;
-                }
-
-                if (!inUnrevealedSection) continue;
-
-                // 匹配表格行：| ... | ... | ... |
-                if (!line.match(/^\|.*\|/)) continue;
-
-                const cols = splitTableCells(line);
-                if (cols.length === 0) continue;
-
-                // 跳过表头和分隔行
-                if (cols[0] === '#' || cols[0].includes('---') || cols[0] === '伏笔') continue;
-
+            // 伏笔表格走 shared/foreshadow-table 唯一真源：按表头映射列、
+            // 空名占位行（模板 `| | | | | | | | 待回收 |`）丢弃、按分节/状态判未回收。
+            // 旧实现按裸下标取 cols[1..4]，占位行会变成一条空名伏笔写进快照与提示词。
+            for (const row of parseForeshadowRows(content)) {
+                if (row.state !== 'unrevealed') continue;
                 result.push({
-                    name: cols[1] || '',
-                    importance: cols[2] || '',
-                    buryChapter: cols[3] || '',
-                    plannedReveal: cols[4] || '',
+                    name: row.name,
+                    importance: row.importance,
+                    buryChapter: row.buryChapter,
+                    plannedReveal: row.plannedReveal,
                 });
             }
         } catch (e) {
@@ -389,32 +375,6 @@ export class CrossVolumeIntegrator {
     // ============================================================
     // 私有工具方法
     // ============================================================
-
-    /**
-     * 从 Markdown 内容中解析 YAML frontmatter
-     */
-    private parseYamlFrontmatter(content: string): Record<string, string> {
-        const match = content.match(/^---\n([\s\S]*?)\n---/);
-        if (!match) return {};
-
-        const result: Record<string, string> = {};
-        const lines = match[1].split('\n');
-
-        for (const line of lines) {
-            const kv = line.match(/^([^:]+):\s*(.*)$/);
-            if (kv) {
-                const key = kv[1].trim();
-                let value = kv[2].trim();
-                // 去除引号
-                if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-                    value = value.slice(1, -1);
-                }
-                result[key] = value;
-            }
-        }
-
-        return result;
-    }
 
     /**
      * 将数据渲染为快照 Markdown 字符串

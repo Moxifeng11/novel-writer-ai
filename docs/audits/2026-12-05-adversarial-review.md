@@ -1,6 +1,6 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮）
 
-> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
+> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11` / `AR12`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
 
 ## 审查方法
@@ -20,6 +20,7 @@
 | 大纲表格 × 提示词变量 | 专题表是否按表头取列、章节单元格是否走唯一真源、变量是否真有提示词消费方 | 第九轮（AR9）发现缺陷 13：分卷大纲「伏笔布局规划」空单元格错列 + 「第N章」写法解析失败，「本章计划伏笔操作」几乎永不进入提示词 |
 | 输出契约 × 摘要提取 | 提示词要求的字段形态与实际输出/解析形态是否一致、「只有标题的非空串」是否被当成有效内容 | 第十轮（AR10）发现缺陷 14：卷摘要提取只认 Markdown 标题小节，而 AI 按契约输出 `- **字段**：` 行，前情提要/前序卷摘要恒为空壳 |
 | 改名迁移 × 路径重写 | 同一批次内「旧值」是否是新值的前缀（级联替换）、替换串里的 `$` 是否被展开成匹配片段、迁移后旧路径引用是否仍可解析 | 第十一轮（AR11）发现缺陷 15、16：改名时附件目录被二次替换成 `书A22-<hash>`；名称含 `$&` 时头像/元数据替换串被 JS 展开 |
+| 多实现 × 全路径消费 | 同一能力是否还有第二套实现未被收口、其解析是否已跟随共享真源、空占位行/异常格式会不会变成业务数据 | 第十二轮（AR12）发现缺陷 17：跨卷快照的第二实现漏采 CRLF/BOM 人物卡、把伏笔库模板占位行当成空名伏笔 |
 
 ## 已确认并修复的缺陷
 
@@ -161,6 +162,14 @@
 - **修复**：项目路径替换改函数 `(_m, boundary) => boundary + newProject`；世界观/写作配置两处 `replace` 也改 `() => line`（与已有的 `syncProjectMeta` 注释口径一致）。
 - **回归测试**：`tests/unit/shared/session-path-rewrite.test.ts` 的 `$1` / `$&` 两条 + `tests/unit/services/project-rename-service.test.ts` 新增 1 条；旧实现 4 failed。
 
+### 17（P1）跨卷快照第二实现漏采 CRLF/BOM 人物卡、把模板占位行当成伏笔
+
+- **位置**：`engine/cross-volume-integration.ts#CrossVolumeIntegrator` —— `scanCharacters`（:230-253）/`scanFactions`（:258-277）依赖私有 `parseYamlFrontmatter`（:396-417）；`scanForeshadows`（:283-330）。
+- **复现**：该文件是跨卷快照的另一套实现（第六轮修的是 `engine/cross-volume-snapshot-service.ts`，两套能力并存）。①人物卡/势力卡用 `/^---\n([\s\S]*?)\n---/` 只认 LF 开头，Windows 下由 Obsidian/编辑器写成 CRLF 或带 BOM 的人物卡整张解析为空；但代码不判空，仍 push 一条全空记录，快照人物表出现 `|  |  |  |  |`。②伏笔扫描逐行 `splitTableCells` 后按裸下标 `cols[1..4]` 取名称/重要程度/埋设章/计划回收，只跳过首列为 `#`、含 `---`、等于 `伏笔` 的行；标准模板占位行 `| | | | | | | | 待回收 |` 首列为空 → 被当成一条空名伏笔。旧版无 `##` 分节平表也因固定下标取不到正确列。
+- **完整使用路径**：①`ui/full-writer/context-loader-controller.ts:263-267` 在卷首章调用 `new CrossVolumeIntegrator(...).generateSnapshot(project, volName, `${project}/04-项目总控`)`，快照内容作为 `vars['crossVolumeSnapshot']` 前置拼进正文生成提示词（`ui/full-writer/template-vars-builder.ts:669-670`）；②`engine/co-writer-engine.ts:692-693` `getSnapshotContext()` 把快照拼进协同写作提示词；③`engine/ai-outline-generator.ts:296-298` `getSnapshotData()` 把结构化人物/伏笔喂给大纲蓝图质量控制。
+- **影响**：卷首章正文与协同写作拿到的是「人物全空 + 一条空名伏笔」的快照，上一卷人物状态/势力变化完全丢失，跨卷续写容易人物设定漂移；大纲蓝图质量控制也拿不到上一卷真实人物/伏笔。用户端表现为跨卷快照文件里人物表整列空白、多出一条 `|  |  |  |  |`，且无任何报错。
+- **修复**：人物卡/势力卡改走 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM/CRLF），解析不到任何字段的说明文件直接跳过，`姓名`/`名称` 缺失时回退文件名；伏笔改走 `shared/foreshadow-table.ts#parseForeshadowRows`（按表头映射列、按 `##` 分节判定状态），只保留 `state === 'unrevealed'` 的行，空名占位行由解析器丢弃；删除已无调用方的私有 `parseYamlFrontmatter`。
+- **回归测试**：新增 `tests/unit/engine/cross-volume-integrator.test.ts` 6 条（8 列模板 + 占位行 / 旧无分节平表 / CRLF 人物卡 / BOM+CRLF 势力卡 / 无 frontmatter 说明文件 / `generateSnapshot` 端到端内容与落盘一致）；旧实现 6 failed / 0 passed。
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
 - **Agent 文件工具链**（`engine/agent/harness/host-tools.ts` + `ui/services/agent-port.ts`）：路径清洗、正文强制 BodyWriter、写入锁内重查存在性、删除/移动仅限当前项目等加固仍在位，未发现绕过。
@@ -179,11 +188,11 @@
 - **第五轮（AR5）复核**：章节状态的写入口（`engine/settlement-engine.ts:534/:1757`、`engine/settlement-service.ts:321`、`engine/mode-unit-settlement.ts:64`）当前全部写 `settled`；`已结算` / `已完成` / `done` 没有插件写入方，触发面是旧版真值 `已完稿` 与用户手改 frontmatter——`STATUS_ALIASES` 已声明接受这些算已结算，所以内部不自洽仍属真实缺陷（旧项目 `已完稿` 可稳定复现降级）。
 - **第六轮（AR6）复核**：其它伏笔库读者——`engine/analysis-report-engine.ts#parseForeshadowTable`（AR3 已修，表头映射 + 状态默认最后一列）、`engine/context-manager.ts#parseForeshadowContent`（`parts[7]` 取状态，符合 8 列表）、`engine/ledger/ledger-parse.ts`（权威解析器，按表头名映射）——口径一致；`context-manager.ts:738-748` 的管道串只是喂给提示词的序列化文本、不回读，不属同类缺陷。全仓 `generateCrossVolumeSnapshot` 消费方（`ui/cross-volume-state-modal.ts`、`ui/services/agent-port.ts`、`engine/agent/harness/host-tools.ts`）已逐一核对。
 - **第七轮（AR7）复核**：重建章节功能的其它解析点——`parseChapRows` 已改为表头定位；`ui/rebuild-chapters-modal.ts` 的 `backupLedgersBeforeRebuild` 只负责备份、不依赖列下标；全仓其余裸 `split('|')` 表格解析（关系变更队列/承诺账本备注列等）当前只会截断备注，不构成列错位，留待后续统一表格读写器时一并收口。
-- **第八轮（AR8）复核**：全仓非测试源码裸 `split('|')` 共 29 文件 / 43 处逐一核对——`engine/ledger/ledger-model.ts:308`、`shared/chapter-table.ts`、`shared/behavior-log.ts:52`、`shared/ledger-card-model.ts:70`、`shared/unit-card-model.ts:179`、`shared/fanfic-rules.ts:288`、`shared/template-validator.ts:620`、`engine/promise-ledger.ts:82`、`shared/info-plan-fields.ts:98` 等均显式去外层空列或偏移正确；本轮只修有真实业务消费方的缺陷 11、12。仍有待逐一案验证的同类候选（固定下标读列）：`engine/character-arc.ts:47`、`engine/context-manager.ts:1925`、`engine/context-compressor.ts:112/171/193`、`ui/full-writer/template-vars-builder.ts:602` 已确认为缺陷 13（第九轮修复）；其余 `engine/character-arc.ts:47`、`engine/context-manager.ts:1925`、`engine/context-compressor.ts:112/171/193` 仍待逐一验证。
+- **第八轮（AR8）复核**：全仓非测试源码裸 `split('|')` 共 29 文件 / 43 处逐一核对——`engine/ledger/ledger-model.ts:308`、`shared/chapter-table.ts`、`shared/behavior-log.ts:52`、`shared/ledger-card-model.ts:70`、`shared/unit-card-model.ts:179`、`shared/fanfic-rules.ts:288`、`shared/template-validator.ts:620`、`engine/promise-ledger.ts:82`、`shared/info-plan-fields.ts:98` 等均显式去外层空列或偏移正确；本轮只修有真实业务消费方的缺陷 11、12。第十二轮（AR12）补充复核：跨卷快照存在两套实现——`engine/cross-volume-snapshot-service.ts`（第六轮已改走 ledger 解析，UI 跨卷状态弹窗与 Agent 工具 `generate_cross_volume_snapshot` 走它）与 `engine/cross-volume-integration.ts`（卷首章注入/协同写作/大纲蓝图走它），后者本轮收口；同文件 `isNewVolumeFirstChapter` 的卷头与章节范围正则和 `engine/ai-outline-generator.ts` 生成格式一致，判定非缺陷；其它跨卷读者 `engine/context-manager.ts#gatherForeshadows` 走 `loadStoryLedger` 真源、`engine/long-term-memory.ts` 走卷摘要（第十轮已修提取器），未见第三套人物卡/伏笔解析。仍有待逐一案验证的同类候选（固定下标读列）：`engine/character-arc.ts:47`、`engine/context-manager.ts:1925`、`engine/context-compressor.ts:112/171/193`、`ui/full-writer/template-vars-builder.ts:602` 已确认为缺陷 13（第九轮修复）；其余 `engine/character-arc.ts:47`、`engine/context-manager.ts:1925`、`engine/context-compressor.ts:112/171/193` 仍待逐一验证。
 
 ## 验证
 
-- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）；第七轮（AR7）`rebuild-chapters-lock.test.ts` 15 条通过（旧实现 10 failed / 5 passed）；第八轮（AR8）`foreshadow-table.test.ts` 8 条 + `constraint-block.test.ts` / `post-generation-check.test.ts` 3 条共 11 条通过（旧实现 2 failed / 16 passed）；第九轮（AR9）`foreshadow-plan-table.test.ts` 7 条 + `pure-helpers-coverage.test.ts` 端到端 1 条共 8 条通过（旧实现 1 failed / 118 passed）；第十轮（AR10）`volume-outline-summarizer.test.ts` +3 / `long-term-memory.test.ts` +1 / `ai-outline-generator.test.ts` +1 共 5 条通过（旧实现 5 failed / 32 passed）。第十一轮（AR11）`session-path-rewrite.test.ts` 8 条 + `project-scoped-state-service.test.ts` +1 条 + `project-rename-service.test.ts` +1 条共 10 条通过（旧实现 6 failed / 14 passed）。
+- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）；第七轮（AR7）`rebuild-chapters-lock.test.ts` 15 条通过（旧实现 10 failed / 5 passed）；第八轮（AR8）`foreshadow-table.test.ts` 8 条 + `constraint-block.test.ts` / `post-generation-check.test.ts` 3 条共 11 条通过（旧实现 2 failed / 16 passed）；第九轮（AR9）`foreshadow-plan-table.test.ts` 7 条 + `pure-helpers-coverage.test.ts` 端到端 1 条共 8 条通过（旧实现 1 failed / 118 passed）；第十轮（AR10）`volume-outline-summarizer.test.ts` +3 / `long-term-memory.test.ts` +1 / `ai-outline-generator.test.ts` +1 共 5 条通过（旧实现 5 failed / 32 passed）。第十一轮（AR11）`session-path-rewrite.test.ts` 8 条 + `project-scoped-state-service.test.ts` +1 条 + `project-rename-service.test.ts` +1 条共 10 条通过（旧实现 6 failed / 14 passed）；第十二轮（AR12）`cross-volume-integrator.test.ts` 6 条通过（旧实现 6 failed / 0 passed）。
 - `npx tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1155 个测试文件 / 11807 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1156 个测试文件 / 11813 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
 
