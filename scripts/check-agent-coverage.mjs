@@ -64,6 +64,8 @@ const COVERED_BY_TOOL = new Map([
     // 项目级管理
     ['RENAME_PROJECT', 'rename_project'],
     ['IMPORT_EXAMPLE', 'import_example_project'],
+    ['PRUNE_SESSIONS', 'prune_sessions'],
+    ['BACKUP_META', 'backup_meta_files'],
     // 内部命令：由其它工具间接触发，不单独开入口
     ['POPULATE_SETTING_LIB_INTERNAL', 'generate_entities'],
     ['POPULATE_SETTING_LIB', 'generate_entities'],
@@ -84,6 +86,12 @@ const DESIGNED_INTERACTIVE = new Set([
     // 首次建项调研（填表单 → 出建议 → 用户确认后建项目）：P3 人机协作，
     // 且 create_*_project 工具已能直接建项目，调研属可选增强
     'SHORT_RESEARCH', 'SCRIPT_RESEARCH',
+    // 外部依赖型分析（番茄榜单需联网抓取、标签分析需平台数据）：P3 保留交互
+    'TOMATO_RANK', 'TAGS_ANALYSIS',
+    // 批量拆解 = 打开知识库视图（真正的拆解由知识库页发起）
+    'BATCH_DECONSTRUCT',
+    // 文笔风格蒸馏会覆盖 文笔风格.md，且需要人工挑选样文：P3 保留交互
+    'STYLE_DISTILLER',
     // 依赖「当前活动文件/编辑器选区」，无头无意义
     'APPLY_DISTILL_BACKFLOW', 'EXPAND_TEXT', 'OUTLINE_EXPAND', 'REWRITE_SUGGESTION',
     'TTS_READ_CHAPTER', 'TTS_READ_SELECTION', 'TTS_STOP',

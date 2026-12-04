@@ -33,6 +33,7 @@ import {
 import { generateModeDoc as generateModeDocService } from '@/engine/mode-doc-service';
 import { ProjectRenameService } from '@/services/project-rename-service';
 import { importExampleProject } from '@/core/example-project-service';
+import { backupMetaFiles } from '@/engine/meta-backup-service';
 import {
     normalizeContentFocus,
     normalizeContinuationMode,
@@ -857,6 +858,26 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             const target = resolveProjectArg(project);
             if (!target) return { ok: false, error: 'project-not-found' };
             return generateWorldviewFile({ app, aiEngine: plugin.aiEngine }, target, options ?? {});
+        },
+        // 元文件备份（只读原文件，写备份副本）：复用 engine/meta-backup-service
+        backupMetaFiles: async () => {
+            return backupMetaFiles({ app });
+        },
+        // 清理旧会话（admin 级删除）：复用 plugin.pruneSessionsWithResult（不弹 Notice）
+        pruneSessions: async () => {
+            try {
+                const results = await plugin.pruneSessionsWithResult(true);
+                const byTarget = results
+                    .filter(result => result.removed.length > 0)
+                    .map(result => ({ label: result.label, removed: result.removed.length }));
+                return {
+                    ok: true,
+                    total: byTarget.reduce((sum, item) => sum + item.removed, 0),
+                    byTarget,
+                };
+            } catch (error) {
+                return { ok: false, error: error instanceof Error ? error.message : String(error) };
+            }
         },
         // 导入示例项目（幂等：已存在只补缺失文件）：复用 core/example-project-service。
         importExampleProject: async () => {

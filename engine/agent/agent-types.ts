@@ -645,6 +645,30 @@ export interface GuideAgentPort {
      * @returns 结果
      */
     importExampleProject?(): Promise<{ ok: boolean; project?: string; created?: boolean; repaired?: number; error?: string }>;
+    /**
+     * 清理超出保留上限的旧 AI 分析会话与 Agent 会话（最近各 30 个不动）。
+     *
+     * @returns 各目标删除数量
+     */
+    pruneSessions?(): Promise<{
+        ok: boolean;
+        total?: number;
+        byTarget?: Array<{ label: string; removed: number }>;
+        error?: string;
+    }>;
+    /**
+     * 备份 `元文件/` 到带时间戳的目录（不改原文件）。
+     *
+     * @returns 备份目录名与复制统计
+     */
+    backupMetaFiles?(): Promise<{
+        ok: boolean;
+        backupName?: string;
+        copied?: number;
+        failed?: number;
+        failures?: string[];
+        error?: string;
+    }>;
     // ─── 长流程执行登记表（v4.21）───
     /** 最近的命令执行记录（新→旧），供 Agent 汇报「刚才那次跑得怎么样」 */
     getExecutionLedger?(limit?: number): AgentCommandRunRecord[];

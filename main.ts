@@ -1685,6 +1685,20 @@ export default class NovelWriterPlugin extends Plugin {
     }
 
     /**
+     * 执行一次会话保留修剪并返回结构化结果（Agent 工具用，不弹 Notice）。
+     *
+     * 与 `runSessionPrune` 共用同一个 `_pruneSessionsOnce`，
+     * 区别只在于「结果给调用方」而不是「弹提示」。
+     *
+     * @param manual - 手动触发（忽略「启动时清理」开关）
+     * @returns 各目标的修剪结果
+     */
+    async pruneSessionsWithResult(manual = true): Promise<Array<{ label: string; removed: string[] }>> {
+        const results = await this._pruneSessionsOnce(manual);
+        return results.map(result => ({ label: result.label, removed: result.removed }));
+    }
+
+    /**
      * 从引擎注册表获取实例并赋值给 Plugin 的私有字段
      * （私有字段无法从 EngineRegistry 直接赋值，需在 Plugin 内部完成）
      */

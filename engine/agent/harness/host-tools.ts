@@ -1898,6 +1898,67 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
         },
     });
 
+    // 清理旧会话（admin 级删除）
+    tools.push({
+        name: 'prune_sessions',
+        kind: 'admin',
+        description: '清理超出保留上限的旧 AI 分析会话与 Agent 会话（最近各 30 个不动）。'
+            + '**删除操作不可恢复**，执行前应向用户确认。返回各目标删除数量。',
+        parameters: {},
+        required: [],
+        sideEffect: 'dangerous',
+        timeoutMs: 60_000,
+        execute: async () => {
+            if (!port.pruneSessions) return { ok: false, content: '当前环境不支持会话清理' };
+            const result = await port.pruneSessions();
+            if (!result.ok) return { ok: false, content: `清理失败：${result.error || '未知原因'}` };
+            if ((result.total ?? 0) === 0) {
+                return { ok: true, content: '没有需要清理的旧会话（最近各 30 个以内不动）。', data: { ...result } };
+            }
+            const detail = (result.byTarget ?? [])
+                .map(item => `${item.label} ${item.removed} 个`)
+                .join('、');
+            return {
+                ok: true,
+                content: `会话清理完成：共删除 ${result.total} 个（${detail}）。`,
+                data: { ...result },
+            };
+        },
+    });
+
+    // 元文件备份（写副本，不动原文件）
+    tools.push({
+        name: 'backup_meta_files',
+        kind: 'write-setting',
+        description: '把 `元文件/` 整目录备份到带时间戳的新目录（如 元文件_备份_20261204_0915）。'
+            + '**不改原文件**，只复制；适合在批量维护/迁移前留一份。',
+        parameters: {},
+        required: [],
+        sideEffect: 'write',
+        timeoutMs: 120_000,
+        execute: async () => {
+            if (!port.backupMetaFiles) return { ok: false, content: '当前环境不支持元文件备份' };
+            const result = await port.backupMetaFiles();
+            if (!result.ok) {
+                if (result.error === 'meta-empty') {
+                    return { ok: false, content: '`元文件/` 目录为空或不存在，没有可备份的内容' };
+                }
+                const failText = (result.failures ?? []).length > 0
+                    ? `\n失败文件（前 ${result.failures!.length} 个）：\n${result.failures!.map(f => `- ${f}`).join('\n')}`
+                    : '';
+                return {
+                    ok: false,
+                    content: `备份不完整：${result.copied ?? 0} 个成功，${result.failed ?? 0} 个失败。${failText}`,
+                };
+            }
+            return {
+                ok: true,
+                content: `备份完成：${result.backupName}（${result.copied} 个文件）。`,
+                data: { ...result },
+            };
+        },
+    });
+
     // P2 新增工具（文件 patch / 章节 / 设定 / 统一打开视图）
     tools.push(...createP2Tools({ port }));
     return tools;
