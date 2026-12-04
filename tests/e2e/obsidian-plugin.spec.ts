@@ -406,9 +406,13 @@ test.describe('Novel Writer AI · 真实 Electron 链路', () => {
             return root.querySelectorAll('.nw-settings-tab-content section').length;
         });
 
-        await expect.poll(async () => countSections(), { timeout: 15_000 }).toBe(1);
+        // 2026-12-04：设置页精简 20→17 时把 RecognitionSection（角色识别）合并进
+        // rules 页签，该页正常就有 2 个 section（写作规则 + 角色识别）。
+        // 本用例真正要防的是「点一次多一块」，所以基线取「首次渲染后的稳定数量」，
+        // 再断言连点 3 次后数量不变——而不是写死为 1。
+        await expect.poll(async () => countSections(), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
         const before = await countSections();
-        expect(before).toBe(1);
+        expect(before).toBeGreaterThanOrEqual(1);
 
         for (let i = 0; i < 3; i++) {
             // 点击后 mountRulesSection 会先置为「检查中…」再异步重绘；固定等待 400ms 在
@@ -424,13 +428,13 @@ test.describe('Novel Writer AI · 真实 Electron 链路', () => {
                 (btn as HTMLElement).click();
                 return true;
             }), { timeout: 15_000 }).toBe(true);
-            // 每次重绘完成后都必须仍然只有一块模块
-            await expect.poll(async () => countSections(), { timeout: 15_000 }).toBe(1);
+            // 每次重绘完成后，section 数量必须与首次渲染一致（不越点越多）
+            await expect.poll(async () => countSections(), { timeout: 15_000 }).toBe(before);
         }
 
         const after = await countSections();
         console.log('RULES_SECTION_COUNT ' + JSON.stringify({ before, after }));
-        expect(after).toBe(1);
+        expect(after).toBe(before);
     });
 
     test('写作配置按五组组织，写作规则页集中版本管理', async () => {
