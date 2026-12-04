@@ -30,6 +30,7 @@
 | `npm run check:doc-anchors` | — |
 | `npm run check:docs` | 文档索引/链接/版本/编码检查 |
 | `npm run check:engine-msg` | — |
+| `npm run check:feature-split` | — |
 | `npm run check:format-contracts` | — |
 | `npm run check:func` | — |
 | `npm run check:hotpaths` | 热路径全库扫描检查 |
@@ -91,6 +92,7 @@
 | `npm run test:e2e:headed` | Playwright 有头模式 |
 | `npm run test:e2e:report` | 查看 Playwright 报告 |
 | `npm run test:e2e:ui` | Playwright UI 模式 |
+| `npm run test:journey` | — |
 | `npm run typecheck` | tsc --noEmit |
 | `npm run version:sync` | 同步 package.json 版本到 manifest.json 与 versions.json |
 | `npm run visual:diff` | — |

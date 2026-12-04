@@ -39,6 +39,13 @@ import { pushUsageScope } from '@/services/usage-ledger';
 import type { WriterTab } from './full-writer-store';
 import type { FlowDocKind } from './flow-panel-controller';
 import { AUTOSAVE_DELAY_MS } from '@/shared/interaction-timing';
+import { buildContextPrompt, buildPresetSelection } from '@/shared/write-context-modules';
+import {
+    buildGenerationOptionsPrompt,
+    normalizeContentFocus,
+    normalizeContinuationMode,
+    normalizePacing,
+} from '@/shared/write-generation-options';
 
 const log = createLogger('UnitWriterController');
 
@@ -638,6 +645,24 @@ export class UnitWriterController {
             ctx.associationText = bundle.text;
         } catch {
             ctx.associationText = '';
+        }
+
+        // 2026-12-04：短篇/剧本单元写作此前绕过专注模式/视角/衔接/侧重/节奏，
+        // 用户在设置页改这些选项在这里不生效——与续写弹窗同一类分裂，现补齐。
+        try {
+            const settings = this.deps.plugin.settings;
+            const preset = settings.writeContextPreset || 'focus';
+            const view = settings.writingPerspective || 'thirdLimited';
+            ctx.contextModules = [
+                buildContextPrompt(buildPresetSelection(preset), view),
+                buildGenerationOptionsPrompt({
+                    continuationMode: normalizeContinuationMode(settings.continuationMode),
+                    contentFocus: normalizeContentFocus(settings.contentFocus),
+                    pacing: normalizePacing(settings.writingPace),
+                }),
+            ].filter(part => part.trim().length > 0).join('\n\n');
+        } catch { // silent-ok: 上下文模块组装失败不应阻断写作，退化为不注入
+            ctx.contextModules = '';
         }
 
         this.running = true;

@@ -91,7 +91,9 @@
     "check:obsidian-review": "eslint --config eslint.obsidian-review.mjs . --quiet",
     "check:review-warn": "node scripts/check-review-warn.mjs",
     "check:agent-coverage": "node scripts/check-agent-coverage.mjs",
-    "check:bad-regex": "node scripts/scan-bad-regex.mjs"
+    "check:bad-regex": "node scripts/scan-bad-regex.mjs",
+    "test:journey": "node scripts/test-journey.mjs",
+    "check:feature-split": "node scripts/check-feature-split.mjs --check"
   },
   "engines": {
     "node": ">=20",

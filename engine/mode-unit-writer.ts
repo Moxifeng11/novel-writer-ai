@@ -70,6 +70,15 @@ export interface UnitWriterContext {
     existingBody: string;
     /** 关联查询结果（人物/关系/到期伏笔/近期事件；可空） */
     associationText?: string;
+    /**
+     * 正文上下文模块片段（专注模式 / 视角 / 衔接模式 / 内容侧重 / 节奏）。
+     *
+     * 2026-12-04 补：此前短篇/剧本单元写作完全绕过这套设置，
+     * 用户在设置页改了专注模式或节奏，这里不生效——与续写弹窗是同一类分裂。
+     * 由调用方用 `buildContextPrompt` + `buildGenerationOptionsPrompt` 拼好后传入，
+     * 本文件只负责把它放进 system prompt。
+     */
+    contextModules?: string;
 }
 
 /**
@@ -241,6 +250,7 @@ export function buildUnitPrompt(
             : '',
         formatRule,
         HUMAN_VOICE_SHORT,
+        ctx.contextModules || '',
         options.instruction ? `本次额外要求：${options.instruction}` : '',
         options.structuredChangeLines ? PROTOCOL_LINES_INSTRUCTION : '',
     ].filter(Boolean).join('\n');

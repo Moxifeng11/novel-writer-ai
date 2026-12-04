@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 378 | 154280 | 2032 | 1570 | 77% |
+| `engine/` | 378 | 154290 | 2032 | 1570 | 77% |
 | `services/` | 71 | 20595 | 305 | 210 | 69% |
 | `shared/` | 305 | 61735 | 2608 | 1974 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120206 | 1232 | 972 | 79% |
+| `ui/` | 323 | 120231 | 1232 | 972 | 79% |
 
 ## 文件清单
 
@@ -263,7 +263,7 @@
 | `engine/mode-runtime.ts` | 189 | 6 | 5 |
 | `engine/mode-unit-quality.ts` | 242 | 5 | 2 |
 | `engine/mode-unit-settlement.ts` | 107 | 2 | 1 |
-| `engine/mode-unit-writer.ts` | 645 | 17 | 17 |
+| `engine/mode-unit-writer.ts` | 655 | 17 | 17 |
 | `engine/note-migration-service.ts` | 179 | 7 | 3 |
 | `engine/note-properties-service.ts` | 260 | 12 | 12 |
 | `engine/novel-analyzer.ts` | 427 | 2 | 2 |
@@ -942,7 +942,7 @@
 | `ui/full-writer/title-bar-controller.ts` | 218 | 2 | 2 |
 | `ui/full-writer/tool-catalog.ts` | 12 | 1 | 1 |
 | `ui/full-writer/unit-tab.ts` | 57 | 2 | 2 |
-| `ui/full-writer/unit-writer-controller.ts` | 957 | 2 | 2 |
+| `ui/full-writer/unit-writer-controller.ts` | 982 | 2 | 2 |
 | `ui/full-writer/wizard-controller.ts` | 421 | 1 | 1 |
 | `ui/full-writer/wizard-results-store.ts` | 81 | 1 | 1 |
 | `ui/full-writer/wizard-step-executors.ts` | 400 | 1 | 1 |
