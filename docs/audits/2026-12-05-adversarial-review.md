@@ -1,4 +1,4 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮）
 
 > 任务：`DSH-20261205-AR1`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
@@ -11,7 +11,7 @@
 | 持久化格式 | frontmatter 文本合成、YAML 合法性、重复键 | 发现缺陷 2、3 |
 | 写入口安全 | Agent 文件工具、删除/移动/路径穿越、正文强制通道 | 复核通过，未发现新缺陷（前几轮 S3 系列加固仍有效） |
 | 定时器 / 异步清理 | setInterval 清理、fire-and-forget Promise | 复核 6 处 setInterval 均有对应 clear；`.then` 无 catch 的 5 处均为队列串行模式，非缺陷 |
-| 解析边界 | 卷/章号解析、路径判定、名称清洗 | 复核通过（真源函数与 `isChapterBodyPath` 已有测试覆盖） |
+| 解析边界 | 卷/章号解析、路径判定、名称清洗、正则拼接 | 第二轮（AR2）发现缺陷 4：4 处把项目路径拼进 `new RegExp`，项目名含元字符时卷列表恒空 |
 
 ## 已确认并修复的缺陷
 
@@ -39,6 +39,14 @@
 - **修复**：`shared/frontmatter.ts` 新增 `setFrontmatterArray(content, key, values)`：内联数组/块状数组/空值行都能命中，覆盖时清除旧值续行，历史重复键收敛；`updateInvolvedEntities` 改用它，内容无变化时不写盘。
 - **回归测试**：`tests/unit/engine/data-consistency-r3.test.ts` 新增 2 条（内联格式合并 / 无新人物不写盘，修复前红）；`tests/unit/shared/frontmatter-guard.test.ts` 新增 7 条（块状→内联、内联合并、重复键收敛、空值行、`$&` 不被替换展开、无 frontmatter、CRLF 保持）。
 
+### 4（P1）项目名拼进正则导致四个弹窗卷列表恒空——含正则元字符的项目名相关功能不可用
+
+- **位置**：`ui/continue-chapters-modal.ts:625`（`getVolumes`）、`ui/rebuild-chapters-modal.ts:112`（`populateVolumes`）、`ui/diagnose-writer-modal.ts:143`（`populateVolumes`）、`ui/cross-volume-state-modal.ts:82`（`populateVolumes`）
+- **复现**：项目文件夹名为 `书(修订)`（或含 `[`、`+`、`{1}` 等）——`shared/project-name.ts#isSafeProjectFolderName` 只拦 `\\ / : * ? " < > |`，这些字符合法；Agent 改名、AI 自动改名、手工/同步得到的项目文件夹都可能带它们。旧实现 `f.path.match(new RegExp(\`${project}/(?:正文|步骤结果)/(第\\d+卷)/\`))` 把项目名原样拼进正则：`(` 会形成捕获组导致整段匹配变形、`[` 会抛 `Invalid regular expression`，弹窗只显示「未找到卷目录」。
+- **影响**：卷下拉恒空 → 依赖选卷的**续写章节、重建章节、全插件诊断、跨卷状态快照/恢复**对这类项目整体不可用，且无报错提示，用户只能看到「未找到卷目录」。同一路径匹配在 `ui/project-utils.ts:261` 却是先转义再拼——属同类能力多套实现、其中 4 处漏了转义。
+- **修复**：`shared/paths.ts` 新增 `volumeDirFromProjectPath(filePath, project)` 与 `collectVolumeDirs(filePaths, project)` 安全真源：先 `startsWith(project + '/')` 划项目边界（防「书A」误吃「书AB」），再对项目内剩余路径用**不含项目名**的固定正则取卷目录名；4 个弹窗改走该函数，卷序统一 `parseVolumeNumberFromText` 数字排序（顺带修掉跨卷弹窗 `sort()` 字典序把第 10 卷排到第 2 卷前的旧问题）。
+- **回归测试**：`tests/unit/shared/volume-dir-from-project-path.test.ts`（9 条：正文/步骤结果路径、元字符项目名、前缀碰撞、项目外、空参数、反斜杠归一化、去重顺序）；`tests/unit/ui/modal-volume-listing.test.ts`（6 条：4 个弹窗在 `长篇小说/书(修订)` 下均能列出 `第1卷/第2卷/第10卷`、空态文案、其它项目不混入）。把源码改动 stash 后跑弹窗测试为 **5 failed / 1 passed**；恢复后 15/15 通过。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
 - **Agent 文件工具链**（`engine/agent/harness/host-tools.ts` + `ui/services/agent-port.ts`）：路径清洗、正文强制 BodyWriter、写入锁内重查存在性、删除/移动仅限当前项目等加固仍在位，未发现绕过。
@@ -50,11 +58,12 @@
 
 - `validateBodyGeneration` 的字数用 `pureText.length`（含标点与空白），与 UI/平台口径（`shared/word-count.ts`）不同——历史行为，改动会移动完成门禁阈值，需单独评估。
 - 旧数据迁移、结算 `partialFailure` 分支、UI 弹窗关闭竞态尚未系统审查。
+- 第二轮（AR2）已全仓扫描 `new RegExp(\`...${project}...\`)` 形态，除缺陷 4 的 4 处外未再发现把**项目路径**直接拼进正则的写路径；`engine/deconstructors/character-deconstructor.ts` 把角色名直接拼正则的 2 处留待下一轮验证输入清洗边界。
 - 大文件拆分按用户 m01650 决定**不做**（避免开发文档索引失效）。
 
 ## 验证
 
 - 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过。
 - `npx tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1147 个测试文件 / 11731 条用例通过 + 3 跳过**（较修复前 +1 文件 / +15 条，全部为本次新增回归测试）；`check:silent-failures` 0 处、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1149 个测试文件 / 11746 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，全部为本次新增回归测试）；`check:silent-failures` 0 处、`check:feature-split` 四族 0 未走通道。
 

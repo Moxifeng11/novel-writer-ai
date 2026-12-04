@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 378 | 154467 | 2032 | 1570 | 77% |
 | `services/` | 71 | 20631 | 305 | 210 | 69% |
-| `shared/` | 305 | 61801 | 2611 | 1977 | 76% |
+| `shared/` | 305 | 61845 | 2613 | 1979 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120362 | 1233 | 973 | 79% |
+| `ui/` | 323 | 120334 | 1233 | 973 | 79% |
 
 ## 文件清单
 
@@ -642,7 +642,7 @@
 | `shared/obsidian-query.ts` | 100 | 3 | 2 |
 | `shared/opening-explore.ts` | 246 | 9 | 4 |
 | `shared/optimization-advisor.ts` | 617 | 16 | 6 |
-| `shared/paths.ts` | 2106 | 236 | 229 |
+| `shared/paths.ts` | 2150 | 238 | 231 |
 | `shared/pet-activity.ts` | 131 | 8 | 5 |
 | `shared/pet-geometry.ts` | 127 | 10 | 4 |
 | `shared/pet-image-model.ts` | 192 | 11 | 7 |
@@ -877,7 +877,7 @@
 | `ui/consistency-audit-modal.ts` | 278 | 2 | 1 |
 | `ui/context-injector-modal.ts` | 210 | 1 | 1 |
 | `ui/context-metrics-modal.ts` | 132 | 1 | 1 |
-| `ui/continue-chapters-modal.ts` | 689 | 1 | 1 |
+| `ui/continue-chapters-modal.ts` | 676 | 1 | 1 |
 | `ui/cowrite/body-save-controller.ts` | 395 | 6 | 3 |
 | `ui/cowrite/cowrite-mappers.ts` | 111 | 6 | 6 |
 | `ui/cowrite/history-modal.ts` | 56 | 1 | 1 |
@@ -889,8 +889,8 @@
 | `ui/cowrite/suggestion-edit-modal.ts` | 161 | 1 | 1 |
 | `ui/cowrite/suggestion-history-store.ts` | 113 | 1 | 1 |
 | `ui/create-project-modal.ts` | 498 | 2 | 2 |
-| `ui/cross-volume-state-modal.ts` | 129 | 1 | 1 |
-| `ui/diagnose-writer-modal.ts` | 368 | 1 | 1 |
+| `ui/cross-volume-state-modal.ts` | 128 | 1 | 1 |
+| `ui/diagnose-writer-modal.ts` | 361 | 1 | 1 |
 | `ui/draggable-panel.ts` | 379 | 2 | 2 |
 | `ui/existing-entity-manager.ts` | 556 | 1 | 1 |
 | `ui/expand-text-modal.ts` | 226 | 1 | 1 |
@@ -1011,7 +1011,7 @@
 | `ui/quality-loop-modal.ts` | 431 | 1 | 1 |
 | `ui/reader-interaction-modal.ts` | 170 | 1 | 0 |
 | `ui/reader-preview-view.ts` | 277 | 2 | 0 |
-| `ui/rebuild-chapters-modal.ts` | 393 | 1 | 1 |
+| `ui/rebuild-chapters-modal.ts` | 386 | 1 | 1 |
 | `ui/refill-modal.ts` | 668 | 1 | 1 |
 | `ui/rename-project-modal.ts` | 109 | 1 | 1 |
 | `ui/rendering/context-panel.ts` | 823 | 1 | 1 |

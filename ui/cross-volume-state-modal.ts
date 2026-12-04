@@ -1,6 +1,7 @@
 import { App, Modal, Notice, TFile } from 'obsidian';
 import NovelWriterPlugin from '@/main';
-import { SUBDIR_WORLD_ARCH, SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT } from '@/shared/paths';
+import { collectVolumeDirs, SUBDIR_WORLD_ARCH } from '@/shared/paths';
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
 import { generateCrossVolumeSnapshot } from '@/engine/cross-volume-snapshot-service';
 
 
@@ -76,17 +77,15 @@ export class CrossVolumeStateModal extends Modal {
 
     private async populateVolumes(project: string, volSelect: HTMLSelectElement): Promise<void> {
         volSelect.empty();
-        const volDirs: string[] = [];
-        for (const f of this.app.vault.getFiles()) {
-            // v4.0：正文位于 03-大纲与章节/正文/第N卷/，步骤结果位于 步骤结果/第N卷/
-            const m = f.path.match(new RegExp(`${project}/(?:${SUBDIR_BODY_ROOT}|${SUBDIR_STEP_ROOT})/(第\\d+卷)/`));
-            if (m && !volDirs.includes(m[1])) volDirs.push(m[1]);
-        }
+        // v4.0：正文位于 03-大纲与章节/正文/第N卷/，步骤结果位于 步骤结果/第N卷/
+        // 项目名可能含正则元字符，走 shared/paths 的安全实现；排序按卷号数字（第10卷在最后）
+        const volDirs = collectVolumeDirs(this.app.vault.getFiles().map(f => f.path), project)
+            .sort((a, b) => parseVolumeNumberFromText(a) - parseVolumeNumberFromText(b));
         if (!volDirs.length) {
             volSelect.createEl('option', { value: '', text: '❌ 未找到卷目录' });
             return;
         }
-        volDirs.sort().forEach(vol => {
+        volDirs.forEach(vol => {
             volSelect.createEl('option', { value: vol, text: `📖 ${vol}` });
         });
     }

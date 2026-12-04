@@ -1384,6 +1384,50 @@ export function isInStepDir(project: string, filePath: string): boolean {
     return filePath.startsWith(`${project}/${SUBDIR_STEP_ROOT}/`);
 }
 
+/**
+ * 从项目内文件路径取出卷目录名（正文/步骤结果两层根下）。
+ *
+ * 项目名允许出现正则元字符（Agent 改名、AI 自动改名、历史/同步进来的文件夹名都可能含
+ * `(`、`[`、`+` 等），把 `project` 原样拼进 `new RegExp` 会抛 SyntaxError 或永不匹配，
+ * 导致调用方卷列表静默为空。这里先按 `${project}/` 划定项目边界，再对剩余路径用固定正则解析。
+ *
+ * @param filePath - vault 相对文件路径
+ * @param project - 项目路径（如「长篇小说/书A」）
+ * @returns 卷目录名（如「第3卷」）；不在该项目正文/步骤结果卷目录下时返回 null
+ */
+export function volumeDirFromProjectPath(filePath: string, project: string): string | null {
+    const root = String(project || '').replace(/\/+$/, '');
+    const path = String(filePath || '').replace(/\\/g, '/');
+    if (!root || !path.startsWith(`${root}/`)) return null;
+    const rest = path.slice(root.length + 1);
+    for (const rootDir of [SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT]) {
+        if (!rest.startsWith(`${rootDir}/`)) continue;
+        const volume = rest.slice(rootDir.length + 1).split('/')[0] || '';
+        return /^第[0-9]+卷$/.test(volume) ? volume : null;
+    }
+    return null;
+}
+
+/**
+ * 从一批文件路径收集项目下的卷目录（去重，保持首次出现顺序）。
+ *
+ * @param filePaths - vault 相对文件路径集合
+ * @param project - 项目路径
+ * @returns 卷目录名数组
+ */
+export function collectVolumeDirs(filePaths: Iterable<string>, project: string): string[] {
+    const seen = new Set<string>();
+    const volumes: string[] = [];
+    for (const filePath of filePaths) {
+        const volume = volumeDirFromProjectPath(filePath, project);
+        if (volume && !seen.has(volume)) {
+            seen.add(volume);
+            volumes.push(volume);
+        }
+    }
+    return volumes;
+}
+
 // ============================================================
 // 14. 插件数据目录（配置目录/plugins/ 下）
 // ============================================================

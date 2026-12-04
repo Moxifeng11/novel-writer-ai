@@ -15,7 +15,7 @@ import {
     normalizePacing,
 } from '@/shared/write-generation-options';
 import { RE_VOLUME_HEADER, RE_OUTLINE_TABLE_ROW } from '@/shared/format-constants';
-import { pjBodyDir, pjBodyFile, pjStepDir, pjVolumeOutlineFile, SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT, pjVolumeOutlineDir } from '@/shared/paths';
+import { collectVolumeDirs, pjBodyDir, pjBodyFile, pjStepDir, pjVolumeOutlineFile, SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT, pjVolumeOutlineDir } from '@/shared/paths';
 import { resolveBodyFilePath } from '@/engine/chapter-utils';
 import { BodyWriter } from '@/engine/body-writer';
 import { isWrittenOrSettledStatus } from '@/shared/chapter-status';
@@ -618,22 +618,9 @@ ${contextParts.join('\n\n')}`;
     }
 
     private getVolumes(project: string): string[] {
-        const volumes: string[] = [];
-        const visited = new Set<string>();
-
-        for (const f of listFolderFiles<TFile>(this.app.vault, `${project}/03-大纲与章节`, { recursive: true })) {
-            const m = f.path.match(new RegExp(`${project}/(?:${SUBDIR_BODY_ROOT}|${SUBDIR_STEP_ROOT})/(第\\d+卷)/`));
-            if (m && !visited.has(m[1])) {
-                volumes.push(m[1]);
-                visited.add(m[1]);
-            }
-        }
-
-        return volumes.sort((a, b) => {
-            const numA = parseInt(a.match(/\d+/)?.[0] || '0');
-            const numB = parseInt(b.match(/\d+/)?.[0] || '0');
-            return numA - numB;
-        });
+        // 项目名可能含正则元字符，卷目录解析走 shared/paths 的安全实现
+        const paths = listFolderFiles<TFile>(this.app.vault, `${project}/03-大纲与章节`, { recursive: true }).map(f => f.path);
+        return collectVolumeDirs(paths, project).sort((a, b) => parseVolumeNumberFromText(a) - parseVolumeNumberFromText(b));
     }
 
     private findVolumeForChapter(project: string, chapterNum: number): string {

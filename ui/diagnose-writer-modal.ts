@@ -3,7 +3,8 @@ import { splitTableCells } from '@/shared/chapter-table';
 import NovelWriterPlugin from '@/main';
 import { ContextManager } from '@/engine/context-manager';
 import { findChapterFile, findBodyFileV4, CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
-import { pjStepDir, SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT, pjForeshadowDB } from '@/shared/paths';
+import { collectVolumeDirs, pjStepDir, pjForeshadowDB } from '@/shared/paths';
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
 import { sanitizeEndpointForDisplay } from '@/shared/api-error-display';
 import { diagnoseOutline } from '@/shared/info-debt';
 import { createLogger } from '@/shared/logger';
@@ -137,17 +138,9 @@ export class DiagnoseWriterModal extends Modal {
 
     private async populateVolumes(project: string, selectEl: HTMLSelectElement): Promise<void> {
         selectEl.empty();
-        const volDirs: string[] = [];
-        for (const f of this.app.vault.getFiles()) {
-            // v4.0：卷目录位于 正文/ 或 步骤结果/ 之下
-            const m = f.path.match(new RegExp(`${project}/(?:${SUBDIR_BODY_ROOT}|${SUBDIR_STEP_ROOT})/(第\\d+卷)/`));
-            if (m && !volDirs.includes(m[1])) volDirs.push(m[1]);
-        }
-        volDirs.sort((a, b) => {
-            const numA = parseInt(a.match(/\d+/)?.[0] || '0');
-            const numB = parseInt(b.match(/\d+/)?.[0] || '0');
-            return numA - numB;
-        });
+        // v4.0：卷目录位于 正文/ 或 步骤结果/ 之下；项目名可能含正则元字符，走安全真源
+        const volDirs = collectVolumeDirs(this.app.vault.getFiles().map(f => f.path), project)
+            .sort((a, b) => parseVolumeNumberFromText(a) - parseVolumeNumberFromText(b));
         if (volDirs.length === 0) {
             selectEl.createEl('option', { value: '', text: '未找到卷目录' });
         } else {
@@ -159,7 +152,7 @@ export class DiagnoseWriterModal extends Modal {
 
     private async diagnose(project: string, volume: string, chapNum: number): Promise<void> {
         const chapName = `第${chapNum}章`;
-        const volN = parseInt(volume.match(/\d+/)?.[0] || '0', 10);
+        const volN = parseVolumeNumberFromText(volume);
         // v4.0：步骤结果目录与正文目录分离；chapDir 现指步骤结果目录。
         const chapDir = pjStepDir(project, volN, chapNum);
 

@@ -9,7 +9,8 @@ import '@/engine/template-service';
 import { ENGINE_NAMES } from '@/shared/engine-names';
 import { getChapterFileName, CHAPTER_FILE_TYPES, normalizeChapterFiles, getChapterFile, findBodyFileByChapterNum } from '@/engine/chapter-utils';
 import { readMergedVolumeOutline } from '@/utils/helpers';
-import { pjBodyDir, pjBodyFile, pjStepDir, SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT, pjForeshadowDB, pjTimelineBoard } from '@/shared/paths';
+import { collectVolumeDirs, pjBodyDir, pjBodyFile, pjStepDir, pjForeshadowDB, pjTimelineBoard } from '@/shared/paths';
+import { parseVolumeNumberFromText } from '@/shared/mode-content';
 import { isWrittenOrSettledStatus, readFrontmatterStatus } from '@/shared/chapter-status';
 import { createLogger } from '@/shared/logger';
 import { showSuccessNotice, showWarningNotice, showErrorNotice } from './components/notice-helpers';
@@ -106,17 +107,9 @@ export class RebuildChaptersModal extends Modal {
 
     private async populateVolumes(project: string, selectEl: HTMLSelectElement): Promise<void> {
         selectEl.empty();
-        const volDirs: string[] = [];
-        for (const f of this.app.vault.getFiles()) {
-            // v4.0：卷目录位于 正文/ 与 步骤结果/ 之下
-            const m = f.path.match(new RegExp(`${project}/(?:${SUBDIR_BODY_ROOT}|${SUBDIR_STEP_ROOT})/(第\\d+卷)/`));
-            if (m && !volDirs.includes(m[1])) volDirs.push(m[1]);
-        }
-        volDirs.sort((a, b) => {
-            const numA = parseInt(a.match(/\d+/)?.[0] || '0');
-            const numB = parseInt(b.match(/\d+/)?.[0] || '0');
-            return numA - numB;
-        });
+        // v4.0：卷目录位于 正文/ 与 步骤结果/ 之下；项目名可能含正则元字符，走安全真源
+        const volDirs = collectVolumeDirs(this.app.vault.getFiles().map(f => f.path), project)
+            .sort((a, b) => parseVolumeNumberFromText(a) - parseVolumeNumberFromText(b));
         if (volDirs.length === 0) {
             selectEl.createEl('option', { value: '', text: '未找到卷目录' });
         } else {
