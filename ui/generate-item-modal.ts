@@ -1,6 +1,7 @@
-import { App, Modal, Notice, TFile } from 'obsidian';
+import { App, Modal, Notice } from 'obsidian';
 import NovelWriterPlugin from '@/main';
 import { AIEngine, BatchEntityResult } from '@/engine/ai-engine';
+import { generateEntities } from '@/engine/entity-generate-service';
 import { ContextManager } from '@/engine/context-manager';
 import { mkdirp, showSuccess, showProgress, hideProgress } from '@/utils/helpers';
 import '@/shared/template-validator';
@@ -8,7 +9,7 @@ import { entityDir } from '@/shared/entity-reader';
 import { mergeFanficRequirement } from '@/shared/fanfic-rules';
 import { readFanficPromptBlockWithNotice } from './fanfic-prompt-notice';
 import { ExistingEntityManagerModal } from './existing-entity-manager';
-import { pjWorldview, pjSettingLib, SUBDIR_ITEMS } from '@/shared/paths';
+import { SUBDIR_ITEMS } from '@/shared/paths';
 import { saveEntities, formatSaveOutcome } from '@/shared/entity-persistence';
 import { createLogger } from '@/shared/logger';
 import { nextFrame } from '@/shared/yield';
@@ -195,45 +196,34 @@ export class GenerateItemModal extends Modal {
                 // 等一帧让进度条先渲染（后台窗口由 nextFrame 内部超时兜底，见 P0-2）
                 await nextFrame();
 
-                let wv = '';
-                try { const wf = this.app.vault.getAbstractFileByPath(pjWorldview(project)); if (wf instanceof TFile) wv = await this.app.vault.read(wf); } catch (e) { log.warn("[小说工坊] 操作异常:", e instanceof Error ? e.message : e); }
-                if (!wv) { new Notice(t('entityGen.common.noWorldview'), 5000); }
-
-                // 读取设定库
-                let settingLib = '';
-                try {
-                    const sf = this.app.vault.getAbstractFileByPath(pjSettingLib(project));
-                    if (sf instanceof TFile) {
-                        settingLib = await this.app.vault.read(sf);
-                        if (settingLib.trim().replace(/<!--[\s\S]*?-->/g, '').trim().length === 0) {
-                            settingLib = '';
-                        }
-                    }
-                } catch (e) { log.warn('[小说工坊] 读取设定库失败:', e instanceof Error ? e.message : e); }
-
-                // 更新进度文字为生成中
+                // 2026-12-04 消除双实现：读世界观/设定库 + 调引擎走
+                // engine/entity-generate-service（persist:false 只生成不落盘）。
+                // 管理面板（删改/校验/保存）仍由本弹窗负责。
                 progressLabel.setText(t('entityGen.common.creating', { model: modelName }));
-
-                let results;
-                try {
-                    results = await this.aiEngine.generateItemsBatch(wv, nameList, effectivePrompt, count, '', undefined, settingLib);
-                } catch (e) {
+                const outcome = await generateEntities(
+                    { app: this.app, aiEngine: this.aiEngine },
+                    project,
+                    'items',
+                    { count, customPrompt: effectivePrompt, names: nameList, persist: false },
+                );
+                if (!outcome.ok) {
                     hideProgress();
-                    new Notice(t('entityGen.common.aiFailed', { message: String((e as { message?: string })?.message || e) }), 8000);
-                    log.error('[生成物品] AI异常:', e);
+                    if (outcome.error === 'no-worldview') {
+                        new Notice(t('entityGen.common.noWorldview'), 5000);
+                    } else if (outcome.error === 'empty-result') {
+                        new Notice(t('entityGen.common.generateFailed'), 8000);
+                    } else {
+                        new Notice(t('entityGen.common.aiFailed', { message: String(outcome.error || '') }), 8000);
+                        log.error('[生成物品] AI异常:', outcome.error);
+                    }
                     generateButton.disabled = false; generateButton.setText(originalButtonText); progressLabel.addClass('nw-u-d-none'); progressBarTrack.addClass('nw-u-d-none'); progressBarFill.removeClass('nw-progress-anim');
                     return;
                 }
-                if (results.length === 0) {
-                    hideProgress();
-                    new Notice(t('entityGen.common.generateFailed'), 8000);
-                    generateButton.disabled = false; generateButton.setText(originalButtonText); progressLabel.addClass('nw-u-d-none'); progressBarTrack.addClass('nw-u-d-none'); progressBarFill.removeClass('nw-progress-anim');
-                    return;
-                }
 
+                const generated = outcome.entities ?? [];
                 hideProgress();
-                showSuccess(`已生成 ${results.length} 个物品功法`);
-                this._pendingResults = results.map(r => ({ entity: r, deleted: false, modified: false, validated: false }));
+                showSuccess(`已生成 ${generated.length} 个物品功法`);
+                this._pendingResults = generated.map(r => ({ entity: { name: r.name, content: r.content }, deleted: false, modified: false, validated: false }));
                 this._renderManagementPanel(t('entityGen.item.entityLabel'));
             };
         };

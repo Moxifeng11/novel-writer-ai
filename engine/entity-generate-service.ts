@@ -43,6 +43,8 @@ export interface EntityGenerateOutcome {
         /** 失败项（名称 + 原因） */
         failures: Array<{ name: string; error: string }>;
     };
+    /** `persist: false` 时返回的实体列表（供 UI 渲染管理面板） */
+    entities?: Array<{ name: string; content: string }>;
     error?: string;
 }
 
@@ -101,9 +103,23 @@ export async function generateEntities(
     deps: EntityGenerateDeps,
     project: string,
     kind: BatchEntityKind,
-    options: { count?: number; customPrompt?: string; names?: string[] } = {},
+    options: {
+        count?: number;
+        customPrompt?: string;
+        names?: string[];
+        /**
+         * 是否直接落盘（默认 true）。
+         *
+         * `false` 时只生成并返回实体列表，不写文件——供生成弹窗使用：
+         * 它要先渲染「管理面板」让用户删改，再手动保存。
+         * 这样 UI 与 Agent 共用同一套「读上下文 + 调引擎」，
+         * 只在落盘时机上不同。
+         */
+        persist?: boolean;
+    } = {},
 ): Promise<EntityGenerateOutcome> {
     const { app, aiEngine } = deps;
+    const persist = options.persist !== false;
     const count = Math.max(1, Math.min(options.count ?? 3, 20));
     const { worldview, settingLib } = await loadGenerationContext(app, project);
     if (!worldview.trim()) {
@@ -139,6 +155,16 @@ export async function generateEntities(
 
     if (results.length === 0) {
         return { ok: false, kind, generated: 0, error: 'empty-result' };
+    }
+
+    // persist:false —— 只返回生成结果，落盘交给调用方（UI 先让用户删改）
+    if (!persist) {
+        return {
+            ok: true,
+            kind,
+            generated: results.length,
+            entities: results.map(item => ({ name: item.name, content: item.content })),
+        };
     }
 
     let outcome: EntitySaveOutcome;

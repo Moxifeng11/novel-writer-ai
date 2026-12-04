@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 378 | 154139 | 2031 | 1569 | 77% |
+| `engine/` | 378 | 154165 | 2031 | 1569 | 77% |
 | `services/` | 71 | 20595 | 305 | 210 | 69% |
 | `shared/` | 304 | 61641 | 2603 | 1971 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120449 | 1232 | 972 | 79% |
+| `ui/` | 323 | 120421 | 1232 | 972 | 79% |
 
 ## 文件清单
 
@@ -195,7 +195,7 @@
 | `engine/ending-traction-engine.ts` | 441 | 1 | 1 |
 | `engine/engine-registry.ts` | 1623 | 13 | 3 |
 | `engine/entity-context-engine.ts` | 1096 | 10 | 2 |
-| `engine/entity-generate-service.ts` | 216 | 5 | 2 |
+| `engine/entity-generate-service.ts` | 242 | 5 | 2 |
 | `engine/entity-graph.ts` | 199 | 6 | 6 |
 | `engine/entity-link-migrator.ts` | 168 | 5 | 5 |
 | `engine/entity-scorer.ts` | 197 | 6 | 5 |
@@ -951,9 +951,9 @@
 | `ui/full-writer/wizard-types.ts` | 77 | 5 | 3 |
 | `ui/full-writer/wizard-view-access.ts` | 46 | 2 | 2 |
 | `ui/generate-character-modal.ts` | 646 | 1 | 1 |
-| `ui/generate-faction-modal.ts` | 376 | 1 | 1 |
-| `ui/generate-item-modal.ts` | 376 | 1 | 1 |
-| `ui/generate-location-modal.ts` | 376 | 1 | 1 |
+| `ui/generate-faction-modal.ts` | 368 | 1 | 1 |
+| `ui/generate-item-modal.ts` | 366 | 1 | 1 |
+| `ui/generate-location-modal.ts` | 366 | 1 | 1 |
 | `ui/generate-worldview-modal.ts` | 305 | 1 | 1 |
 | `ui/golden-opening-modal.ts` | 1466 | 1 | 1 |
 | `ui/home-view.ts` | 296 | 2 | 1 |
