@@ -1,6 +1,6 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮）
 
-> 任务：`DSH-20261205-AR1` / `DSH-20261205-AR3`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
+> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
 
 ## 审查方法
@@ -12,6 +12,7 @@
 | 写入口安全 | Agent 文件工具、删除/移动/路径穿越、正文强制通道 | 复核通过，未发现新缺陷（前几轮 S3 系列加固仍有效） |
 | 定时器 / 异步清理 | setInterval 清理、fire-and-forget Promise | 复核 6 处 setInterval 均有对应 clear；`.then` 无 catch 的 5 处均为队列串行模式，非缺陷 |
 | 解析边界 | 卷/章号解析、路径判定、名称清洗、正则拼接 | 第二轮（AR2）发现缺陷 4：4 处把项目路径拼进 `new RegExp`，项目名含元字符时卷列表恒空；第三轮（AR3）全仓普查动态正则（1105 个源码文件）发现缺陷 5：伏笔名未转义 |
+| 多实现一致性 / 归属语义 | 同类能力多套实现、数据落盘归属、死字段 | 第四轮（AR4）发现缺陷 6：续写规划两个建章/生成入口忽略大纲卷归属，多卷项目新章节全部落进最后一个已存在卷 |
 
 ## 已确认并修复的缺陷
 
@@ -55,12 +56,21 @@
 - **修复**：`analyzeForeshadows` 循环跳过空名称行；`isForeshadowRecovered` 增加空名守卫并先 `const escaped = this.escapeRegex(name)`，7 条 pattern 全部改用 `${escaped}`（与 `analyzeItemEntities` 同口径）。
 - **回归测试**：`tests/unit/engine/analysis-report-foreshadow-regex.test.ts`（5 条：未闭合括号不抛错、括号/方括号不被当分组字符类、回收词在字面名之前的正常用例仍能识别、空名行不产生记录）；旧实现 4 failed / 1 passed，修复后 5 passed。
 
+### 6（P1）续写规划多卷建章落错卷——第2卷起的章节永远建不出来，新章正文写进第1卷
+
+- **位置**：`ui/continue-chapters-modal.ts`——`autoCreateChapters()`（原 :216）、`autoGenerateContents()`（原 :372）都调 `findVolumeForChapter(project, chapter.num)`；`detectContinuePoint()`（原 :163）展示的续写卷也来自同一处。`parseOutlineChapters()` 早已把分卷大纲的 `### 第N卷` 归属写进 `ChapterInfo.volume`，但全文件没有消费方（死字段）。
+- **复现**：项目有分卷大纲「第1卷：第1-2章；第2卷：第3-4章」，第1章正文已存在。点「自动创建章节」：`findVolumeForChapter` 只能凭「该卷下是否已有本章正文」反推卷——新建的第2/3/4章在任何卷都没有正文，遍历到的卷里只有第1卷目录，于是全部返回第1卷；第3、4章建在 `正文/第1卷/` 与 `步骤结果/第1卷/`，第2卷目录根本不会出现。跑真实的 `autoCreateChapters` 复现：旧实现 `pjBodyFile(project, 2, 3)` 不存在、`pjBodyFile(project, 1, 3)` 存在。
+- **影响**：多卷项目（全书规划默认产出多卷大纲）的「自动创建章节 / 自动生成续写内容 / 检测续写起点」从第2卷开始整体失真——章节文件按错误的卷归档，第2卷及以后永远建不出来；「自动生成续写内容」还会把第2卷章节的正文写进第1卷（后续按卷读取的跨卷状态、卷简介、分卷导出、卷内审核都找不到这些章），用户只能手工搬文件；检测结果展示的卷也与实际落盘卷不一致（旧实现同样显示最后一个已存在卷）。
+- **修复**：新增 `resolveChapterVolume(project, chapter)`，明确归属优先级：①已有本章正文的卷（保持历史位置，避免把已有章节复制到另一卷）；②大纲里的 `chapter.volume`（分卷大纲是权威来源）；③旧版单文件大纲没有卷头时才回退 `findVolumeForChapter` 粗判。建章、生成、检测三个入口统一走它；`findVolumeForChapter` 降级为纯兜底并改注释说明。
+- **回归测试**：`tests/unit/ui/continue-chapters-volume.test.ts`（4 条：两卷大纲自动建章落第2卷且不在第1卷重复建章、`resolveChapterVolume` 三级优先级、三个入口接线、旧版无卷头大纲回退）。把源码换回旧实现后 3 failed / 1 passed（回退用例旧实现也通过），修复后 4 passed。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
 - **Agent 文件工具链**（`engine/agent/harness/host-tools.ts` + `ui/services/agent-port.ts`）：路径清洗、正文强制 BodyWriter、写入锁内重查存在性、删除/移动仅限当前项目等加固仍在位，未发现绕过。
 - **6 处 setInterval** 均有对应 clear；两处队列式 `.then(task, task)` 是串行模式，不是吞错。
 - **`engine/entity-state-manager.ts` / `engine/analysis-report-engine.ts`** 的标量 `updateFrontmatterField` 已委托 `setFrontmatterValue`，无重复键风险。
 - **`engine/foreshadow-manager.ts` 的 revealForeshadows/addForeshadow/saveTracker**：全仓无调用方（死 API），P3 已只标注不修复，本轮不动。
+- **第四轮（AR4）补充复核**：写入口（Agent 文件工具 / BodyWriter 强制通道）、字数统计六函数与四个薄包装、`frontmatter.ts` 在 CRLF 文件上的解析/合并、`paths.ts` 尾部路径工具、全仓 90 处 `.sort()` 无比较器（均为字符串/对象键排序，不受字典序影响）——未发现新缺陷。
 - **动态 `new RegExp` 全仓普查（AR3）**：1105 个源码文件里 127 处模板插值正则，去掉已有 `escapeRegex` / `esc(` 保护的 95 处逐个核对；`character-deconstructor` 的角色名由 `extractNameCandidates` 生成（纯 CJK 2-4 字）、`settlement-engine` / `chapter-digest` 拼接的是固定字段名常量、`skill-model` / `find-replace` 已有 try/catch——均不构成元字符注入，除缺陷 5 外未再发现未转义的用户可写数据。
 
 ## 未完成 / 下一轮候选
@@ -72,7 +82,7 @@
 
 ## 验证
 
-- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）。
+- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。
 - `npx tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1150 个测试文件 / 11751 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1151 个测试文件 / 11755 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
 

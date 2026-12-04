@@ -160,7 +160,11 @@ export class ContinueChaptersModal extends Modal {
             resultMsg += `✅ 全书已完成！`;
         } else {
             const nextChapter = lastCompleteChapter + 1;
-            const targetVol = this.findVolumeForChapter(project, nextChapter);
+            // 卷归属同样按大纲（多卷项目不能永远显示最后一个已存在卷）
+            const nextChapterInfo = chapters.find(c => c.num === nextChapter);
+            const targetVol = nextChapterInfo
+                ? this.resolveChapterVolume(project, nextChapterInfo)
+                : this.findVolumeForChapter(project, nextChapter);
             resultMsg += `📌 续写起点：**第${nextChapter}章**（${targetVol}）\n\n`;
             resultMsg += `需要创建的章节：${nextChapter} - ${chapters.length}（共${chapters.length - lastCompleteChapter}章）`;
         }
@@ -213,7 +217,7 @@ export class ContinueChaptersModal extends Modal {
         // 中途 create 抛错（同名/只读/权限）会留下永久「正在创建章节 k/N」横幅，且错误不可见。
         try {
         for (const chapter of targetChapters) {
-            const volume = this.findVolumeForChapter(project, chapter.num);
+            const volume = this.resolveChapterVolume(project, chapter);
             const chapName = `第${chapter.num}章`;
             // 卷号解析走唯一真源（D2 收敛），解析失败保留 0
             const volN = parseVolumeNumberFromText(volume);
@@ -369,7 +373,7 @@ export class ContinueChaptersModal extends Modal {
             const bodyFormat = await new BodyWriter({ app: this.app }).resolveContract(project);
 
             for (const chapter of targetChapters) {
-                const volume = this.findVolumeForChapter(project, chapter.num);
+                const volume = this.resolveChapterVolume(project, chapter);
                 const chapName = `第${chapter.num}章`;
                 const volN = parseVolumeNumberFromText(volume);
 
@@ -624,8 +628,8 @@ ${contextParts.join('\n\n')}`;
     }
 
     private findVolumeForChapter(project: string, chapterNum: number): string {
-        // v4.0: 该方法保留同步签名，但实际无法异步读取，沿用前次扫描结果
-        // 调用方应在 detect/autoCreate 流程内已读取过 outline；此处仅做卷归属粗判
+        // v4.0: 该方法保留同步签名，但实际无法异步读取，沿用前次扫描结果。
+        // 建章/续写请优先用 resolveChapterVolume（先认大纲卷归属），这里只做旧版单文件大纲的兜底粗判。
         let currentVol = '第1卷';
         // 在已存在的卷里挑 chapter.num 所在卷（按现存正文文件存在性）
         for (const vol of this.getVolumes(project)) {
@@ -638,6 +642,24 @@ ${contextParts.join('\n\n')}`;
             }
         }
         return currentVol;
+    }
+
+    /**
+     * 解析本章应落哪个卷目录（自动建章 / 自动生成续写共用）。
+     *
+     * 优先级：
+     * 1. 已存在正文文件的卷 —— 保持历史位置，避免把已有章节复制到另一卷；
+     * 2. 分卷大纲里的卷归属 —— 多卷项目新建章节必须按大纲走，否则会全部落进最后一个已存在卷；
+     * 3. 旧版单文件大纲（无卷头）才回退 findVolumeForChapter 的粗判。
+     */
+    private resolveChapterVolume(project: string, chapter: ChapterInfo): string {
+        for (const vol of this.getVolumes(project)) {
+            // 卷号解析走唯一真源（D2 收敛），解析失败保留 0
+            const vN = parseVolumeNumberFromText(vol);
+            if (vN > 0 && this.app.vault.getAbstractFileByPath(pjBodyFile(project, vN, chapter.num))) return vol;
+        }
+        if (parseVolumeNumberFromText(chapter.volume) > 0) return chapter.volume;
+        return this.findVolumeForChapter(project, chapter.num);
     }
 
     /**
