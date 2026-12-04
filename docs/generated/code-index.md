@@ -11,7 +11,7 @@
 | `shared/` | 304 | 61641 | 2603 | 1971 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120656 | 1232 | 972 | 79% |
+| `ui/` | 323 | 120449 | 1232 | 972 | 79% |
 
 ## 文件清单
 
@@ -807,7 +807,7 @@
 | `ui/button-busy.ts` | 37 | 1 | 1 |
 | `ui/changelog-modal.ts` | 207 | 1 | 1 |
 | `ui/chapter-outline-tree-modal.ts` | 1455 | 1 | 1 |
-| `ui/chapter-settlement-modal.ts` | 444 | 1 | 1 |
+| `ui/chapter-settlement-modal.ts` | 237 | 1 | 1 |
 | `ui/chapter-version-modal.ts` | 549 | 2 | 2 |
 | `ui/character-recognition-modal.ts` | 282 | 1 | 1 |
 | `ui/co-write/logic-check-format.ts` | 92 | 6 | 4 |

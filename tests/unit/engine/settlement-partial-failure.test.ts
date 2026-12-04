@@ -89,10 +89,12 @@ describe('D3-7 接线契约', () => {
     });
 
     it('四个调用方都按 partialFailure 判失败', () => {
+        // 2026-12-04：章节结算弹窗的判定逻辑抽到 engine/settlement-service，
+        // 该调用方随之从 ui/chapter-settlement-modal.ts 换成服务文件。
         for (const rel of [
             'engine/step-settlement.ts',
             'engine/step-runner.ts',
-            'ui/chapter-settlement-modal.ts',
+            'engine/settlement-service.ts',
             'ui/full-writer/batch-pipeline-runner.ts',
         ]) {
             expect(read(rel)).toContain('partialFailure?.length');

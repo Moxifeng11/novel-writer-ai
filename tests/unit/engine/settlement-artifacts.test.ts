@@ -73,7 +73,13 @@ describe('源码约束：结算入口共用同一生成器', () => {
     const root = path.resolve(__dirname, '../../..');
     const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
 
-    it('章节结算弹窗引用 buildSettlementTable', () => {
-        expect(read('ui/chapter-settlement-modal.ts')).toContain('buildSettlementTable({');
+    it('章节结算入口引用 buildSettlementTable', () => {
+        // 2026-12-04：结算落盘逻辑抽到 engine/settlement-service（UI 与 Agent 共用）。
+        // 实际调用链是 settlement-service → writeSettlementArtifacts → buildSettlementTable，
+        // 因此断言「服务调 coordinator」+「coordinator 调 buildSettlementTable」两段。
+        expect(read('engine/settlement-service.ts')).toContain('writeSettlementArtifacts');
+        expect(read('engine/settlement/settlement-coordinator.ts')).toContain('buildSettlementTable({');
+        // 弹窗侧已改为调用服务
+        expect(read('ui/chapter-settlement-modal.ts')).toContain('settleChapter(');
     });
 });

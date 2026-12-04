@@ -17,6 +17,7 @@
 | `npm run check:agent-coverage` | — |
 | `npm run check:any` | — |
 | `npm run check:automation` | — |
+| `npm run check:bad-regex` | — |
 | `npm run check:bundle` | — |
 | `npm run check:changelog` | — |
 | `npm run check:cjk-keep` | — |
@@ -118,27 +119,28 @@
 19. npm run check:silent-failures
 20. npm run check:hotpaths
 21. npm run check:format-contracts
-22. npm run check:write-entry
-23. npm run check:linked-scenarios
-24. npm run check:automation
-25. npm run check:jsdoc
-26. npm run check:any
-27. npm run check:command-handlers
-28. npm run check:view-tests
-29. npm run check:test-standard
-30. npm run check:i18n
-31. npm run check:engine-msg
-32. npm run check:cjk-keep
-33. npm run check:changelog
-34. npm run check:docs
-35. npm run check:doc-anchors
-36. npm run check:standard-map
-37. npm run check:support-qr
-38. npm run check:workers-inline
-39. npm run check:agent-coverage
-40. npm run build
-41. npm run check:bundle
-42. npm run check:release
+22. npm run check:bad-regex
+23. npm run check:write-entry
+24. npm run check:linked-scenarios
+25. npm run check:automation
+26. npm run check:jsdoc
+27. npm run check:any
+28. npm run check:command-handlers
+29. npm run check:view-tests
+30. npm run check:test-standard
+31. npm run check:i18n
+32. npm run check:engine-msg
+33. npm run check:cjk-keep
+34. npm run check:changelog
+35. npm run check:docs
+36. npm run check:doc-anchors
+37. npm run check:standard-map
+38. npm run check:support-qr
+39. npm run check:workers-inline
+40. npm run check:agent-coverage
+41. npm run build
+42. npm run check:bundle
+43. npm run check:release
 ```
 
 ## 说明

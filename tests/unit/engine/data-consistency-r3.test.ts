@@ -96,13 +96,18 @@ describe('数据一致性接线契约', () => {
     });
 
     it('结算弹窗：settled 回写包在 withWriteLock(target.bodyPath) 内', () => {
-        const src = read('ui/chapter-settlement-modal.ts');
+        // 2026-12-04：写入逻辑从弹窗抽到 engine/settlement-service（UI 与 Agent 共用），
+        // 锁随之移入服务。断言跟随真源，防回退到无锁写。
+        const src = read('engine/settlement-service.ts');
         const lockIdx = src.indexOf('withWriteLock(target.bodyPath');
         const fmIdx = src.indexOf('processFrontmatter(bodyFile');
         expect(lockIdx).toBeGreaterThan(-1);
         expect(fmIdx).toBeGreaterThan(lockIdx);
         // 全文只有这一处正文 status 回写（不得再出现无锁直写）
         expect(src.match(/processFrontmatter\(bodyFile/g)?.length).toBe(1);
+        // 弹窗侧已改为调用服务
+        const modalSrc = read('ui/chapter-settlement-modal.ts');
+        expect(modalSrc).toContain('settleChapter(');
     });
 
     it('引擎侧 settled 写入仍持锁（弹窗回写只是兜底，不替代引擎）', () => {
