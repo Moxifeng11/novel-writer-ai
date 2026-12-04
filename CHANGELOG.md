@@ -251,8 +251,14 @@
 - **统计改走共享伏笔表真源**：新增导出 `summarizeUnrevealedForeshadows(content)`，用 `shared/foreshadow-table.ts#parseForeshadowRows` 按表头映射状态列、按 `##` 分节推断、丢弃空名占位行，只统计 `state === 'unrevealed'`；`diagnose()` 直接消费该结果，报告文案与分支不变。
 - **回归测试**：新增 `tests/unit/ui/diagnose-foreshadow-count.test.ts` 6 条（8 列模板相关人物已填、已回收表关联主线为空、模板空占位行、历史 6 列平表含「待揭示」、已废弃 4 列表、空内容）；旧实现 4 failed / 2 passed，修复后 6 条全部通过。
 
-### 验证
+### 第171轮：对抗性审查修复续（2026-12-05）
 
+- **结算信息债看板读错列/错字段，数字失真**：`engine/settlement-engine.ts#refreshInfoDebt` 旧实现对伏笔库逐行取「最后一个单元格」当状态——现行 8 列模板的已回收表最后一列是「回收方式」，模板占位行 `| | | | | | | | 待回收 |` 的「待回收」还会命中「揭示/回收」关键词被算成已揭示；人物卡状态用 LF-only 正则找 `当前状态:`，Windows 的 CRLF 人物卡全被算成「待更新」。看板是用户判断「哪些人物状态过期、还有多少伏笔没回收」的依据。
+- **叙事总览三张表贴错源数据**：`#generateNarrativeOverview` 的 `collectEntities` 用 `名称`/`状态` 字段名硬编码读各类实体（人物模板是 `姓名`/`当前状态`），且固定输出 3 列——势力/地点/物品表头只有 2 列，渲染整段错位；伏笔段把伏笔库原始行（8 列表头与占位行）直接贴在 4 列表头下；时间线段把 4 列「时间/对应章节/事件/影响」贴到 3 列表头「时间点/事件/来源章」下。该文件每次结算后重写，也进工作台与 Agent 总览。
+- **改走共享真源**：伏笔统计改 `shared/foreshadow-table.ts#parseForeshadowRows`（按表头映射 + `##` 分节判定状态）；人物卡与实体卡改 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM/CRLF）并按各类模板字段取值、按表头列数输出；时间线改 `engine/ledger/ledger-parse.ts#parseTimelineBoard`（4 列/7 列兼容），只输出真实事件记录。
+- **回归测试**：新增 `tests/unit/engine/settlement-derived-boards.test.ts` 4 条（CRLF 人物卡与四类实体字段、叙事总览六段列语义、伏笔生命周期真源行、信息债看板统计）；旧实现 4 failed / 0 passed。
+
+### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

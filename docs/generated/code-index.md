@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 378 | 154514 | 2033 | 1571 | 77% |
+| `engine/` | 378 | 154536 | 2033 | 1571 | 77% |
 | `services/` | 71 | 20645 | 305 | 210 | 69% |
 | `shared/` | 306 | 62261 | 2619 | 1984 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
@@ -358,7 +358,7 @@
 | `engine/segment-aware-breakdown.ts` | 161 | 3 | 3 |
 | `engine/semantic-analyzer.ts` | 1342 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
-| `engine/settlement-engine.ts` | 2415 | 3 | 3 |
+| `engine/settlement-engine.ts` | 2437 | 3 | 3 |
 | `engine/settlement-service.ts` | 329 | 4 | 1 |
 | `engine/settlement/markdown-table-utils.ts` | 125 | 6 | 6 |
 | `engine/settlement/report-parser.ts` | 214 | 4 | 4 |

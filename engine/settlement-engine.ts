@@ -17,8 +17,8 @@ import { WritebackReviewService } from '@/services/writeback-review-service';
 import { WritebackAuditService } from '@/services/writeback-audit-service';
 import { renderDroppedSummary, sanitizeInstructions } from '@/shared/settlement-instruction-guard';
 import { instructionsToWritebackInputs } from '@/shared/report-instructions-adapter';
-import { splitTableCells } from '@/shared/chapter-table';
-import { parseForeshadowRevealState } from '@/shared/foreshadow-status';
+import { parseFrontmatter } from '@/shared/frontmatter';
+import { parseForeshadowRows } from '@/shared/foreshadow-table';
 import { getChapterFileName, getChapterFile, findBodyFileByChapterNum } from './chapter-utils';
 import '@/shared/format-constants';
 import { withWriteLock } from '@/shared/write-lock';
@@ -42,6 +42,7 @@ import type { FrontMatter } from './settlement/settlement-types';
 import { parseReport, parseFrontmatterFromText, parseFmList, resolveForceRevealNames } from './settlement/report-parser';
 import { appendEventToContent, appendForeshadowToContent, moveForeshadowToRevealedInContent } from './ledger/ledger-write';
 import { invalidateStoryLedger } from './ledger/ledger-io';
+import { parseTimelineBoard as parseTimelineBoardLedger } from './ledger/ledger-parse';
 import { createSettleContext, type SettleContext } from './settlement/settle-context';
 import { SettlementJournalStore } from '@/services/settlement-journal-store';
 import { markPetActivity } from '@/shared/pet-activity';
@@ -2177,20 +2178,17 @@ ${ni.description || '暂无描述'}
             const chapFiles = listFolderFiles<TFile>(this.getVaultMeta(), pjOutlineDir(project), { recursive: true })
                 .filter(f => f.name.includes('正文'));
 
-            // 1. 伏笔统计（遍历两表）
+            // 1. 伏笔统计（按表头映射 + ## 分节，与生成/约束/校验共用 shared/foreshadow-table 真源）
+            // 旧实现取「最后一个单元格」当状态：8 列模板的已回收表最后一列是「回收方式」，
+            // 模板占位行的「待回收」还会被当成已揭示，统计数字因此不可信。
             let unrevealed = 0, revealed = 0, abandoned = 0;
             try {
                 const fsFile = this.getVaultMeta().getAbstractFileByPath(pjForeshadowDB(project));
                 if (fsFile instanceof TFile) {
                     const content = await this.getFS().read(pjForeshadowDB(project));
-                    for (const line of content.split('\n')) {
-                        if (!line.match(/^\|.*\|/)) continue;
-                        const cols = splitTableCells(line);
-                        if (cols.length === 0) continue;
-                        if (cols[0] === '#' || cols[0].includes('---') || cols[0] === '伏笔') continue;
-                        const state = parseForeshadowRevealState(cols[cols.length - 1]);
-                        if (state === 'unrevealed') unrevealed++;
-                        else if (state === 'revealed') revealed++;
+                    for (const row of parseForeshadowRows(content)) {
+                        if (row.state === 'unrevealed') unrevealed++;
+                        else if (row.state === 'revealed') revealed++;
                         else abandoned++;
                     }
                 }
@@ -2211,12 +2209,14 @@ ${ni.description || '暂无描述'}
             }
 
             // 3. 人物卡状态
+            // 人物卡 frontmatter 走共享真源（兼容 BOM/CRLF）；字段名以人物模板为准（模板是「当前状态」，不是「状态」）。
+            // 旧实现对 CRLF 人物卡整张判缺失，看板会误报「N 个人物未填写当前状态」。
             let charStateOk = 0, charStateMissing = 0;
             for (const f of charFiles) {
                 try {
-                    const c = await this.getFS().read(f.path);
-                    const fm = c.match(/^---\n([\s\S]*?)\n---/);
-                    if (fm && fm[1].includes('当前状态:')) charStateOk++; else charStateMissing++;
+                    const fm = parseFrontmatter(await this.getFS().read(f.path));
+                    const state = (fm['当前状态'] || '').trim();
+                    if (state) charStateOk++; else charStateMissing++;
                 } catch { charStateMissing++; }
             }
 
@@ -2306,17 +2306,34 @@ tags: [看板]
             }
         }
 
-        // 收集实体摘要
-        const collectEntities = async (dir: string, field: string): Promise<string> => {
+        // 收集实体摘要：按各类实体模板的 frontmatter 字段取值，解析走 shared/frontmatter（兼容 BOM/CRLF）。
+        // 列数必须与下方各节表头一致：人物 3 列（含最近变更章），势力/地点/物品 2 列。
+        const collectEntityRows = async (
+            dir: string,
+            nameKeys: readonly string[],
+            valueKeys: readonly string[],
+            extraKey?: string,
+        ): Promise<string> => {
             const rows: string[] = [];
+            const pick = (fm: Record<string, string>, keys: readonly string[]): string => {
+                for (const key of keys) {
+                    const value = String(fm[key] ?? '').trim();
+                    if (value) return value;
+                }
+                return '';
+            };
             for (const f of listFolderFiles<TFile>(this.getVaultMeta(), dir, { recursive: true })) {
                 try {
-                    const raw = await this.getFS().read(f.path);
-                    const fm = raw.match(/^---\n([\s\S]*?)\n---/);
-                    if (!fm) continue;
-                    const name = (fm[1].match(new RegExp(`^${field}:\\s*(.+)$`, 'm')) || [])[1]?.trim() || f.basename;
-                    const status = (fm[1].match(/^状态:\s*(.+)$/m) || [])[1]?.trim() || '-';
-                    rows.push(`| ${name} | ${status} | - |`);
+                    const fm = parseFrontmatter(await this.getFS().read(f.path));
+                    if (Object.keys(fm).length === 0) continue;
+                    const name = pick(fm, nameKeys) || f.basename;
+                    const value = pick(fm, valueKeys) || '-';
+                    if (extraKey) {
+                        const extra = String(fm[extraKey] ?? '').trim() || '-';
+                        rows.push(`| ${name} | ${value} | ${extra} |`);
+                    } else {
+                        rows.push(`| ${name} | ${value} |`);
+                    }
                 } catch (e) {
                     log.warn('[SettlementEngine] 叙事总览失败:', e);
                     this.notifier.showNotice('SettlementEngine：数据读取异常，部分功能可能受限');
@@ -2325,33 +2342,38 @@ tags: [看板]
             return rows.join('\n');
         };
 
-        const charRows = await collectEntities(charDir, '名称');
-        const factionRows = await collectEntities(factionDir, '名称');
-        const locRows = await collectEntities(locDir, '名称');
-        const itemRows = await collectEntities(itemDir, '名称');
+        const charRows = await collectEntityRows(charDir, ['姓名'], ['当前状态'], 'entity_last_changed_at');
+        const factionRows = await collectEntityRows(factionDir, ['名称'], ['地位/排名', '地位', '描述']);
+        const locRows = await collectEntityRows(locDir, ['名称'], ['地理特征', '主要居民/势力', '描述']);
+        const itemRows = await collectEntityRows(itemDir, ['名称'], ['所属/归属', '当前状态', '描述']);
 
-        // 伏笔状态
+        // 伏笔生命周期（4 列）：走 shared/foreshadow-table 真源，只取真实数据行。
+        // 旧实现把伏笔库原始行（8 列表头 + 占位行）直接贴到 4 列表头下，整段错列。
         let foreshadowRows = '';
         try {
             const fsFile = this.getVaultMeta().getAbstractFileByPath(foreshadowPath);
             if (fsFile instanceof TFile) {
-                const fsRaw = await this.getFS().read(foreshadowPath);
-                const fsLines = fsRaw.split('\n').filter(l => l.startsWith('|') && l.includes('|') && !l.includes('---'));
-                foreshadowRows = fsLines.slice(-20).join('\n');
+                const rows = parseForeshadowRows(await this.getFS().read(foreshadowPath)).slice(-20);
+                foreshadowRows = rows
+                    .map(row => `| ${row.name} | ${row.status || '-'} | ${row.buryChapter || '-'} | ${row.plannedReveal || '-'} |`)
+                    .join('\n');
             }
         } catch (e) {
             log.warn('[SettlementEngine] 叙事总览失败:', e);
             this.notifier.showNotice('SettlementEngine：数据读取异常，部分功能可能受限');
         }
 
-        // 时间线
+        // 时间线事件流（3 列）：走故事台账唯一解析器（4 列/7 列兼容、按表头映射）。
+        // 旧实现把 4 列原始行贴到 3 列表头下，时间/事件/章节语义整体错位。
         let timelineRows = '';
         try {
             const tlFile = this.getVaultMeta().getAbstractFileByPath(timelinePath);
             if (tlFile instanceof TFile) {
-                const tlRaw = await this.getFS().read(timelinePath);
-                const tlLines = tlRaw.split('\n').filter(l => l.startsWith('|') && l.includes('|') && !l.includes('---'));
-                timelineRows = tlLines.slice(-20).join('\n');
+                const parsed = parseTimelineBoardLedger(await this.getFS().read(timelinePath), timelinePath);
+                timelineRows = parsed.records
+                    .slice(-20)
+                    .map(record => `| ${record.time || '-'} | ${record.name || '-'} | ${record.chapterKey || '-'} |`)
+                    .join('\n');
             }
         } catch (e) {
             log.warn('[SettlementEngine] 叙事总览失败:', e);
