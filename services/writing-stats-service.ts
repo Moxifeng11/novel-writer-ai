@@ -278,6 +278,70 @@ export class WritingStatsService {
     }
 
     /**
+     * 正文文件改名/移动后迁移台账快照（AR16）。
+     *
+     * 旧实现只监听 create/modify/delete：rename 后旧快照会被 scan() 的 pruneMissingFiles
+     * 删掉，新路径按「首次出现」把整章字数再记一遍，日/周/月产出被放大。
+     * 这里只改快照键，不产生任何 delta；历史日产出保持不变。
+     *
+     * @param oldPath - 改名前的路径
+     * @param file - 改名后的文件
+     * @returns 是否迁移了快照
+     */
+    async handleFileRename(oldPath: string, file: StatsFileLike): Promise<boolean> {
+        if (!oldPath || !file || oldPath === file.path) return false;
+        await this.load();
+        const snapshot = this.data.files[oldPath];
+        if (!snapshot) return false;
+        delete this.data.files[oldPath];
+        if (this.deps.isBodyPath(file.path)) {
+            this.data.files[file.path] = {
+                count: snapshot.count,
+                mtime: file.stat?.mtime ?? snapshot.mtime,
+                project: projectOfFile(file.path),
+            };
+        }
+        this.schedulePersist();
+        this.emit();
+        return true;
+    }
+
+    /**
+     * 目录改名后迁移该目录下所有正文快照键（AR16）。
+     *
+     * 卷目录（第N卷）改名时 Obsidian 只发一个 TFolder rename 事件；不改键同样会被
+     * prune + 首次出现重计。这里按前缀迁移并保留历史日产出，非正文快照不动。
+     *
+     * @param oldPrefix - 改名前的目录路径
+     * @param newPrefix - 改名后的目录路径
+     * @returns 迁移的快照数量
+     */
+    async migrateFilePathPrefix(oldPrefix: string, newPrefix: string): Promise<number> {
+        if (!oldPrefix || !newPrefix || oldPrefix === newPrefix) return 0;
+        await this.load();
+        const fromPrefix = `${oldPrefix.replace(/\/+$/, '')}/`;
+        const toPrefix = `${newPrefix.replace(/\/+$/, '')}/`;
+        const moved: Array<[string, string]> = [];
+        for (const path of Object.keys(this.data.files)) {
+            if (path.startsWith(fromPrefix)) moved.push([path, `${toPrefix}${path.slice(fromPrefix.length)}`]);
+        }
+        if (moved.length === 0) return 0;
+        for (const [from, to] of moved) {
+            const snapshot = this.data.files[from];
+            if (!snapshot) continue;
+            delete this.data.files[from];
+            this.data.files[to] = { ...snapshot, project: projectOfFile(to) };
+        }
+        this.dirty = true;
+        this.persistVersion++;
+        if (!await this.persistNow()) {
+            log.warn('[WritingStats] 目录改名迁移台账落盘失败，下次扫描可能重计:', toPrefix);
+        }
+        this.emit();
+        return moved.length;
+    }
+
+    /**
      * 删除项目后清理台账键，避免同名重建继承旧统计。
      *
      * @param project - 项目 ID

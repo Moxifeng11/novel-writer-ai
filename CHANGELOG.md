@@ -258,6 +258,12 @@
 - **改走共享真源**：伏笔统计改 `shared/foreshadow-table.ts#parseForeshadowRows`（按表头映射 + `##` 分节判定状态）；人物卡与实体卡改 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM/CRLF）并按各类模板字段取值、按表头列数输出；时间线改 `engine/ledger/ledger-parse.ts#parseTimelineBoard`（4 列/7 列兼容），只输出真实事件记录。
 - **回归测试**：新增 `tests/unit/engine/settlement-derived-boards.test.ts` 4 条（CRLF 人物卡与四类实体字段、叙事总览六段列语义、伏笔生命周期真源行、信息债看板统计）；旧实现 4 failed / 0 passed。
 
+### 第172轮：对抗性审查修复续（2026-12-05）
+
+- **正文改名/卷目录重命名后写作统计虚高**：`services/writing-stats-service.ts` 只监听 create/modify/delete，改名没有处理——旧路径快照被下一次扫描的 `pruneMissingFiles` 删掉，新路径按「首次出现」把整章字数整份再记一遍，日/周/月产出被放大（审计 C-13 / D-12 早有记录）。真实触发路径：启动期旧格式文件名迁移（`engine/chapter-utils.ts#migrateLegacyFile` 的 `fs.rename`）、Agent `move_file` 工具的项目内移动改名、用户在文件管理器重命名正文章节或卷目录（卷目录一次影响整卷）。
+- **改名事件迁移快照**：`WritingStatsService#handleFileRename` 只改快照键、不产生 delta；`#migrateFilePathPrefix` 迁移目录前缀下所有正文快照并保留历史日产出，落盘失败记 warning。`main.ts` 的 vault rename 监听补 `TFile` 分支（正文迁移快照）与「非项目目录」分支（卷目录等迁移前缀），项目目录仍走 `migrateProjectPath`。
+- **回归测试**：新增 `tests/unit/services/writing-stats-rename.test.ts` 6 条（正文改名不重计、卷目录前缀迁移、改成非正文后移除快照、未知旧路径不改账、main.ts 接线断言、服务层不调 `recordFileWords` 的防死方法断言）；旧实现 6 failed / 0 passed。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

@@ -1,4 +1,4 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮 + AR13 第十三轮 + AR14 第十四轮 + AR15 第十五轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮 + AR13 第十三轮 + AR14 第十四轮 + AR15 第十五轮 + AR16 第十六轮）
 
 > 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11` / `AR12` / `AR13` / `AR14` / `AR15`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
@@ -24,6 +24,7 @@
 | 迁移数据保全 × 多实现 | 迁移器是否按当前模板解析、派生视图是否保留 frontmatter/字段、空派生视图是否静默空转 | 第十三轮（AR13）发现缺陷 18：台账迁移当前模板丢主线纪元/对应章节/影响、伏笔库读到 0 条；知识库派生丢 frontmatter |
 | 诊断输出 × 表格真源 | 只读诊断/报告类消费方是否也按表头映射读表，固定下标在模板升级后是否失准 | 第十四轮（AR14）发现缺陷 19：流程诊断报告的未揭示伏笔统计把「相关人物」当状态列 |
 | 派生看板 × 表格/实体真源 | 结算后重写的派生看板是否按表头取列、实体字段是否与各类模板一致、LF-only 解析在 CRLF 数据上是否整张丢 | 第十五轮（AR15）发现缺陷 20：信息债看板伏笔统计取最后一格当状态、CRLF 人物卡全判缺失；叙事总览三张表贴错源数据且列数错位 |
+| 事件接线 × 统计台账 | rename/delete 等 vault 事件是否都接到状态迁移、迁移是否只改键不造 delta | 第十六轮（AR16）发现缺陷 21：正文改名/卷目录重命名后写作统计被整章重复计入 |
 
 ## 已确认并修复的缺陷
 
@@ -200,6 +201,15 @@
 - **修复**：①伏笔统计改走 `shared/foreshadow-table.ts#parseForeshadowRows`（按表头映射 + `##` 分节判定状态，占位行由解析器丢弃）；②人物卡与实体卡改走 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM/CRLF），按各类模板字段取值（人物 `姓名`/`当前状态`、势力 `名称`/`地位/排名`、地点 `名称`/`地理特征`、物品 `名称`/`所属/归属`），并按表头列数输出（人物 3 列、其余 2 列），解析不到 frontmatter 的说明文件跳过；③时间线改走 `engine/ledger/ledger-parse.ts#parseTimelineBoard`（4 列/7 列兼容、按表头映射），只输出真实事件记录；④伏笔段同样改为真源记录行（名称/状态/埋入章/计划揭示章）。
 - **回归测试**：新增 `tests/unit/engine/settlement-derived-boards.test.ts` 4 条（CRLF 人物卡与四类实体字段、叙事总览六段列语义、伏笔生命周期真源行、信息债看板统计）；旧实现 4 failed / 0 passed。
 
+### 21（P1）正文改名/卷目录重命名后写作统计虚高——日/周/月产出被整章重复计入
+
+- **位置**：`services/writing-stats-service.ts` 只实现了 `handleFileChange` / `handleFileDelete`，没有 rename 处理；`main.ts` 的 `app.vault.on('rename', ...)` 只处理项目目录（`migrateProjectPath`），没有 `TFile` 分支。
+- **复现**：正文 `第1章_正文.md`（3000 字）已扫描入账 → 改名为 `第1章_改名_正文.md` → 下一次 `scan()`：`pruneMissingFiles` 删掉旧快照，新路径按「首次出现」调 `recordFileWords` 记 delta=3000 → 当日/本周/本月产出翻倍。卷目录改名（`第1卷` → `第2卷`）一次把整卷章节全部重计。旧实现源码中不存在 `handleFileRename` / `migrateFilePathPrefix`。
+- **完整使用路径**：① 启动期旧格式迁移 `engine/chapter-utils.ts#migrateLegacyFile` 的 `await fs.rename(file.path, newPath);`；② Agent `move_file` 工具（`ui/services/agent-port.ts:1343-1344` 的 `await app.fileManager.renameFile(file, target.path)`，禁止跨项目、项目内移动/改名合法）；③ 用户在文件管理器手动重命名正文章节或卷目录。台账由 `main.ts#_initWritingStats` 注册的 vault 监听写入 `data/writing-stats.json`，UI `ui/writing-stats-modal.ts` 展示日/周/月产出。
+- **影响**：写作统计是用户判断「今天写了多少、进度如何」的唯一来源；改名/整理目录是常见操作，统计虚高后用户会误判产出与进度，全程没有任何提示。审计 `docs/audits/auto-cross-audit-2026-11-09-data-consistency.md` 的 C-13 与 followup D-12 早已记录「改名无 rename 处理，prune 后按整本重计」，一直未修。
+- **修复**：`services/writing-stats-service.ts` 新增 `handleFileRename(oldPath, file)`（只迁移快照键、不产生 delta；目标不是正文时移除快照）与 `migrateFilePathPrefix(oldPrefix, newPrefix)`（迁移目录下所有正文快照并立即落盘，失败记 `log.warn`）；`main.ts` 的 rename 监听补 `TFile` 分支与「非项目目录」分支，项目目录继续走 `migrateProjectPath`。
+- **回归测试**：新增 `tests/unit/services/writing-stats-rename.test.ts` 6 条（正文改名不重计、卷目录前缀迁移、改成非正文后移除快照、未知旧路径不改账、`main.ts` 事件接线断言、服务层不调 `recordFileWords` 的防死方法断言）；旧实现 6 failed / 0 passed。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
 - **Agent 文件工具链**（`engine/agent/harness/host-tools.ts` + `ui/services/agent-port.ts`）：路径清洗、正文强制 BodyWriter、写入锁内重查存在性、删除/移动仅限当前项目等加固仍在位，未发现绕过。
@@ -222,7 +232,7 @@
 
 ## 验证
 
-- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）；第七轮（AR7）`rebuild-chapters-lock.test.ts` 15 条通过（旧实现 10 failed / 5 passed）；第八轮（AR8）`foreshadow-table.test.ts` 8 条 + `constraint-block.test.ts` / `post-generation-check.test.ts` 3 条共 11 条通过（旧实现 2 failed / 16 passed）；第九轮（AR9）`foreshadow-plan-table.test.ts` 7 条 + `pure-helpers-coverage.test.ts` 端到端 1 条共 8 条通过（旧实现 1 failed / 118 passed）；第十轮（AR10）`volume-outline-summarizer.test.ts` +3 / `long-term-memory.test.ts` +1 / `ai-outline-generator.test.ts` +1 共 5 条通过（旧实现 5 failed / 32 passed）。第十一轮（AR11）`session-path-rewrite.test.ts` 8 条 + `project-scoped-state-service.test.ts` +1 条 + `project-rename-service.test.ts` +1 条共 10 条通过（旧实现 6 failed / 14 passed）；第十二轮（AR12）`cross-volume-integrator.test.ts` 6 条通过（旧实现 6 failed / 0 passed）；第十三轮（AR13）`ledger-card-model-current-template.test.ts` 4 条 + `ledger-migration-service.test.ts` / `knowledge-migration-service.test.ts` 各 +1 条共 6 条通过（旧实现 6 failed / 11 passed）。第十四轮（AR14）`diagnose-foreshadow-count.test.ts` 6 条通过（旧实现 4 failed / 2 passed）。第十五轮（AR15）`settlement-derived-boards.test.ts` 4 条通过（旧实现 4 failed / 0 passed），关联 5 个结算测试文件 39 条回归通过。
+- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）；第七轮（AR7）`rebuild-chapters-lock.test.ts` 15 条通过（旧实现 10 failed / 5 passed）；第八轮（AR8）`foreshadow-table.test.ts` 8 条 + `constraint-block.test.ts` / `post-generation-check.test.ts` 3 条共 11 条通过（旧实现 2 failed / 16 passed）；第九轮（AR9）`foreshadow-plan-table.test.ts` 7 条 + `pure-helpers-coverage.test.ts` 端到端 1 条共 8 条通过（旧实现 1 failed / 118 passed）；第十轮（AR10）`volume-outline-summarizer.test.ts` +3 / `long-term-memory.test.ts` +1 / `ai-outline-generator.test.ts` +1 共 5 条通过（旧实现 5 failed / 32 passed）。第十一轮（AR11）`session-path-rewrite.test.ts` 8 条 + `project-scoped-state-service.test.ts` +1 条 + `project-rename-service.test.ts` +1 条共 10 条通过（旧实现 6 failed / 14 passed）；第十二轮（AR12）`cross-volume-integrator.test.ts` 6 条通过（旧实现 6 failed / 0 passed）；第十三轮（AR13）`ledger-card-model-current-template.test.ts` 4 条 + `ledger-migration-service.test.ts` / `knowledge-migration-service.test.ts` 各 +1 条共 6 条通过（旧实现 6 failed / 11 passed）。第十四轮（AR14）`diagnose-foreshadow-count.test.ts` 6 条通过（旧实现 4 failed / 2 passed）。第十五轮（AR15）`settlement-derived-boards.test.ts` 4 条通过（旧实现 4 failed / 0 passed），关联 5 个结算测试文件 39 条回归通过。 第十六轮（AR16）`writing-stats-rename.test.ts` 6 条通过（旧实现 6 failed / 0 passed），关联 6 个写作统计测试文件 46 条回归通过。
 - `node node_modules/typescript/bin/tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1159 个测试文件 / 11829 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，第十三轮 +1 文件 / +6 条，第十四轮 +1 文件 / +6 条，第十五轮 +1 文件 / +4 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1160 个测试文件 / 11835 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，第十三轮 +1 文件 / +6 条，第十四轮 +1 文件 / +6 条，第十五轮 +1 文件 / +4 条，第十六轮 +1 文件 / +6 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
 

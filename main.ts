@@ -1228,7 +1228,13 @@ export default class NovelWriterPlugin extends Plugin {
                         // 新路径首次扫描把整本书算成当日新增；这里按项目身份标记判断。
                         if (isProjectDirectory(this.app, file.path)) {
                             void this._writingStats?.migrateProjectPath(oldPath, file.path);
+                        } else {
+                            // AR16：卷目录等非项目目录改名只迁移台账快照前缀，避免整卷重计
+                            void this._writingStats?.migrateFilePathPrefix(oldPath, file.path);
                         }
+                    } else if (file instanceof TFile) {
+                        // AR16：正文文件改名/移动（含启动期旧格式迁移）迁移快照，避免整章重计
+                        void this._writingStats?.handleFileRename(oldPath, file);
                     }
                 })
             );

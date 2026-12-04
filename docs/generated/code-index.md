@@ -7,7 +7,7 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 378 | 154536 | 2033 | 1571 | 77% |
-| `services/` | 71 | 20645 | 305 | 210 | 69% |
+| `services/` | 71 | 20709 | 305 | 210 | 69% |
 | `shared/` | 306 | 62261 | 2619 | 1984 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
@@ -487,7 +487,7 @@
 | `services/worldview-cache-service.ts` | 627 | 4 | 4 |
 | `services/writeback-audit-service.ts` | 100 | 2 | 1 |
 | `services/writeback-review-service.ts` | 79 | 2 | 1 |
-| `services/writing-stats-service.ts` | 476 | 6 | 6 |
+| `services/writing-stats-service.ts` | 540 | 6 | 6 |
 | `shared/abortable.ts` | 40 | 1 | 1 |
 | `shared/action-contract.ts` | 311 | 14 | 13 |
 | `shared/adaptive-debounce-manager.ts` | 315 | 2 | 2 |
