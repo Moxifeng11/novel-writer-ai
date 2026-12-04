@@ -22,6 +22,7 @@ import {
 import { parseEmotionIntensities } from '@/shared/emotion-plan-parse';
 import { detectRhythmDeviations } from '@/shared/rhythm-baseline-model';
 import { chapterNumber } from '@/shared/chapter-ref';
+import { parseForeshadowRows } from '@/shared/foreshadow-table';
 
 const log = createLogger('PostGenCheck');
 
@@ -124,14 +125,15 @@ export class PostGenerationCheckService {
         const text = await this.readText(`${project}/02-时间线与伏笔/伏笔库.md`);
         if (!text.trim()) return [];
         const items: CheckItem[] = [];
-        for (const line of text.split('\n')) {
-            if (!line.includes('|')) continue;
-            const cells = line.split('|').map(cell => cell.trim());
-            if (cells.length < 4) continue;
-            const name = cells[1];
+        // AR8：表格解析统一走 shared/foreshadow-table（按表头映射列）。旧实现裸 split('|')
+        // 后 cells[1]/cells[3] 在 8 列标准模板下整体偏移 1（名称取到 #、计划回收取到重要程度），
+        // 逾期伏笔因此永远为空；已回收/已废弃行也不参与逾期统计。
+        for (const row of parseForeshadowRows(text)) {
+            if (row.state !== 'unrevealed') continue;
             // 章节引用可能是中文数字（第八章），与 chapterNumOf 同走 shared/chapter-ref，
             // 否则中文数字「计划回收」永远解析失败，逾期伏笔被静默漏报。
-            const planned = chapterNumber(cells[3]) ?? 0;
+            const planned = chapterNumber(row.plannedReveal) ?? 0;
+            const name = row.name;
             if (!name || planned <= 0) continue;
             if (planned < chapterNum) {
                 items.push({

@@ -64,8 +64,8 @@ describe('parseForeshadowRows', () => {
         ].join('\n');
         const rows = parseForeshadowRows(md);
         expect(rows).toHaveLength(2);
-        expect(rows[0]).toEqual({ name: '玉佩裂纹', status: '未揭示' });
-        expect(rows[1]).toEqual({ name: '断剑来处', status: '已回收' });
+        expect(rows[0]).toMatchObject({ name: '玉佩裂纹', status: '未揭示', state: 'unrevealed' });
+        expect(rows[1]).toMatchObject({ name: '断剑来处', status: '已回收', state: 'revealed' });
     });
 
     it('没有表头时退回第二列（容错旧格式）', () => {

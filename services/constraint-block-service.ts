@@ -15,6 +15,7 @@ import {
 } from '@/shared/constraint-block-model';
 import { parseEmotionIntensities } from '@/shared/emotion-plan-parse';
 import { detectRhythmDeviations } from '@/shared/rhythm-baseline-model';
+import { parseForeshadowRows } from '@/shared/foreshadow-table';
 
 const log = createLogger('ConstraintBlocks');
 
@@ -87,16 +88,13 @@ export class ConstraintBlockService {
             }
         }
 
-        // 伏笔：高重要度未回收项提醒
+        // 伏笔：高重要度未回收项提醒（AR8：表格解析统一走 shared/foreshadow-table，按表头映射列；
+        // 旧实现裸 split('|') 后 cells[1]/cells[4] 在 8 列标准模板下整体偏移 1，高重要度项永远匹配不到）
         const foreshadowText = await this.deps.readText(`${project}/02-时间线与伏笔/伏笔库.md`);
-        for (const line of foreshadowText.split('\n')) {
-            if (!line.includes('|')) continue;
-            const cells = line.split('|').map(cell => cell.trim());
-            if (cells.length < 5) continue;
-            const name = cells[1];
-            const importance = cells[4] ?? '';
-            if (!name || !/高/.test(importance)) continue;
-            raw.push({ kind: 'foreshadow', text: `高重要度伏笔「${name}」尚未回收：本章若涉及其线索，必须与埋设内容一致，不得改设定`, anchorIds: [name], source: '伏笔库' });
+        for (const row of parseForeshadowRows(foreshadowText)) {
+            if (row.state !== 'unrevealed') continue;
+            if (!/高/.test(row.importance)) continue;
+            raw.push({ kind: 'foreshadow', text: `高重要度伏笔「${row.name}」尚未回收：本章若涉及其线索，必须与埋设内容一致，不得改设定`, anchorIds: [row.name], source: '伏笔库' });
         }
 
         // 节奏：偏离项转为约束

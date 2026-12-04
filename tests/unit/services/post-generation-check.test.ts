@@ -70,6 +70,26 @@ describe('PostGenerationCheckService', () => {
         expect(fs[0].message).toContain('断剑来历');
     });
 
+    it('标准 8 列伏笔库：计划回收逾期也要报（AR8）', async () => {
+        const { service } = make({
+            [`${PROJECT}/02-时间线与伏笔/伏笔库.md`]: [
+                '## 未回收伏笔',
+                '| # | 伏笔名称 | 重要程度 | 埋设章节 | 计划回收 | 相关人物 | 关联主线 | 当前状态 |',
+                '| --- | --- | --- | --- | --- | --- | --- | --- |',
+                '| 1 | 血玉来历 | 高 | 第3章 | 第8章 | 林玄 | 身世线 | 未揭示 |',
+                '',
+                '## 已回收伏笔',
+                '| # | 伏笔名称 | 重要程度 | 埋设章节 | 相关人物 | 关联主线 | 回收章节 | 回收方式 |',
+                '| --- | --- | --- | --- | --- | --- | --- | --- |',
+                '| 1 | 早前的谜 | 高 | 第1章 | 林玄 | 身世线 | 第10章 | 对话揭示 |',
+            ].join('\n'),
+        });
+        const report = await service.check(PROJECT, '第12章');
+        const fsItems = report.items.filter(i => i.kind === 'foreshadow');
+        expect(fsItems).toHaveLength(1);
+        expect(fsItems[0].message).toContain('血玉来历');
+        expect(fsItems[0].message).toContain('第8章');
+    });
     it('中文数字章的已记录矛盾也能命中', async () => {
         const { service } = make({
             [`${PROJECT}/04-项目总控/一致性审核/矛盾.json`]: JSON.stringify([

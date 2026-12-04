@@ -210,6 +210,12 @@
 - **重建章节的台账清理不再空操作**：重建会重置目标章的骨架/大纲/信息规划并保留已写正文，同时应删除伏笔库与时间线看板里这些章对应的行。旧实现用裸 `split('|')` 取列（保留首尾空串，列下标比 `splitTableCells` 大 1）：伏笔表读的是「重要程度」、时间线表读的是「时间」，删行回调几乎永不命中——备份照常生成，清理却是空操作，重建后上下文注入/信息债/跨卷快照仍引用旧章的伏笔与事件，反复重建还会累积重复行。现改走 `shared/chapter-table.ts#splitTableCells` 真源，表头/分隔行用 `isTableSeparatorLine` 跳过，两个回调的下标在去外层空列后正好对应「埋设章节」「对应章节」。
 - **重建章节的大纲核心冲突不再丢失**：分卷大纲模板早已从两列 `| 章号 | 核心冲突 |` 换成五列 `| # | 章节 | 核心冲突 | 一句话概要 | 字数预估 |`，旧解析只认两列表头 → 新版项目解析为 null，核心冲突读不到；且旧注入查找引用式占位 `> 钩子内容：`，现行章节大纲模板写的是列表式 `- 钩子内容：`，替换恒不命中（死占位），即使解析成功也从未写进大纲。现解析改为表头按列名定位、`### 第N卷` 分段、章号走 `parseChapterNumberCell`，新增 `injectConflictIntoOutline` 兼容现行/旧版两种钩子行；冲突列名与注入前缀抽到 `shared/chapter-table.ts` 常量，解析与写入同源。
 - **回归测试**：`tests/unit/ui/rebuild-chapters-lock.test.ts` 改用真实 8 列伏笔表 + 4 列时间线表 fixture，扩到 15 条（旧实现 10 failed / 5 passed）。
+
+### 第164轮：对抗性审查修复续（2026-12-05）
+
+- **正文生成的结构化约束块不再丢高重要度伏笔**：`services/constraint-block-service.ts` 用裸 `split('|')` 取 `cells[1]`/`cells[4]`，标准 8 列伏笔模板下列下标整体偏移 1（「名称」取到 `#` 序号、「重要程度」取到「埋设章节」），`/高/` 永不命中——高重要度未回收伏笔的「不得改设定」约束从未进入正文生成必须层（章节逐场生成与协同写作结构化约束开关都受影响）。现改走 `shared/foreshadow-table.ts#parseForeshadowRows`（表头映射列 + `##` 分节判状态），只取未回收且高重要度项。
+- **生成后校验的「伏笔逾期」不再恒为空**：`services/post-generation-check-service.ts#checkForeshadowOverdue` 同样按裸 split 固定下标取列（名称取到 `#`、`chapterNumber(cells[3])` 取到「重要程度」），所有行被跳过，逾期伏笔永远不报；此前针对「中文数字章名」的修复正好落在这个取错列的死路径上，实际效果为零。现改走共享解析器，只统计未回收项，章节引用仍走 `shared/chapter-ref`（中文/阿拉伯数字都支持）。
+- **共享解析器扩展**：`shared/foreshadow-table.ts` 原只返回名称/状态，现按表头映射返回 `state`/`importance`/`plannedReveal`/`buryChapter`，支持标准三节模板、历史平表与旧无表头格式，状态判定复用 `shared/foreshadow-status.ts` 真源。新增 11 条回归用例（旧实现 2 failed / 16 passed）。
 ### 验证
 
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。

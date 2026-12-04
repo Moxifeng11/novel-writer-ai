@@ -8,7 +8,7 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 378 | 154477 | 2032 | 1570 | 77% |
 | `services/` | 71 | 20631 | 305 | 210 | 69% |
-| `shared/` | 305 | 61893 | 2615 | 1981 | 76% |
+| `shared/` | 305 | 62012 | 2615 | 1981 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 323 | 120410 | 1233 | 973 | 79% |
@@ -426,7 +426,7 @@
 | `services/chapter-production-state-service.ts` | 58 | 1 | 1 |
 | `services/chapter-recognizer.ts` | 289 | 5 | 5 |
 | `services/chapter-version-service.ts` | 777 | 4 | 4 |
-| `services/constraint-block-service.ts` | 172 | 5 | 2 |
+| `services/constraint-block-service.ts` | 170 | 5 | 2 |
 | `services/context-metrics-service.ts` | 180 | 2 | 1 |
 | `services/context-session-service.ts` | 150 | 2 | 1 |
 | `services/corpus-store.ts` | 126 | 1 | 0 |
@@ -452,7 +452,7 @@
 | `services/performance-monitor.ts` | 846 | 9 | 9 |
 | `services/plan-spec-service.ts` | 147 | 3 | 2 |
 | `services/planning-store.ts` | 76 | 1 | 1 |
-| `services/post-generation-check-service.ts` | 229 | 2 | 2 |
+| `services/post-generation-check-service.ts` | 231 | 2 | 2 |
 | `services/project-health-service.ts` | 221 | 5 | 2 |
 | `services/project-index-service.ts` | 246 | 1 | 1 |
 | `services/project-rename-service.ts` | 149 | 2 | 2 |
@@ -589,7 +589,7 @@
 | `shared/foreshadow-config.ts` | 112 | 4 | 4 |
 | `shared/foreshadow-loop.ts` | 157 | 3 | 3 |
 | `shared/foreshadow-status.ts` | 61 | 3 | 2 |
-| `shared/foreshadow-table.ts` | 70 | 2 | 1 |
+| `shared/foreshadow-table.ts` | 189 | 2 | 1 |
 | `shared/format-constants.ts` | 524 | 67 | 15 |
 | `shared/free-write.ts` | 13 | 2 | 0 |
 | `shared/frontmatter-schema.ts` | 487 | 15 | 10 |
