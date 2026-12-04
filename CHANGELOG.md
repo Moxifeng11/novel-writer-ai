@@ -273,6 +273,12 @@
 - **伏笔管理器无视分节与表头，信息债看板/未揭示伏笔全链路失真**：`engine/foreshadow-manager.ts` 是信息债看板（`04-项目总控/信息债看板.md`）、正文伏笔注入（`engine/knowledge-injector.ts#buildForeshadowInjection`）与章前伏笔预警（`ui/full-writer/template-vars-builder.ts#getForeshadowWarnings`）的共同数据源。旧实现按裸 `splitTableCells` 固定下标取列：已废弃 4 列表取最后一格当状态（取不到→空串→算未揭示）、模板占位行 `| | | | | | | | 待回收 |` 计成未揭示、历史平表状态列只认字面「未揭示/已揭示」，标准模板与迁移派生写的「待回收」既不算未揭示也不算已揭示，真实未回收伏笔整批从正文注入里消失；人物卡状态用 LF-only 正则找 `当前状态:`，Windows 的 CRLF 人物卡全被算成「待更新」。
 - **解析改走共享真源，并补掉真源自身缺口**：伏笔统计改 `shared/foreshadow-table.ts#parseForeshadowRows`（按表头映射 + `##` 分节判定状态，空名占位行由解析器丢弃），人物卡状态改 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM/CRLF）；`shared/foreshadow-status.ts` 的 `UNREVEALED_PATTERN` 补上「待回收」——`engine/ledger/ledger-model.ts#normalizeForeshadowStatus` 早已把「待回收」当未回收，共享判定是唯一真源却漏了它，模板占位行与迁移派生表都会写「待回收」，旧判定因命中「回收」被算成已揭示。删除已无调用方的私有/模块级解析器（`parseForeshadowTable*`，共 94 行）。
 - **回归测试**：新增 `tests/unit/engine/foreshadow-manager-info-debt.test.ts` 4 条（三节模板下的看板统计、CRLF 人物卡计为已填写、`getUnrevealedForeshadows` 返回真实未回收名单、历史无分节平表的待回收计入）；`foreshadow-status.test.ts` 否定语义补「待回收」；旧实现 4 failed / 4 passed；关联看板/结算/injector 套件 18 + 153 + 44 条回归通过。
+### 第175轮：对抗性审查修复续（2026-12-05）
+
+- **角色卡解析不认缩进与换行格式，灵魂层/审查上下文整块丢失**：角色灵魂层（正文 V2 提示词的 `characterCores`/`protagonistSoulDetail`、情绪规划、协同写作）由 `engine/character-soul.ts#parseCharacterCore` 从人物卡 `character_core:` 嵌套块提取。旧实现自写两套正则：嵌套只认恰好 2 空格缩进、整体 frontmatter 只认 `^---\n`，4 空格/tab 缩进或 CRLF/BOM 的人物卡九个灵魂字段全部提取失败（`hasSoul=false`，注入退化为「无灵魂层数据」）。章节审查与整卷审查（`engine/review-agent.ts`）读人物卡也用同一 LF-only 正则，CRLF/BOM 人物卡被整张跳过，审查提示词里没有这些角色。
+- **统一走 frontmatter 真源**：两处解析改 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM、CRLF、闭合行尾随空格，并把任意缩进的嵌套键拍平成顶层键），删除自写嵌套块/回退正则；审查人物卡输出格式（`- 名字：状态=…，动机=…`）保持不变。
+- **回归测试**：`tests/unit/engine/character-soul.test.ts` 新增 4 条（4 空格缩进、tab 缩进、CRLF、BOM+CRLF 均能提取 9 字段）+ 新增 `tests/unit/engine/review-agent-character-cards.test.ts` 3 条（CRLF/BOM 人物卡不被跳过、LF 输出格式回归）；旧实现 6 failed / 18 passed。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

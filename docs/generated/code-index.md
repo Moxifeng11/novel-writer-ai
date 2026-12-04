@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154507 | 2034 | 1572 | 77% |
+| `engine/` | 379 | 154488 | 2034 | 1572 | 77% |
 | `services/` | 71 | 20709 | 305 | 210 | 69% |
 | `shared/` | 306 | 62261 | 2619 | 1984 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
@@ -104,7 +104,7 @@
 | `engine/character-consistency-service.ts` | 138 | 6 | 4 |
 | `engine/character-context.ts` | 46 | 1 | 1 |
 | `engine/character-recognition-pipeline.ts` | 451 | 1 | 1 |
-| `engine/character-soul.ts` | 268 | 10 | 7 |
+| `engine/character-soul.ts` | 252 | 10 | 7 |
 | `engine/co-writer-engine.ts` | 3408 | 4 | 2 |
 | `engine/co-writer-state-sync.ts` | 53 | 1 | 1 |
 | `engine/co-writer/ai-response-parse.ts` | 186 | 4 | 4 |
@@ -345,7 +345,7 @@
 | `engine/repository/item-repository.ts` | 117 | 1 | 1 |
 | `engine/repository/location-repository.ts` | 117 | 1 | 1 |
 | `engine/repository/project-repository.ts` | 145 | 1 | 1 |
-| `engine/review-agent.ts` | 449 | 1 | 1 |
+| `engine/review-agent.ts` | 446 | 1 | 1 |
 | `engine/revision/quality-issue-parser.ts` | 141 | 3 | 3 |
 | `engine/revision/revision-guard.ts` | 198 | 7 | 6 |
 | `engine/revision/revision-prompts.ts` | 99 | 2 | 2 |

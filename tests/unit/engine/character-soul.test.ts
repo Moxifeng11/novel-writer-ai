@@ -202,3 +202,50 @@ describe('gatherAllCharacterCores', () => {
         expect(souls).toEqual([]);
     });
 });
+
+describe('角色卡解析健壮性（AR19）', () => {
+    const SOUL_PAIRS: ReadonlyArray<readonly [string, string]> = [
+        ['desire', '找回失踪的妹妹'],
+        ['fear', '再次目睹至亲死亡'],
+        ['obsession', '复仇'],
+        ['shame', '第一次出剑误伤同门'],
+        ['trauma', '师门血夜'],
+        ['weakness', '听见妹妹名字会失神'],
+        ['soft_spot', '流浪儿'],
+        ['rage_trigger', '有人威胁孩童'],
+        ['moral_boundary', '不杀无辜'],
+    ];
+
+    const nestedCard = (indent: string, eol = '\n', bom = false): string => {
+        const lines = ['---', 'tags: [人物]', '姓名: 林惊鸿', 'character_core:'];
+        for (const [k, v] of SOUL_PAIRS) lines.push(`${indent}${k}: ${v}`);
+        lines.push('---', '# 林惊鸿', '');
+        return (bom ? '\uFEFF' : '') + lines.join(eol);
+    };
+
+    it('4 空格缩进的 character_core 块也能提取 9 字段', () => {
+        const s = extractCharacterCoreFromContent('林惊鸿', nestedCard('    '));
+        expect(s.desire).toBe('找回失踪的妹妹');
+        expect(s.moral_boundary).toBe('不杀无辜');
+        expect(s.hasSoul).toBe(true);
+    });
+
+    it('tab 缩进的 character_core 块也能提取 9 字段', () => {
+        const s = extractCharacterCoreFromContent('林惊鸿', nestedCard('\t'));
+        expect(s.desire).toBe('找回失踪的妹妹');
+        expect(s.hasSoul).toBe(true);
+    });
+
+    it('CRLF 换行的人物卡也能提取 9 字段', () => {
+        const s = extractCharacterCoreFromContent('林惊鸿', nestedCard('  ', '\r\n'));
+        expect(s.desire).toBe('找回失踪的妹妹');
+        expect(s.soft_spot).toBe('流浪儿');
+        expect(s.hasSoul).toBe(true);
+    });
+
+    it('BOM + CRLF 的人物卡也能提取 9 字段', () => {
+        const s = extractCharacterCoreFromContent('林惊鸿', nestedCard('  ', '\r\n', true));
+        expect(s.desire).toBe('找回失踪的妹妹');
+        expect(s.hasSoul).toBe(true);
+    });
+});

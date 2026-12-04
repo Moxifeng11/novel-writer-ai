@@ -9,6 +9,7 @@
 
 import { TFile, Vault } from 'obsidian';
 import { CHARACTER_SOUL_FIELDS } from '@/shared/format-constants';
+import { parseFrontmatter } from '@/shared/frontmatter';
 
 /** 角色灵魂层数据 */
 export interface CharacterSoul {
@@ -33,41 +34,24 @@ export interface CharacterSoulSummary {
 }
 
 /**
- * 从 Markdown 文本中提取 character_core YAML 嵌套字段
- * 支持两种格式：
- *   1. YAML 嵌套（推荐）：character_core:\n  desire: xxx\n  fear: xxx
- *   2. 顶级扁平（回退）：desire: xxx（从 frontmatter 中独立提取）
+ * 从 Markdown 文本中提取 character_core 的 9 个灵魂字段
+ *
+ * 统一走 shared/frontmatter 的 parseFrontmatter（AR19）：它兼容 BOM/CRLF 与
+ * frontmatter 闭合行的尾随空格，并把任意缩进的嵌套键（character_core: 下的
+ * `  desire: xxx`、4 空格或 tab 缩进）拍平成顶层键。旧实现自写两套正则：嵌套
+ * 只认恰好 2 空格缩进、整体只认 LF 开头，导致 4 空格缩进或 CRLF/BOM 的人物卡
+ * 九个灵魂字段全部提取失败（hasSoul=false，正文生成丢失灵魂层）。
+ * 旧版顶级扁平字段（无 character_core 包裹）同样落在扁平键里，兼容不变。
  * @param content - 内容
   * @returns Partial<CharacterSoul> 实例
  */
 function parseCharacterCore(content: string): Partial<CharacterSoul> {
     const soul: Record<string, string> = {};
-
-    // 提取 YAML frontmatter 区块
-    const fmMatch = content.match(/^---\n([\s\S]*?)\n---/);
-    if (!fmMatch) return soul;
-
-    const fm = fmMatch[1];
-
-    // 方案1：YAML 嵌套格式 character_core: desire: xxx
-    const coreBlock = fm.match(/character_core:\s*\n([\s\S]*?)(?=\n\S|$)/);
-    if (coreBlock) {
-        for (const field of CHARACTER_SOUL_FIELDS) {
-            const re = new RegExp(`^\\s{2}${field}:\\s*(.+)$`, 'm');
-            const m = coreBlock[1].match(re);
-            if (m) soul[field] = m[1].trim();
-        }
-    }
-
-    // 方案2：回退——顶级扁平字段（旧格式兼容）
+    const fm = parseFrontmatter(content);
     for (const field of CHARACTER_SOUL_FIELDS) {
-        if (!soul[field]) {
-            const re = new RegExp(`^${field}:\\s*(.+)$`, 'm');
-            const m = fm.match(re);
-            if (m) soul[field] = m[1].trim();
-        }
+        const value = (fm[field] || '').trim();
+        if (value) soul[field] = value;
     }
-
     return soul;
 }
 

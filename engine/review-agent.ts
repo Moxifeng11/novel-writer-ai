@@ -4,6 +4,7 @@ import type { AIEngine } from './ai-engine';
 import { findChapterFile, getChapterFileName, CHAPTER_FILE_TYPES } from './chapter-utils';
 import { pjBodyDir, pjStepDir, pjStepFile, pjSettingLib, pjWorldview, isInCharsDir } from '@/shared/paths';
 import { parseVolumeNumberFromText } from '@/shared/mode-content';
+import { parseFrontmatter } from '@/shared/frontmatter';
 import type { Notifier } from '@/shared/types';
 import { NOOP_NOTIFIER } from '@/shared/types';
 import { FileSystemPort, VaultMetaPort, ObsidianFileSystem, ObsidianVaultMeta } from '@/shared/file-system-port';
@@ -113,12 +114,10 @@ export class ReviewAgent {
             if (isInCharsDir(project, f.path) && f.name !== '人物模板.md') {
                 try {
                     const c = await this.getFS().read(f.path);
-                    const fm = c.match(/^---\n([\s\S]*?)\n---/);
-                    if (fm) {
-                        const g = (k: string) => {
-                            const x = fm[1].match(new RegExp(`${k}:\\s*["']?(.+?)["']?(\n|$)`));
-                            return x ? x[1].trim() : '—';
-                        };
+                    // 人物卡解析走 shared/frontmatter（AR19）：兼容 BOM/CRLF，旧实现只认 LF 开头
+                    const fm = parseFrontmatter(c);
+                    if (Object.keys(fm).length > 0) {
+                        const g = (k: string) => (fm[k] || '').trim().replace(/^["']|["']$/g, '') || '—';
                         allChars += `\n- ${f.name.replace('.md', '')}：状态=${g('当前状态')}，动机=${g('核心动机')}，能力=${g('金手指/特殊能力')}`;
                     }
                 } catch (e) { log.warn('[小说工坊] 操作失败:', e); }
@@ -338,12 +337,10 @@ ${result.content}
             if (isInCharsDir(project, f.path) && f.name !== '人物模板.md') {
                 try {
                     const c = await this.getFS().read(f.path);
-                    const fm = c.match(/^---\n([\s\S]*?)\n---/);
-                    if (fm) {
-                        const g = (k: string) => {
-                            const x = fm[1].match(new RegExp(`${k}:\\s*["']?(.+?)["']?(\n|$)`));
-                            return x ? x[1].trim() : '—';
-                        };
+                    // 人物卡解析走 shared/frontmatter（AR19）：兼容 BOM/CRLF，旧实现只认 LF 开头
+                    const fm = parseFrontmatter(c);
+                    if (Object.keys(fm).length > 0) {
+                        const g = (k: string) => (fm[k] || '').trim().replace(/^["']|["']$/g, '') || '—';
                         allChars += `\n- ${f.name.replace('.md', '')}：状态=${g('当前状态')}，动机=${g('核心动机')}`;
                     }
                 } catch (e) { log.warn('[小说工坊] 操作失败:', e); }
