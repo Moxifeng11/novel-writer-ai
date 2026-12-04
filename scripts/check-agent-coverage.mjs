@@ -65,6 +65,10 @@ const COVERED_BY_TOOL = new Map([
     ['RENAME_PROJECT', 'rename_project'],
     ['IMPORT_EXAMPLE', 'import_example_project'],
     ['PRUNE_SESSIONS', 'prune_sessions'],
+    ['MIGRATE_ENTITY_LINKS', 'scan_note_migration + apply_note_migration'],
+    ['MIGRATE_NAMESPACE_TAGS', 'scan_note_migration + apply_note_migration'],
+    ['COMPLETE_PROPERTIES', 'scan_note_migration + apply_note_migration'],
+    ['GENERATE_BASES', 'generate_project_bases'],
     ['BACKUP_META', 'backup_meta_files'],
     // 内部命令：由其它工具间接触发，不单独开入口
     ['POPULATE_SETTING_LIB_INTERNAL', 'generate_entities'],

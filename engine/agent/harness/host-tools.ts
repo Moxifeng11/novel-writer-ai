@@ -1959,6 +1959,103 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
         },
     });
 
+    // 笔记级迁移（2026-12-03 口径 A：scan 只读 + apply 写入，两段式）
+    tools.push({
+        name: 'scan_note_migration',
+        kind: 'read',
+        description: '扫描笔记级迁移的待改动项（只读，不改任何文件）。kind 取值：'
+            + 'entityLinks（归属字段转 wiki-link）/ namespaceTags（补分层标签）/ completeProperties（补缺失属性）。'
+            + '先扫描看要改多少、改什么，再决定是否 apply_note_migration。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            kind: { type: 'string', description: '迁移种类', enum: ['entityLinks', 'namespaceTags', 'completeProperties'], required: true },
+        },
+        required: ['kind'],
+        sideEffect: 'none',
+        timeoutMs: 120_000,
+        execute: async (args) => {
+            if (!port.scanNoteMigration) return { ok: false, content: '当前环境不支持迁移扫描' };
+            const kind = String(args.kind || '').trim() as 'entityLinks' | 'namespaceTags' | 'completeProperties';
+            if (!['entityLinks', 'namespaceTags', 'completeProperties'].includes(kind)) {
+                return { ok: false, content: 'kind 只能是 entityLinks / namespaceTags / completeProperties' };
+            }
+            const result = await port.scanNoteMigration(String(args.project || '').trim(), kind);
+            if (result.error === 'project-not-found') {
+                return { ok: false, content: '未找到项目；请用 list_projects 确认完整路径' };
+            }
+            if (result.error) return { ok: false, content: `扫描失败：${result.error}` };
+            if (result.changes === 0) {
+                return { ok: true, content: `扫描 ${result.scanned} 项，无需迁移。`, data: { ...result } };
+            }
+            const sampleText = result.samples.length > 0 ? `\n示例（前 ${result.samples.length} 条）：\n${result.samples.map(s => `- ${s}`).join('\n')}` : '';
+            return {
+                ok: true,
+                content: `扫描 ${result.scanned} 项，待改动 ${result.changes} 处。${sampleText}\n\n`
+                    + '确认后可用 apply_note_migration 执行（会修改笔记 frontmatter）。',
+                data: { ...result },
+            };
+        },
+    });
+    tools.push({
+        name: 'apply_note_migration',
+        kind: 'write-setting',
+        description: '执行笔记级迁移（**会修改笔记 frontmatter**）。'
+            + '应先用 scan_note_migration 看清改动并向用户确认，再调用本工具。'
+            + '只改动扫描出的目标字段/标签，不改正文。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            kind: { type: 'string', description: '迁移种类', enum: ['entityLinks', 'namespaceTags', 'completeProperties'], required: true },
+        },
+        required: ['kind'],
+        sideEffect: 'write',
+        timeoutMs: 180_000,
+        execute: async (args) => {
+            if (!port.applyNoteMigration) return { ok: false, content: '当前环境不支持执行迁移' };
+            const kind = String(args.kind || '').trim() as 'entityLinks' | 'namespaceTags' | 'completeProperties';
+            if (!['entityLinks', 'namespaceTags', 'completeProperties'].includes(kind)) {
+                return { ok: false, content: 'kind 只能是 entityLinks / namespaceTags / completeProperties' };
+            }
+            const result = await port.applyNoteMigration(String(args.project || '').trim(), kind);
+            if (!result.ok) {
+                if (result.error === 'project-not-found') return { ok: false, content: '未找到项目；请用 list_projects 确认完整路径' };
+                return { ok: false, content: `迁移失败：${result.error || '未知原因'}` };
+            }
+            if (result.written === 0) {
+                return { ok: true, content: '无需迁移（扫描结果为空），未改动任何文件。', data: { ...result } };
+            }
+            return {
+                ok: true,
+                content: `迁移完成：写入 ${result.written} 个文件${result.applied !== undefined ? `，实际改动 ${result.applied} 处` : ''}。`,
+                data: { ...result },
+            };
+        },
+    });
+    tools.push({
+        name: 'generate_project_bases',
+        kind: 'write-setting',
+        description: '生成/刷新项目的四个 Bases 看板（章节进度 / 人物状态 / 物品归属 / 地点与势力）。'
+            + '会写入 .base 文件；已有看板会被覆盖（内容由数据推导，不含手写内容）。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+        },
+        required: [],
+        sideEffect: 'write',
+        timeoutMs: 60_000,
+        execute: async (args) => {
+            if (!port.generateProjectBases) return { ok: false, content: '当前环境不支持生成看板' };
+            const result = await port.generateProjectBases(String(args.project || '').trim());
+            if (!result.ok) {
+                if (result.error === 'project-not-found') return { ok: false, content: '未找到项目；请用 list_projects 确认完整路径' };
+                return { ok: false, content: `生成看板失败：${result.error || '未知原因'}` };
+            }
+            return {
+                ok: true,
+                content: `已生成 ${(result.files ?? []).length} 个看板：\n${(result.files ?? []).map(f => `- ${f}`).join('\n')}`,
+                data: { ...result },
+            };
+        },
+    });
+
     // P2 新增工具（文件 patch / 章节 / 设定 / 统一打开视图）
     tools.push(...createP2Tools({ port }));
     return tools;

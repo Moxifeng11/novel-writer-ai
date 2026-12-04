@@ -669,6 +669,41 @@ export interface GuideAgentPort {
         failures?: string[];
         error?: string;
     }>;
+    /**
+     * 扫描笔记级迁移的待改动项（只读）。
+     *
+     * @param project - 项目路径
+     * @param kind - entityLinks / namespaceTags / completeProperties
+     * @returns 统一形状的扫描结果
+     */
+    scanNoteMigration?(project: string, kind: 'entityLinks' | 'namespaceTags' | 'completeProperties'): Promise<{
+        kind: string;
+        scanned: number;
+        changes: number;
+        samples: string[];
+        error?: string;
+    }>;
+    /**
+     * 执行笔记级迁移（写入）。调用前应已 scan 并向用户确认。
+     *
+     * @param project - 项目路径
+     * @param kind - 迁移种类
+     * @returns 写入统计
+     */
+    applyNoteMigration?(project: string, kind: 'entityLinks' | 'namespaceTags' | 'completeProperties'): Promise<{
+        ok: boolean;
+        kind: string;
+        written: number;
+        applied?: number;
+        error?: string;
+    }>;
+    /**
+     * 生成/刷新项目的 Bases 看板。
+     *
+     * @param project - 项目路径
+     * @returns 写入文件列表
+     */
+    generateProjectBases?(project: string): Promise<{ ok: boolean; files?: string[]; error?: string }>;
     // ─── 长流程执行登记表（v4.21）───
     /** 最近的命令执行记录（新→旧），供 Agent 汇报「刚才那次跑得怎么样」 */
     getExecutionLedger?(limit?: number): AgentCommandRunRecord[];

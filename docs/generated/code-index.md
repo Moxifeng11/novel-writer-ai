@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 375 | 153088 | 2018 | 1564 | 78% |
+| `engine/` | 376 | 153399 | 2025 | 1567 | 77% |
 | `services/` | 71 | 20595 | 305 | 210 | 69% |
 | `shared/` | 304 | 61634 | 2602 | 1970 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120655 | 1232 | 972 | 79% |
+| `ui/` | 323 | 120681 | 1232 | 972 | 79% |
 
 ## 文件清单
 
@@ -39,7 +39,7 @@
 | `domains/script/tool-catalog.ts` | 47 | 1 | 0 |
 | `domains/short/harness-profile.ts` | 42 | 1 | 1 |
 | `domains/short/tool-catalog.ts` | 46 | 1 | 0 |
-| `engine/agent/agent-types.ts` | 798 | 28 | 22 |
+| `engine/agent/agent-types.ts` | 833 | 28 | 22 |
 | `engine/agent/conversation-engine.ts` | 1267 | 1 | 1 |
 | `engine/agent/harness/agent-adapter.ts` | 83 | 2 | 1 |
 | `engine/agent/harness/agent-loop.ts` | 647 | 6 | 6 |
@@ -51,7 +51,7 @@
 | `engine/agent/harness/goal-tools.ts` | 94 | 2 | 2 |
 | `engine/agent/harness/harness-engine.ts` | 689 | 7 | 4 |
 | `engine/agent/harness/harness-types.ts` | 249 | 17 | 14 |
-| `engine/agent/harness/host-tools.ts` | 2037 | 5 | 5 |
+| `engine/agent/harness/host-tools.ts` | 2134 | 5 | 5 |
 | `engine/agent/harness/mcp-client.ts` | 164 | 6 | 3 |
 | `engine/agent/harness/mcp-http-transport.ts` | 61 | 1 | 1 |
 | `engine/agent/harness/mcp-manager.ts` | 159 | 7 | 4 |
@@ -263,6 +263,7 @@
 | `engine/mode-unit-quality.ts` | 242 | 5 | 2 |
 | `engine/mode-unit-settlement.ts` | 107 | 2 | 1 |
 | `engine/mode-unit-writer.ts` | 645 | 17 | 17 |
+| `engine/note-migration-service.ts` | 179 | 7 | 3 |
 | `engine/note-properties-service.ts` | 260 | 12 | 12 |
 | `engine/novel-analyzer.ts` | 427 | 2 | 2 |
 | `engine/opening-explore-service.ts` | 126 | 4 | 4 |
@@ -1016,7 +1017,7 @@
 | `ui/rewrite-suggestion-modal.ts` | 230 | 1 | 1 |
 | `ui/scene-confirm-modal.ts` | 514 | 5 | 2 |
 | `ui/services/agent-attachment-store.ts` | 172 | 10 | 6 |
-| `ui/services/agent-port.ts` | 1421 | 3 | 3 |
+| `ui/services/agent-port.ts` | 1447 | 3 | 3 |
 | `ui/services/agent-session-store.ts` | 224 | 5 | 5 |
 | `ui/services/agent-spill-store.ts` | 123 | 4 | 3 |
 | `ui/services/co-write-facade.ts` | 907 | 2 | 2 |

@@ -35,6 +35,11 @@ import { ProjectRenameService } from '@/services/project-rename-service';
 import { importExampleProject } from '@/core/example-project-service';
 import { backupMetaFiles } from '@/engine/meta-backup-service';
 import {
+    scanNoteMigration as scanNoteMigrationService,
+    applyNoteMigration as applyNoteMigrationService,
+    generateProjectBases as generateProjectBasesService,
+} from '@/engine/note-migration-service';
+import {
     normalizeContentFocus,
     normalizeContinuationMode,
     normalizePacing,
@@ -858,6 +863,27 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             const target = resolveProjectArg(project);
             if (!target) return { ok: false, error: 'project-not-found' };
             return generateWorldviewFile({ app, aiEngine: plugin.aiEngine }, target, options ?? {});
+        },
+        // 笔记级迁移（scan 只读 / apply 写入）：复用 engine/note-migration-service，
+        // 与 MIGRATE_* / COMPLETE_PROPERTIES 命令同一 scan/apply 实现。
+        scanNoteMigration: async (project, kind) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { kind, scanned: 0, changes: 0, samples: [], error: 'project-not-found' };
+            try {
+                return { ...scanNoteMigrationService({ app }, target, kind) };
+            } catch (error) {
+                return { kind, scanned: 0, changes: 0, samples: [], error: error instanceof Error ? error.message : String(error) };
+            }
+        },
+        applyNoteMigration: async (project, kind) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, kind, written: 0, error: 'project-not-found' };
+            return applyNoteMigrationService({ app }, target, kind);
+        },
+        generateProjectBases: async (project) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            return generateProjectBasesService({ app }, target);
         },
         // 元文件备份（只读原文件，写备份副本）：复用 engine/meta-backup-service
         backupMetaFiles: async () => {
