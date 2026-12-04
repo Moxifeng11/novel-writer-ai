@@ -11,7 +11,7 @@
 | `shared/` | 305 | 61729 | 2608 | 1974 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120296 | 1233 | 973 | 79% |
+| `ui/` | 323 | 120294 | 1233 | 973 | 79% |
 
 ## 文件清单
 
@@ -877,7 +877,7 @@
 | `ui/consistency-audit-modal.ts` | 278 | 2 | 1 |
 | `ui/context-injector-modal.ts` | 210 | 1 | 1 |
 | `ui/context-metrics-modal.ts` | 132 | 1 | 1 |
-| `ui/continue-chapters-modal.ts` | 691 | 1 | 1 |
+| `ui/continue-chapters-modal.ts` | 689 | 1 | 1 |
 | `ui/cowrite/body-save-controller.ts` | 395 | 6 | 3 |
 | `ui/cowrite/cowrite-mappers.ts` | 111 | 6 | 6 |
 | `ui/cowrite/history-modal.ts` | 56 | 1 | 1 |

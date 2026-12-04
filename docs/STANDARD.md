@@ -140,8 +140,8 @@
 | R-P6 | PromptManager 默认步骤模板必须与引擎 canonical 同源 | 门禁 `check:template-parity` | 用户编辑覆盖真模板（本仓实踩） |
 | R-A6 | 命令必须有 Agent 可达路径：新增「只开界面」的命令须补 agent 工具，或显式登记为「设计上保留交互」 | 门禁 `check:agent-coverage`（棘轮只降不升） | 功能只有人能点、Agent 用不了（2026-12-03 审计：71/107 命令只开界面） |
 | R-A7 | 正则里的 `\d` / `\w` / `\s` 不得被写成裸 `d` / `w` / `s` | 门禁 `check:bad-regex` | 静默匹配错误（2026-12-04 实踩：heredoc 吞反斜杠，`/第(\d+)章/` 变成 `/第(d+)章/`，章号永远为 0） |
-| R-A8 | 同类能力必须走统一通道，不得各写一套 | 门禁 `check:feature-split`（四族检测；合理例外须在脚本 exempt 表登记理由） | 功能相互掣肘（2026-12-04 实测：22 处自写 `/第(\d+)卷/`，任一处漏判就让该功能单独出错） |
-| R-A9 | 旅程测试不得假绿：环境不满足时必须明确失败，不得静默 skip | 入口 `test:journey`（未设 OBSIDIAN_PATH 直接退出 1） | 以为测过其实没跑（原 e2e 未设环境时全部 skip 且退出 0） |
+| R-A8 | 同类能力必须走统一通道，不得各写一套 | 门禁 `check:feature-split`（四族检测，**按「处」判定**：每个 `does` 命中行须在 `siteWindow` 行内命中 channel；合理例外在脚本 `exempt` / `siteExempt` 表登记理由，`siteExempt` 的 snippet 与源码行不符即报「过期豁免」） | 功能相互掣肘（2026-12-04 实测：22 处自写 `/第(\d+)卷/`，任一处漏判就让该功能单独出错；文件级放行曾漏掉同文件第二套实现） |
+| R-A9 | 旅程测试与 e2e 不得假绿：环境不满足时必须明确失败，不得静默 skip | 入口 `test:journey` 与 `test:e2e` 包装（`scripts/run-e2e.mjs`，未设 OBSIDIAN_PATH / 缺构建产物直接退出 1；`--list` 免环境）；`preflight:release` 已接入 `test:journey` | 以为测过其实没跑（原 e2e 未设环境时全部 skip 且退出 0） |
 
 ### W 提交与协作
 
@@ -252,8 +252,9 @@ L2 全部 + 以下：
 | `check:workers-inline` | R-P4 worker 内联一致 | 提交前 |
 | `check:agent-coverage` | R-A6 命令的 Agent 可达性（只降不升） | 提交前 |
 | `check:bad-regex` | R-A7 正则反斜杠未被吞（`\d` 写成 `d`） | 提交前 |
-| `check:feature-split` | R-A8 同类能力多套实现（报告模式；`--check` 为门禁模式） | 提交前 |
-| `test:journey` | R-A9 旅程测试入口（未设 OBSIDIAN_PATH 明确失败，不假绿） | 改动跨模块时 |
+| `check:feature-split` | R-A8 同类能力多套实现（四族逐处判定；报告模式；`--check` 为门禁模式，分裂/超基线/过期豁免均 exit 1） | 提交前 |
+| `test:journey` | R-A9 旅程测试入口（未设 OBSIDIAN_PATH 明确失败，不假绿；已进 `preflight:release`） | 改动跨模块时 / 发布前 |
+| `test:e2e` | R-A9 e2e 包装入口（`scripts/run-e2e.mjs`：未设 OBSIDIAN_PATH / 缺 main.js 明确退出 1；`test:e2e:ui`/`:headed` 同入口透传参数） | 按需 |
 | `check:templates` | R-P5 内置模板资源一致 | 提交前 |
 | `check:template-parity` | R-P6 步骤模板同源 | 提交前 |
 | `check:automation` | R-W6 协作台账 | 提交前 |
