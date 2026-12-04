@@ -22,9 +22,10 @@ import {
     pjForeshadowDB,
     pjTimelineBoard,
 } from '@/shared/paths';
-import { splitTableCells } from '@/shared/chapter-table';
 import { CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
-import { parseChapterNumberFromName } from '@/shared/mode-content';
+import { parseChapterNumberFromName, parseVolumeNumberFromText } from '@/shared/mode-content';
+import { parseFrontmatter } from '@/shared/frontmatter';
+import { parseForeshadowLibrary } from './ledger/ledger-parse';
 import { mkdirp } from '@/utils/helpers';
 import { withWriteLock } from '@/shared/write-lock';
 import { createLogger } from '@/shared/logger';
@@ -71,7 +72,8 @@ export async function generateCrossVolumeSnapshot(
     volumeName: string,
 ): Promise<CrossVolumeSnapshotOutcome> {
     const { app } = deps;
-    const volN = parseInt(String(volumeName || '').match(/\d+/)?.[0] || '0', 10);
+    // 卷号解析走唯一真源（R-A5：禁自写卷/章序号正则）
+    const volN = parseVolumeNumberFromText(volumeName);
     if (volN <= 0) {
         return { ok: false, error: 'invalid-volume' };
     }
@@ -93,12 +95,10 @@ export async function generateCrossVolumeSnapshot(
         if (file.name === '人物模板.md') continue;
         try {
             const content = await app.vault.read(file);
-            const fm = content.match(/^---\n([\s\S]*?)\n---/);
-            if (!fm) continue;
-            const pick = (key: string): string => {
-                const hit = fm[1].match(new RegExp(`${key}:\\s*["']?(.+?)["']?(\n|$)`));
-                return hit ? hit[1].trim() : '—';
-            };
+            // frontmatter 解析走共享真源：兼容 BOM / CRLF（Windows 外部编辑器保存的人物卡）
+            const fm = parseFrontmatter(content);
+            if (Object.keys(fm).length === 0) continue;
+            const pick = (key: string): string => (fm[key] || '').trim() || '—';
             allChars += `\n- ${file.name.replace('.md', '')}：状态=${pick('当前状态')}，动机=${pick('核心动机')}，金手指=${pick('金手指/特殊能力')}，身份=${pick('身份')}`;
             characterCount++;
         } catch (error) { // silent-ok: 单个人物卡读失败不影响快照其余部分
@@ -113,16 +113,14 @@ export async function generateCrossVolumeSnapshot(
         const file = app.vault.getAbstractFileByPath(pjForeshadowDB(project));
         if (file instanceof TFile) {
             const content = await app.vault.read(file);
-            for (const line of content.split('\n')) {
-                if (!line.match(/^\|.*\|/)) continue;
-                const cols = splitTableCells(line);
-                if (cols.length === 0) continue;
-                if (cols[0] === '#' || cols[0].includes('---') || cols[0] === '伏笔') continue;
-                const status = cols.length >= 6 ? cols[5] : cols[1] || '';
-                if (status.includes('未揭示') || status === '') {
-                    unrevealed += `\n- ${cols.length >= 6 ? cols[1] : cols[0]}`;
-                    foreshadowCount++;
-                }
+            // 解析走故事台账唯一解析器：按表头映射列 + 按分节归属（未回收/已回收/已废弃）。
+            // 此前手写固定下标取 cols[5]，实际 8 列未回收表的第 6 列是「相关人物」，
+            // 导致未揭示伏笔整段漏掉、已回收表里「关联主线」为空的行反被算成未揭示。
+            const parsed = parseForeshadowLibrary(content, pjForeshadowDB(project));
+            for (const record of parsed.records) {
+                if (record.status !== 'unrevealed') continue;
+                unrevealed += `\n- ${record.name}`;
+                foreshadowCount++;
             }
         }
     } catch (error) { // silent-ok: 伏笔库缺失时快照仍可生成（只是该段为空）

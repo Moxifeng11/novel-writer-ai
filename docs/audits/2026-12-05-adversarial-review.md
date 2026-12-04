@@ -1,6 +1,6 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮）
 
-> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
+> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
 
 ## 审查方法
@@ -14,6 +14,7 @@
 | 解析边界 | 卷/章号解析、路径判定、名称清洗、正则拼接 | 第二轮（AR2）发现缺陷 4：4 处把项目路径拼进 `new RegExp`，项目名含元字符时卷列表恒空；第三轮（AR3）全仓普查动态正则（1105 个源码文件）发现缺陷 5：伏笔名未转义 |
 | 多实现一致性 / 归属语义 | 同类能力多套实现、数据落盘归属、死字段 | 第四轮（AR4）发现缺陷 6：续写规划两个建章/生成入口忽略大纲卷归属，多卷项目新章节全部落进最后一个已存在卷 |
 | 唯一真源自洽性 | 旧值/别名登记是否与判定函数一致、消费方是否绕开真源 | 第五轮（AR5）发现缺陷 7：`chapter-status` 内部已结算别名表与判定列表不一致，旧值 `已完稿` 章节会被降级并重复结算 |
+| 持久化格式 × 全路径归属 | 表格列下标是否随表头漂移、frontmatter 格式兼容（LF/CRLF/BOM）、快照消费方是否拿到真数据 | 第六轮（AR6）发现缺陷 8：跨卷状态快照按固定下标取伏笔状态列，未揭示伏笔漏采、已回收行误采、空占位行造假；CRLF 人物卡整张跳过 |
 
 ## 已确认并修复的缺陷
 
@@ -73,6 +74,13 @@
 - **修复**：`SETTLED_STATUS_VALUES` 补齐 `已完成` / `done` 并注释必须与 `STATUS_ALIASES` 一致；`isChapterSettledText` 委托 `isSettledStatus`、`parseChapterStatus` 委托 `normalizeChapterStatus`（保留 pending/待写 → unknown 的旧展示语义）；新增 `cleanStatusRawValue` 并在 `readFrontmatterStatus` 去行内注释与成对引号；`engine/body-writer.ts`、`engine/settlement-engine.ts`、`ui/states/chapter-state-manager.ts` 三处自写判定改走 `isSettledStatus`。
 - **回归测试**：5 个测试文件共 87 条（`tests/unit/shared/chapter-status.test.ts`、`chapter-status-consistency.test.ts`、`tests/unit/ui/batch-pipeline-runner.test.ts`、`tests/unit/engine/body-writer.test.ts`、`tests/unit/ui/chapter-state-recognition.test.ts`）——新增别名判定、行内注释解析、旧值不降级（complete 级写入循环 `已完稿`/`已完成`/`done`）、别名不标脏全路径用例。修复前 7 failed / 80 passed，修复后 87 passed。
 
+### 8（P1）跨卷状态快照按固定列下标取伏笔状态——未揭示伏笔几乎全丢，已回收行被误当未揭示
+
+- **位置**：`engine/cross-volume-snapshot-service.ts` `generateCrossVolumeSnapshot()`（未揭示伏笔段与人物卡段）。同一文件还有卷号自写 `\d+` 正则、人物卡 frontmatter 只认 LF 两处解析缺陷，随本缺陷一并收口。
+- **复现**：伏笔库 `${project}/02-时间线与伏笔/伏笔库.md` 是模板生成的 8 列表（`# | 伏笔名称 | 重要程度 | 埋设章节 | 计划回收 | 相关人物 | 关联主线 | 当前状态`）。旧实现跳过表头后执行 `const status = cols.length >= 6 ? cols[5] : cols[1] || ''`——第 6 列实际是「相关人物」，状态在第 8 列。于是：①未回收表里「相关人物」已填的伏笔（最常见情况）→ `cols[5]` 非空且不含「未揭示」→ 整条漏掉；②未回收表里「相关人物」留空的行 → `status === ''` 反而命中，靠巧合算对；③已回收表第 6 列是「关联主线」，旧行该列为空时被当成未揭示伏笔混入；④模板里每张表的全空占位行也会生成一条空名伏笔。人物卡段用 `/^---\n([\s\S]*?)\n---/` 只认 LF，Windows CRLF 或带 BOM 的人物卡整张跳过；`pick()` 的 `new RegExp` 也不剥 CRLF 取值。
+- **影响**：跨卷状态快照「未揭示伏笔」段几乎总是「（无活跃伏笔）」，下一卷写作继承不到该卷埋下的伏笔（跨卷一致性风险）；同时混入已回收条目、空名条目，人物聚合为空。Agent 工具 `generate_cross_volume_snapshot` 汇报「聚合 N 个人物、M 条未揭示伏笔」的两个数字也失真。该快照是跨卷续写的主要上下文来源，属用户可感的数据错误（且全程无报错）。
+- **修复**：伏笔段改用权威解析器 `parseForeshadowLibrary(content, pjForeshadowDB(project))`（按 `##` 分节、按表头名映射状态列、空名称行丢弃、同 ID 去重），只取 `status === 'unrevealed'`；人物卡段改用 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM/CRLF，多行值语义一致）；卷号改用 `parseVolumeNumberFromText` 唯一真源。
+- **回归测试**：`tests/unit/engine/cross-volume-snapshot-service.test.ts` 4 条（8 列未回收表两条伏笔只收未揭示、模板全空占位行不产生伏笔、LF 人物卡聚合、CRLF 人物卡聚合）；旧实现 3 failed / 1 passed，修复后 4 passed。
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
 - **Agent 文件工具链**（`engine/agent/harness/host-tools.ts` + `ui/services/agent-port.ts`）：路径清洗、正文强制 BodyWriter、写入锁内重查存在性、删除/移动仅限当前项目等加固仍在位，未发现绕过。
@@ -89,10 +97,11 @@
 - 第二轮（AR2）已全仓扫描 `new RegExp(\`...${project}...\`)` 形态，除缺陷 4 的 4 处外未再发现把**项目路径**直接拼进正则的写路径；`engine/deconstructors/character-deconstructor.ts` 把角色名直接拼正则的 2 处已在第三轮（AR3）验证：名字来自 `extractNameCandidates`，只产纯 CJK 2-4 字，不含正则元字符，判定安全。
 - 大文件拆分按用户 m01650 决定**不做**（避免开发文档索引失效）。
 - **第五轮（AR5）复核**：章节状态的写入口（`engine/settlement-engine.ts:534/:1757`、`engine/settlement-service.ts:321`、`engine/mode-unit-settlement.ts:64`）当前全部写 `settled`；`已结算` / `已完成` / `done` 没有插件写入方，触发面是旧版真值 `已完稿` 与用户手改 frontmatter——`STATUS_ALIASES` 已声明接受这些算已结算，所以内部不自洽仍属真实缺陷（旧项目 `已完稿` 可稳定复现降级）。
+- **第六轮（AR6）复核**：其它伏笔库读者——`engine/analysis-report-engine.ts#parseForeshadowTable`（AR3 已修，表头映射 + 状态默认最后一列）、`engine/context-manager.ts#parseForeshadowContent`（`parts[7]` 取状态，符合 8 列表）、`engine/ledger/ledger-parse.ts`（权威解析器，按表头名映射）——口径一致；`context-manager.ts:738-748` 的管道串只是喂给提示词的序列化文本、不回读，不属同类缺陷。全仓 `generateCrossVolumeSnapshot` 消费方（`ui/cross-volume-state-modal.ts`、`ui/services/agent-port.ts`、`engine/agent/harness/host-tools.ts`）已逐一核对。
 
 ## 验证
 
-- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过。
+- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。
 - `npx tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1151 个测试文件 / 11758 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1152 个测试文件 / 11762 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
 

@@ -202,6 +202,9 @@
 
 - **已结算章节不再被降级/重复结算**：章节状态唯一真源 `shared/chapter-status.ts` 内部两套词汇不一致——`STATUS_ALIASES` 把 `已完稿`/`已完成`/`done`/`已结算` 都归为已结算，但 `SETTLED_STATUS_VALUES` 只登记了前三个中的两个，`isChapterSettledText` 又用它判定。旧版插件真实写入的 `status: 已完稿` 章节经普通续写/协同自动保存会被 BodyWriter 降级成 `written`，批量续跑与「重新结算」于是把它当未结算章节按追加语义再写一遍伏笔/关系/时间线（重复行）；`status: 已完成/done` 时批量跳过、结算确认、导出过滤、项目体检各入口结论相反。现 `isChapterSettledText`/`parseChapterStatus` 委托 `normalizeChapterStatus`，正文写入与状态标脏、结算重试降级统一走 `isSettledStatus`；同时 `readFrontmatterStatus` 支持行内注释（`status: settled # 备注`），补 5 个测试文件共 87 条回归用例（旧实现 7 failed / 80 passed）。
 
+### 第162轮：对抗性审查修复续（2026-12-05）
+
+- **跨卷状态快照不再丢未揭示伏笔**：`engine/cross-volume-snapshot-service.ts` 解析伏笔库时按固定下标 `cols[5]` 取状态，而模板 8 列表的第 6 列是「相关人物」、状态在第 8 列——相关人物已填的未揭示伏笔全部被漏掉（快照「未揭示伏笔」段几乎总是「（无活跃伏笔）」，下一卷继承上下文缺失、Agent `generate_cross_volume_snapshot` 汇报的条数恒为 0 左右）；已回收表里「关联主线」为空的旧行又会被误算成未揭示，模板全空占位行还会生成一条空名伏笔。现改用权威解析器 `parseForeshadowLibrary`（按 `##` 分节 + 表头名映射状态列 + 空名丢弃）。同一处还修了：人物卡 frontmatter 只认 LF（CRLF/BOM 文件的整张人物卡被跳过、聚合为空）、卷号自写 `\d+` 正则（改走 `parseVolumeNumberFromText` 真源）。补 4 条回归用例（旧实现 3 failed / 1 passed）。
 ### 验证
 
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
