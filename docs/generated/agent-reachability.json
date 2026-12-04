@@ -7,8 +7,8 @@
       "open-view": 16,
       "action": 36
     },
-    "agentTools": 72,
-    "generatedAt": "2026-12-04T02:15:29.703Z"
+    "agentTools": 75,
+    "generatedAt": "2026-12-04T02:50:52.897Z"
   },
   "commands": [
     {
@@ -1019,6 +1019,18 @@
     },
     {
       "name": "migrate_ledger_and_knowledge",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "recover_interrupted_settlement",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "generate_cross_volume_snapshot",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "run_maintenance",
       "file": "host-tools.ts"
     },
     {

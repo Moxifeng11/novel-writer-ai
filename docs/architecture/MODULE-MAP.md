@@ -89,16 +89,16 @@
 
 ---
 
-## 三、Agent 工具面（当前 60 个）
+## 三、Agent 工具面（当前 75 个）
 
-由 `engine/agent/harness/*.ts` 注册。`kind` 字段取值（实测）：`read` 33 / `admin` 7 /
-`write-setting` 17 / `write-prose` 3，其余 1 个（`use_skill`）未声明 kind。
+由 `engine/agent/harness/*.ts` 注册。`kind` 字段取值（2026-12-04 实测）：
+`read` 34 / `admin` 10 / `write-setting` 28 / `write-prose` 3。
 
 | kind | 含义 | 数量 |
 | --- | --- | ---: |
-| `read` | 只读，不改数据 | 33 |
-| `admin` | 高成本/破坏性，执行前请求确认 | 7 |
-| `write-setting` | 写设置/记忆/骨架/实体类数据 | 17 |
+| `read` | 只读，不改数据 | 34 |
+| `admin` | 高成本/破坏性，执行前请求确认 | 10 |
+| `write-setting` | 写设置/记忆/骨架/实体/迁移类数据 | 28 |
 | `write-prose` | 写正文 | 3 |
 
 ### 3.1 工具清单
@@ -328,17 +328,33 @@ node scripts/check-agent-coverage.mjs       # 校验「待补」数量未上升�
   ① 补 agent 工具；② 在脚本的 `DESIGNED_INTERACTIVE` 里显式登记并写分类理由；
 - 已有等价工具的，登记在 `COVERED_BY_TOOL` 并写清对应工具名。
 
-**当前状态（2026-12-03 收口）**：107 条命令 = 19 条已有等价工具 + 65 条设计上保留交互
-+ **30 条待补**。
+**当前状态（2026-12-04 收口）**：107 条命令 = **40 条已有等价工具** + **67 条设计上保留交互**
++ **0 条待补**。
 
-### 8.2 剩余 30 条待补的分类
+### 8.2 收口过程（30 → 0）
 
-| 类别 | 代表命令 | 说明 |
+| 批次 | 消化数 | 内容 |
+| --- | ---: | --- |
+| 1 | 2 | 写作生成选项（续写衔接/内容侧重/节奏） |
+| 2 | 3 | 文面体检 / 项目体检 / 稿件编译 |
+| 3 | 2 | 连贯性审查 / 定向修订 |
+| 4 | 1 | 批量建章 |
+| 5 | 1 | 章节结算（+ 修续写提示词分裂） |
+| 6 | 3 | 生成后校验 / 蒸馏扫描 / 批量蒸馏 |
+| 7 | 2 | 世界观生成 / 实体生成（faction/location/item） |
+| 8 | 7 | 短篇剧本文档×5 + 项目重命名 + 示例导入 |
+| 9 | 4 | 元文件备份 / 会话清理 + 4 条分类修正 |
+| 10 | 4 | 笔记级迁移 scan/apply ×3 + Bases 看板 |
+| 11 | 4 | 简介生成 / 元文件保护 / 派生大纲重建 / 台账迁移 |
+| 12 | 3 | 跨卷快照 / 结算恢复 / 维护动作 |
+| 分类登记 | 3 | REBUILD_CHAPTERS / CHARACTER / SWITCH_PROVIDER（见下） |
+
+**最后 3 条的登记理由**（不是跳过，是判定后保留交互）：
+
+| 命令 | 理由 | 替代路径 |
 | --- | --- | --- |
-| 短篇/剧本专用 | `SHORT_RESEARCH` `SHORT_STORY_CORE` `SHORT_OUTLINE` `SCRIPT_*` | 与长篇流程同构，可复用同一套工具模式 |
-| 人物生成 | `CHARACTER` | 弹窗内有分段/补全/校验解析（约 100 行），需先抽解析层 |
-| 数据迁移/维护 | `MIGRATE_*` `COMPLETE_PROPERTIES` `GENERATE_BASES` `REBUILD_*` | 带「先预览再执行」两段式，需设计对应工具 |
-| 只读诊断 | `TAGS_ANALYSIS` `STYLE_DISTILLER` `TOMATO_RANK` `BATCH_DECONSTRUCT` | 应返回结构化结果而非开窗 |
-| 管理动作 | `RENAME_PROJECT` `BACKUP_META` `PROTECT_META` `PRUNE_SESSIONS` `SWITCH_PROVIDER` | 多为 admin 级，需确认后执行 |
+| `REBUILD_CHAPTERS` | 会先删除伏笔库/时间线看板中该章的行再重建骨架，需用户明确指定起止章号并确认删除 | `batch_create_chapters` + 手工确认 |
+| `CHARACTER` | 弹窗内有分段/补全/校验解析（约 100 行 UI 逻辑），需先抽解析层到 shared | `generate_entities` 覆盖势力/地点/物品 |
+| `SWITCH_PROVIDER` | 纯交互选择（选哪个渠道），无头无意义 | `set_write_options` 不含模型切换 |
 
 > 若新增门禁，必须在 `docs/STANDARD.md` §三 登记，否则 `check:standard-map` 会拦下。

@@ -104,6 +104,14 @@ const DESIGNED_INTERACTIVE = new Set([
     'BATCH_DECONSTRUCT',
     // 文笔风格蒸馏会覆盖 文笔风格.md，且需要人工挑选样文：P3 保留交互
     'STYLE_DISTILLER',
+    // 重建章节：会先删除伏笔库/时间线看板中该章的行再重建骨架，
+    // 需用户明确指定起止章号并确认删除 —— P3 保留交互
+    'REBUILD_CHAPTERS',
+    // 人物生成：弹窗内有分段/补全/校验解析（约 100 行 UI 逻辑），
+    // 需先抽解析层到 shared 才能给 Agent；当前用 generate_entities 覆盖势力/地点/物品
+    'CHARACTER',
+    // 切换 AI 提供商：纯交互选择（选哪个渠道），无头无意义
+    'SWITCH_PROVIDER',
     // 依赖「当前活动文件/编辑器选区」，无头无意义
     'APPLY_DISTILL_BACKFLOW', 'EXPAND_TEXT', 'OUTLINE_EXPAND', 'REWRITE_SUGGESTION',
     'TTS_READ_CHAPTER', 'TTS_READ_SELECTION', 'TTS_STOP',
