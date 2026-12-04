@@ -262,7 +262,11 @@
 
 - **正文改名/卷目录重命名后写作统计虚高**：`services/writing-stats-service.ts` 只监听 create/modify/delete，改名没有处理——旧路径快照被下一次扫描的 `pruneMissingFiles` 删掉，新路径按「首次出现」把整章字数整份再记一遍，日/周/月产出被放大（审计 C-13 / D-12 早有记录）。真实触发路径：启动期旧格式文件名迁移（`engine/chapter-utils.ts#migrateLegacyFile` 的 `fs.rename`）、Agent `move_file` 工具的项目内移动改名、用户在文件管理器重命名正文章节或卷目录（卷目录一次影响整卷）。
 - **改名事件迁移快照**：`WritingStatsService#handleFileRename` 只改快照键、不产生 delta；`#migrateFilePathPrefix` 迁移目录前缀下所有正文快照并保留历史日产出，落盘失败记 warning。`main.ts` 的 vault rename 监听补 `TFile` 分支（正文迁移快照）与「非项目目录」分支（卷目录等迁移前缀），项目目录仍走 `migrateProjectPath`。
-- **回归测试**：新增 `tests/unit/services/writing-stats-rename.test.ts` 6 条（正文改名不重计、卷目录前缀迁移、改成非正文后移除快照、未知旧路径不改账、main.ts 接线断言、服务层不调 `recordFileWords` 的防死方法断言）；旧实现 6 failed / 0 passed。
+### 第173轮：对抗性审查修复续（2026-12-05）
+
+- **开书规划永远读不到项目已有的伏笔与时间线事件**：`ui/plan-book-modal.ts#readContextFile` 只解析文件 frontmatter，而伏笔库、时间线看板的数据全在正文表格里（模板 frontmatter 只有 `tags`）——`existingWorldElements.foreshadows` / `timelineEvents` 恒为空串，`engine/ai-outline-generator.ts` 的卷级提示词与蓝图质量控制因此永远显示「已有伏笔：无 / 已有时间线事件：无」。用户已有几十条伏笔、既定时间线时，AI 会重复造伏笔、忽略已发生事件；加上同一方法用 LF-only 正则解析 frontmatter，Windows 保存的 CRLF/BOM 人物卡、势力卡整张被跳过。生产入口只有开书规划（`generateOutline` 唯一调用方）。
+- **解析改走台账真源、格式收口到 engine 层**：新增 `engine/ledger/ledger-prompt-context.ts` 的 `formatUnrevealedForeshadowsForPrompt()` / `formatTimelineEventsForPrompt()`（只取未揭示伏笔、跳过空名、最多 30 条）；`plan-book-modal` 新增 `readForeshadowsSummary()` / `readTimelineSummary()`，用 `engine/ledger/ledger-parse.ts` 的 `parseForeshadowLibrary` / `parseTimelineBoard` 按表头/分节解析正文，读取失败降级为空串不阻断开书规划；`readContextFile` 的 frontmatter 解析改用 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM/CRLF）。
+- **回归测试**：新增 `tests/unit/ui/plan-book-existing-elements.test.ts` 7 条（CRLF 人物卡与主角/反派排序、未揭示伏笔摘要与已回收/占位行过滤、双纪元时间线摘要、文件缺失降级、两处接线断言、engine 层格式化模块断言）；旧实现 7 failed / 0 passed。
 
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。

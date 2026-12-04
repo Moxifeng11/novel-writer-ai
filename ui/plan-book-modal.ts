@@ -6,7 +6,7 @@ import NovelWriterPlugin from '@/main';
 import { AIEngine, WorldElements } from '@/engine/ai-engine';
 import { ContextManager } from '@/engine/context-manager';
 import { writeVolumeOutlines, progressHandle } from '@/utils/helpers';
-import { pjWorldview, pjForeshadowDB, SUBDIR_CHARS, SUBDIR_LOCS, SUBDIR_FACTIONS, SUBDIR_ITEMS, SUBDIR_WORLDVIEW_FILE, readProjectMeta } from '@/shared/paths';
+import { pjWorldview, pjForeshadowDB, pjTimelineBoard, SUBDIR_CHARS, SUBDIR_LOCS, SUBDIR_FACTIONS, SUBDIR_ITEMS, SUBDIR_WORLDVIEW_FILE, readProjectMeta } from '@/shared/paths';
 import { parseStorySettingsFromProjectMeta, buildLongStoryPromptBlock } from '@/shared/story-structure';
 import { resolveProjectMode } from '@/shared/project-mode';
 import { ChapterOutlineTreeModal } from './chapter-outline-tree-modal';
@@ -14,6 +14,12 @@ import { createLogger } from '@/shared/logger';
 import { OperationConfirmModal } from './components/progress';
 import { scanExistingVolumes, detectVolumeConflict } from '@/shared/volume-conflict-detector';
 import { isImeComposing } from '@/shared/keyboard';
+import { parseFrontmatter } from '@/shared/frontmatter';
+import { parseForeshadowLibrary, parseTimelineBoard } from '@/engine/ledger/ledger-parse';
+import {
+    formatTimelineEventsForPrompt,
+    formatUnrevealedForeshadowsForPrompt,
+} from '@/engine/ledger/ledger-prompt-context';
 
 
 const log = createLogger('PlanBookModal');
@@ -311,8 +317,10 @@ ${worldviewResult.content}`;
             locations: await this.readContextFile(project, SUBDIR_LOCS),
             factions: await this.readContextFile(project, SUBDIR_FACTIONS),
             items: await this.readContextFile(project, SUBDIR_ITEMS),
-            foreshadows: await this.readContextFile(project, pjForeshadowDB(project)),
-            timelineEvents: await this.readContextFile(project, '02-时间线与伏笔/时间线看板'),
+            // 伏笔库/时间线看板的数据在正文表格里（frontmatter 只有 tags），
+            // 必须走台账解析器，否则大纲永远被告知「已有伏笔：无 / 已有时间线事件：无」。
+            foreshadows: await this.readForeshadowsSummary(project),
+            timelineEvents: await this.readTimelineSummary(project),
         };
 
         // 故事结构 + 一句话故事：此前只进章节 prompt，不参与分卷/章节规划。
@@ -525,26 +533,19 @@ ${worldviewResult.content}`;
                 !file.name.includes('模板')) {
                 try {
                     const content = await this.app.vault.read(file);
-                    const fmMatch = content.match(/^---\n([\s\S]*?)\n---/);
-                    if (!fmMatch) continue;
-
-                    const fmLines = fmMatch[1].split('\n');
+                    // frontmatter 解析走 shared 真源：兼容 BOM/CRLF（Windows 保存的卡）。
+                    // 旧实现用 LF-only 正则，CRLF 人物卡/势力卡会被整张跳过。
+                    const fm = parseFrontmatter(content);
                     const fields: string[] = [];
                     let identity = '';
-                    for (const line of fmLines) {
-                        const m = line.match(/^([^:]+):\s*(.+)$/);
-                        if (m) {
-                            const key = m[1].trim();
-                            let value = m[2].trim();
-                            if (value.startsWith('"') && value.endsWith('"')) {
-                                value = value.slice(1, -1);
-                            }
-                            if (key === '身份') {
-                                identity = value;
-                            }
-                            if (key !== 'tags') {
-                                fields.push(`${key}：${value}`);
-                            }
+                    for (const [key, rawValue] of Object.entries(fm)) {
+                        const value = rawValue.trim();
+                        if (!value) continue;
+                        if (key === '身份') {
+                            identity = value;
+                        }
+                        if (key !== 'tags') {
+                            fields.push(`${key}：${value}`);
                         }
                     }
                     if (fields.length > 0) {
@@ -576,6 +577,46 @@ ${worldviewResult.content}`;
         }
 
         return otherLines.join('\n');
+    }
+
+    /**
+     * 读取伏笔库正文表格，产出大纲提示词里的「已有伏笔」摘要（只含未揭示条目）。
+     * 读取/解析失败返回空串：不应阻断开书规划。
+     *
+     * @param project - 项目相对路径
+     * @returns 未揭示伏笔摘要；文件不存在或解析失败时为空串
+     */
+    private async readForeshadowsSummary(project: string): Promise<string> {
+        const path = pjForeshadowDB(project);
+        try {
+            const file = this.app.vault.getAbstractFileByPath(path);
+            if (!(file instanceof TFile)) return '';
+            const content = await this.app.vault.read(file);
+            return formatUnrevealedForeshadowsForPrompt(parseForeshadowLibrary(content, path).records);
+        } catch (e) {
+            log.warn('Failed to read foreshadow ledger; planning without existing foreshadows:', e);
+            return '';
+        }
+    }
+
+    /**
+     * 读取时间线看板正文表格，产出大纲提示词里的「已有时间线事件」摘要。
+     * 读取/解析失败返回空串：不应阻断开书规划。
+     *
+     * @param project - 项目相对路径
+     * @returns 时间线事件摘要；文件不存在或解析失败时为空串
+     */
+    private async readTimelineSummary(project: string): Promise<string> {
+        const path = pjTimelineBoard(project);
+        try {
+            const file = this.app.vault.getAbstractFileByPath(path);
+            if (!(file instanceof TFile)) return '';
+            const content = await this.app.vault.read(file);
+            return formatTimelineEventsForPrompt(parseTimelineBoard(content, path).records);
+        } catch (e) {
+            log.warn('Failed to read timeline board; planning without existing events:', e);
+            return '';
+        }
     }
 
     private parseTotalWords(raw: string): number {

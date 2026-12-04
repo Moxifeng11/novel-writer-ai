@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-04T17:32:25.899Z",
+  "updatedAt": "2026-12-04T22:26:06.445Z",
   "threshold": 200,
-  "note": "AR2: diagnose-writer-modal 卷列表已加弹窗行为测试",
+  "note": "AR17 已补 plan-book-modal 测试，收紧基线",
   "files": [
     "ui/add-fanfic-setting-modal.ts",
     "ui/agent-workbench-view.ts",
@@ -50,7 +50,6 @@
     "ui/onboarding-modal.ts",
     "ui/outline-expand-modal.ts",
     "ui/panel-resizer.ts",
-    "ui/plan-book-modal.ts",
     "ui/pre-research-modal.ts",
     "ui/prompt-manager-settings.ts",
     "ui/refill-modal.ts",
@@ -114,7 +113,6 @@
     "ui/onboarding-modal.ts": 318,
     "ui/outline-expand-modal.ts": 998,
     "ui/panel-resizer.ts": 269,
-    "ui/plan-book-modal.ts": 621,
     "ui/pre-research-modal.ts": 738,
     "ui/prompt-manager-settings.ts": 1361,
     "ui/refill-modal.ts": 668,

@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 378 | 154536 | 2033 | 1571 | 77% |
+| `engine/` | 379 | 154605 | 2035 | 1573 | 77% |
 | `services/` | 71 | 20709 | 305 | 210 | 69% |
 | `shared/` | 306 | 62261 | 2619 | 1984 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120418 | 1234 | 974 | 79% |
+| `ui/` | 323 | 120459 | 1234 | 974 | 79% |
 
 ## 文件清单
 
@@ -246,6 +246,7 @@
 | `engine/ledger/ledger-link.ts` | 234 | 4 | 2 |
 | `engine/ledger/ledger-model.ts` | 323 | 28 | 11 |
 | `engine/ledger/ledger-parse.ts` | 452 | 4 | 2 |
+| `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
 | `engine/llm-enhancer.ts` | 715 | 8 | 4 |
 | `engine/llm-prompts.ts` | 368 | 7 | 3 |
@@ -993,7 +994,7 @@
 | `ui/password-modal.ts` | 192 | 1 | 1 |
 | `ui/pending-bodies-modal.ts` | 165 | 1 | 1 |
 | `ui/pet-image-settings.ts` | 472 | 3 | 3 |
-| `ui/plan-book-modal.ts` | 621 | 1 | 1 |
+| `ui/plan-book-modal.ts` | 662 | 1 | 1 |
 | `ui/planning/canvas-link.ts` | 108 | 3 | 2 |
 | `ui/planning/canvas-tools.ts` | 139 | 10 | 6 |
 | `ui/planning/outline-bridge.ts` | 128 | 5 | 3 |
