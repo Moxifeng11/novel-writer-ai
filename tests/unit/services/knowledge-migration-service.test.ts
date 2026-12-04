@@ -100,3 +100,64 @@ describe('KnowledgeMigrationService', () => {
         expect(result.failures).toEqual([]);
     });
 });
+
+const CURRENT_WORLDVIEW = `---
+tags: [世界观]
+世界名称: "九霄"
+项目名称: "九霄逆脉行"
+---
+
+# 世界观总览
+
+> 本世界的故事简介，不能被迁移丢掉。
+
+## 灵气体系
+
+灵气分九品。
+
+## 地理
+
+东荒、南岭。
+`;
+
+const CURRENT_SETTING = `---
+tags: [设定库, nw/设定/设定库]
+---
+
+# 设定库
+
+> 世界底层规则。
+
+## 一、世界观底层规则
+
+物理法则与现实一致。
+
+## 二、核心设定
+
+主角金手指为血脉觉醒。
+`;
+
+describe('KnowledgeMigrationService — 当前模板（AR13）', () => {
+    it('派生视图保留 frontmatter 与开头说明，不丢世界名称/项目名称', async () => {
+        const vault = new Vault() as Vault & { _seedFile(path: string, content: string): unknown };
+        const app = new App();
+        app.vault = vault;
+        const project = '长篇小说/当前模板书';
+        vault._seedFile(`${project}/01-世界架构/世界观总览.md`, CURRENT_WORLDVIEW);
+        vault._seedFile(`${project}/01-世界架构/设定库.md`, CURRENT_SETTING);
+        let n = 0;
+        const service = new KnowledgeMigrationService(app, async (type) => {
+            n += 1;
+            return type === 'worldview' ? `WLD-${String(n).padStart(4, '0')}` : `SET-${String(n).padStart(4, '0')}`;
+        });
+        const result = await service.migrate(project, false);
+        expect(result.failures).toEqual([]);
+        const derived = await vault.read(vault.getAbstractFileByPath(`${project}/01-世界架构/世界观总览.md`) as never);
+        expect(derived).toContain('tags: [世界观]');
+        expect(derived).toContain('世界名称: "九霄"');
+        expect(derived).toContain('项目名称: "九霄逆脉行"');
+        expect(derived).toContain('本世界的故事简介');
+        expect(derived).toContain('## 灵气体系');
+        expect(derived).toContain('请勿手改');
+    });
+});

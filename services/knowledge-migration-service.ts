@@ -7,6 +7,7 @@
 import { App, TFile } from 'obsidian';
 import { createLogger } from '@/shared/logger';
 import {
+    extractKnowledgePreamble,
     parseKnowledgeEntries,
     renderKnowledgeCard,
     renderSettingLib,
@@ -122,19 +123,23 @@ export class KnowledgeMigrationService {
                 cardPaths.push(path);
                 writtenSetting.push({ ...card, id });
             } catch (error) {
-                failures.push({ path: this.cardPathWithId(project, 'worldview', '?', card), reason: String(error) });
+                failures.push({ path: this.cardPathWithId(project, 'setting', '?', card), reason: String(error) });
             }
         }
 
-        for (const [original, derived] of [
-            [this.worldviewPath(project), writtenWorldview.length > 0 ? renderWorldview(writtenWorldview) : ''],
-            [this.settingPath(project), writtenSetting.length > 0 ? renderSettingLib(writtenSetting) : ''],
-        ] as const) {
-            if (!derived) continue;
+        // 派生视图要保留原文开头（frontmatter 世界名称/项目名称 + 简介）：
+        // 项目改名同步世界观、向导自动填充都依赖这些字段，丢了对用户不可见但会静默失效。
+        const replacements: Array<{ original: string; cards: readonly KnowledgeEntryCard[]; render: (cards: readonly KnowledgeEntryCard[], preamble: string) => string }> = [
+            { original: this.worldviewPath(project), cards: writtenWorldview, render: renderWorldview },
+            { original: this.settingPath(project), cards: writtenSetting, render: renderSettingLib },
+        ];
+        for (const { original, cards: written, render } of replacements) {
+            if (written.length === 0) continue;
             const backup = `${project}/_versions/migration/${stamp}/${original.split('/').pop() ?? 'doc.md'}`;
             try {
                 const text = await this.readText(original);
                 if (!text) continue;
+                const derived = render(written, extractKnowledgePreamble(text));
                 pending.push({ path: backup, content: text });
                 pending.push({ path: original, content: derived });
                 backups.push(backup);

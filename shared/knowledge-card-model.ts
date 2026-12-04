@@ -1,7 +1,11 @@
 /**
  * knowledge-card-model.ts — 世界观 / 设定库卡片化（纯函数）
  *
- * M13 剩余项：这两份此前是「单一 md + 多级 H2」，本次拆成条目卡并由卡片渲染派生视图。
+ * M13：这两份此前是「单一 md + 多级 H2」，本次拆成条目卡并由卡片渲染派生视图。
+ *
+ * AR13：派生视图原先固定输出「# 标题 + 请勿手改」，会把原文件开头的
+ * frontmatter（世界名称/项目名称）与简介整段丢掉，导致项目改名不再同步世界观。
+ * 渲染函数现支持传入原文开头（preamble）原样保留。
  */
 
 /** 世界观/设定条目 */
@@ -55,33 +59,52 @@ export function parseKnowledgeEntries(text: string, fallbackPrefix: string): Kno
 }
 
 /**
+ * 取文档第一个 `## ` 之前的内容（frontmatter / H1 / 简介 / 说明），
+ * 迁移替换派生视图时原样保留。
+ *
+ * @param text - 文档全文
+ * @returns 开头段落（已归一化为 LF；无 H2 时为空串）
+ */
+export function extractKnowledgePreamble(text: string): string {
+    const source = String(text ?? '').replace(/\r\n/g, '\n');
+    const index = source.search(/^##\s/m);
+    if (index < 0) return '';
+    return source.slice(0, index).trimEnd();
+}
+
+/**
  * 渲染世界观总览（派生视图）。
  *
  * @param cards - 条目
+ * @param preamble - 原文开头（frontmatter/H1/简介），为空时输出默认标题
  * @returns Markdown
  */
-export function renderWorldview(cards: readonly KnowledgeEntryCard[]): string {
-    const lines = ['# 世界观总览', '', '> 本文件由插件根据世界观条目生成，请勿手改。', ''];
-    for (const card of cards) {
-        lines.push(`## ${card.title || card.id}`, '');
-        lines.push(card.content || '（暂无内容）', '');
-    }
-    return lines.join('\n');
+export function renderWorldview(cards: readonly KnowledgeEntryCard[], preamble = ''): string {
+    return renderKnowledgeDoc('世界观总览', '世界观条目', cards, preamble);
 }
 
 /**
  * 渲染设定库（派生视图）。
  *
  * @param cards - 条目
+ * @param preamble - 原文开头（frontmatter/H1/简介），为空时输出默认标题
  * @returns Markdown
  */
-export function renderSettingLib(cards: readonly KnowledgeEntryCard[]): string {
-    const lines = ['# 设定库', '', '> 本文件由插件根据设定条目生成，请勿手改。', ''];
+export function renderSettingLib(cards: readonly KnowledgeEntryCard[], preamble = ''): string {
+    return renderKnowledgeDoc('设定库', '设定条目', cards, preamble);
+}
+
+/** 渲染知识库派生视图（保留原文开头 + 生成提示 + 各条目） */
+function renderKnowledgeDoc(title: string, label: string, cards: readonly KnowledgeEntryCard[], preamble: string): string {
+    const parts: string[] = [];
+    const head = String(preamble ?? '').trimEnd();
+    parts.push(head || `# ${title}`);
+    parts.push(`> 本文件由插件根据${label}生成，请勿手改。`);
     for (const card of cards) {
-        lines.push(`## ${card.title || card.id}`, '');
-        lines.push(card.content || '（暂无内容）', '');
+        parts.push(`## ${card.title || card.id}`);
+        parts.push(card.content || '（暂无内容）');
     }
-    return lines.join('\n');
+    return `${parts.join('\n\n')}\n`;
 }
 
 /**

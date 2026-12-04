@@ -99,3 +99,91 @@ describe('LedgerMigrationService — ID 路径安全', () => {
         expect(result.cards.some(path => path.includes('/时间线事件/EVT-1_'))).toBe(true);
     });
 });
+
+const CURRENT_TIMELINE = `---
+tags:
+  - 时间线
+---
+
+# 时间线看板
+
+## 纪元 / 时间轴
+
+### 背景纪元（故事开始前）
+
+| 时间  | 对应章节 | 事件  | 影响  |
+| --- | ---- | --- | --- |
+| 上古 |  | 神魔大战 | 天地破碎 |
+
+### 主线纪元（故事进行中）
+
+| 时间  | 对应章节 | 事件  | 影响  |
+| --- | ---- | --- | --- |
+| 开元三年 | 第3章 | 入门大典 | 林渊拜入青云宗 |
+| 开元三年 | 第4章 | 断剑异动 | 埋下断剑伏笔 |
+`;
+
+const CURRENT_FORESHADOW = `---
+tags: [伏笔库]
+---
+
+# 伏笔库
+
+## 未回收伏笔
+
+| #   | 伏笔名称 | 重要程度 | 埋设章节 | 计划回收 | 相关人物 | 关联主线 | 当前状态 |
+| --- | ---- | ---- | ---- | ---- | ---- | ---- | ---- |
+| 1 | 血玉来历 | 高 | 第1章 | 第20章 | 林渊 | 主线·血玉 | 待回收 |
+
+## 已回收伏笔
+
+| # | 伏笔名称 | 重要程度 | 埋设章节 | 相关人物 | 关联主线 | 回收章节 | 回收方式 |
+|---|---|---|---|---|---|---|---|
+| 1 | 断剑秘密 | 高 | 第2章 | 林渊 | 主线·断剑 | 第12章 | 战斗中揭示 |
+
+## 已废弃伏笔
+
+| # | 伏笔名称 | 原因 | 废弃章节 |
+|---|---|---|---|
+| 1 | 旧城传说 | 设定冲突 | 第8章 |
+`;
+
+describe('LedgerMigrationService — 当前模板（AR13）', () => {
+    const makeCurrent = async () => {
+        const vault = new Vault() as Vault & { _seedFile(path: string, content: string): unknown };
+        const app = new App();
+        app.vault = vault;
+        const project = '长篇小说/当前模板书';
+        vault._seedFile(`${project}/02-时间线与伏笔/时间线看板.md`, CURRENT_TIMELINE);
+        vault._seedFile(`${project}/02-时间线与伏笔/伏笔库.md`, CURRENT_FORESHADOW);
+        let n = 0;
+        const service = new LedgerMigrationService(app, async (type) => {
+            n += 1;
+            return type === 'timeline' ? `EVT-${String(n).padStart(4, '0')}` : `FSH-${String(n).padStart(4, '0')}`;
+        });
+        return { app, vault, project, service };
+    };
+
+    it('主线纪元事件 / 对应章节 / 影响不丢，伏笔名称列可识别', async () => {
+        const { service, project, vault } = await makeCurrent();
+        const result = await service.migrate(project, false);
+        expect(result.failures).toEqual([]);
+        // 3 条时间线事件 + 3 条伏笔
+        expect(result.cards).toHaveLength(6);
+        const read = async (path: string): Promise<string> => vault.read(vault.getAbstractFileByPath(path) as never);
+        const board = await read(`${project}/02-时间线与伏笔/时间线看板.md`);
+        expect(board).toContain('入门大典');
+        expect(board).toContain('林渊拜入青云宗');
+        expect(board).toContain('第3章');
+        const foreshadow = await read(`${project}/02-时间线与伏笔/伏笔库.md`);
+        expect(foreshadow).toContain('血玉来历');
+        expect(foreshadow).toContain('主线·血玉');
+        expect(foreshadow).toContain('断剑秘密');
+        expect(foreshadow).toContain('旧城传说');
+        const mainCardPath = result.cards.find(path => path.includes('入门大典'));
+        expect(mainCardPath).toBeDefined();
+        const cardText = await read(mainCardPath as string);
+        expect(cardText).toContain('影响: 林渊拜入青云宗');
+        expect(cardText).toContain('章节: 第3章');
+    });
+});
