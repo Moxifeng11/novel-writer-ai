@@ -18,10 +18,21 @@ function body(status: string): string {
 }
 
 describe('isChapterSettledText', () => {
-    it('settled 与旧值都算已结算', () => {
+    it('settled 与全部旧值/别名都算已结算', () => {
         expect(isChapterSettledText(body('settled'))).toBe(true);
         expect(isChapterSettledText(body('已结算'))).toBe(true);
         expect(isChapterSettledText(body('已完稿'))).toBe(true);
+        // 唯一真源 STATUS_ALIASES 已接受这些值，判定函数必须同口径
+        expect(isChapterSettledText(body('已完成'))).toBe(true);
+        expect(isChapterSettledText(body('done'))).toBe(true);
+        expect(isChapterSettledText(body('Done'))).toBe(true);
+    });
+
+    it('带行内注释的状态值按 YAML 语义取真实值', () => {
+        expect(readFrontmatterStatus(body('settled # 旧版兼容'))).toBe('settled');
+        expect(isChapterSettledText(body('settled # 旧版兼容'))).toBe(true);
+        expect(readFrontmatterStatus(body('"settled" # 旧版兼容'))).toBe('settled');
+        expect(isChapterSettledText(body('已完成 # 手工标记'))).toBe(true);
     });
 
     it('带引号、CRLF、BOM 仍可识别', () => {
@@ -58,6 +69,9 @@ describe('frontmatter 读取', () => {
 
     it('parseChapterStatus 归一化展示值', () => {
         expect(parseChapterStatus(body('settled'))).toBe('settled');
+        expect(parseChapterStatus(body('已完稿'))).toBe('settled');
+        expect(parseChapterStatus(body('已完成'))).toBe('settled');
+        expect(parseChapterStatus(body('done'))).toBe('settled');
         expect(parseChapterStatus(body('written'))).toBe('written');
         expect(parseChapterStatus(body('drafting'))).toBe('draft');
         expect(parseChapterStatus('正文')).toBe('unknown');
@@ -68,6 +82,9 @@ describe('调用方一致性', () => {
     it('batch-targets.isBodySettled 与统一判定一致', () => {
         expect(isBodySettled(body('settled'))).toBe(true);
         expect(isBodySettled(body('已结算'))).toBe(true);
+        expect(isBodySettled(body('已完稿'))).toBe(true);
+        expect(isBodySettled(body('已完成'))).toBe(true);
+        expect(isBodySettled(body('done'))).toBe(true);
         expect(isBodySettled(body('written'))).toBe(false);
     });
 });

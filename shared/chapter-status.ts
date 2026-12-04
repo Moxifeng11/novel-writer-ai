@@ -85,8 +85,15 @@ export function isChapterWrittenRecord(status: string | undefined | null, hasBod
     return size > SKELETON_BYTE_THRESHOLD;
 }
 
-/** 表示「已结算」的状态值：新值 settled，旧值兼容 */
-export const SETTLED_STATUS_VALUES = ['settled', '已结算', '已完稿'] as const;
+/**
+ * 表示「已结算」的状态值：新值 settled，旧值与别名兼容。
+ *
+ * 必须与上面 STATUS_ALIASES 里映射到 settled 的键保持一致——
+ * 两个列表不一致会让同一份 frontmatter 在不同判定入口得出相反结论
+ *（例如 status: 已完成 时 normalizeChapterStatus 判 settled，
+ * 而 isChapterSettledText 判未结算，导致重复结算/错误降级）。
+ */
+export const SETTLED_STATUS_VALUES = ['settled', '已结算', '已完稿', '已完成', 'done'] as const;
 
 /**
  * 章节状态结构定义。
@@ -110,7 +117,30 @@ export function extractFrontmatter(text: string | undefined | null): string | nu
 }
 
 /**
- * 读取 frontmatter 的 status 值（去引号/空白）；没有返回 null
+ * 把冒号后的原始文本整理成状态值：去行内注释、去包裹引号、去空白。
+ *
+ * Obsidian 属性面板只写纯值，但手工编辑可能写成 `settled # 备注` 或
+ * `"settled" # 备注`。状态值本身不含 `#`，去掉行内注释不会误伤合法值。
+ *
+ * @param raw - 冒号后的原始文本
+ * @returns 清理后的状态值
+ */
+function cleanStatusRawValue(raw: string): string {
+    let value = raw.trim();
+    const commentAt = value.search(/\s#/);
+    if (commentAt >= 0) value = value.slice(0, commentAt).trim();
+    if (value.length >= 2) {
+        const first = value[0];
+        const last = value[value.length - 1];
+        if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
+            value = value.slice(1, -1).trim();
+        }
+    }
+    return value;
+}
+
+/**
+ * 读取 frontmatter 的 status 值（去行内注释/引号/空白）；没有返回 null
  *
  * @param text - 文本内容
   * @returns 文本结果 或 null
@@ -118,8 +148,9 @@ export function extractFrontmatter(text: string | undefined | null): string | nu
 export function readFrontmatterStatus(text: string | undefined | null): string | null {
     const fm = extractFrontmatter(text);
     if (!fm) return null;
-    const match = fm.match(/^\s*status:\s*['"]?([^'"\n]+?)['"]?\s*$/m);
-    return match ? match[1].trim() : null;
+    const match = fm.match(/^\s*status:[ \t]*(.*?)[ \t]*$/m);
+    if (!match) return null;
+    return cleanStatusRawValue(match[1]) || null;
 }
 
 /**
@@ -130,7 +161,9 @@ export function readFrontmatterStatus(text: string | undefined | null): string |
  */
 export function isChapterSettledText(text: string | undefined | null): boolean {
     const status = readFrontmatterStatus(text);
-    return status !== null && (SETTLED_STATUS_VALUES as readonly string[]).includes(status);
+    // 委托唯一真源：与 normalizeChapterStatus / isSettledStatus 同口径，
+    // 避免 SETTLED_STATUS_VALUES 漏登记别名时各入口结论不一致。
+    return status !== null && isSettledStatus(status);
 }
 
 /**
@@ -142,8 +175,10 @@ export function isChapterSettledText(text: string | undefined | null): boolean {
 export function parseChapterStatus(text: string | undefined | null): ChapterStatus {
     const status = readFrontmatterStatus(text);
     if (status === null) return 'unknown';
-    if ((SETTLED_STATUS_VALUES as readonly string[]).includes(status)) return 'settled';
-    if (status === 'written' || status === '已写' || status === '已生成') return 'written';
+    const canonical = normalizeChapterStatus(status);
+    if (canonical === 'settled') return 'settled';
+    if (canonical === 'written') return 'written';
+    // 保持旧展示语义：pending/待写 不归入 draft（调用方用 unknown 表示「无展示态」）
     if (status === 'drafting' || status === 'draft' || status === '草稿') return 'draft';
     return 'unknown';
 }

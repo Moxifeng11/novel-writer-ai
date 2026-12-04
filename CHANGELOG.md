@@ -198,6 +198,10 @@
 
 - **续写规划多卷建章不再落错卷**：分卷大纲的卷归属（`### 第N卷`）此前虽被解析进 `ChapterInfo.volume` 却无人使用，「自动创建章节」「自动生成续写」只凭「该卷下已有本章正文」反推卷——新建章节在任何卷都没有正文，多卷项目从第2卷起会把所有新章建进最后一个已存在卷（通常是第1卷，第2卷目录永远不出现），续写生成的正文也跟着写错卷；「检测续写起点」展示的卷与实际落盘不一致。现新增 `resolveChapterVolume` 统一三个入口：已有正文的卷优先（不复制第二份正文）→ 大纲卷归属 → 旧版无卷头大纲才回退粗判。补 4 条回归用例（旧实现 3 failed / 1 passed）。
 
+### 第161轮：对抗性审查修复续（2026-12-05）
+
+- **已结算章节不再被降级/重复结算**：章节状态唯一真源 `shared/chapter-status.ts` 内部两套词汇不一致——`STATUS_ALIASES` 把 `已完稿`/`已完成`/`done`/`已结算` 都归为已结算，但 `SETTLED_STATUS_VALUES` 只登记了前三个中的两个，`isChapterSettledText` 又用它判定。旧版插件真实写入的 `status: 已完稿` 章节经普通续写/协同自动保存会被 BodyWriter 降级成 `written`，批量续跑与「重新结算」于是把它当未结算章节按追加语义再写一遍伏笔/关系/时间线（重复行）；`status: 已完成/done` 时批量跳过、结算确认、导出过滤、项目体检各入口结论相反。现 `isChapterSettledText`/`parseChapterStatus` 委托 `normalizeChapterStatus`，正文写入与状态标脏、结算重试降级统一走 `isSettledStatus`；同时 `readFrontmatterStatus` 支持行内注释（`status: settled # 备注`），补 5 个测试文件共 87 条回归用例（旧实现 7 failed / 80 passed）。
+
 ### 验证
 
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。

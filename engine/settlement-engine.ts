@@ -9,7 +9,7 @@
  * - 已满足"引擎层零 UI 依赖"约束，无需再引入额外 Callbacks 层（参见 docs/审计报告_v4.5.1_2026-06-30.md §13）
  */
 
-import { isWrittenOrSettledStatus, readFrontmatterStatus, SETTLED_STATUS_VALUES } from '@/shared/chapter-status';
+import { isSettledStatus, isWrittenOrSettledStatus, readFrontmatterStatus } from '@/shared/chapter-status';
 import { parseChapterNumberFromName } from '@/shared/mode-content';
 import { TFile, TFolder } from 'obsidian';
 import { ProjectIndexService } from '@/services/project-index-service';
@@ -1908,14 +1908,14 @@ ${ni.description || '暂无描述'}
         const before = entry && entry.kind === 'frontmatter-field' ? entry.before : undefined;
         const fallback = typeof before === 'string'
             && before
-            && !/^(?:settled|已结算|已完稿)$/.test(before)
+            && !isSettledStatus(before)
             ? before
             : 'written';
         try {
             await withWriteLock(path, async () => {
                 await this.getFrontmatter().processFrontmatter(file, (fm: FrontMatter) => {
                     const current = String(fm['status'] ?? '');
-                    if ((SETTLED_STATUS_VALUES as readonly string[]).includes(current)) {
+                    if (isSettledStatus(current)) {
                         fm['status'] = fallback;
                     }
                 });

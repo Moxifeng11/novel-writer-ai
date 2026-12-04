@@ -330,7 +330,9 @@ export class ChapterStateManager {
                     // P1-2: 读取正文 status 失败不影响主流程，但需要日志便于排查
                     log.warn('[ChapterStateManager] 读取正文 status 失败:', e instanceof Error ? e.message : String(e));
                 }
-                isSettled = bodyStatus === '已完稿' || bodyStatus === 'settled';
+                // 走唯一真源：已结算/已完成/done 等旧值/别名同样算已结算，
+                // 否则结算后 mtime 变化会把质量控制/分析报告/修正记录误标为过期。
+                isSettled = isSettledStatus(bodyStatus);
 
                 if (!isSettled) {
                     const bodyMtime = bodyFile.stat?.mtime || 0;

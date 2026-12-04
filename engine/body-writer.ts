@@ -35,6 +35,7 @@ import { withWriteLock } from '@/shared/write-lock';
 import { ChapterVersionService } from '@/services/chapter-version-service';
 import { createLogger } from '@/shared/logger';
 import { STEP_KEYS } from '@/shared/step-keys';
+import { isSettledStatus } from '@/shared/chapter-status';
 
 const log = createLogger('BodyWriter');
 
@@ -505,7 +506,10 @@ ${fmRaw}
         },
     ): void {
         const prevStatus = typeof fm['status'] === 'string' ? fm['status'] : '';
-        const settled = !ctx.resetSettlement && (prevStatus === 'settled' || prevStatus === '已结算');
+        // 走唯一真源：旧版已完稿、别名已完成/done 也属于 settled，
+        // 只认两个字面量会让历史章节在普通续写/协同保存时被降级成 written，
+        // 进而让批量续跑把它当成未结算章节重复写入。
+        const settled = !ctx.resetSettlement && isSettledStatus(prevStatus);
 
         // legacy「正文」+ 命名空间「nw/正文」双写（索引/查询用 nw/*，兼容旧逻辑用 legacy）
         fm['tags'] = Array.isArray(fm['tags'])

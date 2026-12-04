@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 378 | 154475 | 2032 | 1570 | 77% |
+| `engine/` | 378 | 154479 | 2032 | 1570 | 77% |
 | `services/` | 71 | 20631 | 305 | 210 | 69% |
-| `shared/` | 305 | 61845 | 2613 | 1979 | 76% |
+| `shared/` | 305 | 61880 | 2613 | 1980 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120356 | 1233 | 973 | 79% |
+| `ui/` | 323 | 120358 | 1233 | 973 | 79% |
 
 ## 文件清单
 
@@ -91,7 +91,7 @@
 | `engine/batch-create-service.ts` | 302 | 6 | 2 |
 | `engine/batch-import-manager.ts` | 922 | 9 | 9 |
 | `engine/beat-verifier.ts` | 70 | 3 | 1 |
-| `engine/body-writer.ts` | 808 | 10 | 10 |
+| `engine/body-writer.ts` | 812 | 10 | 10 |
 | `engine/cache/index.ts` | 17 | 2 | 0 |
 | `engine/canon-vector-indexer.ts` | 112 | 4 | 2 |
 | `engine/chapter-brief.ts` | 343 | 9 | 6 |
@@ -518,7 +518,7 @@
 | `shared/chapter-progress.ts` | 144 | 7 | 6 |
 | `shared/chapter-ref.ts` | 215 | 7 | 5 |
 | `shared/chapter-run.ts` | 2 | 1 | 0 |
-| `shared/chapter-status.ts` | 150 | 12 | 9 |
+| `shared/chapter-status.ts` | 185 | 12 | 10 |
 | `shared/chapter-table.ts` | 115 | 7 | 7 |
 | `shared/chapter-target.ts` | 123 | 5 | 5 |
 | `shared/chapter-version-port.ts` | 23 | 1 | 1 |
@@ -1052,7 +1052,7 @@
 | `ui/settings/writing-sections.ts` | 1080 | 6 | 6 |
 | `ui/settlement-recovery-modal.ts` | 149 | 1 | 1 |
 | `ui/sidebar-component.ts` | 37 | 1 | 1 |
-| `ui/states/chapter-state-manager.ts` | 425 | 1 | 1 |
+| `ui/states/chapter-state-manager.ts` | 427 | 1 | 1 |
 | `ui/step-result-viewer-modal.ts` | 442 | 1 | 1 |
 | `ui/story-linkage-modal.ts` | 391 | 1 | 1 |
 | `ui/story-settings-form.ts` | 274 | 2 | 2 |

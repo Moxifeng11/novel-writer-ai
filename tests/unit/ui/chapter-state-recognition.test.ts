@@ -209,6 +209,27 @@ describe('ChapterStateManager — 失效标脏链', () => {
         expect(mgr.staleSteps.size).toBe(0);
     });
 
+    it('别名已完成/done 也视为已结算，跳过 mtime 与时序标脏', async () => {
+        for (const alias of ['已完成', 'done']) {
+            const fix = makeChapterFile('第1章_修正记录.md', 100);
+            const qc = makeChapterFile('第1章_质量控制.md', 200);
+            const ar = makeChapterFile('第1章_分析报告.md', 100);
+            const body = makeChapterFile('第1章_正文.md', 500);
+            body.path = BODY_PATH;
+            const app = makeChapterApp({
+                stepFiles: [fix, qc, ar],
+                stepContents: { [ar.path]: 'CRITICAL_FAIL' },
+                bodyFile: body,
+                bodyStatus: alias,
+            });
+            const mgr = new ChapterStateManager(app);
+
+            await mgr.restoreChapterState(CHAP_DIR);
+
+            expect(mgr.staleSteps.size, alias).toBe(0);
+        }
+    });
+
     it('正文比审查文件新时把依赖正文的步骤标脏', async () => {
         const fix = makeChapterFile('第1章_修正记录.md', 100);
         const qc = makeChapterFile('第1章_质量控制.md', 100);

@@ -1,6 +1,6 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮）
 
-> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
+> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
 
 ## 审查方法
@@ -13,6 +13,7 @@
 | 定时器 / 异步清理 | setInterval 清理、fire-and-forget Promise | 复核 6 处 setInterval 均有对应 clear；`.then` 无 catch 的 5 处均为队列串行模式，非缺陷 |
 | 解析边界 | 卷/章号解析、路径判定、名称清洗、正则拼接 | 第二轮（AR2）发现缺陷 4：4 处把项目路径拼进 `new RegExp`，项目名含元字符时卷列表恒空；第三轮（AR3）全仓普查动态正则（1105 个源码文件）发现缺陷 5：伏笔名未转义 |
 | 多实现一致性 / 归属语义 | 同类能力多套实现、数据落盘归属、死字段 | 第四轮（AR4）发现缺陷 6：续写规划两个建章/生成入口忽略大纲卷归属，多卷项目新章节全部落进最后一个已存在卷 |
+| 唯一真源自洽性 | 旧值/别名登记是否与判定函数一致、消费方是否绕开真源 | 第五轮（AR5）发现缺陷 7：`chapter-status` 内部已结算别名表与判定列表不一致，旧值 `已完稿` 章节会被降级并重复结算 |
 
 ## 已确认并修复的缺陷
 
@@ -64,6 +65,14 @@
 - **修复**：新增 `resolveChapterVolume(project, chapter)`，明确归属优先级：①已有本章正文的卷（保持历史位置，避免把已有章节复制到另一卷）；②大纲里的 `chapter.volume`（分卷大纲是权威来源）；③旧版单文件大纲没有卷头时才回退 `findVolumeForChapter` 粗判。建章、生成、检测三个入口统一走它；`findVolumeForChapter` 降级为纯兜底并改注释说明。
 - **回归测试**：`tests/unit/ui/continue-chapters-volume.test.ts`（4 条：两卷大纲自动建章落第2卷且不在第1卷重复建章、`resolveChapterVolume` 三级优先级、三个入口接线、旧版无卷头大纲回退）。把源码换回旧实现后 3 failed / 1 passed（回退用例旧实现也通过），修复后 4 passed。
 
+### 7（P1）章节状态唯一真源内部不一致——已结算章节被降级为 written 并重复结算
+
+- **位置**：`shared/chapter-status.ts`——`STATUS_ALIASES`（:19-34）把 `settled` / `已结算` / `已完稿` / `已完成` / `done` 都映射为 settled，但 `SETTLED_STATUS_VALUES`（:89）只登记 `settled` / `已结算` / `已完稿`；`isChapterSettledText`（:131）与 `parseChapterStatus`（:145）用的是这个漏登记的列表。附带 `readFrontmatterStatus`（:118）识别不了 YAML 行内注释。
+- **复现（全路径）**：①旧版插件真实写入的 `status: 已完稿` 章节（`shared/format-constants.ts:183` 是旧版真实值，`engine/settlement-engine.ts:878` 注释明确「旧值 已完稿 保留兼容」）→ 普通续写或协同自动保存触发 `engine/body-writer.ts:508` 的 `applyInvariants`，旧实现只认 `settled`/`已结算`，把状态降级成 `written`；②`ui/full-writer/batch-targets.ts:67 isBodySettled` 经 `isChapterSettledText` 判定 → `ui/full-writer/chapter-orchestrator.ts:137`、`engine/step-settlement.ts:154`、`engine/settlement-service.ts:127` 都认为未结算，批量续跑/再次结算按追加语义重写伏笔、关系、时间线（`ui/full-writer/batch-pipeline-runner.ts:195` 注释写明「重跑会写出重复行」）；③`status: 已完成` / `done`（`STATUS_ALIASES` 已声明接受，用户可在 Obsidian 属性面板手改）时，同一条正文在「结算徽章/批量目标」与「已结算判断」两个入口结论相反；④`ui/states/chapter-state-manager.ts:333` 的自写字面量漏 `已结算`/`已完成`/`done`，结算后 mtime 变化把质量控制/分析报告/修正记录误标过期；⑤`engine/settlement-engine.ts:1911` 的 `/^(?:settled|已结算|已完稿)$/` 漏别名，附加步骤失败后无法把状态降回 written 供重试（重试被幂等跳过）。
+- **影响**：旧项目所有 `已完稿` 章节一旦续写就被判未结算 → 批量续跑重复写入伏笔/关系/时间线（结算按追加语义，重复行污染台账）；「重新结算」不再弹确认；导出/项目体检/结算徽章与真实状态相反；修正步骤的过期标脏失效，结算后新增的修正不会标脏。
+- **修复**：`SETTLED_STATUS_VALUES` 补齐 `已完成` / `done` 并注释必须与 `STATUS_ALIASES` 一致；`isChapterSettledText` 委托 `isSettledStatus`、`parseChapterStatus` 委托 `normalizeChapterStatus`（保留 pending/待写 → unknown 的旧展示语义）；新增 `cleanStatusRawValue` 并在 `readFrontmatterStatus` 去行内注释与成对引号；`engine/body-writer.ts`、`engine/settlement-engine.ts`、`ui/states/chapter-state-manager.ts` 三处自写判定改走 `isSettledStatus`。
+- **回归测试**：5 个测试文件共 87 条（`tests/unit/shared/chapter-status.test.ts`、`chapter-status-consistency.test.ts`、`tests/unit/ui/batch-pipeline-runner.test.ts`、`tests/unit/engine/body-writer.test.ts`、`tests/unit/ui/chapter-state-recognition.test.ts`）——新增别名判定、行内注释解析、旧值不降级（complete 级写入循环 `已完稿`/`已完成`/`done`）、别名不标脏全路径用例。修复前 7 failed / 80 passed，修复后 87 passed。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
 - **Agent 文件工具链**（`engine/agent/harness/host-tools.ts` + `ui/services/agent-port.ts`）：路径清洗、正文强制 BodyWriter、写入锁内重查存在性、删除/移动仅限当前项目等加固仍在位，未发现绕过。
@@ -79,10 +88,11 @@
 - 旧数据迁移、结算 `partialFailure` 分支、UI 弹窗关闭竞态尚未系统审查。
 - 第二轮（AR2）已全仓扫描 `new RegExp(\`...${project}...\`)` 形态，除缺陷 4 的 4 处外未再发现把**项目路径**直接拼进正则的写路径；`engine/deconstructors/character-deconstructor.ts` 把角色名直接拼正则的 2 处已在第三轮（AR3）验证：名字来自 `extractNameCandidates`，只产纯 CJK 2-4 字，不含正则元字符，判定安全。
 - 大文件拆分按用户 m01650 决定**不做**（避免开发文档索引失效）。
+- **第五轮（AR5）复核**：章节状态的写入口（`engine/settlement-engine.ts:534/:1757`、`engine/settlement-service.ts:321`、`engine/mode-unit-settlement.ts:64`）当前全部写 `settled`；`已结算` / `已完成` / `done` 没有插件写入方，触发面是旧版真值 `已完稿` 与用户手改 frontmatter——`STATUS_ALIASES` 已声明接受这些算已结算，所以内部不自洽仍属真实缺陷（旧项目 `已完稿` 可稳定复现降级）。
 
 ## 验证
 
-- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。
+- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过。
 - `npx tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1151 个测试文件 / 11755 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1151 个测试文件 / 11758 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
 

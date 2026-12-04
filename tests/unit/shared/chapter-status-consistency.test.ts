@@ -9,7 +9,7 @@ import {
 import { isChapterWritten } from '@/shared/chapter-progress';
 import { ChapterStatus } from '@/engine/repository/domain/value-objects/chapter-status';
 
-const RAWS = ['settled', 'written', 'pending', 'draft', '草稿', '已完稿', '已结算', '已写', '需修改', '', '自定义'];
+const RAWS = ['settled', 'written', 'pending', 'draft', '草稿', '已完稿', '已结算', '已完成', 'done', '已写', '需修改', '', '自定义'];
 const SIZES = [300, 3000];
 
 describe('C2 章节状态单一口径', () => {
@@ -34,6 +34,8 @@ describe('C2 章节状态单一口径', () => {
     it('中文/旧值归一', () => {
         expect(normalizeChapterStatus('已完稿')).toBe('settled');
         expect(normalizeChapterStatus('已结算')).toBe('settled');
+        expect(normalizeChapterStatus('已完成')).toBe('settled');
+        expect(normalizeChapterStatus('done')).toBe('settled');
         expect(normalizeChapterStatus('草稿')).toBe('pending');
         expect(normalizeChapterStatus('已写')).toBe('written');
         expect(normalizeChapterStatus(null)).toBe('pending');
@@ -51,7 +53,7 @@ describe('C2 章节状态单一口径', () => {
     });
 
     it('frontmatter 结算判定与规范状态一致', () => {
-        for (const raw of ['settled', '已结算', '已完稿', 'written', 'pending']) {
+        for (const raw of ['settled', '已结算', '已完稿', '已完成', 'done', 'written', 'pending']) {
             const text = `---\nstatus: ${raw}\n---\n\n正文`;
             expect(isChapterSettledText(text)).toBe(normalizeChapterStatus(raw) === 'settled');
         }

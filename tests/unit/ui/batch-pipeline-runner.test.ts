@@ -48,10 +48,12 @@ describe('BATCH_STEP_KEYS', () => {
 describe('isBodySettled — 批量断点续跑不得重复结算', () => {
     const body = (status: string) => `---\nstatus: ${status}\ntags:\n  - 正文\n---\n\n正文内容`;
 
-    it('settled / 已结算 / 已完稿 都判定为已结算', () => {
+    it('settled / 已结算 / 已完稿 / 已完成 / done 都判定为已结算', () => {
         expect(isBodySettled(body('settled'))).toBe(true);
         expect(isBodySettled(body('已结算'))).toBe(true);
         expect(isBodySettled(body('已完稿'))).toBe(true);
+        expect(isBodySettled(body('已完成'))).toBe(true);
+        expect(isBodySettled(body('done'))).toBe(true);
     });
 
     it('written / draft / pending 不算已结算', () => {

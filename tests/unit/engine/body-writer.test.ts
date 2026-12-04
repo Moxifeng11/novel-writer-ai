@@ -140,6 +140,24 @@ ${longCompleteBody()}`,
         expect(frontmatter.states.get(PATH)!['status']).toBe('settled');
     });
 
+    it('旧版已完稿与别名已完成/done 同样不降级（历史数据兼容）', async () => {
+        for (const legacy of ['已完稿', '已完成', 'done']) {
+            fs.setFile(PATH, `---\nstatus: ${legacy}\ntags: [正文]\n---\n\n# 第3章 旧\n\n旧正文。`);
+            frontmatter.states.set(PATH, { status: legacy, tags: ['正文'] });
+
+            await writer.write({
+                path: PATH,
+                raw: '# 第3章\n\n' + longCompleteBody(),
+                chapterNum: 3,
+                chapterName: '第3章',
+                writingMode: 'manual',
+                contract: DEFAULT_BODY_FORMAT,
+            });
+
+            expect(frontmatter.states.get(PATH)!['status'], legacy).toBe(legacy);
+        }
+    });
+
     it('保留旧 frontmatter 原文（含块列表），不因重写而丢字段', async () => {
         const original = [
             '---',
