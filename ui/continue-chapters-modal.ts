@@ -320,8 +320,7 @@ export class ContinueChaptersModal extends Modal {
                 let lastComplete = 0;
                 for (const chapter of chapters) {
                     for (const vol of this.getVolumes(project)) {
-                        const vmN = vol.match(/第(\d+)卷/);
-                        const vN = vmN ? parseInt(vmN[1], 10) : 0;
+                        const vN = parseVolumeNumberFromText(vol);
                         const bodyPath = vN > 0 ? resolveBodyFilePath(this.app, project, vN, chapter.num) : '';
                         const bodyFile = bodyPath ? (this.app.vault.getAbstractFileByPath(bodyPath) as TFile | null) : null;
                         if (bodyFile) {
@@ -372,8 +371,7 @@ export class ContinueChaptersModal extends Modal {
             for (const chapter of targetChapters) {
                 const volume = this.findVolumeForChapter(project, chapter.num);
                 const chapName = `第${chapter.num}章`;
-                const volMatchN = volume.match(/第(\d+)卷/);
-                const volN = volMatchN ? parseInt(volMatchN[1], 10) : 0;
+                const volN = parseVolumeNumberFromText(volume);
 
                 notice.setMessage(`⏳ 正在生成 ${chapName}（${done}/${targetChapters.length}）`);
 
