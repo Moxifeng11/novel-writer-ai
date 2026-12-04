@@ -741,6 +741,8 @@ ${chapterText.slice(0, ANALYSIS_BODY_SLICE)}
         const unrevealedForeshadows = await this.getUnrevealedForeshadows(project);
 
         for (const fs of unrevealedForeshadows) {
+            // 空名称行（表格单元格漏填）会退化成空正则匹配任意文本，跳过
+            if (!fs.name) continue;
             const pattern = new RegExp(this.escapeRegex(fs.name), 'g');
             if (pattern.test(chapterText)) {
                 const context = this.extractContext(chapterText, fs.name);
@@ -860,14 +862,20 @@ ${chapterText.slice(0, ANALYSIS_BODY_SLICE)}
     }
 
     private isForeshadowRecovered(text: string, name: string): boolean {
+        // 伏笔名来自用户/AI 可编辑的伏笔库表格，可能含正则元字符：
+        // 直接拼接会抛错（未闭合括号中断整条分析），或把 (…) / […] 当分组/字符类，
+        // 让「血玉上终于…」这类并不含字面伏笔名的正文被误判为回收。
+        // 与 analyzeItemEntities 等同类实现保持一致，先转义再拼接。
+        if (!name) return false;
+        const escaped = this.escapeRegex(name);
         const recoveryPatterns = [
-            `${name}.*终于`,
-            `${name}.*原来`,
-            `揭开.*${name}`,
-            `${name}.*真相`,
-            `${name}.*揭晓`,
-            `揭晓.*${name}`,
-            `${name}.*秘密`,
+            `${escaped}.*终于`,
+            `${escaped}.*原来`,
+            `揭开.*${escaped}`,
+            `${escaped}.*真相`,
+            `${escaped}.*揭晓`,
+            `揭晓.*${escaped}`,
+            `${escaped}.*秘密`,
         ];
         for (const p of recoveryPatterns) {
             if (new RegExp(p).test(text)) return true;

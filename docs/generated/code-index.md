@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 378 | 154467 | 2032 | 1570 | 77% |
+| `engine/` | 378 | 154475 | 2032 | 1570 | 77% |
 | `services/` | 71 | 20631 | 305 | 210 | 69% |
 | `shared/` | 305 | 61845 | 2613 | 1979 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
@@ -83,7 +83,7 @@
 | `engine/ai-scene-generator.ts` | 302 | 2 | 2 |
 | `engine/ai-types.ts` | 93 | 6 | 6 |
 | `engine/ai-worldview-generator.ts` | 735 | 2 | 1 |
-| `engine/analysis-report-engine.ts` | 1459 | 1 | 1 |
+| `engine/analysis-report-engine.ts` | 1467 | 1 | 1 |
 | `engine/analysis-session-manager.ts` | 760 | 2 | 2 |
 | `engine/anti-ai-detector.ts` | 483 | 6 | 6 |
 | `engine/asset-registry.ts` | 238 | 6 | 1 |

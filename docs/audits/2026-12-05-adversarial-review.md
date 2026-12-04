@@ -1,6 +1,6 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮）
 
-> 任务：`DSH-20261205-AR1`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
+> 任务：`DSH-20261205-AR1` / `DSH-20261205-AR3`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
 
 ## 审查方法
@@ -11,7 +11,7 @@
 | 持久化格式 | frontmatter 文本合成、YAML 合法性、重复键 | 发现缺陷 2、3 |
 | 写入口安全 | Agent 文件工具、删除/移动/路径穿越、正文强制通道 | 复核通过，未发现新缺陷（前几轮 S3 系列加固仍有效） |
 | 定时器 / 异步清理 | setInterval 清理、fire-and-forget Promise | 复核 6 处 setInterval 均有对应 clear；`.then` 无 catch 的 5 处均为队列串行模式，非缺陷 |
-| 解析边界 | 卷/章号解析、路径判定、名称清洗、正则拼接 | 第二轮（AR2）发现缺陷 4：4 处把项目路径拼进 `new RegExp`，项目名含元字符时卷列表恒空 |
+| 解析边界 | 卷/章号解析、路径判定、名称清洗、正则拼接 | 第二轮（AR2）发现缺陷 4：4 处把项目路径拼进 `new RegExp`，项目名含元字符时卷列表恒空；第三轮（AR3）全仓普查动态正则（1105 个源码文件）发现缺陷 5：伏笔名未转义 |
 
 ## 已确认并修复的缺陷
 
@@ -47,23 +47,32 @@
 - **修复**：`shared/paths.ts` 新增 `volumeDirFromProjectPath(filePath, project)` 与 `collectVolumeDirs(filePaths, project)` 安全真源：先 `startsWith(project + '/')` 划项目边界（防「书A」误吃「书AB」），再对项目内剩余路径用**不含项目名**的固定正则取卷目录名；4 个弹窗改走该函数，卷序统一 `parseVolumeNumberFromText` 数字排序（顺带修掉跨卷弹窗 `sort()` 字典序把第 10 卷排到第 2 卷前的旧问题）。
 - **回归测试**：`tests/unit/shared/volume-dir-from-project-path.test.ts`（9 条：正文/步骤结果路径、元字符项目名、前缀碰撞、项目外、空参数、反斜杠归一化、去重顺序）；`tests/unit/ui/modal-volume-listing.test.ts`（6 条：4 个弹窗在 `长篇小说/书(修订)` 下均能列出 `第1卷/第2卷/第10卷`、空态文案、其它项目不混入）。把源码改动 stash 后跑弹窗测试为 **5 failed / 1 passed**；恢复后 15/15 通过。
 
+### 5（P1）伏笔名含正则元字符导致增强分析崩溃 / 误判伏笔已回收
+
+- **位置**：`engine/analysis-report-engine.ts:862` `isForeshadowRecovered()`（7 条回收词 pattern 直接拼接伏笔名）；同文件 `analyzeItemEntities()`（:710）对名字是转义过的，属同类能力两套实现、其中一处漏转义。
+- **复现**：伏笔库 `${project}/02-时间线与伏笔/伏笔库.md` 的「伏笔名称」单元格属于用户/AI 可写数据。①填 `血玉(上`（未闭合括号）→ 步骤 9「增强分析」抛 `SyntaxError: Invalid regular expression: /血玉(上.*终于/: Unterminated group`；②填 `血玉(上)` 或 `灵剑[真]`（合法文件名级别的括号/方括号）→ 名字被当成分组/字符类，正文出现不含字面名的句子（如「血玉上终于有人认了出来」）即被判为「已回收」；③名称单元格留空 → `new RegExp('')` 匹配任意文本，凭空造出一条空名的已回收记录。
+- **影响**：①整条增强分析中断（步骤 9 报「分析失败」，同批其它维度的结果一并拿不到）；②`applyReportChanges` 会把伏笔库该行状态改成「已回收」——用户明知未回收的伏笔被标成已回收，后续伏笔提醒/结算/大纲预警全部失真，属数据污染；③空名记录混入报告与回写。
+- **修复**：`analyzeForeshadows` 循环跳过空名称行；`isForeshadowRecovered` 增加空名守卫并先 `const escaped = this.escapeRegex(name)`，7 条 pattern 全部改用 `${escaped}`（与 `analyzeItemEntities` 同口径）。
+- **回归测试**：`tests/unit/engine/analysis-report-foreshadow-regex.test.ts`（5 条：未闭合括号不抛错、括号/方括号不被当分组字符类、回收词在字面名之前的正常用例仍能识别、空名行不产生记录）；旧实现 4 failed / 1 passed，修复后 5 passed。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
 - **Agent 文件工具链**（`engine/agent/harness/host-tools.ts` + `ui/services/agent-port.ts`）：路径清洗、正文强制 BodyWriter、写入锁内重查存在性、删除/移动仅限当前项目等加固仍在位，未发现绕过。
 - **6 处 setInterval** 均有对应 clear；两处队列式 `.then(task, task)` 是串行模式，不是吞错。
 - **`engine/entity-state-manager.ts` / `engine/analysis-report-engine.ts`** 的标量 `updateFrontmatterField` 已委托 `setFrontmatterValue`，无重复键风险。
 - **`engine/foreshadow-manager.ts` 的 revealForeshadows/addForeshadow/saveTracker**：全仓无调用方（死 API），P3 已只标注不修复，本轮不动。
+- **动态 `new RegExp` 全仓普查（AR3）**：1105 个源码文件里 127 处模板插值正则，去掉已有 `escapeRegex` / `esc(` 保护的 95 处逐个核对；`character-deconstructor` 的角色名由 `extractNameCandidates` 生成（纯 CJK 2-4 字）、`settlement-engine` / `chapter-digest` 拼接的是固定字段名常量、`skill-model` / `find-replace` 已有 try/catch——均不构成元字符注入，除缺陷 5 外未再发现未转义的用户可写数据。
 
 ## 未完成 / 下一轮候选
 
 - `validateBodyGeneration` 的字数用 `pureText.length`（含标点与空白），与 UI/平台口径（`shared/word-count.ts`）不同——历史行为，改动会移动完成门禁阈值，需单独评估。
 - 旧数据迁移、结算 `partialFailure` 分支、UI 弹窗关闭竞态尚未系统审查。
-- 第二轮（AR2）已全仓扫描 `new RegExp(\`...${project}...\`)` 形态，除缺陷 4 的 4 处外未再发现把**项目路径**直接拼进正则的写路径；`engine/deconstructors/character-deconstructor.ts` 把角色名直接拼正则的 2 处留待下一轮验证输入清洗边界。
+- 第二轮（AR2）已全仓扫描 `new RegExp(\`...${project}...\`)` 形态，除缺陷 4 的 4 处外未再发现把**项目路径**直接拼进正则的写路径；`engine/deconstructors/character-deconstructor.ts` 把角色名直接拼正则的 2 处已在第三轮（AR3）验证：名字来自 `extractNameCandidates`，只产纯 CJK 2-4 字，不含正则元字符，判定安全。
 - 大文件拆分按用户 m01650 决定**不做**（避免开发文档索引失效）。
 
 ## 验证
 
-- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过。
+- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）。
 - `npx tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1149 个测试文件 / 11746 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，全部为本次新增回归测试）；`check:silent-failures` 0 处、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1150 个测试文件 / 11751 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
 
