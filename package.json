@@ -35,6 +35,7 @@
     "check:class-collision": "node scripts/check-class-collision.mjs",
     "check:coverage": "node scripts/check-coverage.mjs",
     "check:bundle": "node scripts/check-bundle.mjs",
+    "analyze:bundle": "node scripts/analyze-bundle.mjs",
     "check:inline-styles": "node scripts/check-inline-styles.mjs",
     "css:baseline": "node scripts/check-css.js --update-baseline",
     "inline:baseline": "node scripts/check-inline-styles.mjs --update-baseline",

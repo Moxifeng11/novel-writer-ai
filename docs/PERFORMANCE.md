@@ -87,7 +87,8 @@ npm run bench:hotpath        # 200 章基准（见 scripts/bench/get-files-hotpa
 - Obsidian 只加载单个 `main.js`，`import()` 懒加载不会减少已打包进同一文件的解析成本，因此「重模块 eager import 扫描」不作为可执行优化项；`check:bundle` 的包体积继续作为启动成本的代理指标。
 - 不要把「每 MB 毫秒数」当线性公式：纯字节对照已证明字节数本身不决定耗时。
 
-回归建议：`main.js` 体积变化超过 2%（约 ±97KB）时复测一次本节基线，并记录差值来源。
+回归建议：`main.js` 体积变化超过 2%（约 ±97KB）时复测一次本节基线，并记录差值来源；
+差值来源用 `npm run analyze:bundle`（esbuild metafile 归因，Top 模块 + 按目录层）定位，不要再写一次性脚本。
 
 ### 5.2 v5 自动化与出版检查（2026-11-06）
 

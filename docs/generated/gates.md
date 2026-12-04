@@ -6,6 +6,7 @@
 
 | 命令 | 说明 |
 |---|---|
+| `npm run analyze:bundle` | — |
 | `npm run any:baseline` | — |
 | `npm run audit:deps` | 生产依赖安全审计 |
 | `npm run automation:advise` | — |

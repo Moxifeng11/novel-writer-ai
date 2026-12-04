@@ -108,19 +108,49 @@ R-A9 的 `test:journey` 已能诚实 exit 1，但**裸 playwright 入口仍可�
 `scripts/lib/feature-split-lib.mjs`，`tests/unit/scripts/feature-split-lib.test.ts` 19 条锁行为与接线；
 `continue-chapters-modal` 第 2 处自写卷号解析已随本项收敛。
 
-### 5.3 P2 · 产物体积与 CSS 预算增长
+### 5.3 P2 · 产物体积与 CSS 预算增长（2026-12-04 已定位，结论：不拆包、不加压缩）
 main.js 6.37MB（较基线 +701KB / +11.7%），styles.css 0.80MB（+36KB）；CSS 5 项预算超基线。
-仅告警不阻断，但**社区插件包体已到需要拆包/按需加载的区间**。建议核查是否引入大依赖
-（`fflate`? 模板资源?），并把库式模块移出主包。
+仅告警不阻断（2026-11-27 起刻意改为报告模式，理由见 `scripts/check-bundle.mjs` 头注释：
+逐 KB 审批阻塞开发，而 Obsidian 与社区目录都没有体积硬上限）。
+
+**归因（`npm run analyze:bundle`，esbuild metafile 口径）**：主包 1045 个模块 / 6517KB，
+按层 engine 33.1%（347 模块）/ ui 32.2%（319）/ shared 19.0%（287）/ i18n 9.6%（3）/ services 3.8%；
+Top 模块全部是功能必需数据与代码：`shared/workers-inline.generated.ts` 344KB（3 文件安装下 Worker 必需）、
+`i18n/messages/en-US.ts` 323KB + `zh-CN.ts` 302KB（双语资源）、`shared/webnovel-knowledge-base.ts` 211KB
+（题材知识库）、其余为拆解器/创作台/Agent 工具。对比基线 commit `fccfa81a` 的 blob 大小，
+增长主要来自近一个月功能代码：`engine/agent/harness/host-tools.ts` +78KB、i18n 双语 +102KB、
+`ui/services/agent-port.ts` +41KB、`ui/world-map-modal.ts` +35KB、`shared/distill-protocol.ts` +33KB、
+`shared/prompts/chapter-pipeline-prompts.ts` +32KB 等。**没有误引 npm 依赖**（`package.json` 无
+`dependencies`，全部为 devDependencies），也不是 Worker/CSS 口径漂移（两个 Worker 与基线逐字节一致）。
+
+**为什么不做拆包/按需加载**：社区目录只下发 `main.js` / `manifest.json` / `styles.css` 三件套，
+不能拆出动态 import 分块；而 Obsidian 只加载单个 `main.js`，同一文件内的懒加载不减少解析成本
+（见 `docs/PERFORMANCE.md` §5.1 实测）。
+
+**为什么不做「静态资源压缩内联」**：实测把 i18n 双语 catalog 改「构建期 gzip+base64、运行时同步
+inflate」，模块从 517KB 降到 313KB（含 fflate inflate 代码，净省 204KB / 主包 3.1%）；把
+`webnovel-knowledge-base`（136KB→86KB）与模板资源（76KB→约 40KB）一并处理，合计约 7%。
+代价是新增生成步 + 运行时解压（i18n 需同步解压，不能复用 Worker 的 `DecompressionStream` 异步路径）
++ 一套新门禁，且首屏多一次约 1MB 解压。**3%–7% 换构建/运行时复杂度，判断为不划算**，
+明确不做；若未来超过 8MB 再重新评估。
+
+**已做的改进**：新增 `npm run analyze:bundle`（`scripts/analyze-bundle.mjs` + 纯函数
+`scripts/lib/bundle-composition.mjs`，10 条单测），在核对体积时一键给出 Top 模块与目录层归因，
+避免每次手工写一次性脚本；`check:bundle` 保持报告模式不加阻断。
 
 ### 5.4 P2 · 大文件热点
 `i18n/messages/{zh-CN,en-US}.ts` 各约 7.9k 行、`ui/co-writing-view.ts` 4,204 行、
 `engine/deconstructors/*.ts` 3.9–4.1k 行、`main.ts` 3,881 行。
 拆分收益：编辑冲突变少、JSDoc/测试更好维护；成本：跨文件引用需谨慎（本仓有分层门禁兜底）。
 
-### 5.5 P2 · 10 个文件存在 `t()` 非字面量键
-`ui/co-writing-view.ts`、`ui/full-writer-view.ts`、`ui/mode-document-modal.ts` 等；
-`check:i18n` 无法静态校验这些键，漏键只能运行时兜底。建议抽成常量映射表（键显式化）。
+### 5.5 P2 · `t()` 非字面量键：38 个文件 / 71 处（2026-12-04 已核实口径）
+此前报告写「10 个文件」是 `check:i18n` 只 `console.warn` 前 10 个文件名的截断显示；
+按同一正则全量扫描实际为 **38 个文件 / 71 处**。按形态分四类：①三元字面量约 10 处（已被
+`extractTernaryI18nKeys` 校验）；②常量映射查表约 12 处（映射值多为字面量键，可静态提取）；
+③owner 属性读取（`t(step.titleKey)` 等，属性值已被 19 个 `I18N_KEY_OWNERS` 白名单校验）约 20 处；
+④真正无法静态校验的泛型运行时键约 15 处（`t(message.code)`、`hasMessage(key) ? t(key) : fallback`、
+`t(key)` 形参等）。`check:i18n` 当前只在文件级 warn、不阻断，也不区分「已被其他提取器校验」的形态。
+治理方向见 §7 第 4 项。
 
 ### 5.6 P2 · silent-failures 还有 144 处（基线 157）
 已从 157 降 13，其中 171 处有豁免理由。属长期治理项，不必突击。
@@ -155,8 +185,12 @@ main.js 6.37MB（较基线 +701KB / +11.7%），styles.css 0.80MB（+36KB）；C
 
 1. ✅ **P1 已修（2026-12-04）** e2e 缺 `OBSIDIAN_PATH` 时 exit 1 + 把旅程测试接进发版前检查（`scripts/run-e2e.mjs` / `preflight:release`）。
 2. ✅ **P1 已修（2026-12-04）** feature-split 升级为逐处计数 + `siteExempt` 过期检查（存量已清零，见 §5.2）。
-3. **P2** 主包体积专项：确认 +11.7% 的来源，评估按需加载/拆包。
-4. **P2** `t()` 动态键显式化（10 文件）。
+3. ✅ **P2 已定位（2026-12-04）** 主包体积专项：`analyze:bundle` 归因到具体模块，确认增长来自
+   功能代码而非误引依赖；拆包受 3 文件安装限制、静态资源压缩仅省 3%–7%，决策**不实施**，只保留报告
+   + 归因工具（见 §5.3）。
+4. **P2** `t()` 动态键显式化（实际 38 文件 / 71 处）：扩展 `scripts/lib/i18n-dynamic-keys.mjs` 的
+   形态分类器（常量映射 / owner 属性 / `hasMessage` 守卫 / 三元 / 模板），`check:i18n` 从
+   「文件级 warn」升级为「已校验 N / 未校验 M（基线只降不升）」。
 5. **P3** 大文件拆分与 silent-failures 继续收敛（均属渐进项，不阻碍发版）。
 
 ## 8. 口径（可复现）
