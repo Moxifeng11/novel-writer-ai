@@ -600,6 +600,51 @@ export interface GuideAgentPort {
         theme?: string;
         customPrompt?: string;
     }): Promise<{ ok: boolean; chars?: number; error?: string }>;
+    /**
+     * 生成并写入短篇/剧本专属文档（故事核/分节大纲/场景圣经/分集大纲/分镜表）。
+     *
+     * 已有内容时默认拒绝覆盖（返回 `already-exists`），需显式 overwrite。
+     *
+     * @param project - 项目路径
+     * @param mode - 创作模式（short / script）
+     * @param kind - 文档类型
+     * @param options - 生成要求与是否覆盖
+     * @returns 结果
+     */
+    generateModeDoc?(project: string, mode: 'short' | 'script', kind: 'storyCore' | 'outline' | 'bible' | 'storyboard', options?: {
+        instruction?: string;
+        overwrite?: boolean;
+    }): Promise<{
+        ok: boolean;
+        mode?: string;
+        kind?: string;
+        path?: string;
+        chars?: number;
+        error?: string;
+    }>;
+    /**
+     * 重命名项目目录（含外部 scoped state 迁移）。
+     *
+     * 高风险：会移动整个项目目录并迁移版本/偏好/会话等状态。
+     *
+     * @param project - 旧项目路径
+     * @param newName - 新项目名（不含路径分隔符）
+     * @returns 结果与警告
+     */
+    renameProject?(project: string, newName: string): Promise<{
+        ok: boolean;
+        oldProject?: string;
+        newProject?: string;
+        warnings?: string[];
+        stateComplete?: boolean;
+        error?: string;
+    }>;
+    /**
+     * 导入内置示例项目（幂等：已存在时只补缺失文件，不覆盖用户改动）。
+     *
+     * @returns 结果
+     */
+    importExampleProject?(): Promise<{ ok: boolean; project?: string; created?: boolean; repaired?: number; error?: string }>;
     // ─── 长流程执行登记表（v4.21）───
     /** 最近的命令执行记录（新→旧），供 Agent 汇报「刚才那次跑得怎么样」 */
     getExecutionLedger?(limit?: number): AgentCommandRunRecord[];

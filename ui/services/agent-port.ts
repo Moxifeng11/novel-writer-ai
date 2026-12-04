@@ -30,6 +30,9 @@ import {
     generateEntities as generateEntitiesService,
     generateWorldviewFile,
 } from '@/engine/entity-generate-service';
+import { generateModeDoc as generateModeDocService } from '@/engine/mode-doc-service';
+import { ProjectRenameService } from '@/services/project-rename-service';
+import { importExampleProject } from '@/core/example-project-service';
 import {
     normalizeContentFocus,
     normalizeContinuationMode,
@@ -854,6 +857,42 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             const target = resolveProjectArg(project);
             if (!target) return { ok: false, error: 'project-not-found' };
             return generateWorldviewFile({ app, aiEngine: plugin.aiEngine }, target, options ?? {});
+        },
+        // 导入示例项目（幂等：已存在只补缺失文件）：复用 core/example-project-service。
+        importExampleProject: async () => {
+            try {
+                const result = await importExampleProject(app);
+                return { ok: true, project: result.project, created: result.created, repaired: result.repaired };
+            } catch (error) {
+                return { ok: false, error: error instanceof Error ? error.message : String(error) };
+            }
+        },
+        // 项目重命名（admin 级）：复用 services/project-rename-service。
+        renameProject: async (project, newName) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            const name = String(newName || '').trim();
+            if (!name) return { ok: false, error: 'missing-name' };
+            try {
+                const service = new ProjectRenameService(app);
+                const result = await service.rename(target, name);
+                return {
+                    ok: result.success,
+                    oldProject: result.oldProject,
+                    newProject: result.newProject,
+                    warnings: result.warnings,
+                    stateComplete: result.stateComplete,
+                };
+            } catch (error) {
+                return { ok: false, error: error instanceof Error ? error.message : String(error) };
+            }
+        },
+        // 短篇/剧本专属文档（故事核/大纲/场景圣经/分镜）：复用 engine/mode-doc-service，
+        // 与 ModeDocumentModal 同一生成入口（generateModeDocument）。
+        generateModeDoc: async (project, mode, kind, options) => {
+            const target = resolveProjectArg(project);
+            if (!target) return { ok: false, error: 'project-not-found' };
+            return generateModeDocService({ app, plugin }, target, mode, kind, options ?? {});
         },
         // 生成后校验（只读）：复用 plugin.runPostGenerationCheck，与 QualityLoopModal::runCheck 同一入口。
         checkChapter: async (project, chapter) => {

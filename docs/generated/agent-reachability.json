@@ -7,8 +7,8 @@
       "open-view": 16,
       "action": 36
     },
-    "agentTools": 60,
-    "generatedAt": "2026-12-03T16:40:27.630Z"
+    "agentTools": 63,
+    "generatedAt": "2026-12-04T01:29:44.377Z"
   },
   "commands": [
     {
@@ -971,6 +971,18 @@
     },
     {
       "name": "generate_worldview",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "generate_mode_doc",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "rename_project",
+      "file": "host-tools.ts"
+    },
+    {
+      "name": "import_example_project",
       "file": "host-tools.ts"
     },
     {

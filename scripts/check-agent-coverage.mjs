@@ -55,6 +55,15 @@ const COVERED_BY_TOOL = new Map([
     ['VALIDATE_STORY_GRAPH', 'check_project_health'],
     ['CONTEXT_METRICS', 'get_write_options'],
     ['WORLDVIEW_CACHE_STATS', 'check_project_health'],
+    // 短篇/剧本专属文档：generate_mode_doc 覆盖 4 种 kind
+    ['SHORT_STORY_CORE', 'generate_mode_doc(storyCore)'],
+    ['SHORT_OUTLINE', 'generate_mode_doc(outline)'],
+    ['SCRIPT_SCENE_BIBLE', 'generate_mode_doc(bible)'],
+    ['SCRIPT_OUTLINE', 'generate_mode_doc(outline)'],
+    ['SCRIPT_STORYBOARD', 'generate_mode_doc(storyboard)'],
+    // 项目级管理
+    ['RENAME_PROJECT', 'rename_project'],
+    ['IMPORT_EXAMPLE', 'import_example_project'],
     // 内部命令：由其它工具间接触发，不单独开入口
     ['POPULATE_SETTING_LIB_INTERNAL', 'generate_entities'],
     ['POPULATE_SETTING_LIB', 'generate_entities'],
@@ -72,6 +81,9 @@ const DESIGNED_INTERACTIVE = new Set([
     // P3 人机协作设计类：逐步问出来的流程，保留交互
     'IDEATION', 'OPENING_EXPLORE', 'GOLDEN_OPENING', 'AI_BUILDER',
     'CHARACTER_RECOGNITION', 'PLAN_BOOK',
+    // 首次建项调研（填表单 → 出建议 → 用户确认后建项目）：P3 人机协作，
+    // 且 create_*_project 工具已能直接建项目，调研属可选增强
+    'SHORT_RESEARCH', 'SCRIPT_RESEARCH',
     // 依赖「当前活动文件/编辑器选区」，无头无意义
     'APPLY_DISTILL_BACKFLOW', 'EXPAND_TEXT', 'OUTLINE_EXPAND', 'REWRITE_SUGGESTION',
     'TTS_READ_CHAPTER', 'TTS_READ_SELECTION', 'TTS_STOP',

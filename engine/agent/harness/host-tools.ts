@@ -1753,6 +1753,151 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
         },
     });
 
+    // 短篇/剧本专属文档（2026-12-03 口径 A：覆盖 5 条同构命令）
+    tools.push({
+        name: 'generate_mode_doc',
+        kind: 'write-setting',
+        description: '生成并写入短篇/剧本专属文档。kind 取值：'
+            + 'storyCore（短篇故事核）/ outline（短篇分节大纲 或 剧本分集大纲，取决于 mode）/ '
+            + 'bible（剧本场景圣经）/ storyboard（剧本分镜表）。'
+            + '**已有内容时默认拒绝覆盖**（返回 already-exists），需显式 overwrite=true 才替换。'
+            + '写盘前会核对项目模式与 kind 是否匹配，防止写错目录。',
+        parameters: {
+            project: { type: 'string', description: '项目路径（省略用当前项目）' },
+            mode: { type: 'string', description: '创作模式', enum: ['short', 'script'], required: true },
+            kind: { type: 'string', description: '文档类型', enum: ['storyCore', 'outline', 'bible', 'storyboard'], required: true },
+            instruction: { type: 'string', description: '生成要求（题材/风格/篇幅等）' },
+            overwrite: { type: 'boolean', description: '已有内容时是否覆盖（默认 false，覆盖会丢失手写内容）' },
+        },
+        required: ['mode', 'kind'],
+        sideEffect: 'write',
+        timeoutMs: 300_000,
+        execute: async (args) => {
+            if (!port.generateModeDoc) return { ok: false, content: '当前环境不支持模式文档生成' };
+            const mode = String(args.mode || '').trim();
+            const kind = String(args.kind || '').trim();
+            if (mode !== 'short' && mode !== 'script') {
+                return { ok: false, content: 'mode 只能是 short / script' };
+            }
+            if (!['storyCore', 'outline', 'bible', 'storyboard'].includes(kind)) {
+                return { ok: false, content: 'kind 只能是 storyCore / outline / bible / storyboard' };
+            }
+            const project = String(args.project || '').trim();
+            const result = await port.generateModeDoc(
+                project,
+                mode,
+                kind as 'storyCore' | 'outline' | 'bible' | 'storyboard',
+                {
+                    instruction: args.instruction !== undefined ? String(args.instruction) : undefined,
+                    overwrite: args.overwrite === true,
+                },
+            );
+            if (!result.ok) {
+                const err = String(result.error || '');
+                if (err === 'project-not-found') {
+                    return { ok: false, content: `未找到项目${project ? `「${project}」` : ''}；请用 list_projects 确认完整路径` };
+                }
+                if (err.startsWith('mode-mismatch:')) {
+                    const actual = err.split(':')[1];
+                    return { ok: false, content: `项目实际模式是 ${actual}，与请求的 ${mode} 不符；请确认 mode 参数或换项目` };
+                }
+                if (err === 'mode-unknown') {
+                    return { ok: false, content: '无法识别项目模式（项目元数据缺失或损坏），请先用项目体检检查' };
+                }
+                if (err.startsWith('kind-mismatch:')) {
+                    const parts = err.split(':');
+                    return { ok: false, content: `kind=${parts[1]} 只适用于 ${parts[2]} 项目；请确认 mode 参数或换项目` };
+                }
+                if (err === 'already-exists') {
+                    return {
+                        ok: false,
+                        content: `「${result.path}」已有内容，已拒绝覆盖。`
+                            + '若确实要重新生成，先向用户确认会丢失手写内容，再带 overwrite=true 重试；'
+                            + '若只想局部修改，请用 patch_file。',
+                    };
+                }
+                if (err === 'empty-result') {
+                    return { ok: false, content: 'AI 未返回内容（可能被内容策略拦截或模型异常），请重试或调整 instruction' };
+                }
+                return { ok: false, content: `生成失败：${err || '未知原因'}` };
+            }
+            return {
+                ok: true,
+                content: `已生成并写入（${result.chars ?? 0} 字符）：${result.path}`,
+                data: { ...result },
+            };
+        },
+    });
+
+    // 项目重命名（2026-12-03 口径 A：admin 级高风险写操作）
+    tools.push({
+        name: 'rename_project',
+        kind: 'admin',
+        description: '重命名项目（移动整个项目目录，并迁移版本/偏好/会话等外部状态）。'
+            + '**高风险**：会改变项目路径，之前用到旧路径的记录会失效。执行前必须向用户确认新名称。'
+            + '拒绝重命名模式库根目录（如「长篇小说」）与非项目目录。',
+        parameters: {
+            project: { type: 'string', description: '当前项目路径（省略用当前项目）' },
+            newName: { type: 'string', description: '新的项目名（不含 / 等路径分隔符）', required: true },
+        },
+        required: ['newName'],
+        sideEffect: 'dangerous',
+        timeoutMs: 60_000,
+        execute: async (args) => {
+            if (!port.renameProject) return { ok: false, content: '当前环境不支持项目重命名' };
+            const project = String(args.project || '').trim();
+            const newName = String(args.newName || '').trim();
+            if (!newName) return { ok: false, content: '缺少 newName' };
+            const result = await port.renameProject(project, newName);
+            if (!result.ok) {
+                const err = String(result.error || '');
+                if (err === 'project-not-found') {
+                    return { ok: false, content: `未找到项目${project ? `「${project}」` : ''}；请用 list_projects 确认完整路径` };
+                }
+                return { ok: false, content: `重命名失败：${err || '未知原因'}` };
+            }
+            const warnText = (result.warnings ?? []).length > 0
+                ? `\n注意：\n${result.warnings!.map(w => `- ${w}`).join('\n')}`
+                : '';
+            const stateNote = result.stateComplete === false
+                ? '\n⚠️ 外部状态迁移不完整，部分历史（版本/会话/偏好）可能仍指向旧路径。'
+                : '';
+            return {
+                ok: true,
+                content: `项目已重命名：${result.oldProject} → ${result.newProject}${stateNote}${warnText}`,
+                data: { ...result },
+            };
+        },
+    });
+
+    // 导入示例项目（2026-12-03 口径 A）
+    tools.push({
+        name: 'import_example_project',
+        kind: 'write-setting',
+        description: '导入内置示例项目（含世界观/人物/大纲/正文样例），用于快速了解插件。'
+            + '幂等：已存在时只补缺失文件，不覆盖用户改过的内容。',
+        parameters: {},
+        required: [],
+        sideEffect: 'write',
+        timeoutMs: 120_000,
+        execute: async () => {
+            if (!port.importExampleProject) return { ok: false, content: '当前环境不支持导入示例项目' };
+            const result = await port.importExampleProject();
+            if (!result.ok) return { ok: false, content: `导入失败：${result.error || '未知原因'}` };
+            if (result.created) {
+                return { ok: true, content: `已创建示例项目「${result.project}」。可用 list_chapters 查看其结构。`, data: { ...result } };
+            }
+            if ((result.repaired ?? 0) > 0) {
+                return {
+                    ok: true,
+                    content: `示例项目「${result.project}」已存在，本次补齐 ${result.repaired} 个缺失文件（未覆盖已有内容）。`,
+                    data: { ...result },
+                };
+            }
+            return { ok: true, content: `示例项目「${result.project}」已完整存在，未做改动。`, data: { ...result } };
+        },
+    });
+
     // P2 新增工具（文件 patch / 章节 / 设定 / 统一打开视图）
     tools.push(...createP2Tools({ port }));
     return tools;
