@@ -425,4 +425,31 @@ describe('OutlineGenerator.generateOutline — 契约化质量优先 + 全程不
         expect(repairUserPrompt).toContain('覆灭');
         expect(result.content).not.toContain('待完善问题');
     });
+
+    it('后续卷提示词携带前序卷真实摘要（卷摘要不再因只认标题而空壳）', async () => {
+        const volumePrompts: string[] = [];
+        const { generator } = makeGenerator(async (system, user) => {
+            if (user.includes(BLUEPRINT_DETECT)) {
+                return { content: blueprintJson([[1, 1], [2, 2]]) };
+            }
+            const vm = user.match(/为第(\d+)卷（共/);
+            if (vm) volumePrompts.push(user);
+            return volumeBranchResponse(user);
+        });
+
+        const result = await generator.generateOutline('世界观总览内容', {
+            totalWords: '200',
+            volumes: 2,
+            wordsPerChapter: 100,
+        });
+
+        expect(result.error).toBeUndefined();
+        const secondVolumePrompt = volumePrompts.find(p => p.includes('为第2卷（共'));
+        expect(secondVolumePrompt).toBeDefined();
+        expect(secondVolumePrompt).toContain('前序卷关键信息摘要');
+        // 第 1 卷 bullet 字段里的真实内容必须进入第 2 卷提示词
+        expect(secondVolumePrompt).toContain('主角完成初步成长');
+        expect(secondVolumePrompt).toContain('事件一');
+        expect(secondVolumePrompt).toContain('血脉真相');
+    });
 });

@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 378 | 154477 | 2032 | 1570 | 77% |
+| `engine/` | 378 | 154554 | 2033 | 1571 | 77% |
 | `services/` | 71 | 20631 | 305 | 210 | 69% |
 | `shared/` | 306 | 62126 | 2618 | 1983 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
@@ -268,7 +268,7 @@
 | `engine/note-properties-service.ts` | 260 | 12 | 12 |
 | `engine/novel-analyzer.ts` | 427 | 2 | 2 |
 | `engine/opening-explore-service.ts` | 126 | 4 | 4 |
-| `engine/outline-contract.ts` | 737 | 21 | 20 |
+| `engine/outline-contract.ts` | 739 | 22 | 21 |
 | `engine/outline-to-text-expander.ts` | 672 | 8 | 8 |
 | `engine/pending-body-service.ts` | 189 | 6 | 5 |
 | `engine/planning-combined.ts` | 242 | 9 | 7 |
@@ -412,7 +412,7 @@
 | `engine/types/chart-config.ts` | 84 | 6 | 6 |
 | `engine/types/vector-enhancer-port.ts` | 48 | 1 | 1 |
 | `engine/vector-enhancer.ts` | 931 | 5 | 5 |
-| `engine/volume-outline-summarizer.ts` | 197 | 2 | 2 |
+| `engine/volume-outline-summarizer.ts` | 272 | 2 | 2 |
 | `engine/world-state-snapshot.ts` | 199 | 6 | 6 |
 | `engine/writing-profile.ts` | 567 | 8 | 8 |
 | `engine/writing-quality-engine.ts` | 1383 | 14 | 13 |

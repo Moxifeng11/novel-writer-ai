@@ -221,6 +221,12 @@
 - **分卷大纲的「伏笔布局规划」重新进入提示词**：`ui/full-writer/template-vars-builder.ts` 解析规划表时用 `split('|').map(trim).filter(len > 0)`，把中间空单元格也过滤掉——模板占位行全空、用户常只填部分，列整体左移；同时 `parseInt(cells[2])` 读「第1章」得 `NaN`。两者叠加导致「📋 本章计划伏笔操作：[埋入]/[暗示]/[揭示]」几乎永不出现，用户按模板规划的跨章伏笔节奏不进入正文/规划提示词（`engine/step-settlement.ts` 的强制揭示名单也读同一变量）。
 - **新增分卷大纲规划表解析真源**：`shared/foreshadow-plan-table.ts#parseForeshadowPlanTable` 按表头名定位列（兼容「伏笔名/名称」「埋入章/埋设章」「暗示章」「揭示章/计划回收」），章节单元格走 `shared/chapter-table.ts#parseChapterNumberCell`（支持 `1` / `第1章` / `1（开篇）`），暗示章支持逗号/顿号/斜杠/分号多值；`template-vars-builder` 的表标题匹配同时放宽到 CRLF 与无引用块写法。
 - **回归测试**：新增 `tests/unit/shared/foreshadow-plan-table.test.ts` 7 条 + `tests/unit/ui/pure-helpers-coverage.test.ts` 端到端 1 条（第N章 + 空「伏笔简述」+ 空名占位；旧实现 1 failed / 118 passed）。
+
+### 第166轮：对抗性审查修复续（2026-12-05）
+
+- **前情提要 / 前序卷摘要不再是空壳**：`engine/volume-outline-summarizer.ts` 的 `extract()` 只认 `## 人物弧光` 这类 Markdown 标题小节，而 AI 大纲生成契约（`engine/ai-outline-generator.ts`）输出的是 `- **人物弧光**：` 字段行——生产卷大纲里五个摘要小节全部提取为空，`compress()` 又总会输出 `## 第N卷摘要` 标题（非空串），于是「长篇记忆·前情提要」和递进式大纲的「前序卷关键信息摘要」只剩一串卷标题，跨卷事件/伏笔/势力链条实际断裂。这正是 `engine/outline-contract.ts` 注释记录过的历史缺口：当年只给提示词补了「伏笔安排」「势力变动」两个字段，没有同步改提取器。
+- **摘要提取兼容两种来源**：`extract()` 现在优先走 `outline-contract#extractFieldValue` 读取 AI 契约字段行（支持同行内联与换行子列表），读不到时回退旧标题小节；`伏笔安排` 里「埋设：A、B；回收：C」这类一条写多条的形式会按分号/顿号拆开并保留前缀，pending 与已回收不再互相误判。
+- **回归测试**：`volume-outline-summarizer.test.ts` +3 条（契约字段行 / 多条伏笔拆分 / 压缩结果含真实内容）、`long-term-memory.test.ts` +1 条（bullet 卷大纲 → 前情提要含真实事件与伏笔）、`ai-outline-generator.test.ts` +1 条（第 2 卷提示词含第 1 卷真实摘要；旧实现 5 failed / 32 passed）。
 ### 验证
 
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。

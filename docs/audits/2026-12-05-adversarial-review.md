@@ -1,6 +1,6 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮）
 
-> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
+> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
 
 ## 审查方法
@@ -18,6 +18,7 @@
 | 全路径归属 × 死占位 | 调用存在是否等于效果存在：清理是否真的删行、注入是否命中现行模板 | 第七轮（AR7）发现缺陷 9、10：重建章节台账清理按裸 split 下标读列，实际是空操作；分卷大纲解析只认旧两列表头，且替换旧占位恒不命中 |
 | 表格解析 × 业务消费方 | 裸 split 固定下标是否随表头漂移、解析到的数据是否真有业务消费方 | 第八轮（AR8）发现缺陷 11、12：结构化约束块的高重要度伏笔永不生成；生成后校验的伏笔逾期恒不报。根因同为裸 split 列下标整体偏移 1 |
 | 大纲表格 × 提示词变量 | 专题表是否按表头取列、章节单元格是否走唯一真源、变量是否真有提示词消费方 | 第九轮（AR9）发现缺陷 13：分卷大纲「伏笔布局规划」空单元格错列 + 「第N章」写法解析失败，「本章计划伏笔操作」几乎永不进入提示词 |
+| 输出契约 × 摘要提取 | 提示词要求的字段形态与实际输出/解析形态是否一致、「只有标题的非空串」是否被当成有效内容 | 第十轮（AR10）发现缺陷 14：卷摘要提取只认 Markdown 标题小节，而 AI 按契约输出 `- **字段**：` 行，前情提要/前序卷摘要恒为空壳 |
 
 ## 已确认并修复的缺陷
 
@@ -132,6 +133,15 @@
 - **影响**：用户按模板规划好的伏笔埋入/暗示/揭示节奏不会进入提示词，模型只能看到「未揭示伏笔」列表自由发挥；分卷大纲里的跨章伏笔计划形同虚设。现有 `pure-helpers-coverage.test.ts` 用纯数字 `1` / `2,3` / `5` 造 fixture，恰好绕开两个坑，所以一直全绿。
 - **修复**：新增 `shared/foreshadow-plan-table.ts#parseForeshadowPlanTable`——按表头名定位列（伏笔名/名称、埋入章/埋设章、暗示章、揭示章/计划回收），章节单元格走 `shared/chapter-table.ts#parseChapterNumberCell` 唯一真源（支持 `1` / `第1章` / `1（开篇）`），暗示章支持逗号/顿号/斜杠/分号多值并去重；`template-vars-builder` 的标题匹配放宽到 CRLF 与无引用块写法，旧的正则还硬编码 `\n\n`。
 - **回归测试**：`tests/unit/shared/foreshadow-plan-table.test.ts` 7 条（表头映射、空单元格不移列、历史表头、空名/分隔行、空文本、多值暗示章）；`tests/unit/ui/pure-helpers-coverage.test.ts` 新增 1 条端到端（「第N章」+ 空「伏笔简述」+ 空名占位行；旧实现 1 failed / 118 passed）。
+### 14（P1）卷摘要提取只认 Markdown 标题——「前情提要」与「前序卷摘要」恒为空壳
+
+- **位置**：`engine/volume-outline-summarizer.ts` `extract()`（只调 `extractSection` 找 `## 人物弧光` 等标题小节）；消费方 `engine/long-term-memory.ts:103`、`engine/ai-outline-generator.ts:349/384`。
+- **复现**：走真实大纲生成链路——`engine/ai-outline-generator.ts` 的输出契约要求卷内容写成 `- **主要事件**：`、`- **人物弧光**：`、`- **伏笔安排**：`、`- **势力变动**：` 等字段行（`OUTLINE_VOLUME_REQUIRED_KEYS`），`ui/plan-book-modal.ts:357#writeVolumeOutlines` 原样落盘 `分卷大纲/第N卷_分卷大纲.md`。`extract()` 对这些文件返回全空数组；`compress()` 又无条件输出 `## 第N卷摘要` 标题，`loadLongTermMemory` 只判 `compressed.trim()` 非空即注入——于是前情提要是「【前情提要：前 N 卷摘要】+ 只有卷标题」的空壳，`ai-outline-generator` 的 `【前序卷关键信息摘要】` 同样只剩标题。
+- **完整使用路径**：①正文生成「长篇记忆」：`ui/full-writer/template-vars-builder.ts:953-961` → `vars.longTermMemory` → 正文提示词；`engine/co-writer-engine.ts:715-719` 同源。②递进式大纲：`generateOutline` Phase 2-N 逐卷生成，第 2 卷起的 `previousSummariesText` 进本卷生成提示词（单卷路径 `:250`、超长卷分段路径 `:775`）。
+- **影响**：跨卷事件/伏笔/人物弧线不会进入后续卷的正文与大纲上下文，模型只能凭当前卷自由发挥，长线伏笔与势力演变容易断链；用户看到的「前情提要」有标题无内容，且无任何报错。`engine/outline-contract.ts:38-47` 注释自证这是历史缺口：当年只给提示词补了「伏笔安排」「势力变动」两个字段，没有同步改提取器。现有测试 fixture 全用 `## 人物弧光` 标题格式，所以一直全绿。
+- **修复**：`extract()` 改为 `readItems`/`readText`：优先 `outline-contract#extractFieldValue` 读 AI 契约字段行（同行内联 + 换行子列表都支持，`isBlankValue` 判占位符），读不到时回退旧标题小节；`伏笔安排` 支持「埋设：A、B；回收：C」一条多值的拆分（保留前缀，pending/已回收分开）。`isBlankValue` 由私有改为导出复用，`toItems`/`splitForeshadowItems` 均为纯函数。
+- **回归测试**：`tests/unit/engine/volume-outline-summarizer.test.ts` +3 条（契约字段行全字段提取、单条多伏笔拆分、压缩结果含真实内容）；`tests/unit/engine/long-term-memory.test.ts` +1 条（bullet 格式卷大纲 → 前情提要含「青云宗覆灭」等真实内容）；`tests/unit/engine/ai-outline-generator.test.ts` +1 条（2 卷生成时第 2 卷提示词含第 1 卷「主角完成初步成长」「事件一」「血脉真相」）。旧实现 **5 failed / 32 passed**，修复后 37/37 通过。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
 - **Agent 文件工具链**（`engine/agent/harness/host-tools.ts` + `ui/services/agent-port.ts`）：路径清洗、正文强制 BodyWriter、写入锁内重查存在性、删除/移动仅限当前项目等加固仍在位，未发现绕过。
@@ -154,7 +164,7 @@
 
 ## 验证
 
-- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）；第七轮（AR7）`rebuild-chapters-lock.test.ts` 15 条通过（旧实现 10 failed / 5 passed）；第八轮（AR8）`foreshadow-table.test.ts` 8 条 + `constraint-block.test.ts` / `post-generation-check.test.ts` 3 条共 11 条通过（旧实现 2 failed / 16 passed）；第九轮（AR9）`foreshadow-plan-table.test.ts` 7 条 + `pure-helpers-coverage.test.ts` 端到端 1 条共 8 条通过（旧实现 1 failed / 118 passed）。
+- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）；第七轮（AR7）`rebuild-chapters-lock.test.ts` 15 条通过（旧实现 10 failed / 5 passed）；第八轮（AR8）`foreshadow-table.test.ts` 8 条 + `constraint-block.test.ts` / `post-generation-check.test.ts` 3 条共 11 条通过（旧实现 2 failed / 16 passed）；第九轮（AR9）`foreshadow-plan-table.test.ts` 7 条 + `pure-helpers-coverage.test.ts` 端到端 1 条共 8 条通过（旧实现 1 failed / 118 passed）；第十轮（AR10）`volume-outline-summarizer.test.ts` +3 / `long-term-memory.test.ts` +1 / `ai-outline-generator.test.ts` +1 共 5 条通过（旧实现 5 failed / 32 passed）。
 - `npx tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1154 个测试文件 / 11792 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1154 个测试文件 / 11797 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
 

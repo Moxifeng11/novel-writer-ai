@@ -41,6 +41,8 @@ import type { GlobalStorylineBlueprint as ValidatorBlueprint } from './cross-vol
  * 存在的理由：`VolumeOutlineSummarizer.extract` 依赖 `伏笔安排` 与 `势力变动` 两个小节来构建
  * 跨卷摘要（pendingForeshadows / factionChanges）。原提示词从不要求这两个字段，导致提取结果
  * 恒为空、`previousSummariesText` 形同虚设，跨卷伏笔与势力链条实际断裂。
+ * 2026-12-05 补充：extract 已同步支持这里要求的 `- **字段**：` 行。此前只补了提示词、提取器
+ * 仍只认 Markdown 标题小节，生产卷摘要一直是空壳（AR10 修复）。
  * 这里只在「卷生成契约」内追加，不改动共享常量 `OUTLINE_REQUIRED_KEYS`，
  * 以免影响其它以 12 字段为准的校验入口（如 full-writer-view）。
  */
@@ -118,7 +120,7 @@ export function extractFieldValue(content: string, key: string): string | null {
  * @param hard - 硬约束
  * @returns 是否成功
  */
-function isBlankValue(value: string | null, hard: boolean): boolean {
+export function isBlankValue(value: string | null, hard: boolean): boolean {
     if (value === null) return true;
     const normalized = value
         .split('\n')

@@ -131,4 +131,26 @@ describe('loadLongTermMemory', () => {
         });
         expect(await loadLongTermMemory(fs, 'proj')).toBe('');
     });
+
+    it('卷大纲为 AI 契约字段格式时，前情提要包含真实内容（旧实现只剩空壳标题）', async () => {
+        const dir = 'proj/03-大纲与章节/分卷大纲';
+        const volumeOne = [
+            '### 第1卷 觉醒',
+            '- **卷名**：《觉醒》',
+            '- **章节范围**：第1章 - 第10章',
+            '- **主要事件**：',
+            '  - 青云宗覆灭',
+            '- **人物弧光**：',
+            '  - 林昭失去左臂',
+            '- **伏笔安排**：埋设：青铜钥匙',
+            '- **结尾过渡**：众人前往北境',
+        ].join('\n');
+        const fs = fakeFS({ [`${dir}/第1卷_分卷大纲.md`]: volumeOne });
+
+        const text = await loadLongTermMemory(fs, 'proj', { beforeVolume: 2 });
+        expect(text).toContain('前 1 卷摘要');
+        expect(text).toContain('青云宗覆灭');
+        expect(text).toContain('林昭失去左臂');
+        expect(text).toContain('青铜钥匙');
+    });
 });

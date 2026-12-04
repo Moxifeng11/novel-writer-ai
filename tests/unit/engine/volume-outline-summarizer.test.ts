@@ -244,3 +244,46 @@ describe('VolumeOutlineSummarizer.compress — 压缩功能', () => {
         expect(text).toBe('');
     });
 });
+
+describe('VolumeOutlineSummarizer.extract — AI 输出契约格式（- **字段**：）', () => {
+    const CONTRACT_OUTLINE = [
+        '### 第2卷 风起',
+        '- **卷名**：《风起》',
+        '- **章节范围**：第11章 - 第20章',
+        '- **核心冲突**：主角与宗门决裂',
+        '- **主要事件**：',
+        '  - 内门大比夺魁',
+        '  - 夜探藏经阁',
+        '- **人物弧光**：',
+        '  - 主角：从隐忍到锋芒毕露',
+        '- **伏笔安排**：埋设：青铜钥匙、身世之谜；回收：玉佩的来历',
+        '- **势力变动**：裴家：衰落',
+        '- **结尾过渡**：主角被逐出宗门，流落北境',
+        '- **本卷字数**：约 20 万字',
+    ].join('\n');
+
+    it('从字段行提取全部摘要内容（不再只认 Markdown 标题）', () => {
+        const result = new VolumeOutlineSummarizer().extract(CONTRACT_OUTLINE, 2);
+        expect(result.volumeNumber).toBe(2);
+        expect(result.characterChanges).toEqual(['主角：从隐忍到锋芒毕露']);
+        expect(result.eventOutcomes).toEqual(['内门大比夺魁', '夜探藏经阁']);
+        expect(result.endingTransition).toBe('主角被逐出宗门，流落北境');
+        expect(result.newForeshadows).toEqual(['埋设：青铜钥匙', '埋设：身世之谜']);
+        expect(result.resolvedForeshadows).toEqual(['回收：玉佩的来历']);
+        expect(result.factionChanges).toEqual(['裴家：衰落']);
+    });
+
+    it('单条 bullet 内的多条伏笔被拆分，pending 不与回收项混算', () => {
+        const result = new VolumeOutlineSummarizer().extract(CONTRACT_OUTLINE, 2);
+        expect(result.pendingForeshadows).toEqual(['埋设：青铜钥匙', '埋设：身世之谜']);
+    });
+
+    it('压缩后的前情摘要包含真实内容而不是空壳标题', () => {
+        const summarizer = new VolumeOutlineSummarizer();
+        const text = summarizer.compress([summarizer.extract(CONTRACT_OUTLINE, 2)]);
+        expect(text).toContain('## 第2卷摘要');
+        expect(text).toContain('内门大比夺魁');
+        expect(text).toContain('埋设：青铜钥匙');
+        expect(text).toContain('主角：从隐忍到锋芒毕露');
+    });
+});

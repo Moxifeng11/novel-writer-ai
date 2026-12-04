@@ -1,9 +1,14 @@
 /**
  * volume-outline-summarizer.ts — 卷大纲摘要提取与压缩
  *
- * 从卷级 Markdown 大纲中提取结构化摘要，支持多卷累积摘要的渐进式压缩。
+ * 从卷级 Markdown 大纲中提取结构化摘要（兼容 AI 输出契约的字段行与旧版标题小节），支持多卷累积摘要的渐进式压缩。
  */
 
+import { extractFieldValue, isBlankValue } from './outline-contract';
+
+/**
+ * 单卷摘要：从卷级大纲提取出的结构化字段，供跨卷压缩与前情提要使用。
+ */
 export interface VolumeSummary {
     volumeNumber: number;
     characterChanges: string[];
@@ -67,6 +72,78 @@ function extractListItems(text: string): string[] {
 }
 
 /**
+ * 把字段值文本转成条目数组：按行拆分、去掉行首列表符号，过滤空行与占位符。
+ *
+ * @param value - 字段值（可含换行子列表）
+ * @returns 条目数组
+ */
+function toItems(value: string | null): string[] {
+    if (!value) return [];
+    return value
+        .split('\n')
+        .map(line => line.trim().replace(/^[-*+]\s+/, '').trim())
+        .filter(line => line.length > 0 && !isBlankValue(line, true));
+}
+
+/**
+ * 拆开「一条 bullet 里写了多条伏笔」的写法（如「埋设：A、B」），
+ * 每条都保留「埋设/回收」前缀，供后续 pending 比对使用。
+ *
+ * @param items - 原始条目
+ * @returns 拆分后的条目
+ */
+function splitForeshadowItems(items: string[]): string[] {
+    const result: string[] = [];
+    for (const item of items) {
+        let label = '';
+        for (const rawPart of item.split(/[、；;]/)) {
+            const part = rawPart.trim();
+            if (!part) continue;
+            const match = part.match(/^(埋设|回收)\s*[:：]\s*(.*)$/);
+            if (match) {
+                label = match[1];
+                if (match[2].trim()) result.push(`${label}：${match[2].trim()}`);
+                continue;
+            }
+            if (label) result.push(`${label}：${part}`);
+            else result.push(part);
+        }
+    }
+    return result;
+}
+
+/**
+ * 读取一个可含多条的字段：优先 AI 输出契约格式（`- **字段**：` 行），
+ * 回退到旧版标题小节（`## 字段` + 列表项）。
+ *
+ * @param content - 卷内容
+ * @param key - 字段名
+ * @param splitForeshadows - 是否拆分一条中的多条伏笔
+ * @returns 条目数组
+ */
+function readItems(content: string, key: string, splitForeshadows = false): string[] {
+    const value = extractFieldValue(content, key);
+    if (value !== null && !isBlankValue(value, true)) {
+        const items = toItems(value);
+        return splitForeshadows ? splitForeshadowItems(items) : items;
+    }
+    return extractListItems(extractSection(content, key));
+}
+
+/**
+ * 读取一段文本字段：优先 AI 输出契约格式，回退旧版标题小节。
+ *
+ * @param content - 卷内容
+ * @param key - 字段名
+ * @returns 文本结果
+ */
+function readText(content: string, key: string): string {
+    const value = extractFieldValue(content, key);
+    if (value !== null && !isBlankValue(value, true)) return value.trim();
+    return extractSection(content, key);
+}
+
+/**
  * 去除伏笔项中的「埋设/回收」前缀，用于比对
  *
  * @param text - 文本内容
@@ -87,17 +164,15 @@ export class VolumeOutlineSummarizer {
       * @returns VolumeSummary 实例
      */
     extract(volumeContent: string, volumeNumber: number): VolumeSummary {
-        const characterSection = extractSection(volumeContent, '人物弧光');
-        const eventSection = extractSection(volumeContent, '主要事件');
-        const foreshadowSection = extractSection(volumeContent, '伏笔安排');
-        const endingSection = extractSection(volumeContent, '结尾过渡');
-        const factionSection = extractSection(volumeContent, '势力变动');
+        // 两种来源都支持：AI 输出契约要求的 `- **字段**：` 行（生产格式），
+        // 以及历史/手写的 `## 字段` 标题小节。只认标题会让生产卷摘要恒为空，
+        // 前情提要退化成「卷标题空壳」。
+        const characterChanges = readItems(volumeContent, '人物弧光');
+        const eventOutcomes = readItems(volumeContent, '主要事件');
+        const foreshadowItems = readItems(volumeContent, '伏笔安排', true);
+        const endingTransition = readText(volumeContent, '结尾过渡');
+        const factionChanges = readItems(volumeContent, '势力变动');
 
-        const characterChanges = extractListItems(characterSection);
-        const eventOutcomes = extractListItems(eventSection);
-        const factionChanges = extractListItems(factionSection);
-
-        const foreshadowItems = extractListItems(foreshadowSection);
         const newForeshadows = foreshadowItems.filter(item => item.includes('埋设'));
         const resolvedForeshadows = foreshadowItems.filter(item => item.includes('回收'));
 
@@ -113,7 +188,7 @@ export class VolumeOutlineSummarizer {
             newForeshadows,
             resolvedForeshadows,
             pendingForeshadows,
-            endingTransition: endingSection,
+            endingTransition,
             factionChanges,
         };
     }
