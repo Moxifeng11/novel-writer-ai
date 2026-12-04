@@ -109,6 +109,7 @@ export function linkTitle(status: LinkStatus): string {
 export function linkBreakpointName(status: LinkStatus): string {
     if (!status.breakpointKey) return '';
     const stage = status.stages.find(s => s.nameKey === status.breakpointKey);
+    // i18n-dynamic-ok: breakpointKey 由 firstBroken.nameKey 赋值（nameKey 白名单已校验），此处只兜底
     return stage ? stageName(stage) : t(status.breakpointKey);
 }
 /**

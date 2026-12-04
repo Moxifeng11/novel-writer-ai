@@ -20,7 +20,7 @@ import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { extractDynamicI18nKeys, extractTemplateI18nKeys, extractTernaryI18nKeys, matchesTemplateKey } from './lib/i18n-dynamic-keys.mjs';
+import { analyzeDynamicTCallSites, extractDynamicI18nKeys } from './lib/i18n-dynamic-keys.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BASELINE_FILE = join(ROOT, '.i18n-baseline.json');
@@ -119,44 +119,37 @@ if (placeholderMismatch.length) {
 
 // ---------- B. t() / translate() 引用的键必须存在 ----------
 const keyFiles = KEY_SCAN_DIRS.flatMap(dir => collectTs(join(ROOT, dir)));
+const scanFiles = keyFiles.map(file => ({ path: rel(file), source: readFileSync(file, 'utf8') }));
 const unknownKeys = [];
-const dynamicKeys = [];
 /** `labelKey: '...'` 等存进配置、运行时再 t() 的键 */
 const unknownDynamicKeys = [];
 let dynamicRefCount = 0;
-/** 模板字面量 t(`prefix${x}suffix`) 与三元 t(cond ? 'a' : 'b') */
-const unknownPatternKeys = [];
-let patternRefCount = 0;
-const zhKeyList = Object.keys(zh);
-for (const file of keyFiles) {
-    const text = readFileSync(file, 'utf8');
+for (const file of scanFiles) {
+    const text = file.source;
     for (const match of text.matchAll(/\bt\(\s*(['"`])([^'"`$]*)\1/g)) {
         const key = match[2];
         if (!key.includes('.')) continue;
-        if (!(key in zh)) unknownKeys.push(rel(file) + ' → ' + key);
+        if (!(key in zh)) unknownKeys.push(file.path + ' → ' + key);
     }
     for (const match of text.matchAll(/\btranslate\(\s*['"](?:zh-CN|en-US)['"]\s*,\s*(['"`])([^'"`$]*)\1/g)) {
-        if (!(match[2] in zh)) unknownKeys.push(rel(file) + ' → ' + match[2]);
+        if (!(match[2] in zh)) unknownKeys.push(file.path + ' → ' + match[2]);
     }
     for (const ref of extractDynamicI18nKeys(text)) {
         dynamicRefCount += 1;
-        if (!(ref.key in zh)) unknownDynamicKeys.push(`${rel(file)} → ${ref.owner}: ${ref.key}`);
+        if (!(ref.key in zh)) unknownDynamicKeys.push(file.path + ' → ' + ref.owner + ': ' + ref.key);
     }
-    for (const tpl of extractTemplateI18nKeys(text)) {
-        patternRefCount += 1;
-        if (!zhKeyList.some((key) => matchesTemplateKey(key, tpl.parts))) {
-            unknownPatternKeys.push(`${rel(file)} → t(\`${tpl.raw}\`) 无匹配资源键`);
-        }
-    }
-    for (const key of extractTernaryI18nKeys(text)) {
-        patternRefCount += 1;
-        if (!(key in zh)) unknownPatternKeys.push(`${rel(file)} → 三元字面量 ${key}`);
-    }
-    if (!rel(file).startsWith('i18n/') && /\bt\(\s*[^`'")\s]/.test(text)) dynamicKeys.push(rel(file));
 }
-console.log(`键引用: 扫描 ${keyFiles.length} 个文件，无法解析的键 ${unknownKeys.length} 个，动态键调用 ${dynamicKeys.length} 处`);
-console.log(`动态键常量: ${dynamicRefCount} 处（labelKey/descKey 等），资源缺失 ${unknownDynamicKeys.length} 个`);
-console.log(`模板/三元键: ${patternRefCount} 处，资源缺失 ${unknownPatternKeys.length} 个`);
+/**
+ * 动态 t() 全部按语法树归类（2026-12-05，P2B）：能静态校验的形态 + 显式标注的例外，
+ * 剩下的「未分类」不许存在——否则运行时拼错键只会把键名显示到界面上。
+ */
+const dynamicAnalysis = analyzeDynamicTCallSites(scanFiles, new Set(zhKeys));
+console.log('键引用: 扫描 ' + scanFiles.length + ' 个文件，无法解析的键 ' + unknownKeys.length + ' 个');
+console.log('动态键常量: ' + dynamicRefCount + ' 处（labelKey/descKey 等），资源缺失 ' + unknownDynamicKeys.length + ' 个');
+console.log(
+    '动态 t() 分类: 共 ' + dynamicAnalysis.sites.length + ' 处 — 静态可校验 ' + dynamicAnalysis.verified + ' 处 / ' +
+    '显式标注 ' + dynamicAnalysis.annotated + ' 处 / 未分类 ' + dynamicAnalysis.unresolved.length + ' 处',
+);
 
 if (unknownKeys.length) {
     console.error('❌ t() 引用了资源里不存在的键:');
@@ -168,16 +161,22 @@ if (unknownDynamicKeys.length) {
     for (const row of unknownDynamicKeys.slice(0, 20)) console.error('   ' + row);
     failed = true;
 }
-if (unknownPatternKeys.length) {
-    console.error('❌ 模板/三元 t() 引用了资源里不存在的键:');
-    for (const row of unknownPatternKeys.slice(0, 20)) console.error('   ' + row);
+if (dynamicAnalysis.missingKeys.length) {
+    console.error('❌ 动态 t() 引用的键在资源里不存在（运行时只会显示键名）:');
+    for (const row of dynamicAnalysis.missingKeys.slice(0, 20)) {
+        console.error('   ' + row.path + ':' + row.line + ' → ' + row.via + ': ' + row.key);
+    }
     failed = true;
 }
-if (dynamicKeys.length) {
-    // 动态键无法静态校验：只提示，不拦（`t(prefix + '.x')` 这类写法要靠两边同时改）
-    console.warn('⚠️  存在非字面量键的 t() 调用（无法静态校验）: ' + dynamicKeys.slice(0, 10).join(', '));
+if (dynamicAnalysis.unresolved.length) {
+    console.error('❌ 存在无法静态校验也没标注的动态 t() 调用:');
+    for (const row of dynamicAnalysis.unresolved.slice(0, 20)) {
+        console.error('   ' + row.path + ':' + row.line + ' → t(' + row.text + ')');
+    }
+    console.error("   修法：改用 t(KEYS[x]) / t(x.labelKey) / t(cond ? 'a' : 'b') 等可校验形态，");
+    console.error('         或在调用处（同一行/上一行）写 // i18n-dynamic-ok: 原因 显式豁免。');
+    failed = true;
 }
-
 // ---------- C. UI 层中文棘轮 ----------
 const cjkCount = new Map();
 for (const file of RATCHET_DIRS.flatMap(dir => collectTs(join(ROOT, dir)))) {

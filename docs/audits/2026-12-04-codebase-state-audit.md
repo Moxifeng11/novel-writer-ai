@@ -143,14 +143,32 @@ inflate」，模块从 517KB 降到 313KB（含 fflate inflate 代码，净省 2
 `engine/deconstructors/*.ts` 3.9–4.1k 行、`main.ts` 3,881 行。
 拆分收益：编辑冲突变少、JSDoc/测试更好维护；成本：跨文件引用需谨慎（本仓有分层门禁兜底）。
 
-### 5.5 P2 · `t()` 非字面量键：38 个文件 / 71 处（2026-12-04 已核实口径）
-此前报告写「10 个文件」是 `check:i18n` 只 `console.warn` 前 10 个文件名的截断显示；
-按同一正则全量扫描实际为 **38 个文件 / 71 处**。按形态分四类：①三元字面量约 10 处（已被
-`extractTernaryI18nKeys` 校验）；②常量映射查表约 12 处（映射值多为字面量键，可静态提取）；
-③owner 属性读取（`t(step.titleKey)` 等，属性值已被 19 个 `I18N_KEY_OWNERS` 白名单校验）约 20 处；
-④真正无法静态校验的泛型运行时键约 15 处（`t(message.code)`、`hasMessage(key) ? t(key) : fallback`、
-`t(key)` 形参等）。`check:i18n` 当前只在文件级 warn、不阻断，也不区分「已被其他提取器校验」的形态。
-治理方向见 §7 第 4 项。
+### 5.5 P2 · `t()` 非字面量键：已修（2026-12-05，P2B）
+历史口径：按旧正则全量扫描为 38 个文件 / 71 处（此前报告的「10 个文件」是 `check:i18n` 只
+`console.warn` 前 10 个文件名的截断显示）。真实调用点 **90 处动态 `t()`**，旧门禁只在文件级 warn、
+不阻断，也不区分「已被其他提取器静态校验」的形态。
+
+已修：`scripts/lib/i18n-dynamic-keys.mjs` 新增 AST 形态分类器（`classifyDynamicTCalls` /
+`extractStringKeyMaps` / `extractReturnedStringLiterals` / `analyzeDynamicTCallSites`），
+`check:i18n` 从文件级 warn 升级为**按处分类 + 未分类 exit 1**：
+
+| 形态 | 处数 | 校验方式 |
+|---|---|---|
+| 模板字面量 `t(\`a.${x}.b\`)` | 22 | 按资源键片段顺序匹配 |
+| owner 属性 `t(step.titleKey)` | 28 | 22 个 `I18N_KEY_OWNERS` 白名单值全仓校验（399 处） |
+| 常量映射查表 `t(KEYS[x])` | 20 | 同文件/全仓唯一同名表的字面量值校验 |
+| 三元字面量 | 11 | 两分支直接校验 |
+| `hasMessage` 守卫 | 3 | 守卫存在即视为已校验 |
+| helper 返回 `t(keyOf(x))` | 2 | helper 内全部含点字面量校验 |
+| 形参字面量 `t(labelKey)` | 2 | 同文件调用点实参全为字面量 |
+| 显式标注 `// i18n-dynamic-ok: 原因` | 2 | 人工说明，门禁放行 |
+| **未分类** | **0** | **门禁失败** |
+
+实测输出：`动态 t() 分类: 共 90 处 — 静态可校验 88 处 / 显式标注 2 处 / 未分类 0 处`，
+资源缺失 0。两处标注：`ui/opening-explore-modal.ts`（键来自 `shared/opening-explore.ts` 的
+`ideaKeys` 循环变量）、`shared/link-status-compute.ts`（`breakpointKey` 由白名单 `nameKey` 赋值，兜底行）。
+回归：`tests/unit/scripts/i18n-dynamic-keys.test.ts` 29 条（含接线断言：分类器必须在
+unresolved/missingKeys 处置 `failed = true`，旧的「动态键调用 N 处」文件级警告已删除）。
 
 ### 5.6 P2 · silent-failures 还有 144 处（基线 157）
 已从 157 降 13，其中 171 处有豁免理由。属长期治理项，不必突击。
@@ -188,9 +206,10 @@ inflate」，模块从 517KB 降到 313KB（含 fflate inflate 代码，净省 2
 3. ✅ **P2 已定位（2026-12-04）** 主包体积专项：`analyze:bundle` 归因到具体模块，确认增长来自
    功能代码而非误引依赖；拆包受 3 文件安装限制、静态资源压缩仅省 3%–7%，决策**不实施**，只保留报告
    + 归因工具（见 §5.3）。
-4. **P2** `t()` 动态键显式化（实际 38 文件 / 71 处）：扩展 `scripts/lib/i18n-dynamic-keys.mjs` 的
-   形态分类器（常量映射 / owner 属性 / `hasMessage` 守卫 / 三元 / 模板），`check:i18n` 从
-   「文件级 warn」升级为「已校验 N / 未校验 M（基线只降不升）」。
+4. ✅ **P2 已修（2026-12-05）** `t()` 动态键显式化：`scripts/lib/i18n-dynamic-keys.mjs` 新增 AST
+   形态分类器（模板 / 三元 / 常量映射 / helper 返回 / 形参字面量 / owner 属性 / `hasMessage` 守卫），
+   `check:i18n` 从「文件级 warn」升级为「按处分类 + 未分类 exit 1」；90 处动态调用已全部
+   静态可校验（88）或显式标注（2），未分类 0（见 §5.5）。
 5. **P3** 大文件拆分与 silent-failures 继续收敛（均属渐进项，不阻碍发版）。
 
 ## 8. 口径（可复现）

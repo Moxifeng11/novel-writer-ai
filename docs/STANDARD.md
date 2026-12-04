@@ -122,7 +122,7 @@
 
 | ID | 规则 | 强制方式 | 违规后果 |
 |---|---|---|---|
-| R-U1 | UI 文案走 `t()` + `i18n/messages/*`，中文字面量只减不增 | 门禁 `check:i18n` | 无法国际化 |
+| R-U1 | UI 文案走 `t()` + `i18n/messages/*`，中文字面量只减不增；动态 `t(变量)` 必须可静态校验或显式标注 `// i18n-dynamic-ok: 原因` | 门禁 `check:i18n` | 无法国际化 / 运行时只显示键名 |
 | R-U2 | 引擎/UI 消息码必须经生成器同步 | 门禁 `check:engine-msg` | 文案漂移 |
 | R-U3 | 引擎层中文只允许「保留声明」内的白名单 | 门禁 `check:cjk-keep` | 分层混乱 |
 | R-U4 | 样式必须来自 `styles-src/` 拼接，不得内联 | 门禁 `check:styles`、`check:inline-styles`、`check:css` | 主题失效 |
@@ -238,7 +238,7 @@ L2 全部 + 以下：
 | `check:program` | R-O5 台账渲染一致 | 提交前 |
 | `check:linked-scenarios` | R-O6 联动场景登记 | 提交前 |
 | `check:changelog` | 变更日志结构 | 提交前 |
-| `check:i18n` | R-U1 中文棘轮 + 字面量/动态键存在性（labelKey/模板/三元） | 提交前 |
+| `check:i18n` | R-U1 中文棘轮 + 字面量/动态键存在性 + 动态 `t()` 按处分类（模板/三元/映射/helper/形参/owner 属性/`hasMessage` 守卫可静态校验；其余须 `// i18n-dynamic-ok: 原因`，未分类 0 才通过） | 提交前 |
 | `check:engine-msg` | R-U2 消息码生成 | 提交前 |
 | `check:cjk-keep` | R-U3 引擎中文白名单 | 提交前 |
 | `check:styles` | R-U4 样式拼接 | 提交前 |

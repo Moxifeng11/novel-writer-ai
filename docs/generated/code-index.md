@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 378 | 154377 | 2032 | 1570 | 77% |
 | `services/` | 71 | 20595 | 305 | 210 | 69% |
-| `shared/` | 305 | 61729 | 2608 | 1974 | 76% |
+| `shared/` | 305 | 61730 | 2608 | 1974 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120294 | 1233 | 973 | 79% |
+| `ui/` | 323 | 120296 | 1233 | 973 | 79% |
 
 ## 文件清单
 
@@ -617,7 +617,7 @@
 | `shared/knowledge-position.ts` | 51 | 3 | 2 |
 | `shared/ledger-card-model.ts` | 230 | 7 | 5 |
 | `shared/ledger-migration-model.ts` | 94 | 3 | 2 |
-| `shared/link-status-compute.ts` | 467 | 18 | 12 |
+| `shared/link-status-compute.ts` | 468 | 18 | 12 |
 | `shared/local-ai-queue.ts` | 89 | 2 | 1 |
 | `shared/local-storage.ts` | 120 | 5 | 4 |
 | `shared/logger.ts` | 101 | 5 | 5 |
@@ -986,7 +986,7 @@
 | `ui/novel-analysis-modal.ts` | 278 | 1 | 1 |
 | `ui/novel-tags-modal.ts` | 282 | 1 | 1 |
 | `ui/onboarding-modal.ts` | 318 | 1 | 1 |
-| `ui/opening-explore-modal.ts` | 229 | 1 | 1 |
+| `ui/opening-explore-modal.ts` | 231 | 1 | 1 |
 | `ui/outline-expand-modal.ts` | 998 | 2 | 1 |
 | `ui/panel-resizer.ts` | 268 | 4 | 3 |
 | `ui/password-modal.ts` | 192 | 1 | 1 |

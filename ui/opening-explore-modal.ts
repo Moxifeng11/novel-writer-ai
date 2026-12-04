@@ -133,8 +133,10 @@ export class OpeningExploreModal extends Modal {
         }
         const ideas = this.mainEl.createDiv({ cls: 'nw-opening-explore-ideas' });
         for (const key of step.ideaKeys) {
-            const idea = ideas.createEl('button', { cls: 'nw-opening-explore-idea', text: t(key) });
-            idea.addEventListener('click', () => this.applyIdea(t(key)));
+            // i18n-dynamic-ok: 键值来自 shared/opening-explore.ts 的 ideaKeys 字面量数组，静态检查不追踪循环变量
+            const ideaText = t(key);
+            const idea = ideas.createEl('button', { cls: 'nw-opening-explore-idea', text: ideaText });
+            idea.addEventListener('click', () => this.applyIdea(ideaText));
         }
         const textarea = this.mainEl.createEl('textarea', {
             cls: 'nw-opening-explore-input',
