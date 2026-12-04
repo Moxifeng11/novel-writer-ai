@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 378 | 154165 | 2031 | 1569 | 77% |
+| `engine/` | 378 | 154246 | 2032 | 1570 | 77% |
 | `services/` | 71 | 20595 | 305 | 210 | 69% |
 | `shared/` | 304 | 61641 | 2603 | 1971 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120421 | 1232 | 972 | 79% |
+| `ui/` | 323 | 120313 | 1232 | 972 | 79% |
 
 ## 文件清单
 
@@ -88,7 +88,7 @@
 | `engine/anti-ai-detector.ts` | 483 | 6 | 6 |
 | `engine/asset-registry.ts` | 238 | 6 | 1 |
 | `engine/bases-generator.ts` | 325 | 9 | 7 |
-| `engine/batch-create-service.ts` | 221 | 5 | 1 |
+| `engine/batch-create-service.ts` | 302 | 6 | 2 |
 | `engine/batch-import-manager.ts` | 919 | 9 | 9 |
 | `engine/beat-verifier.ts` | 70 | 3 | 1 |
 | `engine/body-writer.ts` | 770 | 10 | 10 |
@@ -801,7 +801,7 @@
 | `ui/asset-registry-modal.ts` | 163 | 1 | 1 |
 | `ui/backup-center-modal.ts` | 286 | 1 | 1 |
 | `ui/backup-yuan-modal.ts` | 90 | 1 | 1 |
-| `ui/batch-create-modal.ts` | 553 | 1 | 1 |
+| `ui/batch-create-modal.ts` | 445 | 1 | 1 |
 | `ui/batch-import-modal.ts` | 1756 | 1 | 1 |
 | `ui/batch-novels-modal.ts` | 236 | 1 | 1 |
 | `ui/button-busy.ts` | 37 | 1 | 1 |

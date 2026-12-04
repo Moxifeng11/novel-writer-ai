@@ -220,6 +220,11 @@
       "path": "engine/synopsis-service.ts",
       "reason": "全书简介：中文字面量是提示词上下文拼接（「- 姓名：动机」等）与 frontmatter 正则锚点（题材/描述），进 LLM 上下文与解析契约，不是界面文案",
       "reclassifiedAs": "ai-prompt"
+    },
+    {
+      "path": "engine/batch-create-service.ts",
+      "reason": "批量建骨架：中文字面量是落盘路径片段（「第N卷」/「节」/「集」）与失败原因文本（写入结果面板），属于文件命名契约，翻译会让已建骨架与新建骨架命名不一致",
+      "reclassifiedAs": "structured"
     }
   ],
   "triage": [

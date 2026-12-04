@@ -31,6 +31,14 @@ import { pjBodyDir, pjBodyFile, pjStepDir } from '@/shared/paths';
 import type { VolumePlan } from '@/shared/volume-plan';
 import { countPlannedChapters } from '@/shared/volume-plan';
 import type { CreationMode } from '@/shared/creation-mode';
+import {
+    ensureModeContentStructure,
+    modeBodyDir,
+    modeUnitFileName,
+    buildShortUnitSkeleton,
+    buildScriptUnitSkeleton,
+} from '@/shared/mode-content';
+import { writeVaultText } from '@/shared/file-system-port';
 import { createLogger } from '@/shared/logger';
 
 const log = createLogger('BatchCreateService');
@@ -207,6 +215,79 @@ async function verifyWrittenFiles(app: App, files: readonly WrittenFile[]): Prom
         }
     }
     return invalid;
+}
+
+/**
+ * 按规划批量创建短篇/剧本的单元骨架（第1节…第N节 / 第1集…第N集）。
+ *
+ * 与长篇分支的区别：单元是平铺的（无卷），只写正文骨架、不建步骤目录。
+ *
+ * @param deps - 依赖
+ * @param project - 项目路径
+ * @param mode - short / script
+ * @param total - 单元数
+ * @returns 结构化结果（volumes 恒为 0）
+ */
+export async function batchCreateModeUnits(
+    deps: BatchCreateDeps,
+    project: string,
+    mode: 'short' | 'script',
+    total: number,
+): Promise<BatchCreateOutcome> {
+    const { app } = deps;
+    const unit = mode === 'short' ? '节' : '集';
+    const count = Math.max(1, total);
+    const outcome: BatchCreateOutcome = {
+        volumes: 0,
+        totalChapters: count,
+        createdChapters: 0,
+        createdFiles: 0,
+        failures: [],
+        invalidFiles: [],
+    };
+    const writtenFiles: WrittenFile[] = [];
+
+    try {
+        await ensureModeContentStructure(app.vault.adapter, project, mode, app);
+        const dir = modeBodyDir(project, mode);
+        if (!(await app.vault.adapter.exists(dir))) await app.vault.adapter.mkdir(dir);
+
+        // 已存在单元可能带标题/非零填充（第2节.md、第02节 开端.md），
+        // 只比对规范名会新建同号文件，导致列表出现两个「第2节」。
+        const unitNamePattern = new RegExp(`^第0*(\\d+)${unit}(?:[\\s_].*)?\\.md$`);
+        const existingNumbers = new Set<number>();
+        for (const file of listFolderFiles<TFile>(app.vault, dir, { recursive: false })) {
+            const match = file.name.match(unitNamePattern);
+            if (match) existingNumbers.add(parseInt(match[1], 10));
+        }
+
+        for (let n = 1; n <= count; n++) {
+            const path = `${dir}/${modeUnitFileName(mode, n)}`;
+            try {
+                if (existingNumbers.has(n) || await app.vault.adapter.exists(path)) {
+                    writtenFiles.push({ label: `第${n}${unit}`, path });
+                    continue;
+                }
+                const content = mode === 'short'
+                    ? buildShortUnitSkeleton(n)
+                    : buildScriptUnitSkeleton(n);
+                await writeVaultText(app, path, content);
+                writtenFiles.push({ label: `第${n}${unit}`, path });
+                outcome.createdFiles++;
+            } catch (error) {
+                outcome.failures.push(`第${n}${unit}：${errorText(error)}`);
+            }
+            deps.onProgress?.(n, count);
+        }
+        outcome.createdChapters = count - outcome.failures.length;
+    } catch (error) {
+        log.warn('[BatchCreateService] mode units failed:', error);
+        outcome.failures.push(errorText(error));
+        outcome.createdChapters = 0;
+    }
+
+    outcome.invalidFiles = await verifyWrittenFiles(app, writtenFiles);
+    return outcome;
 }
 
 /**

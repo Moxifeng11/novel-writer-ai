@@ -1,32 +1,20 @@
-import { App, Modal, Notice, TFolder } from 'obsidian';
+import { App, Modal, Notice } from 'obsidian';
 import NovelWriterPlugin from '@/main';
+import { batchCreateModeUnits as createModeUnits, batchCreateChapters as createChapterSkeletons } from '@/engine/batch-create-service';
+import { CHAPTER_FILE_TYPES } from '@/engine/chapter-utils';
 import { ContextManager } from '@/engine/context-manager';
-import { getChapterFileName, findChapterFile, normalizeChapterFiles, CHAPTER_FILE_TYPES, findBodyFileV4 } from '@/engine/chapter-utils';
 import { readMergedVolumeOutline, progressHandle } from '@/utils/helpers';
-import { pjBodyDir, pjBodyFile, pjStepDir } from '@/shared/paths';
-import { mkdirp } from '@/utils/helpers';
 import '@/engine/template-service';
 import { ENGINE_NAMES } from '@/shared/engine-names';
 import { countPlannedChapters, hasBlockingIssues, parseVolumePlan, VolumePlan, VolumePlanParseResult } from '@/shared/volume-plan';
-import { createLogger } from '@/shared/logger';
-import { writeVaultText } from '@/shared/file-system-port';
 import { getProjectMeta } from './project-utils';
 import { showSuccessNotice, showWarningNotice } from './components/notice-helpers';
 import { getCreationModeLabel, type CreationMode } from '@/shared/creation-mode';
 import { t } from '@/i18n';
 import { STEP_KEYS } from '@/shared/step-keys';
-import {
-    buildScriptUnitSkeleton,
-    buildShortUnitSkeleton,
-    ensureModeContentStructure,
-    modeBodyDir,
-    modeUnitFileName,
-} from '@/shared/mode-content';
 
 
 import { ModalRunningGuard } from './components/modal-running-guard';
-
-const log = createLogger('BatchCreateModal');
 
 /** 每章骨架文件（与 11 步流水线保持一致） */
 const STEP_FILE_TYPES: Array<{ type: string; templateKey: string }> = [
@@ -259,72 +247,53 @@ export class BatchCreateModal extends Modal {
 
     /** 短篇/剧本：只在模式内容根目录创建正文单元，不建长篇步骤文件 */
     private async batchCreateModeUnits(project: string, planBox: HTMLElement): Promise<void> {
-        const mode = this.creationMode;
+        // 2026-12-04 消除双实现：单元建骨架逻辑走 engine/batch-create-service。
+        const mode = this.creationMode as 'short' | 'script';
         const unit = this.modeUnitLabel;
         const total = Math.max(1, this.modeUnitCount);
         const progress = progressHandle('batch-create', `⏳ 正在创建 ${total} ${unit}骨架...`);
         this.running = true;
-        const written: WrittenFile[] = [];
-        let created = 0;
-        const failures: string[] = [];
 
+        let outcome;
         try {
-            await ensureModeContentStructure(this.app.vault.adapter, project, mode, this.app);
-            const dir = modeBodyDir(project, mode);
-            if (!(await this.app.vault.adapter.exists(dir))) await this.app.vault.adapter.mkdir(dir);
-
-            // 已存在单元可能带标题/非零填充（第2节.md、第02节 开端.md），
-            // 只比对规范名会新建同号文件，导致列表出现两个「第2节」。
-            const unitNamePattern = new RegExp(`^\\u7b2c0*(\\d+)${unit}(?:[\\s_].*)?\\.md$`);
-            const existingNumbers = new Set<number>();
-            for (const file of this.app.vault.getFiles()) {
-                if (!file.path.startsWith(`${dir}/`)) continue;
-                const match = file.name.match(unitNamePattern);
-                if (match) existingNumbers.add(parseInt(match[1], 10));
-            }
-
-            for (let n = 1; n <= total; n++) {
-                const path = `${dir}/${modeUnitFileName(mode, n)}`;
-                try {
-                    if (existingNumbers.has(n) || await this.app.vault.adapter.exists(path)) {
-                        written.push({ label: `第${n}${unit}`, path });
-                        continue;
-                    }
-                    const content = mode === 'short'
-                        ? buildShortUnitSkeleton(n)
-                        : buildScriptUnitSkeleton(n);
-                    await writeVaultText(this.app, path, content);
-                    written.push({ label: `第${n}${unit}`, path });
-                    created++;
-                } catch (e) {
-                    failures.push(`第${n}${unit}：${e instanceof Error ? e.message : String(e)}`);
-                }
-                if (n % 10 === 0) progress.setMessage(`⏳ 批量建${unit} ${n}/${total} ${unit}...`);
-            }
+            outcome = await createModeUnits(
+                {
+                    app: this.app,
+                    template: this.plugin.engineRegistry.get(ENGINE_NAMES.TEMPLATE_SERVICE),
+                    skeletons: STEP_FILE_TYPES,
+                    onProgress: (done: number, doneTotal: number) => {
+                        if (done % 10 === 0) progress.setMessage(`⏳ 批量建${unit} ${done}/${doneTotal} ${unit}...`);
+                    },
+                },
+                project,
+                mode,
+                total,
+            );
         } finally {
             this.running = false;
             progress.hide();
         }
 
-        const invalid = await this.verifyWrittenFiles(written);
         this.renderResult(planBox, {
             volumes: 0,
-            totalChapters: total,
-            createdChapters: total - failures.length,
-            createdFiles: created,
-            failures,
-            invalidFiles: invalid,
+            totalChapters: outcome.totalChapters,
+            createdChapters: outcome.createdChapters,
+            createdFiles: outcome.createdFiles,
+            failures: outcome.failures,
+            invalidFiles: outcome.invalidFiles,
             unitLabel: unit,
             isLong: false,
         });
 
-        this.running = false;
-        if (failures.length === 0 && invalid.length === 0) {
-            showSuccessNotice(`已创建 ${total - failures.length} ${unit}骨架（${created} 个新文件），落盘校验通过`, { timeout: 6000 });
+        if (outcome.failures.length === 0 && outcome.invalidFiles.length === 0) {
+            showSuccessNotice(`已创建 ${outcome.createdChapters} ${unit}骨架（${outcome.createdFiles} 个新文件），落盘校验通过`, { timeout: 6000 });
             this.close();
             return;
         }
-        showWarningNotice(`失败 ${failures.length} ${unit}，落盘异常 ${invalid.length} 项。详见弹窗清单`, { title: `建${unit}完成但存在问题`, timeout: 12000 });
+        showWarningNotice(
+            `失败 ${outcome.failures.length} ${unit}，落盘异常 ${outcome.invalidFiles.length} 项。详见弹窗清单`,
+            { title: `建${unit}完成但存在问题`, timeout: 12000 },
+        );
     }
 
     private async batchCreateAll(project: string, volumes: VolumePlan[], planBox: HTMLElement): Promise<void> {
@@ -332,132 +301,55 @@ export class BatchCreateModal extends Modal {
             await this.batchCreateModeUnits(project, planBox);
             return;
         }
-        const sortedVolumes = [...volumes].sort((a, b) => a.volumeNumber - b.volumeNumber);
-        const totalChapters = countPlannedChapters({ volumes, issues: [] });
-        const isLong = this.creationMode === 'long';
+        // 2026-12-04 消除双实现：建章逻辑走 engine/batch-create-service（与 Agent 同源）。
+        // 进度提示、结果面板渲染与 Notice 仍留在 UI（界面职责）。
         const unit = this.modeUnitLabel;
-        const progressNotice = new Notice(
-            isLong
-                ? `⏳ 正在按全书规划创建 ${sortedVolumes.length} 卷 / ${totalChapters} 章...`
-                : `⏳ 正在创建 ${totalChapters} ${unit}骨架...`,
-            0
-        );
-
+        const progress = progressHandle('batch-create', `⏳ 正在按全书规划创建章节骨架...`);
         this.running = true;
-        const failures: string[] = [];
-        const writtenFiles: WrittenFile[] = [];
-        let createdChapters = 0;
-        let createdFiles = 0;
-        let processedChapters = 0;
 
-        const allFiles = this.app.vault.getFiles();
-        const templateService = this.plugin.engineRegistry.get(ENGINE_NAMES.TEMPLATE_SERVICE);
-
-        for (const volume of sortedVolumes) {
-            const volN = volume.volumeNumber;
-            try {
-                await mkdirp(this.app, pjBodyDir(project, volN));
-            } catch (e) {
-                failures.push(`第${volN}卷：创建正文目录失败（${errorText(e)}）`);
-                continue;
-            }
-
-            for (const chapterNumber of volume.chapterNumbers) {
-                const chapterName = `第${chapterNumber}章`;
-                const chapterLabel = `第${volN}卷第${chapterNumber}章`;
-
-                try {
-                    const stepDir = pjStepDir(project, volN, chapterNumber);
-                    await mkdirp(this.app, stepDir);
-
-                    const stepFolder = this.app.vault.getAbstractFileByPath(stepDir);
-                    if (stepFolder instanceof TFolder) {
-                        await normalizeChapterFiles(this.app, stepFolder, chapterName);
-                    }
-
-                    const vars = { project, volume: volume.volumeLabel, chapterName, chapterNumber, creationMode: this.creationMode, unitLabel: this.modeUnitLabel };
-
-                    for (const { type, templateKey } of STEP_FILE_TYPES) {
-                        const existing = findChapterFile(allFiles, stepDir, type);
-                        if (existing) {
-                            writtenFiles.push({ label: `${chapterLabel} ${type}`, path: existing.path });
-                            continue;
-                        }
-                        const filePath = `${stepDir}/${getChapterFileName(chapterName, type)}`;
-                        const fileContent = await templateService.getStepTemplate(templateKey, vars);
-                        await this.app.vault.create(filePath, fileContent);
-                        writtenFiles.push({ label: `${chapterLabel} ${type}`, path: filePath });
-                        createdFiles++;
-                    }
-
-                    const existingBody = findBodyFileV4(this.app, project, volN, chapterNumber);
-                    if (existingBody) {
-                        writtenFiles.push({ label: `${chapterLabel} 正文`, path: existingBody.path });
-                    } else {
-                        const bodyPath = pjBodyFile(project, volN, chapterNumber);
-                        const bodyContent = await templateService.getBodyTemplate(vars);
-                        await this.app.vault.create(bodyPath, bodyContent);
-                        writtenFiles.push({ label: `${chapterLabel} 正文`, path: bodyPath });
-                        createdFiles++;
-                    }
-
-                    createdChapters++;
-                } catch (e) {
-                    log.warn(`创建${chapterLabel}失败:`, e);
-                    failures.push(`${chapterLabel}：${errorText(e)}`);
-                }
-
-                processedChapters++;
-                if (processedChapters % 10 === 0) {
-                    progressNotice.setMessage(
-                        isLong
-                            ? `⏳ 批量建章 ${processedChapters}/${totalChapters} 章...`
-                            : `⏳ 批量建${unit} ${processedChapters}/${totalChapters} ${unit}...`
-                    );
-                }
-            }
+        let outcome;
+        try {
+            outcome = await createChapterSkeletons(
+                {
+                    app: this.app,
+                    template: this.plugin.engineRegistry.get(ENGINE_NAMES.TEMPLATE_SERVICE),
+                    skeletons: STEP_FILE_TYPES,
+                    onProgress: (done: number, total: number) => {
+                        if (done % 10 === 0) progress.setMessage(`⏳ 批量建章 ${done}/${total} 章...`);
+                    },
+                },
+                project,
+                volumes,
+            );
+        } finally {
+            this.running = false;
+            progress.hide();
         }
 
-        const invalidFiles = await this.verifyWrittenFiles(writtenFiles);
-        progressNotice.hide();
-
-        const hasProblem = failures.length > 0 || invalidFiles.length > 0;
         this.renderResult(planBox, {
-            volumes: sortedVolumes.length,
-            totalChapters,
-            createdChapters,
-            createdFiles,
-            failures,
-            invalidFiles,
+            volumes: outcome.volumes,
+            totalChapters: outcome.totalChapters,
+            createdChapters: outcome.createdChapters,
+            createdFiles: outcome.createdFiles,
+            failures: outcome.failures,
+            invalidFiles: outcome.invalidFiles,
             unitLabel: unit,
-            isLong,
+            isLong: true,
         });
 
-        this.running = false;
-        if (!hasProblem) {
+        if (outcome.failures.length === 0 && outcome.invalidFiles.length === 0) {
             showSuccessNotice(
-                isLong
-                    ? `已按全书规划创建 ${sortedVolumes.length} 卷 / ${createdChapters} 章（${createdFiles} 个新文件），落盘校验通过`
-                    : `已创建 ${createdChapters} ${unit}骨架（${createdFiles} 个新文件），落盘校验通过`,
-                { timeout: 6000 }
+                `已按全书规划创建 ${outcome.volumes} 卷 / ${outcome.createdChapters} 章（${outcome.createdFiles} 个新文件），落盘校验通过`,
+                { timeout: 6000 },
             );
             this.close();
             return;
         }
-
-        // 有失败/校验异常时不关闭弹窗，保留清单供用户修复后重试（重试会跳过已存在文件）
         showWarningNotice(
-            isLong
-                ? `成功 ${createdChapters}/${totalChapters} 章，失败 ${failures.length} 章，落盘异常 ${invalidFiles.length} 项。详见弹窗清单`
-                : `成功 ${createdChapters}/${totalChapters} ${unit}，失败 ${failures.length} ${unit}，落盘异常 ${invalidFiles.length} 项。详见弹窗清单`,
-            {
-                title: isLong ? '建章完成但存在问题' : `建${unit}完成但存在问题`,
-                timeout: 12000,
-            }
+            `成功 ${outcome.createdChapters}/${outcome.totalChapters} 章，失败 ${outcome.failures.length} 章，落盘异常 ${outcome.invalidFiles.length} 项。详见弹窗清单`,
+            { title: '建章完成但存在问题', timeout: 12000 },
         );
     }
-
-    /** 落盘校验：每个应存在的骨架文件必须真实存在且非空 */
     private async verifyWrittenFiles(files: WrittenFile[]): Promise<string[]> {
         const invalid: string[] = [];
         for (const file of files) {
