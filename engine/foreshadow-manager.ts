@@ -1,6 +1,7 @@
 import { App, TFile } from 'obsidian';
 import { splitTableCells } from '@/shared/chapter-table';
-import { isForeshadowRevealed, parseForeshadowRevealState } from '@/shared/foreshadow-status';
+import { parseFrontmatter } from '@/shared/frontmatter';
+import { parseForeshadowRows } from '@/shared/foreshadow-table';
 import { entityDir } from '@/shared/entity-reader';
 import NovelWriterPlugin from '@/main';
 import { getNextRowNum, hasTableSeparator, appendAfterSeparator, moveForeshadowToRevealed, mkdirp } from '@/utils/helpers';
@@ -60,18 +61,6 @@ export class ForeshadowManager {
     }
 
     /**
-     * 健壮解析伏笔表格：自动检测表头，兼容列顺序和数量变化
-     */
-    private parseForeshadowTable(content: string): ForeshadowItem[] {
-        return parseForeshadowTableContent(content);
-    }
-
-    /** 旧格式回退解析（兼容无表头的表格） */
-    private parseForeshadowTableFallback(content: string): ForeshadowItem[] {
-        return parseForeshadowTableFallbackLegacy(content);
-    }
-
-    /**
      * 刷新信息债。
      */
     async refreshInfoDebt(): Promise<void> {
@@ -104,11 +93,12 @@ export class ForeshadowManager {
             
             if (ff instanceof TFile) {
                 const content = await this.getFS().read(fp);
-                const items = this.parseForeshadowTable(content);
-                for (const item of items) {
-                    const state = parseForeshadowRevealState(item.status);
-                    if (state === 'unrevealed') unrevealed++;
-                    else if (state === 'revealed') revealed++;
+                // 走 shared/foreshadow-table 唯一真源：识别「未回收/已回收/已废弃」分节，
+                // 空名占位行与后续表头行一律丢弃。旧实现按固定下标取最后一列，已废弃表
+                // 取不到状态 → 空串 → 被算成未揭示，看板数字因此虚高。
+                for (const row of parseForeshadowRows(content)) {
+                    if (row.state === 'unrevealed') unrevealed++;
+                    else if (row.state === 'revealed') revealed++;
                     else abandoned++;
                 }
             }
@@ -144,8 +134,9 @@ export class ForeshadowManager {
         for (const f of charFiles) {
             try {
                 const c = await this.getFS().read(f.path);
-                const fm = c.match(/^---\n([\s\S]*?)\n---/);
-                if (fm && /当前状态:\s*\S/m.test(fm[1])) charStateOk++;
+                // 走 shared/frontmatter（兼容 BOM/CRLF）：旧实现只认 LF，Windows 人物卡全判缺失
+                const fm = parseFrontmatter(c);
+                if (String(fm['当前状态'] || '').trim()) charStateOk++;
                 else charStateMissing++;
             } catch (e) {
                 log.warn('[ForeshadowManager] 读取人物状态失败:', e);
@@ -219,11 +210,17 @@ ${charStateMissing > 0 ? `- ⚠️ ${charStateMissing}个人物未填写当前�
             
             if (ff instanceof TFile) {
                 const content = await this.getFS().read(fp);
-                const all = this.parseForeshadowTable(content);
-                for (const item of all) {
-                    if (parseForeshadowRevealState(item.status) === 'unrevealed') {
-                        items.push(item);
-                    }
+                // 走 shared/foreshadow-table 唯一真源：按分节/状态列判定，已废弃与占位行不再当未揭示
+                for (const row of parseForeshadowRows(content)) {
+                    if (row.state !== 'unrevealed') continue;
+                    items.push({
+                        id: String(items.length + 1),
+                        name: row.name,
+                        importance: row.importance,
+                        buryChapter: row.buryChapter,
+                        plannedReveal: row.plannedReveal,
+                        status: row.status,
+                    });
                 }
             }
         } catch (e) {
@@ -1161,10 +1158,9 @@ export async function getForeshadowWarnings(
         if (!ff || !(ff instanceof TFile)) return [];
 
         const content = await fs.read(fp);
-        const items = parseForeshadowTableContent(content);
-
-        for (const item of items) {
-            if (isForeshadowRevealed(item.status)) continue;
+        // 走 shared/foreshadow-table 唯一真源：按分节判定揭示状态，已回收/已废弃不参与预警
+        for (const item of parseForeshadowRows(content)) {
+            if (item.state !== 'unrevealed') continue;
 
             const plannedChapter = parseChapterNumber(item.plannedReveal || '');
             if (plannedChapter === null) continue;
@@ -1174,7 +1170,7 @@ export async function getForeshadowWarnings(
                     level: 'critical',
                     msg: `${item.name}应在第${plannedChapter}章揭示，已过期${currentChapter - plannedChapter}章，请立即处理`,
                     plannedChapter,
-                    foreshadowId: item.id,
+                    foreshadowId: item.name,
                     foreshadowName: item.name
                 });
             } else if (plannedChapter - currentChapter <= FORESHADOW_APPROACHING_CHAPTERS && plannedChapter - currentChapter > 0) {
@@ -1182,7 +1178,7 @@ export async function getForeshadowWarnings(
                     level: 'warning',
                     msg: `${item.name}计划在第${plannedChapter}章揭示，距现在仅剩${plannedChapter - currentChapter}章，当前是否有铺垫？`,
                     plannedChapter,
-                    foreshadowId: item.id,
+                    foreshadowId: item.name,
                     foreshadowName: item.name
                 });
             }
@@ -1199,100 +1195,6 @@ export async function getForeshadowWarnings(
     });
 
     return warnings;
-}
-
-/**
- * 模块级：健壮解析伏笔表格（自动检测表头，兼容列顺序变化）
- *
- * @param content - 内容
- * @returns 结果数组
- */
-export function parseForeshadowTableContent(content: string): ForeshadowItem[] {
-    const lines = content.split('\n');
-    let headerIdx = -1;
-    const colMap: Record<string, number> = {};
-
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line.match(/^\|.*\|$/)) continue;
-        const cols = splitTableCells(line);
-        if (cols.length < 2) continue;
-        const lowerCols = cols.map(c => c.toLowerCase());
-        const hasId = lowerCols.some(c => c === '#' || c === '编号' || c === 'id' || c === '序号');
-        const hasName = lowerCols.some(c => c.includes('伏笔') || c === '名称' || c === '名字' || c === '内容');
-        if (hasId && hasName) {
-            headerIdx = i;
-            for (let j = 0; j < cols.length; j++) {
-                const col = lowerCols[j];
-                if (col === '#' || col === '编号' || col === 'id' || col === '序号') colMap['id'] = j;
-                else if (col.includes('伏笔') || col === '名称' || col === '名字' || col === '内容') colMap['name'] = j;
-                else if (col.includes('重要') || col === '级别' || col === 'priority' || col === 'importance') colMap['importance'] = j;
-                else if (col.includes('埋设') || col.includes('埋入') || col.includes('出现') || col === '章节') {
-                    if (!colMap['buryChapter']) colMap['buryChapter'] = j;
-                }
-                else if (col.includes('揭示') && !col.includes('状态') && !col.includes('实际')) colMap['plannedReveal'] = j;
-                else if (col.includes('人物') || col.includes('角色')) colMap['relatedChars'] = j;
-                else if (col.includes('主线') || col.includes('剧情') || col.includes('情节')) colMap['relatedMainline'] = j;
-                else if (col.includes('状态') || col === 'status') colMap['status'] = j;
-            }
-            if (!colMap['status']) colMap['status'] = cols.length - 1;
-            break;
-        }
-    }
-
-    if (headerIdx === -1) {
-        return parseForeshadowTableFallbackLegacy(content);
-    }
-
-    const items: ForeshadowItem[] = [];
-    for (let i = headerIdx + 1; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line.match(/^\|.*\|$/)) continue;
-        const cols = splitTableCells(line);
-        if (cols.length < 2) continue;
-        if (cols[0].includes('---')) continue;
-
-        const status = colMap['status'] !== undefined ? (cols[colMap['status']] || '') : (cols[cols.length - 1] || '');
-        items.push({
-            id: colMap['id'] !== undefined ? (cols[colMap['id']] || String(items.length + 1)) : String(items.length + 1),
-            name: colMap['name'] !== undefined ? (cols[colMap['name']] || '') : (cols[1] || ''),
-            importance: colMap['importance'] !== undefined ? (cols[colMap['importance']] || '') : (cols[2] || ''),
-            buryChapter: colMap['buryChapter'] !== undefined ? (cols[colMap['buryChapter']] || '') : (cols[3] || ''),
-            plannedReveal: colMap['plannedReveal'] !== undefined ? (cols[colMap['plannedReveal']] || '') : (cols[4] || ''),
-            relatedChars: colMap['relatedChars'] !== undefined ? (cols[colMap['relatedChars']] || '') : (cols.length >= 7 ? cols[5] : ''),
-            relatedMainline: colMap['relatedMainline'] !== undefined ? (cols[colMap['relatedMainline']] || '') : (cols.length >= 7 ? cols[6] : ''),
-            status: status || '未揭示',
-        });
-    }
-    return items;
-}
-
-/**
- * 模块级：旧格式回退解析（兼容无表头的表格）
- *
- * @param content - 内容
- * @returns 结果数组
- */
-function parseForeshadowTableFallbackLegacy(content: string): ForeshadowItem[] {
-    const items: ForeshadowItem[] = [];
-    for (const line of content.split('\n')) {
-        if (!line.match(/^\|.*\|$/)) continue;
-        const cols = splitTableCells(line);
-        if (cols.length < 2) continue;
-        if (cols[0] === '#' || cols[0].includes('---') || cols[0] === '伏笔') continue;
-        const status = cols.length >= 8 ? (cols[7] || '') : (cols.length >= 6 ? cols[5] : (cols[1] || ''));
-        items.push({
-            id: cols[0] || String(items.length + 1),
-            name: cols[1] || '',
-            importance: cols[2] || '',
-            buryChapter: cols[3] || '',
-            plannedReveal: cols.length >= 5 ? cols[4] : '',
-            relatedChars: cols.length >= 8 ? cols[5] : '',
-            relatedMainline: cols.length >= 8 ? cols[6] : '',
-            status: status || '未揭示',
-        });
-    }
-    return items;
 }
 
 /**

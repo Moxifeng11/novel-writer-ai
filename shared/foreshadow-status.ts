@@ -10,8 +10,8 @@
 /** 伏笔揭示状态。 */
 export type ForeshadowRevealState = 'revealed' | 'unrevealed' | 'unknown';
 
-/** 否定语义优先：未揭示 / 待揭示 / 未回收 / 未兑现 / 埋设 / 铺垫中。 */
-const UNREVEALED_PATTERN = /未揭示|待揭示|未回收|未兑现|埋设|铺垫中/;
+/** 否定语义优先：未揭示 / 待揭示 / 未回收 / 待回收 / 未兑现 / 埋设 / 铺垫中。 */
+const UNREVEALED_PATTERN = /未揭示|待揭示|未回收|待回收|未兑现|埋设|铺垫中/;
 
 /** 肯定语义：已揭示 / 已回收 / 已兑现 / 揭示 / 回收。 */
 const REVEALED_PATTERN = /已揭示|已回收|已兑现|揭示|回收/;

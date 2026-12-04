@@ -3,7 +3,7 @@ import { isForeshadowRevealed, parseForeshadowRevealState } from '../../../share
 
 describe('foreshadow-status — 伏笔揭示状态唯一判定', () => {
     it('否定语义优先：「未揭示/待揭示/未回收/埋设」都算未揭示', () => {
-        for (const status of ['未揭示', '待揭示', '未回收', '未兑现', '埋设中', '铺垫中']) {
+        for (const status of ['未揭示', '待揭示', '未回收', '待回收', '未兑现', '埋设中', '铺垫中']) {
             expect(parseForeshadowRevealState(status), status).toBe('unrevealed');
             expect(isForeshadowRevealed(status), status).toBe(false);
         }

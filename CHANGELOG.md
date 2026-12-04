@@ -268,6 +268,11 @@
 - **解析改走台账真源、格式收口到 engine 层**：新增 `engine/ledger/ledger-prompt-context.ts` 的 `formatUnrevealedForeshadowsForPrompt()` / `formatTimelineEventsForPrompt()`（只取未揭示伏笔、跳过空名、最多 30 条）；`plan-book-modal` 新增 `readForeshadowsSummary()` / `readTimelineSummary()`，用 `engine/ledger/ledger-parse.ts` 的 `parseForeshadowLibrary` / `parseTimelineBoard` 按表头/分节解析正文，读取失败降级为空串不阻断开书规划；`readContextFile` 的 frontmatter 解析改用 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM/CRLF）。
 - **回归测试**：新增 `tests/unit/ui/plan-book-existing-elements.test.ts` 7 条（CRLF 人物卡与主角/反派排序、未揭示伏笔摘要与已回收/占位行过滤、双纪元时间线摘要、文件缺失降级、两处接线断言、engine 层格式化模块断言）；旧实现 7 failed / 0 passed。
 
+### 第174轮：对抗性审查修复续（2026-12-05）
+
+- **伏笔管理器无视分节与表头，信息债看板/未揭示伏笔全链路失真**：`engine/foreshadow-manager.ts` 是信息债看板（`04-项目总控/信息债看板.md`）、正文伏笔注入（`engine/knowledge-injector.ts#buildForeshadowInjection`）与章前伏笔预警（`ui/full-writer/template-vars-builder.ts#getForeshadowWarnings`）的共同数据源。旧实现按裸 `splitTableCells` 固定下标取列：已废弃 4 列表取最后一格当状态（取不到→空串→算未揭示）、模板占位行 `| | | | | | | | 待回收 |` 计成未揭示、历史平表状态列只认字面「未揭示/已揭示」，标准模板与迁移派生写的「待回收」既不算未揭示也不算已揭示，真实未回收伏笔整批从正文注入里消失；人物卡状态用 LF-only 正则找 `当前状态:`，Windows 的 CRLF 人物卡全被算成「待更新」。
+- **解析改走共享真源，并补掉真源自身缺口**：伏笔统计改 `shared/foreshadow-table.ts#parseForeshadowRows`（按表头映射 + `##` 分节判定状态，空名占位行由解析器丢弃），人物卡状态改 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM/CRLF）；`shared/foreshadow-status.ts` 的 `UNREVEALED_PATTERN` 补上「待回收」——`engine/ledger/ledger-model.ts#normalizeForeshadowStatus` 早已把「待回收」当未回收，共享判定是唯一真源却漏了它，模板占位行与迁移派生表都会写「待回收」，旧判定因命中「回收」被算成已揭示。删除已无调用方的私有/模块级解析器（`parseForeshadowTable*`，共 94 行）。
+- **回归测试**：新增 `tests/unit/engine/foreshadow-manager-info-debt.test.ts` 4 条（三节模板下的看板统计、CRLF 人物卡计为已填写、`getUnrevealedForeshadows` 返回真实未回收名单、历史无分节平表的待回收计入）；`foreshadow-status.test.ts` 否定语义补「待回收」；旧实现 4 failed / 4 passed；关联看板/结算/injector 套件 18 + 153 + 44 条回归通过。
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

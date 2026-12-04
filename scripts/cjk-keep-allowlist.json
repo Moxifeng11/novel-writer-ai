@@ -2,7 +2,7 @@
   "$schema": "internal",
   "description": "CJK 保留声明（closed set）。audit-cjk.mjs --check 时：ui-copy-in-engine 类的条目若未在此声明，一律算待迁并要求 --check 非零退出。每条必须写 reason，且 reason 会被 review 看见——这就是『不允许口头豁免』的机制。",
   "version": 1,
-  "updatedAt": "2026-12-03",
+  "updatedAt": "2026-12-05",
   "note": "按文件声明，不按字面量逐条声明：逐条声明会让文件膨胀到无法 review，且中文文案本来就会随迭代变动。粒度为『这个文件为什么整体保留』。",
   "policy": "ui-copy-in-engine 是唯一必须声明的类别（漏到下层的界面文案）。其余类别（corpus/ai-prompt/on-disk-template/enum-value/parse-key/sink-contract/long-text/log-message/disk-path）由机检分类直接判定，不需声明。",
   "keep": [
@@ -230,6 +230,11 @@
       "path": "engine/batch-create-service.ts",
       "reason": "批量建骨架：中文字面量是落盘路径片段（「第N卷」/「节」/「集」）与失败原因文本（写入结果面板），属于文件命名契约，翻译会让已建骨架与新建骨架命名不一致",
       "reclassifiedAs": "structured"
+    },
+    {
+      "path": "engine/foreshadow-manager.ts",
+      "reason": "伏笔管理器：中文字面量是伏笔库/追踪器表格的表头与状态词（「未揭示伏笔」「已埋设」「已回收」等）、生成文档正文与 auto-detect 提示句，属落盘/解析契约与模型输入，Notice 为既有告警；AR18 删除无调用方的私有解析器后 sink 占比跌破机检阈值，被机检从 sink-contract 降级为 cross-layer，实为数据类中文而非新增界面文案",
+      "reclassifiedAs": "sink-contract"
     }
   ],
   "triage": [

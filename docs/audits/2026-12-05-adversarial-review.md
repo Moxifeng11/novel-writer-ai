@@ -1,6 +1,6 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮 + AR13 第十三轮 + AR14 第十四轮 + AR15 第十五轮 + AR16 第十六轮 + AR17 第十七轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮 + AR13 第十三轮 + AR14 第十四轮 + AR15 第十五轮 + AR16 第十六轮 + AR17 第十七轮 + AR18 第十八轮）
 
-> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11` / `AR12` / `AR13` / `AR14` / `AR15` / `AR16` / `AR17`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
+> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11` / `AR12` / `AR13` / `AR14` / `AR15` / `AR16` / `AR17` / `AR18`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
 
 ## 审查方法
@@ -26,6 +26,7 @@
 | 派生看板 × 表格/实体真源 | 结算后重写的派生看板是否按表头取列、实体字段是否与各类模板一致、LF-only 解析在 CRLF 数据上是否整张丢 | 第十五轮（AR15）发现缺陷 20：信息债看板伏笔统计取最后一格当状态、CRLF 人物卡全判缺失；叙事总览三张表贴错源数据且列数错位 |
 | 事件接线 × 统计台账 | rename/delete 等 vault 事件是否都接到状态迁移、迁移是否只改键不造 delta | 第十六轮（AR16）发现缺陷 21：正文改名/卷目录重命名后写作统计被整章重复计入 |
 | 提示词上下文 × 台账数据源 | 「已有元素」是否从数据真源读取、正文表格数据是否被漏掉、读取失败是否降级、frontmatter 是否兼容 CRLF | 第十七轮（AR17）发现缺陷 22：开书规划只读 frontmatter，伏笔库/时间线看板正文数据恒不进入大纲提示词；CRLF 人物卡整张跳过 |
+| 状态判定 × 表格分节 | 共享状态判定是否覆盖台账状态枚举、解析器是否按 `##` 分节与表头映射、同一数据源是否有多个消费方在用不同口径 | 第十八轮（AR18）发现缺陷 23：伏笔管理器固定下标/无视分节，信息债看板与正文注入的未揭示伏笔失真；共享状态判定漏「待回收」 |
 
 ## 已确认并修复的缺陷
 
@@ -221,6 +222,15 @@
 - **回归测试**：新增 `tests/unit/ui/plan-book-existing-elements.test.ts` 7 条（CRLF 人物卡与排序、未揭示伏笔摘要与已回收/占位行过滤、双纪元时间线摘要、文件缺失降级、两处接线断言、engine 层格式化模块断言）；旧实现 7 failed / 0 passed。
 
 
+### 23（P1）伏笔管理器无视分节与表头——信息债看板数字失真、真实未回收伏笔整批不进正文注入
+
+- **位置**：`engine/foreshadow-manager.ts#generateInfoDebtBoard`（伏笔统计按固定下标取最后一格）、`#getUnrevealedForeshadows`、`#getForeshadowWarnings`（都走私有 `parseForeshadowTable*` 固定列下标）、人物卡状态（`/^---\n([\s\S]*?)\n---/` + `includes('当前状态:')`，LF-only）；共享判定 `shared/foreshadow-status.ts#UNREVEALED_PATTERN` 缺「待回收」。
+- **复现**：标准项目（伏笔库三节 8/8/4 列、模板占位行 `| | | | | | | | 待回收 |`，未回收表填 `血玉来历 … 待回收`；人物卡为 CRLF）→ 结算后 `04-项目总控/信息债看板.md` 写出「未揭示伏笔：4 / 已揭示伏笔：4 / 已废弃：0」、人物「已填写当前状态：0 / 状态待更新：1」；`getUnrevealedForeshadows` 返回空名、`伏笔名称` 表头、已废弃项与空串（真实的「血玉来历」因待回收被算成已揭示）；`getForeshadowWarnings` 同理无预警；历史无分节平表只返回状态列字面「未揭示」的一条，`待回收` 的断剑来处被排除。
+- **完整使用路径**：①`engine/settlement-engine.ts:555` / `:765` 每次结算调 `refreshInfoDebt` → `foreshadowManager.generateInfoDebtBoard` 重写信息债看板；②`engine/knowledge-injector.ts:1742-1747` 卷首/正文注入调 `getUnrevealedForeshadows` 取未揭示伏笔清单；③`ui/full-writer/template-vars-builder.ts:578` 取 `getForeshadowWarnings` 生成章前伏笔预警。三处都是用户可见的「信息债/伏笔节奏」依据。
+- **影响**：看板数字与名单错误（已揭示多算、未揭示漏算、空名混入），用户据以判断信息债会误判；正文注入拿到的「未揭示伏笔」为空或含错误状态，AI 收不到真实未回收伏笔，伏笔回收节奏断裂；章前预警失效。全程无报错。
+- **修复**：伏笔统计、未揭示列表、预警列表全部改走 `shared/foreshadow-table.ts#parseForeshadowRows`（按表头名映射列、按 `##` 未回收/已回收/已废弃分节判定状态，空名占位行由解析器丢弃）；人物卡状态改走 `shared/frontmatter.ts#parseFrontmatter`（兼容 BOM/CRLF）；`shared/foreshadow-status.ts#UNREVEALED_PATTERN` 补「待回收」（与 `engine/ledger/ledger-model.ts#normalizeForeshadowStatus` 的既有枚举一致）；删除已无调用方的私有 `parseForeshadowTable`/`parseForeshadowTableFallback` 与模块级 `parseForeshadowTableContent`/`parseForeshadowTableFallbackLegacy`。
+- **回归测试**：新增 `tests/unit/engine/foreshadow-manager-info-debt.test.ts` 4 条（三节模板下看板未揭示/已揭示/已废弃计数、CRLF 人物卡计为已填写、`getUnrevealedForeshadows` 返回 `['血玉来历']`、历史平表待回收计入）；`tests/unit/shared/foreshadow-status.test.ts` 否定语义补「待回收」；旧实现 4 failed / 4 passed。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
 - **Agent 文件工具链**（`engine/agent/harness/host-tools.ts` + `ui/services/agent-port.ts`）：路径清洗、正文强制 BodyWriter、写入锁内重查存在性、删除/移动仅限当前项目等加固仍在位，未发现绕过。
@@ -229,6 +239,7 @@
 - **`engine/foreshadow-manager.ts` 的 revealForeshadows/addForeshadow/saveTracker**：全仓无调用方（死 API），P3 已只标注不修复，本轮不动。
 - **第四轮（AR4）补充复核**：写入口（Agent 文件工具 / BodyWriter 强制通道）、字数统计六函数与四个薄包装、`frontmatter.ts` 在 CRLF 文件上的解析/合并、`paths.ts` 尾部路径工具、全仓 90 处 `.sort()` 无比较器（均为字符串/对象键排序，不受字典序影响）——未发现新缺陷。
 - **第十七轮（AR17）复核**：`readContextFile` 全仓只有 `ui/plan-book-modal.ts` 一个调用方；`generateOutline` 生产调用方只有开书规划，测试里另有 `tests/unit/engine/ai-outline-generator.test.ts` 直接调生成器。`WorldElements.foreshadows/timelineEvents` 已由大纲生成器真实消费（卷级 prompt + 蓝图质量控制），排除「修复落在死数据」；台账解析统一走 `engine/ledger/ledger-parse.ts`，未新增第二套表格解析器。
+- **第十八轮（AR18）复核**：`engine/foreshadow-manager.ts` 删除的四个解析器全仓无外部引用（`analysis-report-engine.ts` 的同名方法是独立私有实现，走表头映射不受影响）；`shared/foreshadow-status.ts` 补「待回收」后与 `engine/ledger/ledger-model.ts#normalizeForeshadowStatus` 的枚举一致，未新增第二套状态判定；其余伏笔读者 `engine/analysis-report-engine.ts#parseForeshadowTable`、`engine/ledger/ledger-parse.ts#parseForeshadowLibrary`、`engine/context-compressor.ts`（输入为序列化串）口径已核对一致。
 - **动态 `new RegExp` 全仓普查（AR3）**：1105 个源码文件里 127 处模板插值正则，去掉已有 `escapeRegex` / `esc(` 保护的 95 处逐个核对；`character-deconstructor` 的角色名由 `extractNameCandidates` 生成（纯 CJK 2-4 字）、`settlement-engine` / `chapter-digest` 拼接的是固定字段名常量、`skill-model` / `find-replace` 已有 try/catch——均不构成元字符注入，除缺陷 5 外未再发现未转义的用户可写数据。
 
 ## 未完成 / 下一轮候选
@@ -244,7 +255,7 @@
 
 ## 验证
 
-- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）；第七轮（AR7）`rebuild-chapters-lock.test.ts` 15 条通过（旧实现 10 failed / 5 passed）；第八轮（AR8）`foreshadow-table.test.ts` 8 条 + `constraint-block.test.ts` / `post-generation-check.test.ts` 3 条共 11 条通过（旧实现 2 failed / 16 passed）；第九轮（AR9）`foreshadow-plan-table.test.ts` 7 条 + `pure-helpers-coverage.test.ts` 端到端 1 条共 8 条通过（旧实现 1 failed / 118 passed）；第十轮（AR10）`volume-outline-summarizer.test.ts` +3 / `long-term-memory.test.ts` +1 / `ai-outline-generator.test.ts` +1 共 5 条通过（旧实现 5 failed / 32 passed）。第十一轮（AR11）`session-path-rewrite.test.ts` 8 条 + `project-scoped-state-service.test.ts` +1 条 + `project-rename-service.test.ts` +1 条共 10 条通过（旧实现 6 failed / 14 passed）；第十二轮（AR12）`cross-volume-integrator.test.ts` 6 条通过（旧实现 6 failed / 0 passed）；第十三轮（AR13）`ledger-card-model-current-template.test.ts` 4 条 + `ledger-migration-service.test.ts` / `knowledge-migration-service.test.ts` 各 +1 条共 6 条通过（旧实现 6 failed / 11 passed）。第十四轮（AR14）`diagnose-foreshadow-count.test.ts` 6 条通过（旧实现 4 failed / 2 passed）。第十五轮（AR15）`settlement-derived-boards.test.ts` 4 条通过（旧实现 4 failed / 0 passed），关联 5 个结算测试文件 39 条回归通过。 第十六轮（AR16）`writing-stats-rename.test.ts` 6 条通过（旧实现 6 failed / 0 passed），关联 6 个写作统计测试文件 46 条回归通过。 第十七轮（AR17）`plan-book-existing-elements.test.ts` 7 条通过（旧实现 7 failed / 0 passed），关联 `ai-outline-generator.test.ts` 13 条回归通过。
+- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）；第七轮（AR7）`rebuild-chapters-lock.test.ts` 15 条通过（旧实现 10 failed / 5 passed）；第八轮（AR8）`foreshadow-table.test.ts` 8 条 + `constraint-block.test.ts` / `post-generation-check.test.ts` 3 条共 11 条通过（旧实现 2 failed / 16 passed）；第九轮（AR9）`foreshadow-plan-table.test.ts` 7 条 + `pure-helpers-coverage.test.ts` 端到端 1 条共 8 条通过（旧实现 1 failed / 118 passed）；第十轮（AR10）`volume-outline-summarizer.test.ts` +3 / `long-term-memory.test.ts` +1 / `ai-outline-generator.test.ts` +1 共 5 条通过（旧实现 5 failed / 32 passed）。第十一轮（AR11）`session-path-rewrite.test.ts` 8 条 + `project-scoped-state-service.test.ts` +1 条 + `project-rename-service.test.ts` +1 条共 10 条通过（旧实现 6 failed / 14 passed）；第十二轮（AR12）`cross-volume-integrator.test.ts` 6 条通过（旧实现 6 failed / 0 passed）；第十三轮（AR13）`ledger-card-model-current-template.test.ts` 4 条 + `ledger-migration-service.test.ts` / `knowledge-migration-service.test.ts` 各 +1 条共 6 条通过（旧实现 6 failed / 11 passed）。第十四轮（AR14）`diagnose-foreshadow-count.test.ts` 6 条通过（旧实现 4 failed / 2 passed）。第十五轮（AR15）`settlement-derived-boards.test.ts` 4 条通过（旧实现 4 failed / 0 passed），关联 5 个结算测试文件 39 条回归通过。 第十六轮（AR16）`writing-stats-rename.test.ts` 6 条通过（旧实现 6 failed / 0 passed），关联 6 个写作统计测试文件 46 条回归通过。 第十七轮（AR17）`plan-book-existing-elements.test.ts` 7 条通过（旧实现 7 failed / 0 passed），关联 `ai-outline-generator.test.ts` 13 条回归通过。 第十八轮（AR18）`foreshadow-manager-info-debt.test.ts` 4 条通过（旧实现 4 failed / 4 passed），关联看板/结算/injector 套件 18 + 153 + 44 条回归通过。
 - `node node_modules/typescript/bin/tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1161 个测试文件 / 11842 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，第十三轮 +1 文件 / +6 条，第十四轮 +1 文件 / +6 条，第十五轮 +1 文件 / +4 条，第十六轮 +1 文件 / +6 条，第十七轮 +1 文件 / +7 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1162 个测试文件 / 11846 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，第十三轮 +1 文件 / +6 条，第十四轮 +1 文件 / +6 条，第十五轮 +1 文件 / +4 条，第十六轮 +1 文件 / +6 条，第十七轮 +1 文件 / +7 条，第十八轮 +1 文件 / +4 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
 
