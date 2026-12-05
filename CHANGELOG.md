@@ -372,6 +372,11 @@
 - **CRLF 文笔风格 / BOM+CRLF 实体卡的向导步骤被误判未完成**：`checkWritingStyleComplete` 的 `/^---\n…/` 不接受 CRLF/BOM，外部编辑器保存后 `source: manual` 读不到，原本凭「用户已手改」直接放行的文件改走模板结构检查 → false；`checkEntitiesComplete` 的 `^---\s*\n` 能被 BOM 打断 → 第一张实体卡 fp 判空 → false。`restoreWizardStepStatus` 随即把已完成步骤降级（done→complete_with_warnings、executing→retry），重新生成入口重新出现，用户手写的文笔风格/实体卡有被覆盖风险。两处都改走共享真源（`parseFrontmatter` / `extractFrontmatterBlock`），结构检查与占位判定逻辑不变。
 - **回归测试**：`tests/unit/ui/pure-helpers-coverage.test.ts` 的 WizardChecker 套件新增 4 条（LF/CRLF/BOM/BOM+CRLF 世界观保留原名称与自定义字段；BOM+CRLF 且名称无效时只补名称、保留题材、项目名称写文件夹名；CRLF/BOM 四类实体卡判完整；CRLF `source: manual` 文笔风格判完整）；旧实现 4 failed / 0 passed，修复后该文件 123 条全部通过；`tsc --noEmit` EXIT 0。
 
+### 第190轮：对抗性审查修复续（2026-12-05）
+
+- **元文件备份：子目录读不出来被当成空目录，整棵子树缺失仍报「备份完成」**：`engine/meta-backup-service.ts#scanDir` 把 `adapter.list()` 的异常 catch 后只写 `log.warn` 并返回空结果，`backupMetaFiles` 的 `ok` 只统计逐文件复制失败——某个子目录读不出来（权限/同步冲突等）时备份缺少整棵子树仍返回 `ok: true`，UI 弹窗与 Agent 工具都提示「备份完成：…（N 个文件）」；顶层 `元文件` 读不出来时因文件列表为空被误报成「元文件为空」（`meta-empty`），而不是读取失败。
+- **扫描失败单独记录并在界面/Agent 如实上报**：`ScanResult`/`MetaBackupOutcome` 新增 `failures`/`scanFailures`（读取失败的目录路径，前 20 条），`ok` 改为「复制失败与扫描失败均为空」，顶层扫描失败返回 `error: 'scan-failed'` 而不再冒充 `meta-empty`；`ui/backup-yuan-modal.ts` 与 Agent 工具 `backup_meta_files` 在 `scanFailures` 非空时列出失败目录并明确「备份不完整、其下文件未进备份、请检查权限或同步状态后重试」，不再报完成；`engine/agent/agent-types.ts` 端口返回类型同步补字段。
+- **回归测试**：新增 `tests/unit/engine/meta-backup-service-scan-failure.test.ts` 4 条（子目录 EPERM、顶层读失败、深层目录失败递归记录、全成功基线）与 `tests/unit/engine/meta-backup-prune-agent.test.ts` +1 条（Agent 工具列出失败目录、不报完成）；旧实现 4 failed / 12 passed，修复后 2 文件 16 passed；`check:i18n` zh/en 各 6846 条（新增 `backupYuan.scanIncomplete` 双语键、占位符一致）。
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

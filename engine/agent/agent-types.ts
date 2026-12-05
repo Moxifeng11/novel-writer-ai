@@ -668,6 +668,8 @@ export interface GuideAgentPort {
         copied?: number;
         failed?: number;
         failures?: string[];
+        /** 扫描阶段读取失败的目录；非空表示这些目录下的文件未进备份，不能当作完整备份 */
+        scanFailures?: string[];
         error?: string;
     }>;
     /**

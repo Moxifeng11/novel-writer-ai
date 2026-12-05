@@ -1957,6 +1957,20 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
         execute: async () => {
             if (!port.backupMetaFiles) return { ok: false, content: '当前环境不支持元文件备份' };
             const result = await port.backupMetaFiles();
+            // 扫描阶段读不出来的目录会被 engine/meta-backup-service 记进 scanFailures：
+            // 这些目录下的文件根本没进备份，不能按 ok 之外的普通错误一笔带过（AR34）。
+            const scanFailures = result.scanFailures ?? [];
+            if (scanFailures.length > 0) {
+                const shown = scanFailures.slice(0, 5).map(f => `- ${f}`).join('\n');
+                const more = scanFailures.length > 5 ? `\n…另有 ${scanFailures.length - 5} 个目录未列出` : '';
+                const copyFailed = (result.failed ?? 0) > 0 ? `，${result.failed} 个文件复制失败` : '';
+                return {
+                    ok: false,
+                    content: `备份不完整：${scanFailures.length} 个目录读取失败，其下文件未进备份（已复制 ${result.copied ?? 0} 个${copyFailed}）：\n${shown}${more}\n\n`
+                        + '请检查目录权限或同步状态后重试；不要把本次备份当作完整备份。',
+                    data: { ...result },
+                };
+            }
             if (!result.ok) {
                 if (result.error === 'meta-empty') {
                     return { ok: false, content: '`元文件/` 目录为空或不存在，没有可备份的内容' };

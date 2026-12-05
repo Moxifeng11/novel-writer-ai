@@ -14,6 +14,9 @@ export const zhCN: MessageTree = {
     backupCenterPanel: {
         showMore: '显示更多（剩余 {count} 条）',
     },
+    backupYuan: {
+        scanIncomplete: '⚠️ 备份不完整：{dirs} 个目录读取失败（{sample}），已复制 {copied} 个文件。请检查目录权限或同步状态后重试。',
+    },
     planningCanvas: {
         saveFailed: '❌ 规划画布保存失败，请重试',
         undoFailed: '❌ 撤销失败：规划画布保存失败',

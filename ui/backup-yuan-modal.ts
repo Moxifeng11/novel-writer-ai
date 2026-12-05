@@ -2,6 +2,7 @@ import { App, Modal, Notice } from 'obsidian';
 import NovelWriterPlugin from '@/main';
 import { createLogger } from '@/shared/logger';
 import { progressHandle } from '@/utils/helpers';
+import { t } from '@/i18n';
 import { ModalRunningGuard } from './components/modal-running-guard';
 import { backupMetaFiles, buildBackupName } from '@/engine/meta-backup-service';
 
@@ -53,6 +54,16 @@ export class BackupYuanModal extends Modal {
         this.running = true;
         try {
             const result = await backupMetaFiles({ app: this.app });
+            // 有些目录扫描失败时，备份可能整棵子树缺失：不能走下面的成功文案（AR34）。
+            const scanFailures = result.scanFailures ?? [];
+            if (!result.ok && scanFailures.length > 0) {
+                new Notice(t('backupYuan.scanIncomplete', {
+                    dirs: String(scanFailures.length),
+                    sample: scanFailures.slice(0, 3).join('、'),
+                    copied: String(result.copied ?? 0),
+                }), 10000);
+                return;
+            }
 
             if (!result.ok && result.error === 'meta-empty') {
                 new Notice('❌ 元文件为空，无法备份', 5000);

@@ -78,6 +78,25 @@ describe('backup_meta_files', () => {
         expect(result.content).toContain('为空或不存在');
     });
 
+    it('扫描失败时明确报「备份不完整」并列出未读目录（AR34）', async () => {
+        const { port } = makePort({
+            backupMetaFiles: async () => ({
+                ok: false,
+                backupName: '元文件_备份_x',
+                copied: 3,
+                failed: 0,
+                scanFailures: ['元文件/项目A/元文件', '元文件/项目B/元文件'],
+            }),
+        });
+        const { find } = makeTools(port);
+        const result = await find('backup_meta_files').execute({}, {} as never);
+        expect(result.ok).toBe(false);
+        expect(result.content).toContain('2 个目录读取失败');
+        expect(result.content).toContain('元文件/项目A/元文件');
+        expect(result.content).toContain('已复制 3 个');
+        expect(result.content).not.toContain('备份完成');
+    });
+
     it('部分失败时列出失败文件（不谎报成功）', async () => {
         const { port } = makePort({
             backupMetaFiles: async () => ({

@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154680 | 2035 | 1573 | 77% |
+| `engine/` | 379 | 154724 | 2035 | 1573 | 77% |
 | `services/` | 71 | 20709 | 305 | 210 | 69% |
 | `shared/` | 306 | 62401 | 2625 | 1989 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120708 | 1235 | 975 | 79% |
+| `ui/` | 323 | 120719 | 1235 | 975 | 79% |
 
 ## 文件清单
 
@@ -39,7 +39,7 @@
 | `domains/script/tool-catalog.ts` | 47 | 1 | 0 |
 | `domains/short/harness-profile.ts` | 42 | 1 | 1 |
 | `domains/short/tool-catalog.ts` | 46 | 1 | 0 |
-| `engine/agent/agent-types.ts` | 927 | 28 | 22 |
+| `engine/agent/agent-types.ts` | 929 | 28 | 22 |
 | `engine/agent/conversation-engine.ts` | 1267 | 1 | 1 |
 | `engine/agent/harness/agent-adapter.ts` | 83 | 2 | 1 |
 | `engine/agent/harness/agent-loop.ts` | 648 | 6 | 6 |
@@ -51,7 +51,7 @@
 | `engine/agent/harness/goal-tools.ts` | 94 | 2 | 2 |
 | `engine/agent/harness/harness-engine.ts` | 691 | 7 | 4 |
 | `engine/agent/harness/harness-types.ts` | 249 | 17 | 14 |
-| `engine/agent/harness/host-tools.ts` | 2429 | 5 | 5 |
+| `engine/agent/harness/host-tools.ts` | 2443 | 5 | 5 |
 | `engine/agent/harness/mcp-client.ts` | 164 | 6 | 3 |
 | `engine/agent/harness/mcp-http-transport.ts` | 61 | 1 | 1 |
 | `engine/agent/harness/mcp-manager.ts` | 159 | 7 | 4 |
@@ -257,7 +257,7 @@
 | `engine/memory-trigger.ts` | 409 | 13 | 9 |
 | `engine/memory/chapter-digest.ts` | 403 | 9 | 7 |
 | `engine/memory/memory-shard-writer.ts` | 144 | 5 | 5 |
-| `engine/meta-backup-service.ts` | 165 | 4 | 2 |
+| `engine/meta-backup-service.ts` | 193 | 4 | 2 |
 | `engine/mode-doc-service.ts` | 169 | 3 | 1 |
 | `engine/mode-document-writer.ts` | 177 | 5 | 2 |
 | `engine/mode-injection.ts` | 117 | 3 | 1 |
@@ -803,7 +803,7 @@
 | `ui/appearance-settings.ts` | 605 | 3 | 3 |
 | `ui/asset-registry-modal.ts` | 163 | 1 | 1 |
 | `ui/backup-center-modal.ts` | 286 | 1 | 1 |
-| `ui/backup-yuan-modal.ts` | 90 | 1 | 1 |
+| `ui/backup-yuan-modal.ts` | 101 | 1 | 1 |
 | `ui/batch-create-modal.ts` | 445 | 1 | 1 |
 | `ui/batch-import-modal.ts` | 1757 | 1 | 1 |
 | `ui/batch-novels-modal.ts` | 255 | 1 | 1 |

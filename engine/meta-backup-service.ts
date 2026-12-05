@@ -35,6 +35,14 @@ export interface MetaBackupOutcome {
     failed?: number;
     /** 失败文件路径（最多 20 条） */
     failures?: string[];
+    /**
+     * 扫描阶段读取失败的目录（最多 20 条）。
+     *
+     * 非空表示这些目录下的文件**没有被复制进备份**：可能整棵子树缺失。
+     * 与逐文件复制失败（failures）分开记录，避免「目录读不出来」被当成「没有文件」。
+     */
+    scanFailures?: string[];
+    /** `meta-empty`（确实为空）/ `scan-failed`（扫描读取失败，未必为空） */
     error?: string;
 }
 
@@ -49,6 +57,8 @@ export interface MetaBackupDeps {
 interface ScanResult {
     files: string[];
     dirs: string[];
+    /** 读取失败的目录（其下文件无法枚举） */
+    failures: string[];
 }
 
 /**
@@ -59,7 +69,7 @@ interface ScanResult {
  * @returns 文件与目录清单
  */
 async function scanDir(adapter: App['vault']['adapter'], dir: string): Promise<ScanResult> {
-    const result: ScanResult = { files: [], dirs: [] };
+    const result: ScanResult = { files: [], dirs: [], failures: [] };
     try {
         const list = await adapter.list(dir);
         for (const folder of list.folders) {
@@ -67,10 +77,14 @@ async function scanDir(adapter: App['vault']['adapter'], dir: string): Promise<S
             const sub = await scanDir(adapter, folder);
             result.files.push(...sub.files);
             result.dirs.push(...sub.dirs);
+            result.failures.push(...sub.failures);
         }
         result.files.push(...list.files);
     } catch (error) {
+        // 读取失败 ≠ 目录为空：必须让调用方知道这棵子树没进备份（AR34）。
+        // 只记日志会让 backupMetaFiles 在缺文件时仍返回 ok=true，UI/Agent 报「备份完成」。
         log.warn('[MetaBackupService] scan failed:', dir, error);
+        result.failures.push(dir);
     }
     return result;
 }
@@ -118,6 +132,17 @@ export async function backupMetaFiles(deps: MetaBackupDeps): Promise<MetaBackupO
 
     const src = await scanDir(adapter, META_DIR);
     if (src.files.length === 0) {
+        // 顶层就读不出来时不能报「元文件为空」——目录可能存在且有内容（AR34）。
+        if (src.failures.length > 0) {
+            return {
+                ok: false,
+                backupName,
+                copied: 0,
+                failed: 0,
+                scanFailures: src.failures.slice(0, 20),
+                error: 'scan-failed',
+            };
+        }
         return { ok: false, backupName, error: 'meta-empty' };
     }
 
@@ -153,12 +178,15 @@ export async function backupMetaFiles(deps: MetaBackupDeps): Promise<MetaBackupO
         }
     }
 
+    const scanFailures = src.failures.slice(0, 20);
     return {
-        ok: failures.length === 0,
+        // 扫描失败意味着备份缺内容：与复制失败一样不能算成功（AR34）。
+        ok: failures.length === 0 && src.failures.length === 0,
         backupName,
         copied,
         failed: failures.length,
         // 只回前 20 条，避免大目录把结果撑爆
         failures: failures.slice(0, 20),
+        ...(scanFailures.length > 0 ? { scanFailures } : {}),
     };
 }

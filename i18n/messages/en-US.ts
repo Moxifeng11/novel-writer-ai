@@ -11,6 +11,9 @@ export const enUS: MessageTree = {
     backupCenterPanel: {
         showMore: 'Show more ({count} remaining)',
     },
+    backupYuan: {
+        scanIncomplete: '⚠️ Backup incomplete: {dirs} folder(s) could not be read ({sample}); {copied} file(s) copied. Check folder permissions or sync status and retry.',
+    },
     planningCanvas: {
         saveFailed: '❌ Failed to save the planning canvas. Please retry.',
         undoFailed: '❌ Undo failed: the planning canvas could not be saved.',
