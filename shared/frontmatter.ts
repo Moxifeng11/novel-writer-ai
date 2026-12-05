@@ -23,9 +23,13 @@ export interface FrontmatterBlock {
     body: string;
 }
 
-// 外部编辑器/Windows 保存的 frontmatter 起始行可能带 BOM，闭合行可能带尾随空格。
-// 全仓凡需要识别 frontmatter 边界的地方都复用本正则，避免各自维护 LF-only 版本。
-const FRONTMATTER_BLOCK_PATTERN = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+/**
+ * frontmatter 块边界正则（容忍 BOM / CRLF / 闭合行尾随空格）。
+ *
+ * 外部编辑器/Windows 保存的 frontmatter 起始行可能带 BOM，闭合行可能带尾随空格。
+ * 全仓凡需要识别 frontmatter 边界的地方都复用本正则，避免各自维护 LF-only 版本。
+ */
+export const FRONTMATTER_BLOCK_PATTERN = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 
 /**
  * 从 Markdown 内容中提取 frontmatter 块（容忍 BOM / CRLF / 闭合行尾随空格）。

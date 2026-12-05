@@ -351,6 +351,13 @@
 - **交接脚本把字段值当替换模式，`$&` 会复制整块快照**：`scripts/handoff.mjs` 更新 HANDOFF 快照时用 `text.replace(parsed.raw, renderBlock(fields))`，而替换串里包含 `--stage` / `--delivered` 等人工输入字段值。字段里出现 `$&` 时会被 `String.replace` 当成替换模式展开成整个旧快照块——PROJECT-RULES.md 的 HANDOFF 块出现两套 START/END、膨胀到 14 行，`check:automation` 直接拦（真实事故：AR29 交接时 `--delivered` 写了 `$&`，本轮首跑 preflight 才暴露）。修法改为函数式替换 `text.replace(parsed.raw, () => renderBlock(fields))`，并手工把被撑坏的快照块重写回 10 行。
 - **回归测试**：新增 `tests/unit/scripts/handoff.test.ts` 2 条（真实子进程 + 临时 PROJECT-RULES.md：字段值含 `$&` / `$1` / `$` 时按字面写入、START/END 各 1 次、字段行 10 行；普通字段更新仍保留其余字段）；旧实现 1 failed / 1 passed，修复后 2 passed；`node scripts/handoff.mjs --check` 与 `npm run check:automation` EXIT 0（HANDOFF 10 行）。
 
+### 第187轮：对抗性审查修复续（2026-12-05）
+
+- **实体管理改名把人物卡「姓名」键写成「名称」，人物变「未知角色」**：`ui/existing-entity-manager.ts#_updateYamlName` 旧实现先用 `/^(?:名称|姓名)\s*[:：]/m` 匹配，再把整行统一替换成 `名称: ${newName}`——人物卡模板用的是 `姓名`（势力/地点/物品才是 `名称`），改名后 `fm.name` / `fm.姓名` 都取不到，`shared/entity-models.ts:285` 回退成「未知角色」；仓储写回、上下文人物表、协同写作灵魂层、完整性审计一起拿到错误名字。同一函数还有两处：BOM 开头文件因正则 `^(---\s*\n)` 失配走「无 frontmatter」分支，在原文前再插一段 frontmatter（两段）；替换串是字符串，新名含 `$&` / `$1` 时被 JS 展开。
+- **名称键改走唯一真源，替换一律函数式**：`shared/frontmatter.ts` 导出 `FRONTMATTER_BLOCK_PATTERN`（容忍 BOM/CRLF/闭合行尾随空格）；`shared/entity-persistence.ts` 新增 `entityNameKeyForDir(dir)`（复用 `KIND_META.nameKey`：人物→`姓名`，势力/地点/物品→`名称`）与 `updateEntityNameField(content, newName, nameKey)`（按块切分、逐行改键，人物同时更新 `name` 与 `姓名`，保持 CRLF 行尾、`$` 按字面写入）；`ui/existing-entity-manager.ts#_updateYamlName` 改为委托它，`_updateH1` 的替换同样改函数式。
+- **改名冲突时先写内容再跳过，留下「内容已改名、文件名未改」**：`_applyChanges` 改名循环原先先 `vault.modify` 改 `姓名`/H1，再检查目标文件是否存在，冲突则 `failed++ continue`——文件内容与文件名不一致且没有 rename。改为先做目标存在性检查，冲突直接记失败、不写内容也不 rename。
+- **回归测试**：新增 `tests/unit/shared/entity-name-field.test.ts` 9 条（人物仅 `姓名` / `name`+`姓名` 双键 / 势力 `名称` / 名称缺失追加 / 无 frontmatter / BOM+CRLF 单块 / CRLF 行尾 / `$&` 字面 / 四目录映射）与 `tests/unit/ui/existing-entity-manager-rename.test.ts` 6 条（弹窗私有方法、`_updateH1`、冲突不写盘）；旧实现 14 failed / 1 passed，修复后 2 文件 15 passed；`check:view-tests` 基线已收紧。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

@@ -6,6 +6,7 @@ import { OperationConfirmModal } from './components/progress';
 import { isImeComposing } from '@/shared/keyboard';
 import { setSanitizedHtml } from '@/ui/rendering/safe-html';
 import { trashVaultEntry } from '@/shared/file-removal';
+import { entityNameKeyForDir, updateEntityNameField } from '@/shared/entity-persistence';
 
 
 const log = createLogger('ExistingEntityManager');
@@ -475,6 +476,17 @@ export class ExistingEntityManagerModal extends Modal {
             const file = this.app.vault.getAbstractFileByPath(path);
             if (!(file instanceof TFile)) { failed++; continue; }
             try {
+                // 目标重名必须在写内容之前判定：否则内容已按新名改好、文件名却保持旧名，
+                // 留下一份「文内名称与文件名不一致」的半成品（用户看到的是改名失败）。
+                const newPath = `${this.project}/${this.folderName}/${newName}.md`;
+                if (newPath !== path) {
+                    const existing = this.app.vault.getAbstractFileByPath(newPath);
+                    if (existing && existing.path !== path) {
+                        log.warn(`[小说工坊] 改名冲突：${newPath} 已存在，跳过`);
+                        failed++;
+                        continue;
+                    }
+                }
                 // 先读取（可能内容已被 step1 修改过）
                 let content = await this.app.vault.read(file);
                 // 联动 YAML 名称
@@ -483,15 +495,7 @@ export class ExistingEntityManagerModal extends Modal {
                 content = this._updateH1(content, newName);
                 await this.app.vault.modify(file, content);
                 // 改名文件本身（rename 必须用 fileManager 才会同步反链）
-                const newPath = `${this.project}/${this.folderName}/${newName}.md`;
                 if (newPath !== path) {
-                    // 检查目标是否已存在
-                    const existing = this.app.vault.getAbstractFileByPath(newPath);
-                    if (existing && existing.path !== path) {
-                        log.warn(`[小说工坊] 改名冲突：${newPath} 已存在，跳过`);
-                        failed++;
-                        continue;
-                    }
                     await this.app.fileManager.renameFile(file, newPath);
                 }
                 renamed++;
@@ -517,22 +521,15 @@ export class ExistingEntityManagerModal extends Modal {
         return { renamed, modified, deleted, failed };
     }
 
-    /** 更新 YAML 中的"名称"字段，找不到则在 frontmatter 末尾插入 */
+    /**
+     * 更新 frontmatter 名称字段（找不到则在末尾插入）
+     *
+     * 名称键按实体类型取（人物「姓名」、势力/地点/物品「名称」），并复用
+     * shared/entity-persistence 的边界正则与函数式替换：BOM/CRLF 卡片不会被写出第二段
+     * frontmatter，名称里的 `$&` 也不会被 JS 当替换模式展开。
+     */
     private _updateYamlName(content: string, newName: string): string {
-        const yamlMatch = content.match(/^(---\s*\n)([\s\S]*?)(\n---)/);
-        if (!yamlMatch) {
-            // 没有 frontmatter 就加一个
-            return `---\n名称: ${newName}\n---\n\n${content}`;
-        }
-        const [, head, yamlBody, tail] = yamlMatch;
-        const nameRe = /^(?:名称|姓名)\s*[:：].*$/m;
-        let newYaml: string;
-        if (nameRe.test(yamlBody)) {
-            newYaml = yamlBody.replace(nameRe, `名称: ${newName}`);
-        } else {
-            newYaml = yamlBody.trimEnd() + `\n名称: ${newName}`;
-        }
-        return content.replace(yamlMatch[0], head + newYaml + tail);
+        return updateEntityNameField(content, newName, entityNameKeyForDir(this.folderName));
     }
 
     /** 更新或插入 H1 标题 */
@@ -545,7 +542,8 @@ export class ExistingEntityManagerModal extends Modal {
         const h1Re = /^#\s+.+?\s*$/m;
         let newBody: string;
         if (h1Re.test(body)) {
-            newBody = body.replace(h1Re, `# ${newName}`);
+            // 函数式替换：标题里的 $& / $1 按字面写入
+            newBody = body.replace(h1Re, () => `# ${newName}`);
         } else {
             // 在 body 顶部插入
             newBody = `# ${newName}\n\n${body.trimStart()}`;

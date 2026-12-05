@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 379 | 154680 | 2035 | 1573 | 77% |
 | `services/` | 71 | 20709 | 305 | 210 | 69% |
-| `shared/` | 306 | 62323 | 2622 | 1986 | 76% |
+| `shared/` | 306 | 62401 | 2625 | 1989 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120711 | 1235 | 975 | 79% |
+| `ui/` | 323 | 120709 | 1235 | 975 | 79% |
 
 ## 文件清单
 
@@ -567,7 +567,7 @@
 | `shared/entity-integrity.ts` | 79 | 4 | 4 |
 | `shared/entity-links.ts` | 128 | 9 | 9 |
 | `shared/entity-models.ts` | 790 | 34 | 24 |
-| `shared/entity-persistence.ts` | 317 | 11 | 10 |
+| `shared/entity-persistence.ts` | 391 | 13 | 12 |
 | `shared/entity-placeholder.ts` | 30 | 1 | 1 |
 | `shared/entity-reader.ts` | 101 | 8 | 6 |
 | `shared/entity-recheck-gate.ts` | 82 | 1 | 1 |
@@ -595,7 +595,7 @@
 | `shared/format-constants.ts` | 524 | 67 | 15 |
 | `shared/free-write.ts` | 13 | 2 | 0 |
 | `shared/frontmatter-schema.ts` | 487 | 15 | 10 |
-| `shared/frontmatter.ts` | 296 | 11 | 9 |
+| `shared/frontmatter.ts` | 300 | 12 | 10 |
 | `shared/ghost-trigger.ts` | 26 | 1 | 1 |
 | `shared/github-repo.ts` | 81 | 11 | 11 |
 | `shared/goal-model.ts` | 177 | 12 | 7 |
@@ -894,7 +894,7 @@
 | `ui/cross-volume-state-modal.ts` | 128 | 1 | 1 |
 | `ui/diagnose-writer-modal.ts` | 373 | 2 | 2 |
 | `ui/draggable-panel.ts` | 379 | 2 | 2 |
-| `ui/existing-entity-manager.ts` | 556 | 1 | 1 |
+| `ui/existing-entity-manager.ts` | 554 | 1 | 1 |
 | `ui/expand-text-modal.ts` | 226 | 1 | 1 |
 | `ui/export-manuscript-modal.ts` | 762 | 4 | 4 |
 | `ui/fact-store-edit.ts` | 153 | 9 | 8 |

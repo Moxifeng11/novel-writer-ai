@@ -5,7 +5,12 @@ import {
     pjItemsDir,
     pjLocsDir,
     sanitizeName,
+    SUBDIR_CHARS,
+    SUBDIR_FACTIONS,
+    SUBDIR_ITEMS,
+    SUBDIR_LOCS,
 } from './paths';
+import { FRONTMATTER_BLOCK_PATTERN } from './frontmatter';
 import {
     validateCharacterOutput,
     validateFactionOutput,
@@ -127,6 +132,75 @@ export function validateEntityContent(kind: EntityKind, content: string): Valida
  */
 export function getEntityKindLabel(kind: EntityKind): string {
     return KIND_META[kind].label;
+}
+
+/** 实体目录（相对项目，如 01-世界架构/人物）→ 实体种类；非实体目录返回 null */
+const DIR_KINDS: Readonly<Record<string, EntityKind>> = {
+    [SUBDIR_CHARS]: 'characters',
+    [SUBDIR_FACTIONS]: 'factions',
+    [SUBDIR_LOCS]: 'locations',
+    [SUBDIR_ITEMS]: 'items',
+};
+
+/**
+ * 实体目录 → frontmatter 名称键（与 KIND_META 的唯一真源保持一致）
+ *
+ * 人物卡模板用「姓名」，势力/地点/物品用「名称」；未知目录按「名称」处理（保持旧行为）。
+ * @param dir - 相对项目的实体目录，如 `01-世界架构/人物`
+ * @returns frontmatter 名称键
+ */
+export function entityNameKeyForDir(dir: string): '姓名' | '名称' {
+    const kind = DIR_KINDS[dir];
+    const nameKey = kind ? KIND_META[kind].nameKey : '名称';
+    return nameKey === '姓名' ? '姓名' : '名称';
+}
+
+/**
+ * 改写实体卡 frontmatter 里的名称字段（保留文件其余内容与行尾风格）
+ *
+ * - 边界识别复用 shared/frontmatter 的正则（容忍 BOM / CRLF / 闭合行尾随空格）
+ * - 人物卡同时更新 `姓名` 与 `name`：仓储序列化会同时写两键，只改一个会让旧值继续生效
+ * - 替换一律用函数式 replacer，名称里的 `$&` / `$1` 按字面写入
+ * - 无 frontmatter 时在文件头补最小 frontmatter
+ *
+ * @param content - 实体卡原文
+ * @param newName - 新名称
+ * @param nameKey - 该实体类型的名称键（见 entityNameKeyForDir）
+ * @returns 改写后的原文；名称字段缺失时追加在 frontmatter 末尾
+ */
+export function updateEntityNameField(content: string, newName: string, nameKey: '姓名' | '名称'): string {
+    const match = content.match(FRONTMATTER_BLOCK_PATTERN);
+    if (!match) {
+        return `---\n${nameKey}: ${newName}\n---\n\n${content}`;
+    }
+    const whole = match[0];
+    const inner = match[1] ?? '';
+    // 开/闭分隔行原样保留（含 BOM、CRLF、闭合行尾随空格）
+    const firstNewline = content.indexOf('\n');
+    const head = content.slice(0, firstNewline + 1);
+    const tail = whole.slice(head.length + inner.length);
+    const eol = inner.includes('\r\n') ? '\r\n' : '\n';
+    const isCharacter = nameKey === '姓名';
+    const replaced = { primary: false, english: false };
+    const lines = inner === '' ? [] : inner.split(/\r?\n/);
+    const updated = lines.map((line) => {
+        // 只处理顶格键，避免改到 character_core 等缩进嵌套字段
+        const keyMatch = line.match(/^([^:\s][^:]*?)\s*[:：]/);
+        if (!keyMatch) return line;
+        const key = keyMatch[1].trim();
+        if (!replaced.primary && (key === '姓名' || key === '名称')) {
+            replaced.primary = true;
+            return `${nameKey}: ${newName}`;
+        }
+        if (!replaced.english && isCharacter && key === 'name') {
+            replaced.english = true;
+            return `name: ${newName}`;
+        }
+        return line;
+    });
+    if (!replaced.primary) updated.push(`${nameKey}: ${newName}`);
+    const rebuilt = head + updated.join(eol) + tail;
+    return content.slice(0, content.indexOf(whole)) + rebuilt + content.slice(whole.length);
 }
 
 /**

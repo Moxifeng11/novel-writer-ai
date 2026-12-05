@@ -1,6 +1,6 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮 + AR13 第十三轮 + AR14 第十四轮 + AR15 第十五轮 + AR16 第十六轮 + AR17 第十七轮 + AR18 第十八轮 + AR19 第十九轮 + AR20 第二十轮 + AR21 第二十一轮 + AR22 第二十二轮 + AR23 第二十三轮 + AR24 第二十四轮 + AR25 第二十五轮 + AR26 第二十六轮 + AR27 第二十七轮 + AR28 第二十八轮 + AR29 第二十九轮 + AR30 第三十轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮 + AR13 第十三轮 + AR14 第十四轮 + AR15 第十五轮 + AR16 第十六轮 + AR17 第十七轮 + AR18 第十八轮 + AR19 第十九轮 + AR20 第二十轮 + AR21 第二十一轮 + AR22 第二十二轮 + AR23 第二十三轮 + AR24 第二十四轮 + AR25 第二十五轮 + AR26 第二十六轮 + AR27 第二十七轮 + AR28 第二十八轮 + AR29 第二十九轮 + AR30 第三十轮 + AR31 第三十一轮）
 
-> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11` / `AR12` / `AR13` / `AR14` / `AR15` / `AR16` / `AR17` / `AR18` / `AR19` / `AR20` / `AR21` / `AR22` / `AR23` / `AR24` / `AR25` / `AR26` / `AR27` / `AR28` / `AR29` / `AR30` / `AR30H`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
+> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11` / `AR12` / `AR13` / `AR14` / `AR15` / `AR16` / `AR17` / `AR18` / `AR19` / `AR20` / `AR21` / `AR22` / `AR23` / `AR24` / `AR25` / `AR26` / `AR27` / `AR28` / `AR29` / `AR30` / `AR30H` / `AR31`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
 
 ## 审查方法
@@ -40,6 +40,7 @@
 | 选区定位 × 文本替换 | 「替换用户选中的内容」是否按位置而不是按文本首次出现、同一段文本重复出现时落点是否正确、替换串里的 `$&` 是否被当成替换模式 | 第二十九轮（AR29）发现缺陷 38：选中段落润色按首次出现替换，重复段落改错位置且 `$&` 被展开 |
 | 质量告警 × 消费方 | 引擎产出的 warnings 是否真有界面消费方、校验结果是否只取 errors、提示缺失是否等于「已完成」 | 第三十轮（AR30）发现缺陷 39：场景展开的 warnings 全链路无消费方，缺对话骨架/名场面/状态变化仍提示完成 |
 | 替换串安全 × 工具脚本 | 是否把人工输入/用户文本直接当 `String.replace` 的替换参数（`$&` / `$1` / `` $` `` 会被展开）、脚本产物本身是否有回归 | 第三十轮（AR30H）发现缺陷 40：`handoff.mjs` 的 `--delivered` 含 `$&` 时复制整块快照，把 HANDOFF 撑到 14 行并拦下 `check:automation` |
+| 实体改名 × 名称键真源 | 改名时是否按实体类型保留名称键（人物 `姓名` vs 势力/地点/物品 `名称`）、BOM 开头是否被当成无 frontmatter、替换串是否按字面写入、冲突时是否先写内容 | 第三十一轮（AR31）发现缺陷 41、42：实体管理改名把人物卡 `姓名` 写成 `名称`（人物变「未知角色」），BOM 文件写出第二段 frontmatter、`$&` 被展开；冲突时先改内容再跳过，内容与文件名不一致 |
 
 ## 已确认并修复的缺陷
 
@@ -398,8 +399,27 @@
 - **修复**：`scripts/handoff.mjs:183` 改为函数式替换 `const updated = text.replace(parsed.raw, () => renderBlock(fields));`（字段值恒按字面写入，注释写明原因）；同时用同样的函数式替换把已被撑坏的 `PROJECT-RULES.md` 快照块（首 START 到末 END）整体重写为正确的 10 行 AR29 快照。
 - **回归测试**：新增 `tests/unit/scripts/handoff.test.ts` 2 条（起真实子进程 + mkdtemp 临时 PROJECT-RULES.md，afterEach 清理）：字段值含 `$&` / `$1` / `$` 时按字面写入、START/END 各 1 次、字段行 10 行；普通字段更新仍保留其余字段。旧实现 1 failed / 1 passed，修复后 2 passed；`node scripts/handoff.mjs --check` 与 `npm run check:automation` EXIT 0（HANDOFF 10 行）。
 
+### 41（P1）实体管理改名把人物卡「姓名」键写成「名称」——人物变「未知角色」，BOM 文件还写出第二段 frontmatter
+
+- **位置**：`ui/existing-entity-manager.ts#_updateYamlName`（旧实现 :520-536，由 `_applyChanges` :473-502 的改名循环调用）；真源 `shared/entity-persistence.ts:79-84` 的 `KIND_META`（人物 `nameKey: '姓名'`，势力/地点/物品 `nameKey: '名称'`）。
+- **复现**：打开人物生成弹窗 →「管理已有实体」→ 重命名某角色（如 林渊 → 林渊·改）→ 保存。旧实现用 `/^(?:名称|姓名)\s*[:：]/m` 匹配 `姓名: 林渊` 后整行替换成 `名称: 林渊·改`；`shared/entity-models.ts:285` 的 `fm.name || fm['姓名'] || '未知角色'` 两个键都取不到 → 该角色名变「未知角色」。用 BOM 开头的人物卡（记事本另存）改名，正则 `^(---\s*\n)` 失配 → 走「无 frontmatter」分支，在原文前再插一段 `---\n名称: …\n---`，文件出现两段 frontmatter。名里带 `$&` / `$1` 时替换串被 JS 展开。
+- **完整使用路径**：`ui/generate-character-modal.ts:116`（或 faction/location/item 各自弹窗 :99、`ui/unified-entity-manager-modal.ts:166/599`、`ui/unified-entity-generate-modal.ts:899`）→ `ExistingEntityManagerModal#_applyChanges` 改名 → `_updateYamlName` / `_updateH1` → `app.fileManager.renameFile`。写入后的卡被以下消费方读取：`engine/repository/character-repository.ts:39-45`（EntityFactory 反序列化）→ `engine/context-manager.ts:1022-1038` 人物状态表、`engine/co-writer-engine.ts:619-628` A1 灵魂层（`extractCharacterCoreFromContent(char.name, …)` 直接展示「未知角色」）、`engine/consistency/consistency-audit-wiring.ts:166`、`ui/services/co-write-facade.ts:555-557`；`shared/entity-audit.ts:31-57` 的完整性审计经 `validateEntityContent` 要求人物卡有 `姓名`，改名后该卡进入待补全列表。
+- **影响**：用户在「管理已有实体」里改名，人物卡的名字键被改成另一个键名，角色在写作上下文/协同写作/一致性审核里变成「未知角色」或旧名；再经仓储写回时 `name` 旧值优先，改名在数据层不生效。BOM 文件同时产出两段 frontmatter（YAML 无效/解析取第一段），名含 `$&` 时 YAML 值被替换成匹配片段。属静默数据损坏。
+- **修复**：`shared/frontmatter.ts` 导出 `FRONTMATTER_BLOCK_PATTERN`（BOM/CRLF/闭合行尾容忍）；`shared/entity-persistence.ts` 新增 `entityNameKeyForDir(dir)`（四目录映射到 `KIND_META` 的 `nameKey`，未知目录回 `名称`，与旧行为一致）与纯函数 `updateEntityNameField(content, newName, nameKey)`：按 frontmatter 块切分 head/inner/tail，逐行匹配顶格键，第一个 `姓名`/`名称` 行替换为目标键，人物还同时更新 `name` 行；缺目标键时追加；无 frontmatter（含 BOM 判定）时前置新块；行尾按原样 CRLF 保持；所有替换用 map/字符串拼接，不做模式展开。`ui/existing-entity-manager.ts#_updateYamlName` 改为委托它；`_updateH1` 的 H1 替换改函数式。
+- **回归测试**：新增 `tests/unit/shared/entity-name-field.test.ts` 9 条与 `tests/unit/ui/existing-entity-manager-rename.test.ts` 6 条（旧实现 14 failed / 1 passed，修复后 2 文件 15 passed），覆盖上述复现与双键/CRLF/BOM/`$&`/四目录映射。
+
+### 42（P2）改名冲突时先写内容再跳过——文件内容已改名、文件名保持旧名
+
+- **位置**：`ui/existing-entity-manager.ts#_applyChanges` 改名循环（旧实现 :473-502），冲突检查在 `vault.modify` 之后。
+- **复现**：把角色「林渊」改名为已存在的「林冲」（目标 `项目/人物/林冲.md` 已存在）→ 旧实现先 `read` 原文件、`modify` 写回新 `姓名`/H1，再检查目标存在 → 记 failed 并 continue（不 rename）。结果原文件内容已变成「林冲」，文件名仍是 `林渊.md`；列表显示旧文件但正文自报新名。
+- **完整使用路径**：同缺陷 41 的「管理已有实体 → 重命名 → 保存」；冲突提示只显示「失败 N 个」，用户通常会重试/跳过，不会注意到原文件已被改写。
+- **影响**：失败操作产生部分写入（内容与文件名不一致），后续按文件名读取的列表/审计与按内容读取的上下文互相矛盾；重复改名时 `姓名` 可能被二次替换。
+- **修复**：把目标存在性检查移到 `vault.read` / `modify` 之前，冲突直接 `failed++ continue`（不写内容、不 rename）；rename 保持在内容写入之后。
+- **回归测试**：`tests/unit/ui/existing-entity-manager-rename.test.ts` 中的冲突用例（mock app 断言 `modify` 与 `renameFile` 均未被调用、failed=1、renamed=0）。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
+- **第三十一轮（AR31）复核**：`shared/entity-models.ts` 的四种 `*ToFrontmatter` 中人物同时写 `name` 与 `姓名`、其余写 `名称`，故 `updateEntityNameField` 对人物双键一起更新；`ui/unified-entity-manager-modal.ts` 列表用 `file.basename` 展示、`ui/generate-character-modal.ts:544` 的姓名/名称双匹配与 `engine/cross-volume-integration.ts:244`、`engine/synopsis-service.ts:107` 都对改名容错，症状集中在仓储/上下文/协同写作/完整性审计；`_updateH1` 的 frontmatter 剥离在 BOM 下取不到 yamlPart 但 H1 替换仍作用于正文，未另立缺陷；`shared/entity-persistence.ts#normalizeEntityContent` 的 `content.trimStart().startsWith('---')` 不认 BOM，仅影响无 frontmatter 补写判断，记录待评估。
 - **第三十轮（AR30）复核**：`validateSceneExpansion` 的 `errors` 是结构性问题（无法解析出场景），继续按 critical 提示；`warnings` 是质量建议，因此只做非阻断提示，未并入 `validateSceneExpandWrapper` 的 `missing`/`level`（避免把旧格式场景判 partial 从而移动正文完成阈值）；`engine/step-specials.ts` 在 `scripts/audit-cjk.mjs` 中属 cross-layer 灰区，本轮用 `t()` + i18n 资源（与 `engine/step-runner.ts` 既有用法一致），未使用 `shared/ui-message.ts` 的 `uiMessage('code','中文兜底')` 形态（第二种实参会被记作 keyed，仍不满足 structured 分类的 literals>=5 且 keyed 占比>=0.5）；`engine/step-runner.ts#specialHost()` 逐项委托 callbacks，无 showWarning 缺口的旁路。
 - **第三十轮（AR30H）工具链复核**：`scripts/handoff.mjs` 内 `.replace(` 调用点在修复后只剩 1 处（快照块本身），且已改为函数式替换；`tests/unit/scripts/handoff.test.ts` 用真实子进程而不是 mock 文件系统，避免「替换逻辑正确但调用参数错」的纯函数盲区。
 - **第二十九轮（AR29）复核**：`ui/rewrite-suggestion-modal.ts:222` 与 `ui/expand-text-modal.ts:207-216` 均按位置/选区身份应用改写，无同类落点问题；`ui/command-ui-executor.ts` 的段落扩写（:1008-1042）也用 `getSelection` 身份比对 + `replaceRange`；`engine/prompts/template-utils.ts#fillTemplate` 与 `shared/frontmatter.ts:237`、`shared/session-path-rewrite.ts:58-59` 早已用函数式替换防 `$&` 展开，本轮只补润色这条文本替换链。同族扫描到的「变量作 String.replace 第二参」位置（`shared/opening-explore.ts:210`、`engine/step-modal-controller.ts:145`、`engine/scene-expander.ts:183-210`、`engine/emotion-planner.ts:184-196`、`engine/template-service.ts:550`、`ui/existing-entity-manager.ts:535`）与选中位置无关，需按各自输入来源单独评估，本轮不扩范围。
@@ -424,7 +444,7 @@
 ## 未完成 / 下一轮候选
 
 - `validateBodyGeneration` 的字数用 `pureText.length`（含标点与空白），与 UI/平台口径（`shared/word-count.ts`）不同——历史行为，改动会移动完成门禁阈值，需单独评估。
-- 第二十一轮（AR21）已完成结算失败语义审查（缺陷 26–28）；第二十二轮（AR22）已完成 frontmatter 边界/文本编码审查（缺陷 29、30）；第二十三轮（AR23）已完成实体卡 body/仓储写回审查（缺陷 31、32）；第二十四轮（AR24）已完成笔记级迁移失败语义审查（缺陷 33）；第二十五轮（AR25）已完成导出链与文面体检枚举口径审查（缺陷 34），导出引擎构建器（mimetype 顺序 / ZIP 偏移 / CRC / 元数据）本身复核无问题；第二十六轮（AR26）已完成台账/知识库迁移的 Agent 消费链失败语义审查（缺陷 35）。第二十七轮（AR27）已完成单元写作取消/异步续体生命周期审查（缺陷 36）：取消语义在引擎出口与控制器续体两处都失效，已收口。第二十八轮（AR28）已完成结算产物失败可见性审查（缺陷 37）：结算主数据成功但产物写入失败时步骤流/批量入口只写日志，已补用户可见警告并接入批量汇总。第二十九轮（AR29）已完成「按选中位置替换」审查（缺陷 38）：润色应用按首次出现替换且 `$&` 被展开，已改为按选区偏移替换并保留偏移失效兜底。剩余候选：其他「变量作为 String.replace 替换串」调用点（前端提示词/规则注入等）、旧数据迁移其它入口、UI 弹窗关闭竞态与 LF-only 解析残余。第三十轮（AR30）已完成「引擎质量告警 × 界面消费方」审查（缺陷 39）：场景展开的 warnings 全链路丢弃，已接入 i18n 非阻断提示；剩余候选：其它引擎产出但无消费方的 warnings/建议字段、LLM 输出校验告警（如改写建议/扩写）的丢弃点、LF-only 解析残余。第三十轮（AR30）同时修复工具链缺陷 40（`handoff.mjs` 替换串展开），交接脚本现已按字面写入字段值并补了子进程回归。
+- 第二十一轮（AR21）已完成结算失败语义审查（缺陷 26–28）；第二十二轮（AR22）已完成 frontmatter 边界/文本编码审查（缺陷 29、30）；第二十三轮（AR23）已完成实体卡 body/仓储写回审查（缺陷 31、32）；第二十四轮（AR24）已完成笔记级迁移失败语义审查（缺陷 33）；第二十五轮（AR25）已完成导出链与文面体检枚举口径审查（缺陷 34），导出引擎构建器（mimetype 顺序 / ZIP 偏移 / CRC / 元数据）本身复核无问题；第二十六轮（AR26）已完成台账/知识库迁移的 Agent 消费链失败语义审查（缺陷 35）。第二十七轮（AR27）已完成单元写作取消/异步续体生命周期审查（缺陷 36）：取消语义在引擎出口与控制器续体两处都失效，已收口。第二十八轮（AR28）已完成结算产物失败可见性审查（缺陷 37）：结算主数据成功但产物写入失败时步骤流/批量入口只写日志，已补用户可见警告并接入批量汇总。第二十九轮（AR29）已完成「按选中位置替换」审查（缺陷 38）：润色应用按首次出现替换且 `$&` 被展开，已改为按选区偏移替换并保留偏移失效兜底。剩余候选：其他「变量作为 String.replace 替换串」调用点（前端提示词/规则注入等）、旧数据迁移其它入口、UI 弹窗关闭竞态与 LF-only 解析残余。第三十轮（AR30）已完成「引擎质量告警 × 界面消费方」审查（缺陷 39）：场景展开的 warnings 全链路丢弃，已接入 i18n 非阻断提示；剩余候选：其它引擎产出但无消费方的 warnings/建议字段、LLM 输出校验告警（如改写建议/扩写）的丢弃点、LF-only 解析残余。第三十轮（AR30）同时修复工具链缺陷 40（`handoff.mjs` 替换串展开），交接脚本现已按字面写入字段值并补了子进程回归。第三十一轮（AR31）已完成实体管理改名链路审查（缺陷 41、42）：人物卡 `姓名` 被写成 `名称`、BOM 文件写出第二段 frontmatter、`$&` 被展开、改名冲突先写内容后跳过，已统一到 `shared/entity-persistence.ts` 的名称键真源（`entityNameKeyForDir` + `updateEntityNameField`）。
 - 第二十二轮（AR22）遗留候选：`parseFmList` 对无引号 `[甲, 乙]` flow array 的 JSON 失败回退会保留方括号（插件自身写带引号 JSON，手工/迁移数据才会触发，需单独评估）。
 - 第二轮（AR2）已全仓扫描 `new RegExp(\`...${project}...\`)` 形态，除缺陷 4 的 4 处外未再发现把**项目路径**直接拼进正则的写路径；`engine/deconstructors/character-deconstructor.ts` 把角色名直接拼正则的 2 处已在第三轮（AR3）验证：名字来自 `extractNameCandidates`，只产纯 CJK 2-4 字，不含正则元字符，判定安全。
 - 大文件拆分按用户 m01650 决定**不做**（避免开发文档索引失效）。
@@ -442,6 +462,7 @@
 - 第二十九轮（AR29）定向测试：新增 `polish-editor-selection-replace.test.ts` 6 条与 `text-patch.test.ts` +8 条共 14 条通过（旧实现 11 failed / 13 passed，修复后 2 文件 24 passed，关联润色套件 5 文件 39 passed）；`tsc --noEmit` EXIT 0；`check:i18n` 通过（zh/en 各 6844 条，新日志文案用英文避免中文棘轮增长）。
 - 第三十轮（AR30）定向测试：`step-runner-specials.test.ts` +2 条通过（旧实现 1 failed / 10 passed），关联 i18n 目录 22 文件 152 条通过；`tsc --noEmit` EXIT 0；`check:cjk-keep` 灰区 34190 字持平、`check:i18n` 通过（zh/en 各 6845 条）。
 - 第三十轮（AR30H）定向测试：新增 `tests/unit/scripts/handoff.test.ts` 2 条通过（旧实现 1 failed / 1 passed，修复后 2 passed）；`node scripts/handoff.mjs --check` 与 `npm run check:automation` EXIT 0（HANDOFF 10 行），被撑坏的快照块已重写为 10 行。
+- 第三十一轮（AR31）定向测试：新增 `entity-name-field.test.ts` 9 条与 `existing-entity-manager-rename.test.ts` 6 条共 15 条通过（旧实现 14 failed / 1 passed，修复后 2 文件 15 passed，关联实体套件 7 文件 48 条回归通过）；`tsc --noEmit` EXIT 0；`check:view-tests` 基线已收紧、`check:i18n` 通过（zh/en 各 6845 条）、`check:cjk-keep` 灰区 34190 字持平。
 - `node node_modules/typescript/bin/tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1173 个测试文件 / 11930 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，第十三轮 +1 文件 / +6 条，第十四轮 +1 文件 / +6 条，第十五轮 +1 文件 / +4 条，第十六轮 +1 文件 / +6 条，第十七轮 +1 文件 / +7 条，第十八轮 +1 文件 / +4 条，第十九轮 +1 文件 / +7 条，第二十轮 +1 文件 / +9 条，第二十一轮 +1 文件 / +11 条，第二十二轮 +1 文件 / +8 条，第二十三轮 +1 文件 / +5 条，第二十四轮 +1 文件 / +6 条，第二十五轮 +1 文件 / +7 条，第二十六轮 +4 条（未新增测试文件），第二十七轮 +2 文件 / +6 条，第二十八轮 +3 条（未新增测试文件），第二十九轮 +1 文件 / +14 条，第三十轮 +1 文件 / +4 条（AR30 场景展开告警 +2、AR30H 交接脚本 +1 文件 / +2），全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1175 个测试文件 / 11945 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，第十三轮 +1 文件 / +6 条，第十四轮 +1 文件 / +6 条，第十五轮 +1 文件 / +4 条，第十六轮 +1 文件 / +6 条，第十七轮 +1 文件 / +7 条，第十八轮 +1 文件 / +4 条，第十九轮 +1 文件 / +7 条，第二十轮 +1 文件 / +9 条，第二十一轮 +1 文件 / +11 条，第二十二轮 +1 文件 / +8 条，第二十三轮 +1 文件 / +5 条，第二十四轮 +1 文件 / +6 条，第二十五轮 +1 文件 / +7 条，第二十六轮 +4 条（未新增测试文件），第二十七轮 +2 文件 / +6 条，第二十八轮 +3 条（未新增测试文件），第二十九轮 +1 文件 / +14 条，第三十轮 +1 文件 / +4 条（AR30 场景展开告警 +2、AR30H 交接脚本 +1 文件 / +2），第三十一轮 +2 文件 / +15 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
 
