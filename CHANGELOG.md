@@ -358,6 +358,13 @@
 - **改名冲突时先写内容再跳过，留下「内容已改名、文件名未改」**：`_applyChanges` 改名循环原先先 `vault.modify` 改 `姓名`/H1，再检查目标文件是否存在，冲突则 `failed++ continue`——文件内容与文件名不一致且没有 rename。改为先做目标存在性检查，冲突直接记失败、不写内容也不 rename。
 - **回归测试**：新增 `tests/unit/shared/entity-name-field.test.ts` 9 条（人物仅 `姓名` / `name`+`姓名` 双键 / 势力 `名称` / 名称缺失追加 / 无 frontmatter / BOM+CRLF 单块 / CRLF 行尾 / `$&` 字面 / 四目录映射）与 `tests/unit/ui/existing-entity-manager-rename.test.ts` 6 条（弹窗私有方法、`_updateH1`、冲突不写盘）；旧实现 14 failed / 1 passed，修复后 2 文件 15 passed；`check:view-tests` 基线已收紧。
 
+### 第188轮：对抗性审查修复续（2026-12-05）
+
+- **上下文注入器对嵌套项目整段注入落空**：`ui/context-injector-modal.ts#injectContext` 旧实现用 `const pathParts = filePath.split('/'); const projectRoot = pathParts[0];` 取项目根——插件项目实际位于模式库目录下（`长篇小说/书名/03-大纲与章节/正文/...`），首段只是模式库名。于是实体目录 `长篇小说/01-世界架构/人物` 与伏笔库 `长篇小说/02-时间线与伏笔/伏笔库.md` 全部不存在，`findFile` 逐项返回 null、伏笔段为空，正文只写入一个空的「## 自动注入上下文」块，提示仍按 frontmatter 声明数报「已注入上下文（N 人物…）」。
+- **项目身份改走共享真源**：改用 `shared/paths.ts` 的 `projectIdFromPath`（真源 `shared/project-catalog.ts:103-111`，`长篇小说/书名` 与根级 `书名` 均能正确解析），保留 `|| pathParts[0]` 兜底；实体目录与伏笔库路径随之正确。
+- **待揭示伏笔与人物卡走过期数据源**：伏笔段旧实现列 `02-时间线与伏笔/` 目录逐文件读 frontmatter，并显式跳过文件名含「伏笔库」的文件；当前模板的伏笔数据是单文件 `伏笔库.md` 的 Markdown 表格，因此「### 待揭示伏笔」恒为空。人物卡 frontmatter 用 `/^---\n…/` LF-only 正则（`getField` 也用 `new RegExp` 拼字段名），CRLF/BOM 卡 `fm=null` 后整行被跳过，人物表只剩表头。改为 `shared/foreshadow-table.ts#parseForeshadowRows`（只取 `state === 'unrevealed'`、最多 3 条）与 `shared/frontmatter.ts#parseFrontmatter`（容忍 BOM/CRLF、字段按名称取值），读失败仍 catch 降级为空、不阻断注入。
+- **回归测试**：新增 `tests/unit/ui/context-injector-foreshadow.test.ts` 4 条（嵌套项目从伏笔库表格注入未揭示伏笔且已回收不注入、CRLF 人物卡取到状态/动机/能力、LF 人物卡回归、BOM+CRLF 伏笔库可解析）；旧实现 4 failed / 0 passed，修复后 4 passed；`check:view-tests` 基线已收紧。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

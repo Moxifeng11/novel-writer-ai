@@ -1,6 +1,6 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮 + AR13 第十三轮 + AR14 第十四轮 + AR15 第十五轮 + AR16 第十六轮 + AR17 第十七轮 + AR18 第十八轮 + AR19 第十九轮 + AR20 第二十轮 + AR21 第二十一轮 + AR22 第二十二轮 + AR23 第二十三轮 + AR24 第二十四轮 + AR25 第二十五轮 + AR26 第二十六轮 + AR27 第二十七轮 + AR28 第二十八轮 + AR29 第二十九轮 + AR30 第三十轮 + AR31 第三十一轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮 + AR13 第十三轮 + AR14 第十四轮 + AR15 第十五轮 + AR16 第十六轮 + AR17 第十七轮 + AR18 第十八轮 + AR19 第十九轮 + AR20 第二十轮 + AR21 第二十一轮 + AR22 第二十二轮 + AR23 第二十三轮 + AR24 第二十四轮 + AR25 第二十五轮 + AR26 第二十六轮 + AR27 第二十七轮 + AR28 第二十八轮 + AR29 第二十九轮 + AR30 第三十轮 + AR31 第三十一轮 + AR32 第三十二轮）
 
-> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11` / `AR12` / `AR13` / `AR14` / `AR15` / `AR16` / `AR17` / `AR18` / `AR19` / `AR20` / `AR21` / `AR22` / `AR23` / `AR24` / `AR25` / `AR26` / `AR27` / `AR28` / `AR29` / `AR30` / `AR30H` / `AR31`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
+> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11` / `AR12` / `AR13` / `AR14` / `AR15` / `AR16` / `AR17` / `AR18` / `AR19` / `AR20` / `AR21` / `AR22` / `AR23` / `AR24` / `AR25` / `AR26` / `AR27` / `AR28` / `AR29` / `AR30` / `AR30H` / `AR31` / `AR32`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
 
 ## 审查方法
@@ -41,6 +41,7 @@
 | 质量告警 × 消费方 | 引擎产出的 warnings 是否真有界面消费方、校验结果是否只取 errors、提示缺失是否等于「已完成」 | 第三十轮（AR30）发现缺陷 39：场景展开的 warnings 全链路无消费方，缺对话骨架/名场面/状态变化仍提示完成 |
 | 替换串安全 × 工具脚本 | 是否把人工输入/用户文本直接当 `String.replace` 的替换参数（`$&` / `$1` / `` $` `` 会被展开）、脚本产物本身是否有回归 | 第三十轮（AR30H）发现缺陷 40：`handoff.mjs` 的 `--delivered` 含 `$&` 时复制整块快照，把 HANDOFF 撑到 14 行并拦下 `check:automation` |
 | 实体改名 × 名称键真源 | 改名时是否按实体类型保留名称键（人物 `姓名` vs 势力/地点/物品 `名称`）、BOM 开头是否被当成无 frontmatter、替换串是否按字面写入、冲突时是否先写内容 | 第三十一轮（AR31）发现缺陷 41、42：实体管理改名把人物卡 `姓名` 写成 `名称`（人物变「未知角色」），BOM 文件写出第二段 frontmatter、`$&` 被展开；冲突时先改内容再跳过，内容与文件名不一致 |
+| 上下文注入 × 项目身份/数据源 | 项目根是否走项目真源（模式库嵌套目录）、伏笔是否读当前单文件表格、实体卡 frontmatter 是否容忍 CRLF/BOM | 第三十二轮（AR32）发现缺陷 43：嵌套项目只取路径首段当项目根，实体与伏笔全部检索落空；缺陷 44：伏笔仍按逐文件 frontmatter 读取且跳过伏笔库.md、人物卡 LF-only 正则 |
 
 ## 已确认并修复的缺陷
 
@@ -417,8 +418,27 @@
 - **修复**：把目标存在性检查移到 `vault.read` / `modify` 之前，冲突直接 `failed++ continue`（不写内容、不 rename）；rename 保持在内容写入之后。
 - **回归测试**：`tests/unit/ui/existing-entity-manager-rename.test.ts` 中的冲突用例（mock app 断言 `modify` 与 `renameFile` 均未被调用、failed=1、renamed=0）。
 
+### 43（P1）上下文注入器把项目根取成模式库名——嵌套项目的实体/伏笔全部检索不到，只写进一个空注入块
+
+- **位置**：`ui/context-injector-modal.ts#injectContext`（旧实现 :61-62）`const pathParts = filePath.split('/'); const projectRoot = pathParts[0];`；实体目录由 `shared/entity-reader.ts#entityDir` 按项目根推导，伏笔库旧实现 `:157` 用 `${projectRoot}/${SUBDIR_TIMELINE}`。
+- **复现**：在 `长篇小说/测试书` 项目的某章正文上执行「上下文注入」→ projectRoot 取成 `长篇小说` → `entityDir('长篇小说','characters')` = `长篇小说/01-世界架构/人物`（不存在）→ `findFile` 对每个涉及人物/地点/势力/物品返回 null；伏笔目录同样不存在。正文只写入空的 `<!-- nw:auto-context:start -->` 块，Notice 仍显示「已注入上下文（1 人物, …, 0 伏笔）」。
+- **完整使用路径**：`ui/command-registry.ts:140/586` 注册 `CONTEXT_INJECTOR`（仅长篇）→ `ui/command-ui-executor.ts:570-572` `new ContextInjectorModal(app, plugin).open()` → 弹窗用 `plugin.getActiveChapterTarget()` 取工作台选中章节/正文 → 按钮 `injectContext(target.bodyPath)`。模式库项目是本插件主流项目形态（`shared/project-catalog.ts#listProjectIds` 在 `长篇小说/短篇创作/剧本创作` 下枚举一层），嵌套项目是常规而非边界。
+- **影响**：用户点「注入上下文」得到提示「已注入（N 人物…）」，实际正文没有任何人物状态/地点/势力/物品/伏笔，AI 写下一段时失去这些上下文；用户既不会重试也没有失败提示，属静默空转。
+- **修复**：改用 `shared/paths.ts` 的 `projectIdFromPath`（真源 `shared/project-catalog.ts:103-111`，`长篇小说/书名` 与根级 `书名` 都返回正确项目 ID），保留 `|| pathParts[0]` 兜底；实体目录与 `pjForeshadowDB(projectRoot)` 随之正确。
+- **回归测试**：`tests/unit/ui/context-injector-foreshadow.test.ts` 全部以嵌套项目路径铺设，旧实现因 projectRoot=`长篇小说` 4 failed / 0 passed，修复后 4 passed。
+
+### 44（P2）待揭示伏笔按旧逐文件格式读取且跳过伏笔库.md、人物卡 frontmatter LF-only——表格数据与 CRLF/BOM 卡整段丢失
+
+- **位置**：`ui/context-injector-modal.ts#injectContext`（旧实现 :90-102 的 `getField` / `getFileFrontmatter`，:157-171 的伏笔目录扫描）。
+- **复现**：当前模板的伏笔数据是 `${project}/02-时间线与伏笔/伏笔库.md` 的 Markdown 表格（`shared/paths.ts:554 pjForeshadowDB`），且该文件被旧循环 `if (f.includes('模板') || f.includes('伏笔库')) continue;` 显式跳过——`unrevealed` 恒空；用记事本另存（CRLF）或带 BOM 的人物卡，`/^---\n([\s\S]*?)\n---/` 失配 → `fm=null` → 人物行整行被 `if (fm)` 跳过，人物表只剩表头。
+- **完整使用路径**：同缺陷 43 的「上下文注入」入口；注入块由后续正文生成/协同写作读取。
+- **影响**：注入块永远没有「待揭示伏笔」提示（伏笔回收节奏靠写手记忆）；外部编辑器保存过的人物卡不贡献任何当前状态/核心动机/金手指，用户看到「已注入 N 人物」但表格为空。与缺陷 29（轻结算正文 frontmatter）、缺陷 31（实体卡 body）同族：各自重写解析器而不走共享真源。
+- **修复**：伏笔改走 `shared/foreshadow-table.ts#parseForeshadowRows`（`state === 'unrevealed'`、最多 3 条，占位/已回收行由真源丢弃）；人物卡改走 `shared/frontmatter.ts#parseFrontmatter`（容忍 BOM/CRLF，`fieldValue(fm, '当前状态')` 按名称取值，空值回退 `-`）；读失败仍 catch 降级，不阻断注入。
+- **回归测试**：同文件 4 条覆盖（伏笔表格注入未揭示且不注入已回收、CRLF 人物卡取三字段、LF 卡回归、BOM+CRLF 伏笔库）；旧实现 4 failed / 0 passed，修复后 4 passed；关联 `data-consistency-r3b.test.ts` 锁内重读断言与 `entity-access-contract.test.ts` 共 14 条回归通过。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
+- **第三十二轮（AR32）复核**：`ui/context-injector-modal.ts` 的地点/势力/物品段仍用「正文首行含冒号」当描述（模板字段为 `描述`/`外貌` 等，属既有简化展示，本轮不改以控制 diff）；`readEntityFrontmatter` 在卡片读失败时仍返回 null 跳过该行（与旧行为一致）；命令 `CONTEXT_INJECTOR` 按 `LONG_ONLY` 注册，短篇/剧本项目不暴露该入口，故项目根问题在短篇/剧本上不可达；全仓其余项目根推导（`engine/chapter-utils.ts`、`ui/project-utils.ts` 等）已走 `projectIdFromPath` 真源，本轮只修这一处自写 `pathParts[0]`。
 - **第三十一轮（AR31）复核**：`shared/entity-models.ts` 的四种 `*ToFrontmatter` 中人物同时写 `name` 与 `姓名`、其余写 `名称`，故 `updateEntityNameField` 对人物双键一起更新；`ui/unified-entity-manager-modal.ts` 列表用 `file.basename` 展示、`ui/generate-character-modal.ts:544` 的姓名/名称双匹配与 `engine/cross-volume-integration.ts:244`、`engine/synopsis-service.ts:107` 都对改名容错，症状集中在仓储/上下文/协同写作/完整性审计；`_updateH1` 的 frontmatter 剥离在 BOM 下取不到 yamlPart 但 H1 替换仍作用于正文，未另立缺陷；`shared/entity-persistence.ts#normalizeEntityContent` 的 `content.trimStart().startsWith('---')` 不认 BOM，仅影响无 frontmatter 补写判断，记录待评估。
 - **第三十轮（AR30）复核**：`validateSceneExpansion` 的 `errors` 是结构性问题（无法解析出场景），继续按 critical 提示；`warnings` 是质量建议，因此只做非阻断提示，未并入 `validateSceneExpandWrapper` 的 `missing`/`level`（避免把旧格式场景判 partial 从而移动正文完成阈值）；`engine/step-specials.ts` 在 `scripts/audit-cjk.mjs` 中属 cross-layer 灰区，本轮用 `t()` + i18n 资源（与 `engine/step-runner.ts` 既有用法一致），未使用 `shared/ui-message.ts` 的 `uiMessage('code','中文兜底')` 形态（第二种实参会被记作 keyed，仍不满足 structured 分类的 literals>=5 且 keyed 占比>=0.5）；`engine/step-runner.ts#specialHost()` 逐项委托 callbacks，无 showWarning 缺口的旁路。
 - **第三十轮（AR30H）工具链复核**：`scripts/handoff.mjs` 内 `.replace(` 调用点在修复后只剩 1 处（快照块本身），且已改为函数式替换；`tests/unit/scripts/handoff.test.ts` 用真实子进程而不是 mock 文件系统，避免「替换逻辑正确但调用参数错」的纯函数盲区。
@@ -444,7 +464,7 @@
 ## 未完成 / 下一轮候选
 
 - `validateBodyGeneration` 的字数用 `pureText.length`（含标点与空白），与 UI/平台口径（`shared/word-count.ts`）不同——历史行为，改动会移动完成门禁阈值，需单独评估。
-- 第二十一轮（AR21）已完成结算失败语义审查（缺陷 26–28）；第二十二轮（AR22）已完成 frontmatter 边界/文本编码审查（缺陷 29、30）；第二十三轮（AR23）已完成实体卡 body/仓储写回审查（缺陷 31、32）；第二十四轮（AR24）已完成笔记级迁移失败语义审查（缺陷 33）；第二十五轮（AR25）已完成导出链与文面体检枚举口径审查（缺陷 34），导出引擎构建器（mimetype 顺序 / ZIP 偏移 / CRC / 元数据）本身复核无问题；第二十六轮（AR26）已完成台账/知识库迁移的 Agent 消费链失败语义审查（缺陷 35）。第二十七轮（AR27）已完成单元写作取消/异步续体生命周期审查（缺陷 36）：取消语义在引擎出口与控制器续体两处都失效，已收口。第二十八轮（AR28）已完成结算产物失败可见性审查（缺陷 37）：结算主数据成功但产物写入失败时步骤流/批量入口只写日志，已补用户可见警告并接入批量汇总。第二十九轮（AR29）已完成「按选中位置替换」审查（缺陷 38）：润色应用按首次出现替换且 `$&` 被展开，已改为按选区偏移替换并保留偏移失效兜底。剩余候选：其他「变量作为 String.replace 替换串」调用点（前端提示词/规则注入等）、旧数据迁移其它入口、UI 弹窗关闭竞态与 LF-only 解析残余。第三十轮（AR30）已完成「引擎质量告警 × 界面消费方」审查（缺陷 39）：场景展开的 warnings 全链路丢弃，已接入 i18n 非阻断提示；剩余候选：其它引擎产出但无消费方的 warnings/建议字段、LLM 输出校验告警（如改写建议/扩写）的丢弃点、LF-only 解析残余。第三十轮（AR30）同时修复工具链缺陷 40（`handoff.mjs` 替换串展开），交接脚本现已按字面写入字段值并补了子进程回归。第三十一轮（AR31）已完成实体管理改名链路审查（缺陷 41、42）：人物卡 `姓名` 被写成 `名称`、BOM 文件写出第二段 frontmatter、`$&` 被展开、改名冲突先写内容后跳过，已统一到 `shared/entity-persistence.ts` 的名称键真源（`entityNameKeyForDir` + `updateEntityNameField`）。
+- 第二十一轮（AR21）已完成结算失败语义审查（缺陷 26–28）；第二十二轮（AR22）已完成 frontmatter 边界/文本编码审查（缺陷 29、30）；第二十三轮（AR23）已完成实体卡 body/仓储写回审查（缺陷 31、32）；第二十四轮（AR24）已完成笔记级迁移失败语义审查（缺陷 33）；第二十五轮（AR25）已完成导出链与文面体检枚举口径审查（缺陷 34），导出引擎构建器（mimetype 顺序 / ZIP 偏移 / CRC / 元数据）本身复核无问题；第二十六轮（AR26）已完成台账/知识库迁移的 Agent 消费链失败语义审查（缺陷 35）。第二十七轮（AR27）已完成单元写作取消/异步续体生命周期审查（缺陷 36）：取消语义在引擎出口与控制器续体两处都失效，已收口。第二十八轮（AR28）已完成结算产物失败可见性审查（缺陷 37）：结算主数据成功但产物写入失败时步骤流/批量入口只写日志，已补用户可见警告并接入批量汇总。第二十九轮（AR29）已完成「按选中位置替换」审查（缺陷 38）：润色应用按首次出现替换且 `$&` 被展开，已改为按选区偏移替换并保留偏移失效兜底。剩余候选：其他「变量作为 String.replace 替换串」调用点（前端提示词/规则注入等）、旧数据迁移其它入口、UI 弹窗关闭竞态与 LF-only 解析残余。第三十轮（AR30）已完成「引擎质量告警 × 界面消费方」审查（缺陷 39）：场景展开的 warnings 全链路丢弃，已接入 i18n 非阻断提示；剩余候选：其它引擎产出但无消费方的 warnings/建议字段、LLM 输出校验告警（如改写建议/扩写）的丢弃点、LF-only 解析残余。第三十轮（AR30）同时修复工具链缺陷 40（`handoff.mjs` 替换串展开），交接脚本现已按字面写入字段值并补了子进程回归。第三十一轮（AR31）已完成实体管理改名链路审查（缺陷 41、42）：人物卡 `姓名` 被写成 `名称`、BOM 文件写出第二段 frontmatter、`$&` 被展开、改名冲突先写内容后跳过，已统一到 `shared/entity-persistence.ts` 的名称键真源（`entityNameKeyForDir` + `updateEntityNameField`）。第三十二轮（AR32）已完成上下文注入器审查（缺陷 43、44）：嵌套项目注入全部落空、待揭示伏笔与人物卡走过期数据源，已收口到项目身份/伏笔表格/frontmatter 三个共享真源。
 - 第二十二轮（AR22）遗留候选：`parseFmList` 对无引号 `[甲, 乙]` flow array 的 JSON 失败回退会保留方括号（插件自身写带引号 JSON，手工/迁移数据才会触发，需单独评估）。
 - 第二轮（AR2）已全仓扫描 `new RegExp(\`...${project}...\`)` 形态，除缺陷 4 的 4 处外未再发现把**项目路径**直接拼进正则的写路径；`engine/deconstructors/character-deconstructor.ts` 把角色名直接拼正则的 2 处已在第三轮（AR3）验证：名字来自 `extractNameCandidates`，只产纯 CJK 2-4 字，不含正则元字符，判定安全。
 - 大文件拆分按用户 m01650 决定**不做**（避免开发文档索引失效）。
@@ -463,6 +483,7 @@
 - 第三十轮（AR30）定向测试：`step-runner-specials.test.ts` +2 条通过（旧实现 1 failed / 10 passed），关联 i18n 目录 22 文件 152 条通过；`tsc --noEmit` EXIT 0；`check:cjk-keep` 灰区 34190 字持平、`check:i18n` 通过（zh/en 各 6845 条）。
 - 第三十轮（AR30H）定向测试：新增 `tests/unit/scripts/handoff.test.ts` 2 条通过（旧实现 1 failed / 1 passed，修复后 2 passed）；`node scripts/handoff.mjs --check` 与 `npm run check:automation` EXIT 0（HANDOFF 10 行），被撑坏的快照块已重写为 10 行。
 - 第三十一轮（AR31）定向测试：新增 `entity-name-field.test.ts` 9 条与 `existing-entity-manager-rename.test.ts` 6 条共 15 条通过（旧实现 14 failed / 1 passed，修复后 2 文件 15 passed，关联实体套件 7 文件 48 条回归通过）；`tsc --noEmit` EXIT 0；`check:view-tests` 基线已收紧、`check:i18n` 通过（zh/en 各 6845 条）、`check:cjk-keep` 灰区 34190 字持平。
+- 第三十二轮（AR32）定向测试：新增 `tests/unit/ui/context-injector-foreshadow.test.ts` 4 条通过（旧实现 4 failed / 0 passed，修复后 4 passed；关联 `data-consistency-r3b.test.ts` / `entity-access-contract.test.ts` 14 条回归通过）；`tsc --noEmit` EXIT 0；`check:view-tests` 基线已收紧；`check:feature-split` 四族 0 未走通道。
 - `node node_modules/typescript/bin/tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1175 个测试文件 / 11945 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，第十三轮 +1 文件 / +6 条，第十四轮 +1 文件 / +6 条，第十五轮 +1 文件 / +4 条，第十六轮 +1 文件 / +6 条，第十七轮 +1 文件 / +7 条，第十八轮 +1 文件 / +4 条，第十九轮 +1 文件 / +7 条，第二十轮 +1 文件 / +9 条，第二十一轮 +1 文件 / +11 条，第二十二轮 +1 文件 / +8 条，第二十三轮 +1 文件 / +5 条，第二十四轮 +1 文件 / +6 条，第二十五轮 +1 文件 / +7 条，第二十六轮 +4 条（未新增测试文件），第二十七轮 +2 文件 / +6 条，第二十八轮 +3 条（未新增测试文件），第二十九轮 +1 文件 / +14 条，第三十轮 +1 文件 / +4 条（AR30 场景展开告警 +2、AR30H 交接脚本 +1 文件 / +2），第三十一轮 +2 文件 / +15 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1176 个测试文件 / 11949 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，第十三轮 +1 文件 / +6 条，第十四轮 +1 文件 / +6 条，第十五轮 +1 文件 / +4 条，第十六轮 +1 文件 / +6 条，第十七轮 +1 文件 / +7 条，第十八轮 +1 文件 / +4 条，第十九轮 +1 文件 / +7 条，第二十轮 +1 文件 / +9 条，第二十一轮 +1 文件 / +11 条，第二十二轮 +1 文件 / +8 条，第二十三轮 +1 文件 / +5 条，第二十四轮 +1 文件 / +6 条，第二十五轮 +1 文件 / +7 条，第二十六轮 +4 条（未新增测试文件），第二十七轮 +2 文件 / +6 条，第二十八轮 +3 条（未新增测试文件），第二十九轮 +1 文件 / +14 条，第三十轮 +1 文件 / +4 条（AR30 场景展开告警 +2、AR30H 交接脚本 +1 文件 / +2），第三十一轮 +2 文件 / +15 条，第三十二轮 +1 文件 / +4 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
 

@@ -11,7 +11,7 @@
 | `shared/` | 306 | 62401 | 2625 | 1989 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120709 | 1235 | 975 | 79% |
+| `ui/` | 323 | 120710 | 1235 | 975 | 79% |
 
 ## 文件清单
 
@@ -877,7 +877,7 @@
 | `ui/components/smart-chart.ts` | 520 | 1 | 1 |
 | `ui/consistency-audit-format.ts` | 115 | 9 | 9 |
 | `ui/consistency-audit-modal.ts` | 278 | 2 | 1 |
-| `ui/context-injector-modal.ts` | 210 | 1 | 1 |
+| `ui/context-injector-modal.ts` | 211 | 1 | 1 |
 | `ui/context-metrics-modal.ts` | 132 | 1 | 1 |
 | `ui/continue-chapters-modal.ts` | 698 | 1 | 1 |
 | `ui/cowrite/body-save-controller.ts` | 395 | 6 | 3 |

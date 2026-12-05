@@ -1,7 +1,9 @@
 import { App, Modal, Notice, TFile } from 'obsidian';
 import NovelWriterPlugin from '@/main';
 import { getInvolvedEntities } from '@/engine/chapter-context-builder';
-import { SUBDIR_TIMELINE } from '@/shared/paths';
+import { pjForeshadowDB, projectIdFromPath } from '@/shared/paths';
+import { parseForeshadowRows } from '@/shared/foreshadow-table';
+import { parseFrontmatter } from '@/shared/frontmatter';
 import { entityDir } from '@/shared/entity-reader';
 import { upsertAutoContext } from '@/shared/auto-context-block';
 import { createLogger } from '@/shared/logger';
@@ -59,7 +61,9 @@ export class ContextInjectorModal extends Modal {
         }
 
         const pathParts = filePath.split('/');
-        const projectRoot = pathParts[0];
+        // 项目可能位于模式库下（长篇小说/书名、短篇创作/书名…）：只取首段会把实体目录和
+        // 伏笔库都解析到模式库根，检索全部落空。项目身份统一走共享真源。
+        const projectRoot = projectIdFromPath(filePath) || pathParts[0];
         const charDir = entityDir(projectRoot, 'characters');
         const locDir = entityDir(projectRoot, 'locations');
         const factionDir = entityDir(projectRoot, 'factions');
@@ -87,18 +91,19 @@ export class ContextInjectorModal extends Modal {
             };
         };
 
-        const getField = (text: string, field: string): string => {
-            const re = new RegExp(`${field}:\\s*["']?(.*?)["']?(\\n|$)`);
-            const m = text.match(re);
-            return m ? m[1].trim() : '-';
+        // 实体卡 frontmatter 统一走共享解析（容忍 BOM/CRLF），字段按名称精确取值；
+        // 旧实现用 LF-only 正则，外部编辑器保存的人物卡整行被跳过。
+        const readEntityFrontmatter = async (targetPath: string): Promise<Record<string, string> | null> => {
+            try {
+                const fm = parseFrontmatter(await adapter.read(targetPath));
+                return Object.keys(fm).length > 0 ? fm : null;
+            } catch { return null; }
         };
 
-        const getFileFrontmatter = async (filePath: string): Promise<string | null> => {
-            try {
-                const fc = await adapter.read(filePath);
-                const fm = fc.match(/^---\n([\s\S]*?)\n---/);
-                return fm ? fm[1] : null;
-            } catch { return null; }
+        const fieldValue = (fm: Record<string, string>, field: string): string => {
+            const value = fm[field];
+            const text = value === undefined ? '' : String(value).trim();
+            return text || '-';
         };
 
         let body = '';
@@ -108,9 +113,9 @@ export class ContextInjectorModal extends Modal {
             for (const name of charLinks) {
                 const targetPath = await findFile(charDir, name);
                 if (!targetPath) continue;
-                const fm = await getFileFrontmatter(targetPath);
+                const fm = await readEntityFrontmatter(targetPath);
                 if (fm) {
-                    body += `| [[${name}]] | ${getField(fm, '当前状态')} | ${getField(fm, '核心动机')} | ${getField(fm, '金手指/特殊能力')} |\n`;
+                    body += `| [[${name}]] | ${fieldValue(fm, '当前状态')} | ${fieldValue(fm, '核心动机')} | ${fieldValue(fm, '金手指/特殊能力')} |\n`;
                 }
             }
         }
@@ -154,19 +159,15 @@ export class ContextInjectorModal extends Modal {
             }
         }
 
-        const fbDir = `${projectRoot}/${SUBDIR_TIMELINE}`;
+        // 当前模板的伏笔数据是单文件「伏笔库.md」的 Markdown 表格（不再一伏笔一个文件），
+        // 旧实现按文件 frontmatter 解析并跳过该文件，导致「待揭示伏笔」恒为空。
         const unrevealed: string[] = [];
         try {
-            const fbList = await adapter.list(fbDir);
-            for (const f of fbList.files) {
-                if (f.includes('模板') || f.includes('伏笔库')) continue;
-                const fc = await adapter.read(f).catch(() => null);
-                if (!fc) continue;
-                const fm = fc.match(/^---\n([\s\S]*?)\n---/);
-                if (fm && /状态:\s*["']?未揭示/.test(fm[1])) {
-                    const m = fm[1].match(/内容:\s*["']?(.*?)["']?(\n|$)/);
-                    if (m) unrevealed.push(m[1].trim());
-                }
+            const fbContent = await adapter.read(pjForeshadowDB(projectRoot));
+            for (const row of parseForeshadowRows(fbContent)) {
+                if (row.state !== 'unrevealed') continue;
+                unrevealed.push(row.name);
+                if (unrevealed.length >= 3) break;
             }
         } catch (e) { log.warn('[小说工坊] 操作失败:', e); }
         if (unrevealed.length > 0) {

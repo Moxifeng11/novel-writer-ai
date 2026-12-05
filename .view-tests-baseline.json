@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-05T04:36:48.124Z",
+  "updatedAt": "2026-12-05T05:13:30.997Z",
   "threshold": 200,
-  "note": "AR31 实体改名链路已补现有实体管理测试",
+  "note": "AR32 上下文注入器补回归测试，收紧基线",
   "files": [
     "ui/add-fanfic-setting-modal.ts",
     "ui/agent-workbench-view.ts",
@@ -14,7 +14,6 @@
     "ui/character-recognition-modal.ts",
     "ui/components/analysis-report-panel.ts",
     "ui/components/character-review-panel.ts",
-    "ui/context-injector-modal.ts",
     "ui/create-project-modal.ts",
     "ui/expand-text-modal.ts",
     "ui/fanfic-review-modal.ts",
@@ -75,7 +74,6 @@
     "ui/character-recognition-modal.ts": 282,
     "ui/components/analysis-report-panel.ts": 266,
     "ui/components/character-review-panel.ts": 579,
-    "ui/context-injector-modal.ts": 210,
     "ui/create-project-modal.ts": 498,
     "ui/expand-text-modal.ts": 226,
     "ui/fanfic-review-modal.ts": 432,
