@@ -300,6 +300,13 @@
 - **frontmatter 边界收口到唯一真源**：`shared/frontmatter.ts` 新增 `extractFrontmatterBlock(content)`（兼容 BOM、CRLF、闭合行尾随空格，返回 `{ inner, body }`），`parseFrontmatter` 复用同一常量；`parseFrontmatterFromText` 与 `frontmatter-serializer.parse()` 改走它、YAML 行按 `\r?\n` 切分。顺带删除 `entity-factory.ts#projectFromMarkdown` 中结果被丢弃的 LF-only 替换死表达式（项目解析本就走 shared 真源）。
 - **回归测试**：新增 `tests/unit/engine/settlement-light-crlf-frontmatter.test.ts` 2 条（CRLF 正文四个列表仍解析、实体出场章与正文 settled 正常写入；BOM+CRLF 同样可解析），`report-parser.test.ts` +3（CRLF / BOM+CRLF / 闭合行尾随空格）、`frontmatter-serializer.test.ts` +2、`entity-factory.test.ts` +1；旧实现 7 failed / 41 passed；关联结算/仓储/frontmatter 套件 30 文件 353 条回归通过。
 
+### 第179轮：对抗性审查修复续（2026-12-05）
+
+- **CRLF/BOM 实体卡经仓储读入后 body 残留整段 frontmatter**：`shared/entity-models.ts#buildBaseEntity` 的 body 剥离用 LF-only 正则且不认 BOM，人物/势力/地点/物品卡被外部编辑器另存为 CRLF 或带 BOM 时，仓储读入的 `body` 保留 `---\r\n姓名: …\r\n---\r\n` 整段 YAML。四类卡走同一函数，`characterToMarkdown` 再拼 `frontmatter + body` 写盘后文件出现第二段 frontmatter，协同写作 A1 角色核心提取、一致性审计、上下文管理的提示词里出现重复 YAML。
+- **实体状态同步的仓储写回恒抛错被静默回退**：`engine/entity-state-manager.ts#updateCharacterWithStateChange` 用 `Character.toJSON()` 的结果重建角色，`toJSON()` 把 `frontmatter` 降级为普通对象、`entityStatus` 降级为字符串，`Character.from` 不还原值对象，`repo.save` 序列化时抛 `character.frontmatter.toObject is not a function`；`applySingleChange` catch 后走 fallback 直写文件，仓储缓存（L1/L2，TTL 5 分钟）不失效，`writeHits` 在抛错前已计数。即仓储写回每次同步都失败被掩盖，后续协同写作/一致性/上下文可能读到旧状态。两条必须同修：只修写回不修 body 会让 CRLF 卡的重复 frontmatter 立刻落盘。
+- **写回与 body 剥离一并修正**：`buildBaseEntity` 改用 `shared/frontmatter.ts#extractFrontmatterBlock(rawContent)?.body ?? rawContent`（兼容 BOM/CRLF/闭合行尾随空格）；`updateCharacterWithStateChange` 保留值对象重建——`frontmatter` 用不可变 `merge` 更新 `当前状态/entity_last_changed_*`、`entityStatus` 传原值对象，`currentStatus/lastChangedAt/lastChangedReason` 写进 charData。仓储写回真正生效并刷新缓存，实体状态同步不再刷 warning。
+- **回归测试**：新增 `tests/unit/engine/repository/entity-crlf-body.test.ts` 5 条（CRLF 人物卡、BOM+LF 人物卡、势力/地点/物品 CRLF 卡 body 不含 YAML；LF 人物卡 body 不变；状态同步后 `writeHits = 1 / writeMisses = 0`、文件仅一个 frontmatter 块、新状态/变更原因/自定义字段/正文全部保留）；旧实现 4 failed / 1 passed；关联仓储/实体状态/frontmatter 套件 16 文件 224 条回归通过。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

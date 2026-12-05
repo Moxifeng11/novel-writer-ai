@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154578 | 2035 | 1573 | 77% |
+| `engine/` | 379 | 154579 | 2035 | 1573 | 77% |
 | `services/` | 71 | 20709 | 305 | 210 | 69% |
-| `shared/` | 306 | 62286 | 2621 | 1985 | 76% |
+| `shared/` | 306 | 62288 | 2621 | 1985 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 323 | 120586 | 1234 | 974 | 79% |
@@ -199,7 +199,7 @@
 | `engine/entity-graph.ts` | 199 | 6 | 6 |
 | `engine/entity-link-migrator.ts` | 168 | 5 | 5 |
 | `engine/entity-scorer.ts` | 197 | 6 | 5 |
-| `engine/entity-state-manager.ts` | 515 | 4 | 3 |
+| `engine/entity-state-manager.ts` | 516 | 4 | 3 |
 | `engine/export/docx-builder.ts` | 232 | 1 | 1 |
 | `engine/export/epub-builder.ts` | 420 | 7 | 7 |
 | `engine/export/manuscript-compiler.ts` | 288 | 12 | 12 |
@@ -566,7 +566,7 @@
 | `shared/entity-index.ts` | 276 | 8 | 6 |
 | `shared/entity-integrity.ts` | 79 | 4 | 4 |
 | `shared/entity-links.ts` | 128 | 9 | 9 |
-| `shared/entity-models.ts` | 788 | 34 | 24 |
+| `shared/entity-models.ts` | 790 | 34 | 24 |
 | `shared/entity-persistence.ts` | 317 | 11 | 10 |
 | `shared/entity-placeholder.ts` | 30 | 1 | 1 |
 | `shared/entity-reader.ts` | 101 | 8 | 6 |

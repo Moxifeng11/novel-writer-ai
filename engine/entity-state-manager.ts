@@ -406,35 +406,36 @@ ${bodyContent.slice(0, 6000)}
         chapterNum: number,
         chapterName: string,
     ): Character {
-        // 由于 Character 是不可变对象，我们通过 toJSON 获取所有属性，更新后重新创建
+        // AR23：Character.toJSON() 会把 frontmatter / entityStatus 值对象降级成普通对象/字符串，
+        // 直接 from() 重建后 repo.save 序列化必抛「frontmatter.toObject is not a function」，
+        // 异常被 applySingleChange 吞掉后静默回退直写文件（仓储缓存不失效）。重建时保留值对象，
+        // frontmatter 用不可变 merge 生成新实例。
         const charData = char.toJSON();
-        
-        // 更新 frontmatter 中的字段
-        const fmPatch = charData.frontmatter as Record<string, unknown> | undefined;
-        if (fmPatch) {
-            fmPatch['当前状态'] = change.newStatus;
+        const now = new Date().toISOString();
+        const changedChapter = chapterName || `第${chapterNum}章`;
+        const frontmatter = char.frontmatter.merge({
+            '当前状态': change.newStatus,
             // item6-a：ISO 语义统一；章名入 entity_last_changed_chapter
-            fmPatch['entity_last_changed_at'] = new Date().toISOString();
-            fmPatch['entity_last_changed_chapter'] = chapterName || `第${chapterNum}章`;
-            fmPatch['entity_last_changed_reason'] = change.reason;
-            if (!fmPatch['entity_status']) {
-                fmPatch['entity_status'] = 'active';
-            }
-            if (!fmPatch['entity_created_at']) {
-                fmPatch['entity_created_at'] = new Date().toISOString();
-            }
-        }
+            entity_last_changed_at: now,
+            entity_last_changed_chapter: changedChapter,
+            entity_last_changed_reason: change.reason,
+            entity_status: char.frontmatter.get('entity_status') || 'active',
+            entity_created_at: char.frontmatter.get('entity_created_at') || now,
+        });
 
         // 更新属性
         charData.currentStatus = change.newStatus;
-        charData.lastChangedAt = new Date().toISOString();
+        charData.lastChangedAt = now;
         charData.lastChangedReason = change.reason;
 
         // 使用 from 方法重新创建（Character 提供静态 from）
         const CharacterClass = char.constructor as typeof Character;
         if (typeof CharacterClass.from === 'function') {
-            // toJSON 是聚合根自述快照（Record<string, any>），from 的入参是同一份 props
-            return CharacterClass.from(charData as unknown as CharacterProps);
+            return CharacterClass.from({
+                ...charData,
+                entityStatus: char.entityStatus,
+                frontmatter,
+            } as unknown as CharacterProps);
         }
         return char;
     }

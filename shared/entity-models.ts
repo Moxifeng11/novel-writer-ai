@@ -19,7 +19,7 @@ import type {
     EntityMeta,
     EntityStatus,
 } from './types';
-import { parseFrontmatter, parseMarkdownContent } from './frontmatter';
+import { extractFrontmatterBlock, parseFrontmatter, parseMarkdownContent } from './frontmatter';
 import type { MarkdownContent } from './frontmatter';
 
 // ============================================================
@@ -247,8 +247,10 @@ function buildBaseEntity(
 ): Omit<BaseEntity, 'category'> {
     const meta = extractEntityMeta(fm);
     const content = rawContent ? parseMarkdownContent(rawContent) : null;
+    // AR23：frontmatter 边界统一走 shared/frontmatter（兼容外部编辑器的 CRLF / BOM），
+    // 否则 CRLF 卡片的 body 会保留整段 YAML，经仓储写回后变成卡片里的第二段 frontmatter。
     const body = rawContent
-        ? rawContent.replace(/^---\n[\s\S]*?\n---\n?/, '').trim()
+        ? (extractFrontmatterBlock(rawContent)?.body ?? rawContent).trim()
         : '';
 
     return {
