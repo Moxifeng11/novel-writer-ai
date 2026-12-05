@@ -544,6 +544,12 @@ export interface GuideAgentPort {
         cancelled?: boolean;
         errors?: string[];
         writebackApplied?: boolean;
+        /** writeback 成功回写的章数 */
+        writebackAppliedCount?: number;
+        /** writeback 回写失败的章数（抛错或部分权威数据写入失败） */
+        writebackFailed?: number;
+        /** writeback 失败明细（章名 + 原因） */
+        writebackErrors?: string[];
         error?: string;
     }>;
     /**

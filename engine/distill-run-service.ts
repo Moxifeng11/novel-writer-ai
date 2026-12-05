@@ -19,7 +19,7 @@
  * 因此重复执行安全。
  */
 import type { App } from 'obsidian';
-import { ObsidianFileSystem, ObsidianFrontmatter } from '@/shared/file-system-port';
+import { ObsidianFileSystem, ObsidianFrontmatter, type FileSystemPort } from '@/shared/file-system-port';
 import { scanDistillCandidates, summarizeDistillCandidates, type DistillCandidate } from '@/shared/distill-status';
 import { parseDistillRecord } from '@/shared/distill-records';
 import { applyDistillBackflow } from '@/engine/distill-apply-service';
@@ -52,7 +52,23 @@ export interface DistillRunOutcome {
     errors: string[];
     /** 是否执行了 writeback 回写 */
     writebackApplied: boolean;
+    /** writeback 成功回写的章数（未开启 writeback 时缺省） */
+    writebackAppliedCount?: number;
+    /** writeback 回写失败的章数（抛错或部分权威数据写入失败） */
+    writebackFailed?: number;
+    /** writeback 失败明细（章名 + 原因），供 UI/Agent 提示 */
+    writebackErrors?: string[];
     error?: string;
+}
+
+/** writeback 回写汇总 */
+export interface DistillWritebackOutcome {
+    /** 成功回写的章数 */
+    applied: number;
+    /** 回写失败（抛错或部分权威数据写入失败）的章数 */
+    failed: number;
+    /** 失败明细（章名 + 原因），供 UI/Agent 提示 */
+    errors: string[];
 }
 
 /** 依赖 */
@@ -92,6 +108,57 @@ export async function scanDistill(deps: DistillRunDeps, project: string): Promis
         },
         pending,
     };
+}
+
+/**
+ * 逐章回写权威数据（writeback 模式）。
+ *
+ * 侧车缺失表示该章蒸馏本身失败（没有可回写内容），不计为回写失败；
+ * 回写抛错或返回 backflowErrors（部分权威数据写入失败）都必须计入失败明细，
+ * 否则调用方会把部分失败报成「已回写权威数据」（AR39）。
+ *
+ * @param params - 回写参数
+ * @returns 成功/失败章与失败明细
+ * @example
+ * const wb = await applyDistillWritebacks({ app, fs, project, pending });
+ * wb.failed // 0
+ */
+export async function applyDistillWritebacks(params: {
+    app: App;
+    fs: FileSystemPort;
+    project: string;
+    pending: readonly DistillCandidate[];
+    /** 测试注入点：默认 applyDistillBackflow */
+    applyBackflow?: typeof applyDistillBackflow;
+}): Promise<DistillWritebackOutcome> {
+    const { app, fs, project, pending } = params;
+    const applyBackflow = params.applyBackflow ?? applyDistillBackflow;
+    const outcome: DistillWritebackOutcome = { applied: 0, failed: 0, errors: [] };
+    for (const candidate of pending) {
+        const recordPath = distillRecordPathForBody(candidate.path);
+        try {
+            if (!(await fs.exists(recordPath))) continue;
+            const record = parseDistillRecord(await fs.read(recordPath));
+            if (!record) {
+                outcome.failed += 1;
+                outcome.errors.push(candidate.chapterName + ': 回流记录无法解析');
+                continue;
+            }
+            const result = await applyBackflow(app, fs, project, record);
+            const backflowErrors = result.backflowErrors ?? [];
+            if (backflowErrors.length > 0) {
+                outcome.failed += 1;
+                outcome.errors.push(candidate.chapterName + ': ' + backflowErrors.join('；'));
+            } else {
+                outcome.applied += 1;
+            }
+        } catch (error) {
+            outcome.failed += 1;
+            outcome.errors.push(candidate.chapterName + ': ' + (error instanceof Error ? error.message : String(error)));
+            log.warn('[DistillRunService] writeback failed for chapter:', candidate.chapterName, error);
+        }
+    }
+    return outcome;
 }
 
 /**
@@ -159,18 +226,13 @@ export async function runDistill(
     try {
         const result = await runDistillBatch(ports, [...pending]);
 
-        // writeback 模式：批量蒸馏完成后统一回写权威数据（失败按章跳过）
+        // writeback 模式：批量蒸馏完成后统一回写权威数据。
+        // 失败明细必须带回结果，否则 UI/Agent 会把「回写部分失败」报成已回写（AR39）。
         let writebackApplied = false;
+        let writeback: DistillWritebackOutcome | undefined;
         if (plugin.settings?.distillBackflowMode === 'writeback') {
             writebackApplied = true;
-            for (const candidate of pending) {
-                try {
-                    const recordPath = distillRecordPathForBody(candidate.path);
-                    if (!(await fs.exists(recordPath))) continue;
-                    const record = parseDistillRecord(await fs.read(recordPath));
-                    if (record) await applyDistillBackflow(app, fs, project, record);
-                } catch { /* silent-ok: 单章回写失败不影响其余章节 */ }
-            }
+            writeback = await applyDistillWritebacks({ app, fs, project, pending });
         }
 
         return {
@@ -181,6 +243,11 @@ export async function runDistill(
             cancelled: result.cancelled,
             errors: result.errors,
             writebackApplied,
+            ...(writeback ? {
+                writebackAppliedCount: writeback.applied,
+                writebackFailed: writeback.failed,
+                writebackErrors: writeback.errors,
+            } : {}),
         };
     } catch (error) {
         log.warn('[DistillRunService] batch failed:', error);

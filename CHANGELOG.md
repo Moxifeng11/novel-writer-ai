@@ -402,6 +402,12 @@
 - **质量注释识别收敛为单一真源**：新增 `shared/outline-annotations.ts` 导出 `OUTLINE_ISSUE_MARKERS` / `OutlineIssueKind` / `summarizeOutlineIssues`，生成端 5 个注释标题改引用同一组常量；弹窗改调 `summarizeOutlineIssues`，有任一问题时警告提示按类别清单列出（`planBook.planDoneWithIssues` + `planBook.outlineIssue.*` 六个中英双语键，6856 条/语言），只有全部无问题才提示成功；判定不阻断生成与落盘。
 - **回归测试**：新增 `tests/unit/shared/outline-annotations.test.ts` 10 条（5 类真实注释形态各自命中、组合顺序、干净大纲不误报、关键问题带后缀标题仍识别）与 `tests/unit/ui/plan-book-modal-outline-issues.test.ts` 3 条（弹窗改走共享识别且旧两类启发式已移除、生成端 5 类引用同一常量）；旧实现 2 个测试文件失败 / 3 条用例失败，修复后 2 文件 13 passed。`tsc --noEmit` EXIT 0，`check:i18n` 6856 条/语言，`check:cjk-keep` 灰区 244 文件 / 34226 字，`check:feature-split` 四族 0 未走通道。
 
+### 第195轮：对抗性审查修复续（2026-12-05）
+
+- **批量蒸馏 writeback 回写失败被吞，仍报「已按 writeback 模式回写权威数据」**：`engine/distill-run-service.ts#runDistill` 的 writeback 分支在循环前就把 `writebackApplied = true`，逐章 `try { … await applyDistillBackflow(…) } catch { /* silent-ok */ }` 丢弃返回值——单章回写抛错、回流记录解析失败、`applyDistillBackflow` 返回的 `backflowErrors`（协议回写失败）都不透传；消费方 `ui/command-ui-executor.ts` 批量入口按 `saved/failed` 报成功、`engine/agent/harness/host-tools.ts` 的 `run_distill_batch` 看到 `writebackApplied` 就追加「已按 writeback 模式回写权威数据」。用户开启 writeback 模式批量蒸馏后，权威摘要/人物卡/承诺账本/时间线有章节没写成功也显示完成。
+- **回写结果按章收集并透传**：新增 `applyDistillWritebacks()`（逐章区分成功/失败，侧车缺失不计失败；解析失败、回写抛错、`backflowErrors` 非空都进 `errors` 明细），`DistillRunOutcome` 增加 `writebackAppliedCount / writebackFailed / writebackErrors`，Agent 端口返回类型同步；`run_distill_batch` 有失败章时返回 `ok:false` 并列出前 10 条失败详情；批量入口改用警告 Notice（`distillBatch.writebackPartial`，中英双语，6857 条/语言）；`engine/step-runner.ts#applyWritebackFromSidecar` 在 `backflowErrors` 非空时提示「权威数据回写部分失败」而不是只报回写完成。
+- **回归测试**：新增 `tests/unit/engine/distill-run-writeback.test.ts` 5 条、`tests/unit/engine/step-runner-writeback.test.ts` 2 条、`tests/unit/ui/command-ui-executor-distill-writeback.test.ts` 2 条，`tests/unit/engine/quality-distill-agent.test.ts` +1 条；旧实现 5 failed / 1 failed+1 passed / 1 failed+11 passed / 1 failed+1 passed，修复后 4 文件 21 passed。`tsc --noEmit` EXIT 0，`check:i18n` 6857 条/语言，`check:cjk-keep` 灰区 245 文件 / 34234 字，`check:feature-split` 四族 0 未走通道。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

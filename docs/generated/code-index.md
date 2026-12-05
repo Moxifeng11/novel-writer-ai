@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154778 | 2036 | 1574 | 77% |
+| `engine/` | 379 | 154868 | 2038 | 1575 | 77% |
 | `services/` | 71 | 20716 | 305 | 210 | 69% |
 | `shared/` | 307 | 62463 | 2629 | 1990 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 324 | 120779 | 1236 | 976 | 79% |
+| `ui/` | 324 | 120789 | 1236 | 976 | 79% |
 
 ## 文件清单
 
@@ -39,7 +39,7 @@
 | `domains/script/tool-catalog.ts` | 47 | 1 | 0 |
 | `domains/short/harness-profile.ts` | 42 | 1 | 1 |
 | `domains/short/tool-catalog.ts` | 46 | 1 | 0 |
-| `engine/agent/agent-types.ts` | 931 | 28 | 22 |
+| `engine/agent/agent-types.ts` | 937 | 28 | 22 |
 | `engine/agent/conversation-engine.ts` | 1267 | 1 | 1 |
 | `engine/agent/harness/agent-adapter.ts` | 83 | 2 | 1 |
 | `engine/agent/harness/agent-loop.ts` | 648 | 6 | 6 |
@@ -51,7 +51,7 @@
 | `engine/agent/harness/goal-tools.ts` | 94 | 2 | 2 |
 | `engine/agent/harness/harness-engine.ts` | 691 | 7 | 4 |
 | `engine/agent/harness/harness-types.ts` | 249 | 17 | 14 |
-| `engine/agent/harness/host-tools.ts` | 2457 | 5 | 5 |
+| `engine/agent/harness/host-tools.ts` | 2467 | 5 | 5 |
 | `engine/agent/harness/mcp-client.ts` | 164 | 6 | 3 |
 | `engine/agent/harness/mcp-http-transport.ts` | 61 | 1 | 1 |
 | `engine/agent/harness/mcp-manager.ts` | 159 | 7 | 4 |
@@ -179,7 +179,7 @@
 | `engine/distill-backflow-plan.ts` | 238 | 8 | 1 |
 | `engine/distill-backflow-service.ts` | 413 | 3 | 1 |
 | `engine/distill-batch-service.ts` | 126 | 3 | 1 |
-| `engine/distill-run-service.ts` | 199 | 5 | 2 |
+| `engine/distill-run-service.ts` | 266 | 7 | 3 |
 | `engine/embedding/doubao-provider.ts` | 50 | 2 | 2 |
 | `engine/embedding/embedding-fingerprint.ts` | 129 | 7 | 7 |
 | `engine/embedding/embedding-provider.ts` | 13 | 1 | 1 |
@@ -375,7 +375,7 @@
 | `engine/step-result-saver.ts` | 1129 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
-| `engine/step-runner.ts` | 2820 | 2 | 1 |
+| `engine/step-runner.ts` | 2827 | 2 | 1 |
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 286 | 5 | 4 |
@@ -855,7 +855,7 @@
 | `ui/co-writing/text-diff.ts` | 135 | 5 | 2 |
 | `ui/co-writing/word-goal.ts` | 116 | 5 | 3 |
 | `ui/co-writing/writing-advice.ts` | 185 | 3 | 3 |
-| `ui/command-ui-executor.ts` | 1085 | 2 | 2 |
+| `ui/command-ui-executor.ts` | 1095 | 2 | 2 |
 | `ui/components/ai-detection-report.ts` | 110 | 2 | 1 |
 | `ui/components/analysis-report-panel.ts` | 266 | 1 | 1 |
 | `ui/components/button-compat.ts` | 38 | 1 | 1 |

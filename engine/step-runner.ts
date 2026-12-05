@@ -847,7 +847,14 @@ export class StepRunner {
             const record = parseDistillRecord(await fs.read(recordPath));
             if (!record) return;
             const result = await applyDistillBackflow(this.app, fs, ctx.project, record);
-            if ((result.characterApplied ?? 0) + (result.promiseApplied ?? 0) + (result.timelineApplied ?? 0)
+            // 部分权威数据写入失败时 backflowErrors 非空：必须先提示失败明细，
+            // 不能只报「回写完成」（AR39；与 command-ui-executor 单章应用同口径）。
+            const backflowErrors = result.backflowErrors ?? [];
+            if (backflowErrors.length > 0) {
+                this.callbacks.showNotice?.(t('distillApply.backflowPartial', {
+                    error: backflowErrors.join('；'),
+                }), 8000);
+            } else if ((result.characterApplied ?? 0) + (result.promiseApplied ?? 0) + (result.timelineApplied ?? 0)
                 + (result.sceneVisitsApplied ?? 0) + (result.relationshipApplied ?? 0) > 0) {
                 this.callbacks.showNotice?.(t('distillApply.backflowDone', {
                     character: String(result.characterApplied ?? 0),

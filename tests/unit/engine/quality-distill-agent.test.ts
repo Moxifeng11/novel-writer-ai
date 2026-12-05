@@ -178,4 +178,21 @@ describe('批量蒸馏', () => {
         const result = await find('run_distill_batch').execute({}, {} as never);
         expect(result.content).toContain('回写权威数据');
     });
+
+    it('writeback 回写失败时 ok=false 并列出失败章与原因（AR39）', async () => {
+        const { port } = makePort({
+            runDistillBatch: async () => ({
+                ok: true, pending: 3, saved: 3, failed: 0, errors: [],
+                writebackApplied: true, writebackAppliedCount: 1, writebackFailed: 2,
+                writebackErrors: ['第2章: 摘要写入失败', '第3章: 人物卡写入失败'],
+            }),
+        });
+        const { find } = makeTools(port);
+        const result = await find('run_distill_batch').execute({}, {} as never);
+        expect(result.ok).toBe(false);
+        expect(result.content).toContain('回写权威数据未全部成功');
+        expect(result.content).toContain('第2章: 摘要写入失败');
+        expect(result.content).toContain('人物卡写入失败');
+        expect(result.content).not.toContain('已按 writeback 模式回写权威数据。');
+    });
 });

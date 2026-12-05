@@ -936,11 +936,21 @@ export class CommandUiExecutor implements CommandUiPort {
                 showErrorNotice(result.error || 'distill batch failed');
                 return;
             }
+            const wbFailed = result.writebackFailed ?? 0;
             if (result.cancelled) {
                 showWarningNotice(t('distillBatch.cancelled', {
                     saved: String(result.saved),
                     failed: String(result.failed),
                 }));
+            } else if (wbFailed > 0) {
+                // writeback 回写部分失败：必须显式警告，不能报「批量蒸馏完成」（AR39）
+                const detail = (result.writebackErrors ?? []).slice(0, 3).join('；');
+                showWarningNotice(t('distillBatch.writebackPartial', {
+                    saved: String(result.saved),
+                    failed: String(result.failed),
+                    failedWriteback: String(wbFailed),
+                    detail,
+                }), { timeout: 12000 });
             } else {
                 showSuccessNotice(t('distillBatch.done', {
                     saved: String(result.saved),

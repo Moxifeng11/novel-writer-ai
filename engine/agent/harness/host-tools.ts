@@ -1614,9 +1614,19 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
             const errorText = (result.errors ?? []).length > 0
                 ? `\n失败详情：\n${result.errors!.slice(0, 10).map(item => `- ${item}`).join('\n')}`
                 : '';
-            const wb = result.writebackApplied ? '\n已按 writeback 模式回写权威数据。' : '';
+            const wbFailed = result.writebackFailed ?? 0;
+            const wbErrors = result.writebackErrors ?? [];
+            let wb = '';
+            if (result.writebackApplied) {
+                wb = wbFailed > 0
+                    ? `\n回写权威数据未全部成功：成功 ${result.writebackAppliedCount ?? 0} 章，失败 ${wbFailed} 章。`
+                    : `\n已按 writeback 模式回写权威数据（${result.writebackAppliedCount ?? 0} 章）。`;
+                if (wbErrors.length > 0) {
+                    wb += `\n回写失败详情：\n${wbErrors.slice(0, 10).map(item => `- ${item}`).join('\n')}`;
+                }
+            }
             return {
-                ok: (result.failed ?? 0) === 0 && !result.cancelled,
+                ok: (result.failed ?? 0) === 0 && !result.cancelled && wbFailed === 0,
                 content: `批量蒸馏完成：处理 ${result.pending} 章，成功 ${result.saved}，失败 ${result.failed}。`
                     + (result.cancelled ? '（已取消）' : '') + wb + errorText,
                 data: { ...result },

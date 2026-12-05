@@ -7908,6 +7908,7 @@ export const enUS: MessageTree = {
         cancel: "Cancel",
         cancelled: "Batch distillation cancelled: {saved} saved, {failed} failed.",
         done: "Batch distillation complete: {saved} saved, {failed} failed.",
+        writebackPartial: "Batch distillation complete ({saved} saved, {failed} failed), but authoritative write-back failed for {failedWriteback} chapter(s): {detail}. Check file permissions and retry, or run Apply distill backflow for those chapters.",
         noCandidates: "No missing/stale/failed chapters.",
     },
     projectHealth: {

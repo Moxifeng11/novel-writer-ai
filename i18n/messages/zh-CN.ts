@@ -7911,6 +7911,7 @@ export const zhCN: MessageTree = {
         cancel: '取消',
         cancelled: '已取消批量蒸馏：完成 {saved} 章，失败 {failed} 章。',
         done: '批量蒸馏完成：成功 {saved} 章，失败 {failed} 章。',
+        writebackPartial: '批量蒸馏完成（成功 {saved} 章，失败 {failed} 章），但回写权威数据有 {failedWriteback} 章失败：{detail}。请检查文件权限后重试，或对这些章单独执行「应用蒸馏回流」。',
         noCandidates: '没有缺失/过时/失败的章节。',
     },
     projectHealth: {
