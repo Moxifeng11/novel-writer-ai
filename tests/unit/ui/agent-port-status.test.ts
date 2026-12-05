@@ -349,3 +349,34 @@ describe('AgentPort.migrateLedgerAndKnowledge — 迁移失败明细透传（AR2
         expect(result.knowledgeCards).toBe(0);
     });
 });
+
+describe('AgentPort.rebuildUnitOutline — 失败明细透传（AR36）', () => {
+    const derived = {
+        dryRun: false,
+        units: 2,
+        scenes: 0,
+        derivedPath: '短篇小说/测试/短篇创作/04-设定与大纲/分节大纲.md',
+        backups: [],
+        summary: '单元 2 个',
+        failures: [{ path: '短篇小说/测试/短篇创作/03-正文/第02节.md', reason: 'EBUSY: locked' }],
+    };
+    it('服务 failures 原样透传，ok=false', async () => {
+        const port = makePort({
+            getActiveProject: () => '短篇小说/测试',
+            generateUnitDerivedViews: async () => derived,
+        });
+        const result = await port.rebuildUnitOutline!('', 'short', false);
+        expect(result.ok).toBe(false);
+        expect(result.failures).toEqual(derived.failures);
+        expect(result.summary).toContain('单元 2 个');
+    });
+    it('无失败时 ok=true 且 failures 为空数组', async () => {
+        const port = makePort({
+            getActiveProject: () => '短篇小说/测试',
+            generateUnitDerivedViews: async () => ({ ...derived, failures: [] }),
+        });
+        const result = await port.rebuildUnitOutline!('', 'short', false);
+        expect(result.ok).toBe(true);
+        expect(result.failures).toEqual([]);
+    });
+});

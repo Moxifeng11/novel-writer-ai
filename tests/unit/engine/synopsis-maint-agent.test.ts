@@ -145,6 +145,37 @@ describe('rebuild_unit_outline', () => {
         expect(result.content).toContain('重建完成');
     });
 
+    it('读取/写入失败时列出失败项，不报重建完成（AR36）', async () => {
+        const { port } = makePort({
+            rebuildUnitOutline: async () => ({
+                ok: false,
+                summary: '单元 2 个',
+                failures: [
+                    { path: '短篇小说/测试/短篇创作/03-正文/第02节.md', reason: 'EBUSY: locked' },
+                    { path: '短篇小说/测试/短篇创作/04-设定与大纲/分节大纲.md', reason: 'EACCES' },
+                ],
+            }),
+        });
+        const { find } = makeTools(port);
+        const result = await find('rebuild_unit_outline').execute({ mode: 'short' }, {} as never);
+        expect(result.ok).toBe(false);
+        expect(result.content).toContain('2 项失败');
+        expect(result.content).toContain('第02节.md');
+        expect(result.content).toContain('EBUSY');
+        expect(result.content).toContain('未完整生成');
+        expect(result.content).not.toContain('重建完成');
+    });
+
+    it('无失败时仍报重建完成并带摘要（AR36 回归）', async () => {
+        const { port } = makePort({
+            rebuildUnitOutline: async () => ({ ok: true, summary: '已重建 12 节', failures: [] }),
+        });
+        const { find } = makeTools(port);
+        const result = await find('rebuild_unit_outline').execute({ mode: 'script' }, {} as never);
+        expect(result.ok).toBe(true);
+        expect(result.content).toContain('重建完成');
+        expect(result.content).toContain('已重建 12 节');
+    });
     it('mode 非法拒绝', async () => {
         const { port } = makePort({ rebuildUnitOutline: async () => ({ ok: true }) });
         const { find } = makeTools(port);

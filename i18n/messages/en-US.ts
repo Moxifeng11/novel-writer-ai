@@ -1983,6 +1983,7 @@ export const enUS: MessageTree = {
         MigrateLedgerCards: "🧾 Migrate ledgers & settings (preview)",
         ContextMetrics: "📊 Context injection size check",
         RebuildUnitOutline: "🧾 Rebuild unit outlines (short story / screenplay)",
+        RebuildUnitOutlineIncomplete: "Rebuilding the unit outline had {count} failure(s): {detail}. Not everything was written; fix the cause and retry",
         CompleteProperties: "🧩 Complete note properties (preview)",
         WritingStats: "📊 Writing stats (day / week / month)",
         TogglePet: "🐾 Show / hide desktop pet",

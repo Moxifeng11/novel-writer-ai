@@ -715,11 +715,13 @@ export interface GuideAgentPort {
      * @param project - 项目路径
      * @param mode - short / script
      * @param dryRun - true=只预览不写
-     * @returns 摘要
+     * @returns 摘要与失败明细；failures 非空时不得当作重建完成
      */
     rebuildUnitOutline?(project: string, mode: 'short' | 'script', dryRun: boolean): Promise<{
         ok: boolean;
         summary?: string;
+        /** 读取单元或写入派生文件失败项；非空时界面/工具必须列出 */
+        failures?: Array<{ path: string; reason: string }>;
         error?: string;
     }>;
     /**

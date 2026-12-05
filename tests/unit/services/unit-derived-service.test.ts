@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { App, Vault } from 'obsidian';
+import { App, TFile, Vault } from 'obsidian';
 import { UnitDerivedService } from '@/services/unit-derived-service';
 
 const SHORT_UNIT = (n: number, goal: string): string => `---
@@ -102,5 +102,27 @@ describe('UnitDerivedService — 剧本', () => {
         const result = await service.generate('空项目', 'script', false);
         expect(result.units).toBe(0);
         expect(result.summary).toContain('没有可解析');
+    });
+});
+
+describe('UnitDerivedService — 失败可见性（AR36）', () => {
+    const base = '短篇小说/测试';
+    it('单元读取失败计入 failures，不再静默当空文件', async () => {
+        const { service, vault } = make({
+            [`${base}/短篇创作/03-正文/第01节.md`]: SHORT_UNIT(1, '开门'),
+            [`${base}/短篇创作/03-正文/第02节.md`]: SHORT_UNIT(2, '追击'),
+        });
+        const originalRead = vault.read.bind(vault);
+        vault.read = (async (file: TFile) => {
+            if (file.path.endsWith('第02节.md')) throw new Error('EBUSY: locked');
+            return originalRead(file);
+        }) as typeof vault.read;
+        const result = await service.generate(base, 'short', false);
+        expect(result.failures).toHaveLength(1);
+        expect(result.failures[0].path).toContain('第02节.md');
+        expect(result.failures[0].reason).toContain('EBUSY');
+        const derived = await originalRead(vault.getAbstractFileByPath(result.derivedPath) as TFile);
+        expect(derived).toContain('## 第1节');
+        expect(derived).not.toContain('## 第2节');
     });
 });

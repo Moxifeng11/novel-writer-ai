@@ -1986,6 +1986,7 @@ export const zhCN: MessageTree = {
         MigrateLedgerCards: '🧾 迁移台账与设定（预览）',
         ContextMetrics: '📊 上下文注入量体检',
         RebuildUnitOutline: '🧾 重建单元派生大纲（短篇/剧本）',
+        RebuildUnitOutlineIncomplete: '派生大纲重建有 {count} 项失败：{detail}。未全部写入，请修复后重试',
         CompleteProperties: '🧩 补齐笔记属性（先预览）',
         WritingStats: '📊 写作统计（日/周/月）',
         TogglePet: '🐾 显示/隐藏桌面宠物',

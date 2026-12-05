@@ -857,5 +857,14 @@ export async function runRebuildUnitOutlineCommand(deps: CommandRegistryDeps): P
     }
     const preview = await deps.plugin.generateUnitDerivedViews(project, mode, true);
     const result = await deps.plugin.generateUnitDerivedViews(project, mode, false);
+    if (result.failures.length > 0) {
+        const detail = result.failures.slice(0, 3).map(f => `${f.path}：${f.reason}`).join('；');
+        const more = result.failures.length > 3 ? `；…另有 ${result.failures.length - 3} 项` : '';
+        new Notice(t('commands.RebuildUnitOutlineIncomplete', {
+            count: result.failures.length,
+            detail: detail + more,
+        }), 12000);
+        return;
+    }
     new Notice('派生大纲已重建：' + result.summary + '（预览：' + preview.summary + '）');
 }

@@ -384,6 +384,12 @@
 - **按实际写入结果回报，不再拿检测数冒充结果**：`engine/entity-state-manager.ts` 新增导出 `EntityStateChangeOutcome { applied, unmatchedCharacters, unsupported }`，`applyStateChanges` 按 `entityType`（缺省 character）分支——非人物进 `unsupported` 并跳过，人物写入结果进 `applied`/`unmatchedCharacters`；`applySingleChange` 改为 `Promise<boolean>`（真正写入才 true）。新增 `ui/full-writer/entity-state-notice.ts#buildEntityStateNotice`，按实际写入数/跳过数组装提示（`fullwriter.entityState.*` 三个双语键，6849 条/语言），`main.ts` 日志改为「写入 X 项，跳过 Y 项」。
 - **回归测试**：新增 `tests/unit/engine/entity-state-manager-outcome.test.ts` 3 条（六类变化只写人物并回报 5 条跳过、同名地点类型不改人物卡、缺省 `entityType` 视为 character）与 `tests/unit/ui/entity-state-notice.test.ts` 2 条（有写入时报实际角色数+跳过数、零写入时警告不报「已自动更新」）；旧实现 2 个测试文件失败 / 3 条用例失败，修复后 2 文件 5 passed，关联 `entity-crlf-body.test.ts` / `co-writer-confirm-queue.test.ts` 10 条回归通过。`check:i18n` zh/en 各 6849 条、UI 中文棘轮 201 文件 / 4835 条（下降），`check:cjk-keep` 灰区 34190 字持平，`check:feature-split` 四族 0 未走通道。
 
+### 第192轮：对抗性审查修复续（2026-12-05）
+
+- **短篇/剧本派生大纲重建：单元读取失败被静默当空文件，失败明细被丢弃仍报「重建完成」**：`services/unit-derived-service.ts` 的单元循环走容错 `readText()`（`getAbstractFileByPath` 非 TFile 或 `vault.read` 抛错都返回空串，注释 `silent-ok`），读取失败的单元被当作空内容解析并渲染成空小节；`UnitDerivedResult.failures` 只在备份/派生文件写入失败时才有值，但消费方从不检查——UI 命令 `runRebuildUnitOutlineCommand` 固定提示「派生大纲已重建：…」，Agent 端口 `rebuildUnitOutline` 只透传 `summary`，工具 `rebuild_unit_outline` 报「重建完成」。卷/节读不出来或派生文件写失败时，用户与模型都以为重建成功。
+- **失败明细接入命令与 Agent 工具**：新增 `readUnitText()` 供单元读取（读取失败直接抛错并计入 `failures`；备份旧派生文件仍用容错 `readText`）；`ui/services/agent-port.ts` 返回 `ok: failures.length === 0` 并原样透传 `failures`，`engine/agent/agent-types.ts` 端口返回类型同步；`engine/agent/harness/host-tools.ts` 在 failures 非空时列出前 5 项并明确「未完整生成/未全部写入，请修复后重试」；`core/command-registry.ts` 改用警告 Notice（新增 `commands.RebuildUnitOutlineIncomplete` 双语键，6850 条/语言）列出失败项，不再报已重建；成功路径文案不变。
+- **回归测试**：`tests/unit/services/unit-derived-service.test.ts` +1（单元读取 EBUSY 计入 failures 且该节不渲染）、`tests/unit/ui/agent-port-status.test.ts` +2（failures 透传/ok 判定）、`tests/unit/engine/synopsis-maint-agent.test.ts` +2（工具失败明细与成功文案）、新增 `tests/unit/core/rebuild-unit-outline-command.test.ts` 3 条（命令行失败 Notice / 成功 Notice / 项目模式守卫）；旧实现 5 failed / 36 passed，修复后 4 文件 41 passed。`check:i18n` zh/en 各 6850 条、UI 中文棘轮 201 文件 / 4835 条（下降），`check:cjk-keep` 灰区 34190 字持平，`check:feature-split` 四族 0 未走通道。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

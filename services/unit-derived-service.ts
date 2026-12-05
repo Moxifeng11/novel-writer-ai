@@ -68,7 +68,7 @@ export class UnitDerivedService {
             const cards: ShortUnitCard[] = [];
             for (const file of files) {
                 try {
-                    const text = await this.readText(file.path);
+                    const text = await this.readUnitText(file.path);
                     cards.push(parseShortUnitBody(text, this.unitIndex(file.name)));
                 } catch (error) {
                     failures.push({ path: file.path, reason: String(error) });
@@ -81,7 +81,7 @@ export class UnitDerivedService {
             const sceneCards: ScriptSceneCard[] = [];
             for (const file of files) {
                 try {
-                    const text = await this.readText(file.path);
+                    const text = await this.readUnitText(file.path);
                     const parsed = parseScriptEpisodeBody(text, this.unitIndex(file.name));
                     episodes.push(parsed.episode);
                     sceneCards.push(...parsed.scenes);
@@ -145,6 +145,13 @@ export class UnitDerivedService {
         } catch { // silent-ok: 读失败按空处理
             return '';
         }
+    }
+
+    /** 读单元文本；读取失败抛出（由 generate 计入 failures，不再静默当空文件，AR36） */
+    private async readUnitText(path: string): Promise<string> {
+        const file = this.app.vault.getAbstractFileByPath(path);
+        if (!(file instanceof TFile)) throw new Error('file-not-found');
+        return await this.app.vault.read(file);
     }
 
     /** 写文件（自动建目录） */

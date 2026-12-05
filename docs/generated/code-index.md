@@ -6,18 +6,18 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154761 | 2036 | 1574 | 77% |
-| `services/` | 71 | 20709 | 305 | 210 | 69% |
+| `engine/` | 379 | 154777 | 2036 | 1574 | 77% |
+| `services/` | 71 | 20716 | 305 | 210 | 69% |
 | `shared/` | 306 | 62401 | 2625 | 1989 | 76% |
-| `core/` | 7 | 3551 | 35 | 20 | 57% |
+| `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 324 | 120757 | 1236 | 976 | 79% |
+| `ui/` | 324 | 120758 | 1236 | 976 | 79% |
 
 ## 文件清单
 
 | 文件 | 行数 | 导出 | 有 JSDoc |
 |---|---:|---:|---:|
-| `core/command-registry.ts` | 862 | 9 | 5 |
+| `core/command-registry.ts` | 871 | 9 | 5 |
 | `core/crypto-service.ts` | 447 | 5 | 3 |
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
@@ -39,7 +39,7 @@
 | `domains/script/tool-catalog.ts` | 47 | 1 | 0 |
 | `domains/short/harness-profile.ts` | 42 | 1 | 1 |
 | `domains/short/tool-catalog.ts` | 46 | 1 | 0 |
-| `engine/agent/agent-types.ts` | 929 | 28 | 22 |
+| `engine/agent/agent-types.ts` | 931 | 28 | 22 |
 | `engine/agent/conversation-engine.ts` | 1267 | 1 | 1 |
 | `engine/agent/harness/agent-adapter.ts` | 83 | 2 | 1 |
 | `engine/agent/harness/agent-loop.ts` | 648 | 6 | 6 |
@@ -51,7 +51,7 @@
 | `engine/agent/harness/goal-tools.ts` | 94 | 2 | 2 |
 | `engine/agent/harness/harness-engine.ts` | 691 | 7 | 4 |
 | `engine/agent/harness/harness-types.ts` | 249 | 17 | 14 |
-| `engine/agent/harness/host-tools.ts` | 2443 | 5 | 5 |
+| `engine/agent/harness/host-tools.ts` | 2457 | 5 | 5 |
 | `engine/agent/harness/mcp-client.ts` | 164 | 6 | 3 |
 | `engine/agent/harness/mcp-http-transport.ts` | 61 | 1 | 1 |
 | `engine/agent/harness/mcp-manager.ts` | 159 | 7 | 4 |
@@ -478,7 +478,7 @@
 | `services/synopsis-store.ts` | 371 | 5 | 5 |
 | `services/targeted-revision-service.ts` | 189 | 3 | 1 |
 | `services/timeline-chain-service.ts` | 54 | 2 | 1 |
-| `services/unit-derived-service.ts` | 159 | 2 | 1 |
+| `services/unit-derived-service.ts` | 166 | 2 | 1 |
 | `services/update-checker.ts` | 610 | 9 | 2 |
 | `services/usage-ledger.ts` | 494 | 16 | 7 |
 | `services/vector-rebuild-service.ts` | 141 | 8 | 8 |
@@ -1023,7 +1023,7 @@
 | `ui/rewrite-suggestion-modal.ts` | 230 | 1 | 1 |
 | `ui/scene-confirm-modal.ts` | 565 | 6 | 3 |
 | `ui/services/agent-attachment-store.ts` | 173 | 10 | 6 |
-| `ui/services/agent-port.ts` | 1522 | 3 | 3 |
+| `ui/services/agent-port.ts` | 1523 | 3 | 3 |
 | `ui/services/agent-session-store.ts` | 248 | 5 | 5 |
 | `ui/services/agent-spill-store.ts` | 125 | 4 | 3 |
 | `ui/services/co-write-facade.ts` | 907 | 2 | 2 |

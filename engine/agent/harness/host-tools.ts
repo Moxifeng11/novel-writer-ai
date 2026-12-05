@@ -2186,6 +2186,20 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
             if (mode !== 'short' && mode !== 'script') return { ok: false, content: 'mode 只能是 short / script' };
             const dryRun = args.dryRun === true;
             const result = await port.rebuildUnitOutline(String(args.project || '').trim(), mode, dryRun);
+            // 读取单元或写派生文件失败时 ok=false 且 failures 非空：先报失败明细，不能落到「重建失败：未知原因」（AR36）。
+            const failures = result.failures ?? [];
+            if (failures.length > 0) {
+                const shown = failures.slice(0, 5)
+                    .map(f => `- ${f.path}：${f.reason}`)
+                    .join('\n');
+                const more = failures.length > 5 ? `\n…另有 ${failures.length - 5} 项未列出` : '';
+                return {
+                    ok: false,
+                    content: `${dryRun ? '预览' : '重建'}有 ${failures.length} 项失败：\n${shown}${more}\n\n`
+                        + '派生大纲未完整生成/未全部写入；请修复后重试（失败项不会自动重试）。',
+                    data: { ...result },
+                };
+            }
             if (!result.ok) {
                 if (result.error === 'project-not-found') return { ok: false, content: '未找到项目；请用 list_projects 确认完整路径' };
                 return { ok: false, content: `重建失败：${result.error || '未知原因'}` };

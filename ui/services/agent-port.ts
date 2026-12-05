@@ -909,7 +909,8 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             if (!target) return { ok: false, error: 'project-not-found' };
             try {
                 const result = await plugin.generateUnitDerivedViews(target, mode, dryRun);
-                return { ok: true, summary: result.summary };
+                // 单元读取/派生文件写入失败都在 failures 里：端口必须透传，否则上层只能看到 summary（AR36）。
+                return { ok: result.failures.length === 0, summary: result.summary, failures: result.failures };
             } catch (error) {
                 return { ok: false, error: error instanceof Error ? error.message : String(error) };
             }
