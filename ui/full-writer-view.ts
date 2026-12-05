@@ -423,6 +423,17 @@ export class FullWriterView extends ItemView {
                     });
                 }
             },
+            // 运行结束（成功/失败/取消）后刷新状态栏与步骤区：旧实现只在进度回调里更新，
+            // 超时中止后底部仍显示「进度 5/8 | 当前步骤：正文生成」（缺陷 92）。
+            onRunFinished: () => {
+                this.hideChapterRunStrip();
+                // 超时/取消后底部状态栏不能停在「正在跑」的步骤上：按「首个未完成步骤」重算索引
+                // 再重绘（缺陷 92）。calcResumeStepIndex 跳过 index 0 与 auto 步骤。
+                const state = this.chapterStateManager;
+                if (state) state.currentStepIndex = calcResumeIdx(state.stepCompleted);
+                void this.refreshProductionStage();
+                void this.renderTabContent();
+            },
         });
         return this.chapterOrchestrator;
     }

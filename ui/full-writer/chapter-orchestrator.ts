@@ -91,6 +91,13 @@ export interface ChapterOrchestratorDeps {
     retryDelayMs?: number;
     /** 单步硬超时（毫秒）；缺省 8 分钟。超时会中止请求并给出可重试错误，避免流程无限滞留。 */
     stepTimeoutMs?: number;
+    /**
+     * 一次运行结束（成功/失败/取消）后回调。
+     *
+     * 缺陷 92：旧实现 finish() 只重置编排器内部状态，宿主的状态栏仍显示
+     * 「进度 5/8 | 当前步骤：正文生成」，用户误以为还在跑。宿主在这里刷新 UI。
+     */
+    onRunFinished?: (result: { status: string; failedStep?: string }) => void;
 }
 
 /**
@@ -565,6 +572,12 @@ export class ChapterOrchestrator {
         this.running = false;
         this.abortController = null;
         this._retriedThisRun = false;
+        // 运行结束必须让宿主刷新状态栏/步骤区：否则取消或超时后界面仍停在旧进度（缺陷 92）。
+        try {
+            this.deps.onRunFinished?.({ status, failedStep });
+        } catch {
+            // silent-ok: 刷新回调失败不应影响运行结果返回
+        }
         return { status, aiCalls, failedStep, message };
     }
 }
