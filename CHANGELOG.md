@@ -465,6 +465,14 @@
 - **回归测试**：新增 `tests/unit/engine/writing-profile-crlf-bom.test.ts` 6 条（LF 基准、CRLF、BOM、BOM+CRLF 四种编码均解析出用户画像；CRLF 解析成功不得标记 `loadFailed` 以免保存时多写 `.bak`；`updateField` 局部更新不丢其余配置）与 `tests/unit/engine/step-result-saver-entity-names.test.ts` 12 条（LF/CRLF/BOM/BOM+CRLF 卡取名、带引号姓名去引号、LF+CRLF+BOM 混排不丢卡、引号内 `#` 不当注释、未加引号剥行尾注释、「」包裹去外层括号、单引号 `''` 反转义、键名前缀不误匹配（`姓名备注:`）、键名后带空格可识别）；`tests/unit/ui/existing-entity-manager-rename.test.ts` 追加 4 条（CRLF/BOM 取名、去引号、猜名不回退文件名）。旧实现：写作配置 5 failed / 1 passed、实体名提取 5 failed / 1 passed、实体管理 1 failed / 9 passed；修复后 4 文件 28 passed。
 - **验证**：`tsc --noEmit` EXIT 0；`check:feature-split` 四族 0 未走通道；`check:engines` 未超基线；`check:cjk-keep` 灰区 245 文件 / 34445 字（新增注释与日志走既有中英文口径，未新增未声明中文）；`check:i18n` 通过（UI 中文棘轮 201 文件 / 4833 条，未新增界面文案）。
 
+### 第204轮：对抗性审查修复续（2026-12-05）
+
+- **规划画布读坏/读失败被当空画布，拖一次节点或记一次事件就静默覆盖整张画布**：`services/planning-store.ts#load` 把「读不出 / JSON 解析失败 / version 不符 / nodes 非数组」一律返回 `emptyCanvas()`，而两个写入口都是「load → 改 → 整份覆盖写」——协同写作「记为事件」（`ui/planning/canvas-link.ts#addChapterEventNode`）与规划画布视图的 `persist()`（拖动、改状态、连线、自动布局、撤销/重做）。同步冲突或写入中断导致 `04-项目总控/规划/画布.json` 损坏后，用户任何一次画布操作都会把整张画布（全部节点、连线、备注）覆盖成「空画布 + 本次改动」，目录里没有任何留档，界面照常提示成功。
+- **规划画布读写语义分离**：新增 `CanvasReadResult` 与私有 `readCanvas()` 区分「不存在 / 读失败 / 解析失败或结构非法 / 正常」；新增 `ensureWritable()` 写前守卫与 `archiveCorruptCanvas()`。`load()` 保持降级为空画布并 warn（画布视图要能空态打开）；`save()` 先走守卫——解析失败/结构非法时先把原文留档为 `画布.json.corrupt-<时间戳>.json` 再重建，文件存在但读不出或留档失败时抛错中止写入、原文件保持不动（视图 persist 已有 try/catch，会提示「规划画布保存失败，请重试」）。
+- **设定实体图同形态缺陷**：`services/memory-graph-service.ts#readGraph` 同样把损坏/version 不符/edges 非数组当空图，而 `save()`/`appendEdge()` 直接整份覆盖 `04-项目总控/设定图/关系.json`。更隐蔽的是 `save()` 会先把「当前图」写入历史快照，但当前图本身就是从损坏文件降级出来的空图——历史快照只留下 0 条边，看似有备份实则救不回原数据。同一范式修复：新增 `GraphReadResult` / `readGraphFile()` / `ensureWritable()` / `archiveCorruptGraph()`，守卫放在写历史快照**之前**，解析失败先留档原文再重建，读不出或留档失败抛错中止。
+- **回归测试**：新增 `tests/unit/services/planning-store-corrupt.test.ts` 7 条（正常基准、截断 JSON 留档重建、version 不符留档、nodes 非数组留档、读不出中止且原文不变、留档失败中止、视图 persist 同口径）与 `tests/unit/services/memory-graph-corrupt.test.ts` 7 条（正常基准、截断 JSON 留档、edges 非数组留档、version 不符留档、读不出中止、留档失败中止、appendEdge 同口径）；旧实现 13 failed / 1 passed，修复后两文件 14 passed。
+- **验证**：`tsc --noEmit` EXIT 0；`check:feature-split` 四族 0 未走通道；`check:cjk-keep` 灰区 245 文件 / 34433 字（services 层新增文案按规矩改用英文，未新增未声明中文）；`check:i18n` 通过（未新增界面文案）；全量 preflight EXIT 0：1200 测试文件 / 12090 通过 + 3 跳过。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

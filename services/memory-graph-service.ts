@@ -67,8 +67,19 @@ export function cardTypeOf(entry: ProjectIndexEntry): MemoryEntityType | null {
     return KIND_TO_TYPE[entry.kind] ?? null;
 }
 
+/** Graph read result: missing / read-failed / invalid / ok */
+type GraphReadResult =
+    | { kind: 'missing' }
+    | { kind: 'read-failed'; reason: string }
+    | { kind: 'invalid'; raw: string; reason: string }
+    | { kind: 'ok'; graph: MemoryGraph };
+
 /**
  * 设定实体图服务。
+ *
+ * Read/write semantics (AR48): `load()` is the display path and degrades to an empty graph
+ * with a warning; `save()` / `appendEdge()` validate strictly first — corrupt raw text is
+ * archived before rebuilding, and unreadable/archive-failure aborts the write.
  */
 export class MemoryGraphService {
     private readonly app: App;
@@ -110,6 +121,9 @@ export class MemoryGraphService {
      * @returns 保存后的图
      */
     async save(project: string, graph: MemoryGraph, reason = '保存设定图'): Promise<MemoryGraph> {
+        // Pre-write guard: never snapshot the degraded empty graph into history and overwrite.
+        // Corrupt raw text is archived first; unreadable/archive-failure aborts (AR48 #65).
+        await this.ensureWritable(project);
         const next: MemoryGraph = { ...graph, version: MEMORY_GRAPH_VERSION, updatedAt: Date.now() };
         // 先留历史快照（当前磁盘上的旧状态），再写新状态
         const current = await this.readGraph(project);
@@ -219,22 +233,91 @@ export class MemoryGraphService {
         return this.save(project, { ...graph, edges: [...graph.edges, edge] });
     }
 
-    /** 读取已落盘的设定图；缺失或损坏返回空图 */
+    /** Read the persisted graph; missing/corrupt degrades to an empty graph (display path) */
     private async readGraph(project: string): Promise<MemoryGraph> {
+        const result = await this.readGraphFile(project);
+        if (result.kind === 'ok') return result.graph;
+        if (result.kind === 'read-failed' || result.kind === 'invalid') {
+            log.warn('Setting graph unreadable/corrupt; treating as empty:', result.reason);
+        }
+        return emptyGraph();
+    }
+
+    /**
+     * Pre-write guard: archive the raw text before rebuilding; abort when unreadable.
+     *
+     * @param project - project path
+     * @returns nothing; throws when the file must not be overwritten
+     */
+    private async ensureWritable(project: string): Promise<void> {
+        const result = await this.readGraphFile(project);
+        if (result.kind === 'missing' || result.kind === 'ok') return;
+        if (result.kind === 'read-failed') {
+            throw new Error(`[MemoryGraph] Setting graph read failed; write aborted to protect the original file: ${result.reason}`);
+        }
+        const archived = await this.archiveCorruptGraph(project, result.raw);
+        if (!archived) {
+            throw new Error('[MemoryGraph] Setting graph is corrupt and archiving failed; write aborted to protect the original file');
+        }
+        log.warn('Setting graph corrupt (raw text archived); rebuilding as empty:', result.reason);
+    }
+
+    /**
+     * Read and validate the graph file (missing / read-failed / invalid / ok).
+     *
+     * @param project - project path
+     * @returns read result; corrupt results carry the raw text for archiving
+     */
+    private async readGraphFile(project: string): Promise<GraphReadResult> {
         const file = this.app.vault.getAbstractFileByPath(pjMemoryGraphFile(project));
-        if (!(file instanceof TFile)) return emptyGraph();
+        if (!(file instanceof TFile)) return { kind: 'missing' };
+        let rawText: string;
         try {
-            const parsed = JSON.parse(await this.app.vault.read(file)) as Partial<MemoryGraph>;
-            if (parsed?.version !== MEMORY_GRAPH_VERSION || !Array.isArray(parsed.edges)) return emptyGraph();
-            return {
-                version: MEMORY_GRAPH_VERSION,
-                updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
-                edges: parsed.edges,
-            };
+            rawText = await this.app.vault.read(file);
         } catch (error) {
-            // silent-ok: 关系文件损坏等价于「还没有关系」，重建即可，不阻断写作
-            log.warn('设定图解析失败，按空图处理:', error);
-            return emptyGraph();
+            return { kind: 'read-failed', reason: error instanceof Error ? error.message : String(error) };
+        }
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(rawText);
+        } catch (error) {
+            return {
+                kind: 'invalid',
+                raw: rawText,
+                reason: `JSON parse failed: ${error instanceof Error ? error.message : String(error)}`,
+            };
+        }
+        const graph = parsed as Partial<MemoryGraph> | null;
+        if (!graph || typeof graph !== 'object' || graph.version !== MEMORY_GRAPH_VERSION || !Array.isArray(graph.edges)) {
+            return { kind: 'invalid', raw: rawText, reason: 'invalid structure: version mismatch or edges is not an array' };
+        }
+        return {
+            kind: 'ok',
+            graph: {
+                version: MEMORY_GRAPH_VERSION,
+                updatedAt: typeof graph.updatedAt === 'number' ? graph.updatedAt : Date.now(),
+                edges: graph.edges,
+            },
+        };
+    }
+
+    /**
+     * Archive the corrupt graph raw text as a sibling `.corrupt-<ts>.json`.
+     *
+     * @param project - project path
+     * @param raw - corrupt raw text
+     * @returns whether archiving succeeded; false means the caller must not overwrite
+     */
+    private async archiveCorruptGraph(project: string, raw: string): Promise<boolean> {
+        const path = pjMemoryGraphFile(project);
+        const backup = `${path}.corrupt-${Date.now()}.json`;
+        try {
+            // write-entry-allow: corrupt-graph archive; JSON under project control dir, not Markdown
+            await this.app.vault.adapter.write(backup, raw);
+            return true;
+        } catch (error) {
+            log.error('Setting graph archive failed; rebuild aborted to protect the original file:', error);
+            return false;
         }
     }
 

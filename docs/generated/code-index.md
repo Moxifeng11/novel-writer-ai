@@ -7,7 +7,7 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 379 | 154875 | 2038 | 1575 | 77% |
-| `services/` | 71 | 21240 | 305 | 210 | 69% |
+| `services/` | 71 | 21413 | 305 | 210 | 69% |
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
@@ -448,11 +448,11 @@
 | `services/ledger-migration-service.ts` | 328 | 4 | 1 |
 | `services/local-model-probe.ts` | 186 | 6 | 5 |
 | `services/manuscript-precheck-service.ts` | 58 | 2 | 1 |
-| `services/memory-graph-service.ts` | 260 | 2 | 2 |
+| `services/memory-graph-service.ts` | 343 | 2 | 2 |
 | `services/model-discovery.ts` | 442 | 5 | 5 |
 | `services/performance-monitor.ts` | 846 | 9 | 9 |
 | `services/plan-spec-service.ts` | 147 | 3 | 2 |
-| `services/planning-store.ts` | 76 | 1 | 1 |
+| `services/planning-store.ts` | 166 | 1 | 1 |
 | `services/post-generation-check-service.ts` | 231 | 2 | 2 |
 | `services/project-health-service.ts` | 221 | 5 | 2 |
 | `services/project-index-service.ts` | 246 | 1 | 1 |
