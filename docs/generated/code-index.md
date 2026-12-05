@@ -11,7 +11,7 @@
 | `shared/` | 307 | 62463 | 2629 | 1990 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 324 | 120789 | 1236 | 976 | 79% |
+| `ui/` | 324 | 120885 | 1239 | 979 | 79% |
 
 ## 文件清单
 
@@ -1000,8 +1000,8 @@
 | `ui/planning/canvas-link.ts` | 108 | 3 | 2 |
 | `ui/planning/canvas-tools.ts` | 139 | 10 | 6 |
 | `ui/planning/outline-bridge.ts` | 128 | 5 | 3 |
-| `ui/plot-canvas-modal.ts` | 365 | 2 | 2 |
-| `ui/plot-canvas-parser.ts` | 93 | 4 | 2 |
+| `ui/plot-canvas-modal.ts` | 353 | 2 | 2 |
+| `ui/plot-canvas-parser.ts` | 201 | 7 | 5 |
 | `ui/polish-editor.ts` | 1066 | 5 | 5 |
 | `ui/pre-research-modal.ts` | 738 | 2 | 2 |
 | `ui/project-health-modal.ts` | 313 | 1 | 1 |

@@ -19,7 +19,7 @@ import { pjVolumeOutlineDir, pjStepDir } from '@/shared/paths';
 import { createLogger } from '@/shared/logger';
 import { writeVaultText } from '@/shared/file-system-port';
 import { moveArrayItem, moveArrayItemToInsert } from '@/shared/array-move';
-import { parseVolumeOutline, type VolumeNode } from './plot-canvas-parser';
+import { parseVolumeOutline, rebuildSourceLines, type VolumeNode } from './plot-canvas-parser';
 
 const log = createLogger('PlotCanvasModal');
 
@@ -319,33 +319,21 @@ export class PlotCanvasModal extends Modal {
                 }
             }
 
-            const editsBySource = new Map<number, { lineIdx: number; newLine: string }[]>();
-            let totalEdits = 0;
-
-            for (const vol of this.volumes) {
-                for (const chap of vol.chapters) {
-                    const src = this.sources[chap.sourceIdx];
-                    if (!src || chap.rowLine < 0) continue;
-                    const oldLine = src.lines[chap.rowLine];
-                    const newLine = oldLine.replace(/^\|\s*\d+\s*\|.+\|$/, `| ${chap.chapNum} | ${chap.conflict} |`);
-                    if (newLine !== oldLine) {
-                        if (!editsBySource.has(chap.sourceIdx)) editsBySource.set(chap.sourceIdx, []);
-                        editsBySource.get(chap.sourceIdx)!.push({ lineIdx: chap.rowLine, newLine });
-                        totalEdits++;
-                    }
-                }
-            }
-
-            for (const [srcIdx, edits] of editsBySource) {
-                for (const edit of edits) {
-                    this.sources[srcIdx].lines[edit.lineIdx] = edit.newLine;
-                }
+            // 按卷重建各自文件的章节表格：跨卷拖拽时章节行会真正移动到目标卷文件（AR40）
+            let totalChapters = 0;
+            for (let i = 0; i < this.sources.length; i++) {
+                const sourceVolumes = this.volumes.filter(v => v.sourceIdx === i);
+                this.sources[i].lines = rebuildSourceLines(this.sources[i].lines, sourceVolumes);
+                totalChapters += sourceVolumes.reduce((sum, v) => sum + v.chapters.length, 0);
             }
             for (let i = 0; i < this.sources.length; i++) {
                 await writeVaultText(this.app, this.sources[i].path, this.sources[i].lines.join('\n'));
             }
 
-            new Notice(`✅ 已重排并保存 ${totalEdits} 处章节顺序`, 3000);
+            // 重新解析，刷新章节行号与卷归属，避免下一次拖拽写错位置
+            await this.loadOutline();
+
+            new Notice(`✅ 已重排并保存 ${totalChapters} 处章节顺序`, 3000);
         } catch (e) {
             log.error('[PlotCanvas] 保存失败:', e);
             new Notice('❌ 保存失败: ' + (e as Error).message, 5000);

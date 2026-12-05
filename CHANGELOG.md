@@ -408,6 +408,11 @@
 - **回写结果按章收集并透传**：新增 `applyDistillWritebacks()`（逐章区分成功/失败，侧车缺失不计失败；解析失败、回写抛错、`backflowErrors` 非空都进 `errors` 明细），`DistillRunOutcome` 增加 `writebackAppliedCount / writebackFailed / writebackErrors`，Agent 端口返回类型同步；`run_distill_batch` 有失败章时返回 `ok:false` 并列出前 10 条失败详情；批量入口改用警告 Notice（`distillBatch.writebackPartial`，中英双语，6857 条/语言）；`engine/step-runner.ts#applyWritebackFromSidecar` 在 `backflowErrors` 非空时提示「权威数据回写部分失败」而不是只报回写完成。
 - **回归测试**：新增 `tests/unit/engine/distill-run-writeback.test.ts` 5 条、`tests/unit/engine/step-runner-writeback.test.ts` 2 条、`tests/unit/ui/command-ui-executor-distill-writeback.test.ts` 2 条，`tests/unit/engine/quality-distill-agent.test.ts` +1 条；旧实现 5 failed / 1 failed+1 passed / 1 failed+11 passed / 1 failed+1 passed，修复后 4 文件 21 passed。`tsc --noEmit` EXIT 0，`check:i18n` 6857 条/语言，`check:cjk-keep` 灰区 245 文件 / 34234 字，`check:feature-split` 四族 0 未走通道。
 
+### 第196轮：对抗性审查修复续（2026-12-05）
+
+- **情节画布跨卷拖拽只改章号、不移动章节表格行，分卷大纲章号错乱且提示保存成功**：`ui/plot-canvas-modal.ts#handleDrop` 跨卷时只把章节节点 splice 到目标卷的内存数组，`#saveAll` 旧实现再按「原卷文件的原行号」把全局重编号后的章号逐行写回——章节表格行从未搬到目标卷文件。两卷各一章时把第2卷 B 拖到第1卷最前面，写回结果第1卷是 `| 2 | A |`、第2卷是 `| 1 | B |`，界面仍提示「✅ 已重排并保存 2 处章节顺序」；重开画布第1卷从第2章开始、第2卷里出现第1章，后续批量建章/章节树按错误章号定位正文。
+- **回写改为按卷重建章节表格 + 保存后重解析**：`ui/plot-canvas-parser.ts#VolumeNode` 记录 `sourceIdx / sectionStartLine / sectionEndLine / tableStartLine / tableEndLine`，新增纯函数 `formatChapterRow`、`rebuildVolumeTableRows`（按当前卷节点顺序重写数据区，保留非章节行，无表但有章节时补表）、`rebuildSourceLines`（同文件从后往前按卷重建）；`saveAll` 先全局重编号，再按 `sourceIdx` 分组重建各分卷文件表格写盘，最后 `await this.loadOutline()` 刷新行号与卷归属。同卷重排、无变更保存、多列表格的其余列行为不变。
+- **回归测试**：新增 `tests/unit/ui/plot-canvas-save-cross-volume.test.ts` 4 条（跨卷拖拽落盘到目标卷文件且章号连续、同卷重排、无变更保存逐字节不变、多列表格保留其余列），`tests/unit/ui/plot-canvas-parser.test.ts` +2 条（卷归属/段落/表格数据区范围、无章节表记 -1）；旧实现 3 failed / 11 passed，修复后 3 文件 19 passed。`tsc --noEmit` EXIT 0，`check:feature-split` 四族 0 未走通道。
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

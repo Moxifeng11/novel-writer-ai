@@ -96,3 +96,36 @@ describe('plot-canvas-parser — countChapters', () => {
         expect(countChapters([])).toBe(0);
     });
 });
+
+describe('plot-canvas-parser — 回写元数据（AR40）', () => {
+    it('记录卷归属、卷段落范围与章节表格数据区范围', () => {
+        const lines = [
+            '### 第1卷',
+            '| 章号 | 核心冲突 |',
+            '|------|---------|',
+            '| 1 | A |',
+            '',
+            '### 第2卷',
+            '| 章号 | 核心冲突 |',
+            '|------|---------|',
+            '| 2 | B |',
+        ];
+        const volumes = parseVolumeOutline(lines, 7);
+        expect(volumes[0].sourceIdx).toBe(7);
+        expect(volumes[0].sectionStartLine).toBe(0);
+        expect(volumes[0].sectionEndLine).toBe(5);
+        expect(volumes[0].tableStartLine).toBe(3);
+        expect(volumes[0].tableEndLine).toBe(4);
+        expect(volumes[1].sourceIdx).toBe(7);
+        expect(volumes[1].sectionStartLine).toBe(5);
+        expect(volumes[1].sectionEndLine).toBe(9);
+        expect(volumes[1].tableStartLine).toBe(8);
+        expect(volumes[1].tableEndLine).toBe(9);
+    });
+
+    it('无章节表的卷记录 -1 起点，便于回写时补表', () => {
+        const volumes = parseVolumeOutline(['### 第1卷', '- **卷名**：空卷'], 0);
+        expect(volumes[0].tableStartLine).toBe(-1);
+        expect(volumes[0].tableEndLine).toBe(-1);
+    });
+});
