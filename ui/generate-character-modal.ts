@@ -43,6 +43,8 @@ export class GenerateCharacterModal extends Modal {
     private aiEngine: AIEngine;
     private contextManager: ContextManager;
     private _pendingResults: ManagedEntity[] = [];
+    /** 上一次生成全部失败时的原始输出（用于结果页给出可排查的现场） */
+    private _lastFailedRawOutput = '';
     private _integrityFailures: string[] = [];
     private _currentProject: string = '';
     private _abortController: AbortController | null = null;
@@ -275,27 +277,52 @@ export class GenerateCharacterModal extends Modal {
                     }
                 } catch { isFirstCharacter = false; }
 
-                let result;
-                try {
-                    result = await this.aiEngine.generateCharacters(worldView, count, effectivePrompt, undefined, isFirstCharacter, nameList, settingLib, signal, existingEntities);
-                } catch (e) {
-                    showErrorNotice(t('characterGen.aiFailed', { message: (e as { message?: string })?.message || String(e) }), { timeout: 8000 });
-                    log.error('[生成人物] AI异常:', e);
+                // 一次请求生成过多人物会被输出上限截断，5 张卡实测跑满 10 分钟仍全部校验失败
+                // （缺陷 87）。改为分批：每批最多 2 个，逐批生成后合并；单批失败只影响该批。
+                const BATCH_SIZE = 2;
+                const totalBatches = Math.max(1, Math.ceil(count / BATCH_SIZE));
+                const batchResponses: Array<{ content: string }> = [];
+                for (let batch = 0; batch < totalBatches; batch++) {
+                    if (signal.aborted) break;
+                    const batchCount = Math.min(BATCH_SIZE, count - batch * BATCH_SIZE);
+                    const batchNames = nameList.slice(batch * BATCH_SIZE, (batch + 1) * BATCH_SIZE);
+                    if (totalBatches > 1) {
+                        progressLabel.setText(t('characterGen.generatingBatch', {
+                            batch: batch + 1,
+                            total: totalBatches,
+                            count: batchCount,
+                        }));
+                    }
+                    try {
+                        const batchResult = await this.aiEngine.generateCharacters(
+                            worldView, batchCount, effectivePrompt, undefined,
+                            isFirstCharacter && batch === 0, batchNames, settingLib, signal, existingEntities,
+                        );
+                        if (batchResult.error) {
+                            showErrorNotice(t('characterGen.generateFailed', { message: batchResult.error }), { timeout: 8000 });
+                            break;
+                        }
+                        batchResponses.push(batchResult);
+                    } catch (e) {
+                        log.warn(`[小说工坊] 第 ${batch + 1} 批人物生成失败:`, e instanceof Error ? e.message : e);
+                        showWarningNotice(t('characterGen.batchFailed', {
+                            batch: batch + 1,
+                            total: totalBatches,
+                            message: e instanceof Error ? e.message : String(e),
+                        }), { timeout: 8000 });
+                        break;
+                    }
+                }
+                if (batchResponses.length === 0) {
                     generateButton.disabled = false; generateButton.setText(t('characterGen.generate')); progressLabel.addClass('nw-u-d-none'); progressBarTrack.addClass('nw-u-d-none'); progressBarFill.removeClass('nw-progress-anim');
                     return;
                 }
-
-                if (signal.aborted) { log.info('[小说工坊] 生成已取消，跳过后续处理'); return; }
-
-                if (result.error) {
-                    showErrorNotice(t('characterGen.generateFailed', { message: result.error }), { timeout: 8000 });
-                    generateButton.disabled = false; generateButton.setText(t('characterGen.generate')); progressLabel.addClass('nw-u-d-none'); progressBarTrack.addClass('nw-u-d-none'); progressBarFill.removeClass('nw-progress-anim');
-                    return;
-                }
-
-                let characters = await this.parseCharacters(result.content, count, signal);
+                const result = {
+                    content: batchResponses.map(r => r.content).join('\n\n'),
+                };
                 if (signal.aborted) { log.info('[小说工坊] 生成已取消，跳过后续处理'); return; }
                 this.splitCharacterBlocks(result.content, count);
+                let characters = await this.parseCharacters(result.content, count, signal);
 
                 const MAX_RETRIES = 2;
                 for (let retry = 0; retry < MAX_RETRIES && characters.length < count; retry++) {
@@ -338,6 +365,11 @@ export class GenerateCharacterModal extends Modal {
                         { timeout: 12000 }
                     );
                 }
+                // 全部被丢弃时不能只显示「0 待保存」：用户等了十几分钟却不知道发生了什么（缺陷 87）。
+                // 这里把原因、原始输出去向和可操作建议放到结果页。
+                if (characters.length === 0 && result.content.trim()) {
+                    this._lastFailedRawOutput = result.content;
+                }
                 this._renderManagementPanel(t('characterGen.entityLabel'));
             };
         };
@@ -358,6 +390,22 @@ export class GenerateCharacterModal extends Modal {
         });
 
         const listContainer = contentEl.createDiv({ cls: 'nw-gen-modal-list' });
+
+        // 全部被丢时给出原因与建议（缺陷 87）：用户此前只能看到「0 待保存」
+        if (activeCount === 0 && this._integrityFailures.length > 0) {
+            const diag = listContainer.createDiv({ cls: 'nw-gen-modal-card' });
+            diag.createEl('h4', { text: t('characterGen.allDroppedTitle') });
+            diag.createEl('p', { text: t('characterGen.allDroppedHint', { count: this._integrityFailures.length }) });
+            const reasons = diag.createEl('ul');
+            for (const reason of this._integrityFailures.slice(0, 5)) {
+                reasons.createEl('li', { text: reason });
+            }
+            if (this._lastFailedRawOutput) {
+                const details = diag.createEl('details');
+                details.createEl('summary', { text: t('characterGen.allDroppedRawSummary') });
+                details.createEl('pre', { text: this._lastFailedRawOutput.slice(0, 4000) });
+            }
+        }
 
         this._pendingResults.forEach((managed, idx) => {
             const card = listContainer.createDiv({ cls: `nw-gen-modal-card${managed.deleted ? ' is-deleted' : ''}` });

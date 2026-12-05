@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 379 | 154983 | 2039 | 1576 | 77% |
 | `services/` | 71 | 21497 | 305 | 210 | 69% |
-| `shared/` | 307 | 62588 | 2635 | 1994 | 76% |
+| `shared/` | 307 | 62594 | 2635 | 1994 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 121361 | 1244 | 983 | 79% |
+| `ui/` | 326 | 121409 | 1244 | 983 | 79% |
 
 ## 文件清单
 
@@ -754,7 +754,7 @@
 | `shared/text-utils.ts` | 64 | 5 | 5 |
 | `shared/theme-colors.ts` | 450 | 25 | 18 |
 | `shared/theme-gallery.ts` | 205 | 12 | 11 |
-| `shared/thresholds.ts` | 979 | 129 | 101 |
+| `shared/thresholds.ts` | 985 | 129 | 101 |
 | `shared/time-context.ts` | 44 | 3 | 3 |
 | `shared/time-estimator.ts` | 466 | 6 | 2 |
 | `shared/timeline-chain.ts` | 267 | 9 | 6 |
@@ -957,7 +957,7 @@
 | `ui/full-writer/wizard-step-validators.ts` | 152 | 2 | 2 |
 | `ui/full-writer/wizard-types.ts` | 77 | 5 | 3 |
 | `ui/full-writer/wizard-view-access.ts` | 46 | 2 | 2 |
-| `ui/generate-character-modal.ts` | 652 | 1 | 1 |
+| `ui/generate-character-modal.ts` | 700 | 1 | 1 |
 | `ui/generate-faction-modal.ts` | 369 | 1 | 1 |
 | `ui/generate-item-modal.ts` | 367 | 1 | 1 |
 | `ui/generate-location-modal.ts` | 367 | 1 | 1 |

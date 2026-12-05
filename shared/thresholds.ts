@@ -857,6 +857,12 @@ export const MODEL_TIMEOUT_MAP: Record<string, number> = {
     'claude-sonnet': 120_000,
     'qwen2.5': 120_000,
 
+    // ── SenseNova 长输出模型 300s ──
+    // 真实事故（缺陷 88）：sensenova-6.8-flash-lite 生成 2 张完整人物卡（18 YAML 字段 +
+    // 7 个正文分节）实测 400s+，走默认 120s 必然超时；超时又「结果未知」，用户白等且不敢重试。
+    'sensenova-6.8': 300_000,
+    'sensenova-6.7': 300_000,
+
     // 兜底（必须排在最后，因为所有模型 ID 都包含空串）
     'default': MODEL_TIMEOUT_DEFAULT_MS,
 };
