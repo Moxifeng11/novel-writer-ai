@@ -292,7 +292,7 @@ function parseSlotJson(content: string): Record<string, unknown> | null {
         const parsed: unknown = JSON.parse(text.slice(start, end + 1));
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
         return parsed as Record<string, unknown>;
-    } catch {
+    } catch { // silent-ok: 模型输出不是合法 JSON 时返回 null，由 conversation-engine 回退 chips 匹配
         return null;
     }
 }
@@ -1366,9 +1366,26 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                     + `目标是「${targetProject || '库根'}」。跨项目整理请手动操作`,
                 );
             }
+            // Same-path is a no-op; renaming onto itself would delete the file on some adapters.
+            if (source.path === target.path) return { from: source.path, to: target.path };
+            // Source must be a file: reject folders first so the error names the real problem.
             const file = app.vault.getAbstractFileByPath(source.path);
             if (file instanceof TFolder) {
                 throw new Error('move_file 只支持文件，不支持目录；整理目录请用命令或手动操作');
+            }
+            // Never overwrite an existing target: renameFile replaces it, silently destroying the
+            // user's file (AR53 #70). Classify via the vault index first; only fall back to
+            // adapter.exists for files outside the index (spill/.sessions), where a plain path
+            // match can only mean "a file already lives there".
+            const indexed = app.vault.getAbstractFileByPath(target.path);
+            if (indexed instanceof TFolder) {
+                throw new Error(`Target path is an existing folder; cannot move a file onto it: ${target.path}`);
+            }
+            if (indexed instanceof TFile) {
+                throw new Error(`Target file already exists; refusing to overwrite: ${target.path}. Rename it or pick another target`);
+            }
+            if (await app.vault.adapter.exists(target.path)) {
+                throw new Error(`Target file already exists; refusing to overwrite: ${target.path}. Rename it or pick another target`);
             }
             if (file instanceof TFile) {
                 await app.fileManager.renameFile(file, target.path);

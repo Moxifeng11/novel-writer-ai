@@ -502,6 +502,13 @@
 - **回归测试**：新增 `tests/unit/ui/agent-port-ai-parse.test.ts` 7 条（端口必须存在、纯 JSON 解析、```json 围栏解析、非 JSON/报错/空内容返回 null、只保留 missing 声明的槽、非字符串值丢弃、无凭据不发请求）；旧实现 **7 failed / 0 passed**（用 `git show HEAD` 换回旧文件实跑验证），修复后 7 passed；关联 agent 套件 4 文件 63 passed。
 - **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（UI 中文棘轮 201 文件 / 4832 条，低于基线；新增日志文案改英文）；`check:cjk-keep` 灰区 245 文件 / 34419 字；`check:feature-split` 四族 0。 全量 preflight EXIT 0：1204 测试文件 / 12115 通过 + 3 跳过。
 
+### 第209轮：对抗性审查修复续（2026-12-05）
+
+- **Agent `move_file` 不检查目标是否存在，静默覆盖用户文件**：`ui/services/agent-port.ts#moveFile` 只做路径净化（`sanitizeVaultPath`）与跨项目校验，随后直接 `app.fileManager.renameFile(file, target.path)`。Obsidian 的 rename 在目标已存在时**覆盖目标**：模型按用户意图「把草稿整理进正文目录」移动文件时，若目标路径已有用户写好的正文，正文被草稿整篇替换，工具仍返回「已移动」。同类入口 `writeFile` 已有「审批后重查存在性」防护（S3-6），`moveFile` 漏了同口径检查。
+- **修复**：`moveFile` 在移动前显式检查目标——源与目标同路径时直接返回（无操作，避免部分适配器把文件删掉）；目标已存在（文件或目录）一律抛错拒绝，文件与目录给出不同原因（对齐 `project-rename-service` 的「目标已存在则报错」契约）。检查放在既有的跨项目守卫之后、真正 rename 之前；源目录判定前移到目标检查之前（错误先指向「源不是文件」这个真问题）。既有 `agent-port-permissions.test.ts` 的 `adapterExists: true` mock 无法表达「源在、目标不存在」，已改为按路径判定的 `adapterExistsFor`（测试基建对齐新契约，未弱化修复）。
+- **回归测试**：新增 `tests/unit/ui/agent-port-move-file.test.ts` 5 条（目标已存在拒绝且两侧内容不变、目标不存在正常移动、同路径不删文件、目标是目录时拒绝、跨项目仍拒绝）；旧实现 **2 failed / 3 passed**（用 `git show HEAD` 换回旧文件实跑验证），修复后 5 passed；关联 agent-port 套件 3 文件 27 passed。测试夹具用真实 `TFile`/`TFolder` 实例（`agent-port` 以 `instanceof` 区分文件与目录，普通对象会被误判成目录）。
+- **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（UI 中文棘轮 201 文件 / 4832 条，低于基线；新增错误文案用英文，既有中文 throw 未动）；`check:cjk-keep` 灰区 245 文件 / 34419 字；`check:feature-split` 四族 0。 全量 preflight EXIT 0：1205 测试文件 / 12120 通过 + 3 跳过。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

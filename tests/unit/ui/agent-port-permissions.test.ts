@@ -13,13 +13,17 @@ import { spillFolderFor } from '../../../ui/services/agent-spill-store';
 function makePort(options: {
     indexed?: unknown;
     adapterExists?: boolean;
+    /** AR53：按路径决定 adapter 层是否存在（move_file 会查目标是否存在） */
+    adapterExistsFor?: (path: string) => boolean;
 } = {}) {
     const remove = vi.fn(async () => undefined);
     const rename = vi.fn(async () => undefined);
     const app = {
         vault: {
             adapter: {
-                exists: vi.fn(async () => options.adapterExists === true),
+                exists: vi.fn(async (path: string) => (
+                    options.adapterExistsFor ? options.adapterExistsFor(path) : options.adapterExists === true
+                )),
                 read: vi.fn(async () => ''),
                 write: vi.fn(async () => undefined),
                 remove,
@@ -74,7 +78,10 @@ describe('Agent 文件端口权限', () => {
     });
 
     it('move_file 允许同项目内移动', async () => {
-        const { port, rename } = makePort({ adapterExists: true });
+        // AR53：move_file 会拒绝已存在的目标；这里源存在、目标尚不存在
+        const { port, rename } = makePort({
+            adapterExistsFor: (path: string) => path.endsWith('旧.md'),
+        });
 
         await expect(port.moveFile?.('长篇小说/书A/素材/旧.md', '长篇小说/书A/素材/新.md'))
             .resolves.toMatchObject({ from: '长篇小说/书A/素材/旧.md', to: '长篇小说/书A/素材/新.md' });
