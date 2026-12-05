@@ -2036,7 +2036,15 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
             const result = await port.applyNoteMigration(String(args.project || '').trim(), kind);
             if (!result.ok) {
                 if (result.error === 'project-not-found') return { ok: false, content: '未找到项目；请用 list_projects 确认完整路径' };
+                const failed = result.failed ?? 0;
+                if (failed > 0) {
+                    return { ok: false, content: `迁移失败：${failed} 个文件均未能写入（请检查文件权限 / YAML 格式后重试）。`, data: { ...result } };
+                }
                 return { ok: false, content: `迁移失败：${result.error || '未知原因'}` };
+            }
+            const failed = result.failed ?? 0;
+            if (failed > 0) {
+                return { ok: false, content: `迁移部分完成：已写入 ${result.written} 个文件${result.applied !== undefined ? `（实际改动 ${result.applied} 处）` : ''}，${failed} 个文件写入失败（其余改动已生效；可重跑 scan/apply 处理剩余项）。`, data: { ...result } };
             }
             if (result.written === 0) {
                 return { ok: true, content: '无需迁移（扫描结果为空），未改动任何文件。', data: { ...result } };

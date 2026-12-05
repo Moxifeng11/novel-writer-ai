@@ -1104,6 +1104,12 @@ export const enUS: MessageTree = {
         completeFailed: 'Failed to complete properties: {error}',
         basesFailed: 'Failed to generate project bases: {error}',
     },
+    noteMigration: {
+        allWriteFailed: 'Migration failed: {failed} file(s) could not be written (check file permissions or YAML format and retry)',
+        partialWriteFailed: 'Migration partially completed: {written} file(s) written ({applied} changes), {failed} file(s) failed to write (others applied; see developer console log)',
+        writeFailedCount: '{failed} file(s) failed to write',
+        nothingWritten: 'No files were written (they may have been moved or deleted)',
+    },
     modalRunningGuard: {
             title: 'Task still running',
             description: 'Closing this window does not stop the task — it keeps running in the background (the progress bar stays). Close anyway?',

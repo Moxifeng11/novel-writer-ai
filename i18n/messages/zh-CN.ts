@@ -1107,6 +1107,12 @@ export const zhCN: MessageTree = {
         completeFailed: '补齐属性失败：{error}',
         basesFailed: '生成项目看板失败：{error}',
     },
+    noteMigration: {
+        allWriteFailed: '迁移失败：{failed} 个文件均未能写入（请检查文件权限或 YAML 格式后重试）',
+        partialWriteFailed: '迁移部分完成：已写入 {written} 个文件（{applied} 处），{failed} 个文件写入失败（其余改动已生效，详见开发者控制台日志）',
+        writeFailedCount: '{failed} 个文件写入失败',
+        nothingWritten: '没有文件被写入（文件可能已被移动或删除）',
+    },
     modalRunningGuard: {
             title: '任务正在运行',
             description: '关闭弹窗不会中断任务，任务会继续在后台执行（进度条仍在）。要现在关闭吗？',

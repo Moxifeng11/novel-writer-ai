@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154579 | 2035 | 1573 | 77% |
+| `engine/` | 379 | 154625 | 2035 | 1573 | 77% |
 | `services/` | 71 | 20709 | 305 | 210 | 69% |
 | `shared/` | 306 | 62288 | 2621 | 1985 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120586 | 1234 | 974 | 79% |
+| `ui/` | 323 | 120631 | 1234 | 974 | 79% |
 
 ## 文件清单
 
@@ -39,7 +39,7 @@
 | `domains/script/tool-catalog.ts` | 47 | 1 | 0 |
 | `domains/short/harness-profile.ts` | 42 | 1 | 1 |
 | `domains/short/tool-catalog.ts` | 46 | 1 | 0 |
-| `engine/agent/agent-types.ts` | 919 | 28 | 22 |
+| `engine/agent/agent-types.ts` | 921 | 28 | 22 |
 | `engine/agent/conversation-engine.ts` | 1267 | 1 | 1 |
 | `engine/agent/harness/agent-adapter.ts` | 83 | 2 | 1 |
 | `engine/agent/harness/agent-loop.ts` | 648 | 6 | 6 |
@@ -51,7 +51,7 @@
 | `engine/agent/harness/goal-tools.ts` | 94 | 2 | 2 |
 | `engine/agent/harness/harness-engine.ts` | 691 | 7 | 4 |
 | `engine/agent/harness/harness-types.ts` | 249 | 17 | 14 |
-| `engine/agent/harness/host-tools.ts` | 2403 | 5 | 5 |
+| `engine/agent/harness/host-tools.ts` | 2411 | 5 | 5 |
 | `engine/agent/harness/mcp-client.ts` | 164 | 6 | 3 |
 | `engine/agent/harness/mcp-http-transport.ts` | 61 | 1 | 1 |
 | `engine/agent/harness/mcp-manager.ts` | 159 | 7 | 4 |
@@ -197,7 +197,7 @@
 | `engine/entity-context-engine.ts` | 1096 | 10 | 2 |
 | `engine/entity-generate-service.ts` | 242 | 5 | 2 |
 | `engine/entity-graph.ts` | 199 | 6 | 6 |
-| `engine/entity-link-migrator.ts` | 168 | 5 | 5 |
+| `engine/entity-link-migrator.ts` | 172 | 5 | 5 |
 | `engine/entity-scorer.ts` | 197 | 6 | 5 |
 | `engine/entity-state-manager.ts` | 516 | 4 | 3 |
 | `engine/export/docx-builder.ts` | 232 | 1 | 1 |
@@ -265,8 +265,8 @@
 | `engine/mode-unit-quality.ts` | 243 | 5 | 2 |
 | `engine/mode-unit-settlement.ts` | 107 | 2 | 1 |
 | `engine/mode-unit-writer.ts` | 655 | 17 | 17 |
-| `engine/note-migration-service.ts` | 179 | 7 | 3 |
-| `engine/note-properties-service.ts` | 260 | 12 | 12 |
+| `engine/note-migration-service.ts` | 207 | 7 | 3 |
+| `engine/note-properties-service.ts` | 264 | 12 | 12 |
 | `engine/novel-analyzer.ts` | 427 | 2 | 2 |
 | `engine/opening-explore-service.ts` | 126 | 4 | 4 |
 | `engine/outline-contract.ts` | 739 | 22 | 21 |
@@ -854,7 +854,7 @@
 | `ui/co-writing/text-diff.ts` | 135 | 5 | 2 |
 | `ui/co-writing/word-goal.ts` | 116 | 5 | 3 |
 | `ui/co-writing/writing-advice.ts` | 185 | 3 | 3 |
-| `ui/command-ui-executor.ts` | 1049 | 2 | 2 |
+| `ui/command-ui-executor.ts` | 1085 | 2 | 2 |
 | `ui/components/ai-detection-report.ts` | 110 | 2 | 1 |
 | `ui/components/analysis-report-panel.ts` | 266 | 1 | 1 |
 | `ui/components/button-compat.ts` | 38 | 1 | 1 |
@@ -1003,7 +1003,7 @@
 | `ui/polish-editor.ts` | 1016 | 5 | 5 |
 | `ui/pre-research-modal.ts` | 738 | 2 | 2 |
 | `ui/project-health-modal.ts` | 313 | 1 | 1 |
-| `ui/project-side-panel-view.ts` | 550 | 5 | 5 |
+| `ui/project-side-panel-view.ts` | 559 | 5 | 5 |
 | `ui/project-utils.ts` | 416 | 11 | 10 |
 | `ui/prompt-import-preview-modal.ts` | 135 | 2 | 1 |
 | `ui/prompt-manager-logic.ts` | 76 | 4 | 3 |

@@ -307,6 +307,12 @@
 - **写回与 body 剥离一并修正**：`buildBaseEntity` 改用 `shared/frontmatter.ts#extractFrontmatterBlock(rawContent)?.body ?? rawContent`（兼容 BOM/CRLF/闭合行尾随空格）；`updateCharacterWithStateChange` 保留值对象重建——`frontmatter` 用不可变 `merge` 更新 `当前状态/entity_last_changed_*`、`entityStatus` 传原值对象，`currentStatus/lastChangedAt/lastChangedReason` 写进 charData。仓储写回真正生效并刷新缓存，实体状态同步不再刷 warning。
 - **回归测试**：新增 `tests/unit/engine/repository/entity-crlf-body.test.ts` 5 条（CRLF 人物卡、BOM+LF 人物卡、势力/地点/物品 CRLF 卡 body 不含 YAML；LF 人物卡 body 不变；状态同步后 `writeHits = 1 / writeMisses = 0`、文件仅一个 frontmatter 块、新状态/变更原因/自定义字段/正文全部保留）；旧实现 4 failed / 1 passed；关联仓储/实体状态/frontmatter 套件 16 文件 224 条回归通过。
 
+### 第180轮：对抗性审查修复续（2026-12-05）
+
+- **笔记级迁移的逐文件写失败被吞成成功**：`engine/note-properties-service.ts` 的标签迁移/属性补齐与 `engine/entity-link-migrator.ts` 的实体链接迁移，对单个笔记的 `processFrontMatter` 写入失败只 `log.warn` 不计数；`engine/note-migration-service.ts#applyNoteMigration` 的实体链接分支把 `applied` 恒等于计划改动数、标签/属性分支恒 `ok: true`。文件被占用/只读、frontmatter YAML 损坏或在扫描后被移走时，UI 仍提示「迁移完成」「已补齐缺失属性」，Agent 工具在 `written === 0` 时甚至回答「无需迁移（扫描结果为空），未改动任何文件」。
+- **写失败计数下沉到服务层**：两个 note 服务与实体链接迁移器改为返回 `{ written, failed, applied }`（`applied` 只累加成功文件的改动）；`NoteMigrationApplyResult` 新增 `failed`，`applyNoteMigration` 用 `summarizeApply` 统一收口——全部写失败返回 `ok: false` + `failed` 计数（提示文案由 UI/Agent 各自组装，引擎层不写界面文案），部分失败保留 `ok: true` 但同时带 `failed` 供调用方提示。
+- **UI 与 Agent 按真实状态上报**：`ui/command-ui-executor.ts` 三处迁移入口与侧栏「补齐」按钮在 `failed > 0` 时改用警告/错误提示（i18n `noteMigration.allWriteFailed` / `partialWriteFailed` / `writeFailedCount` / `nothingWritten`，中英双语），不再显示成功；Agent `apply_note_migration` 写失败时返回 `ok: false` 并说明「全部未写入」或「部分完成，其余改动已生效，可重跑处理剩余项」；`engine/agent/agent-types.ts` 的 port 返回类型补 `failed`。
+- **回归测试**：新增 `tests/unit/engine/note-migration-partial-failure.test.ts` 4 条（标签/属性部分失败与全失败、实体链接 `applied` 只计成功文件）；`note-migration-agent.test.ts` +2 条（全失败不再报「无需迁移」、部分失败说明其余已生效）；`note-properties-service.test.ts` 断言补 `failed` 字段；旧实现 9 failed / 21 passed；关联笔记迁移/属性服务套件 3 文件 30 条通过。
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

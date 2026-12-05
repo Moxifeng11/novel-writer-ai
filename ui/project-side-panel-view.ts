@@ -314,7 +314,16 @@ export class ProjectSidePanelView extends ItemView {
                 const plan = planPropertyCompletionForFile(file.path, frontmatter);
                 if (!plan) return;
                 try {
-                    await applyPropertyCompletion(this.app, [plan]);
+                    const result = await applyPropertyCompletion(this.app, [plan]);
+                    const failed = result.failed ?? 0;
+                    if (failed > 0 || result.written === 0) {
+                        showErrorNotice(t('projectSidePanel.completeFailed', {
+                            error: failed > 0
+                                ? t('noteMigration.writeFailedCount', { failed: String(failed) })
+                                : t('noteMigration.nothingWritten'),
+                        }), { timeout: 6000 });
+                        return;
+                    }
                     showSuccessNotice('已补齐缺失属性', { timeout: 3000 });
                     await this.render();
                 } catch (e) {

@@ -16,7 +16,7 @@ import {
     formatSingleLinkValue,
     parseLinkValue,
 } from '@/shared/entity-links';
-import { ObsidianFileSystem, ObsidianFrontmatter, ObsidianVaultMeta } from '@/shared/file-system-port';
+import { ObsidianFrontmatter, ObsidianVaultMeta } from '@/shared/file-system-port';
 import { withWriteLock } from '@/shared/write-lock';
 import { pjCharsDir, pjFactionsDir, pjItemsDir, pjLocsDir } from '@/shared/paths';
 import { createLogger } from '@/shared/logger';
@@ -103,7 +103,6 @@ export function planEntityLinkChanges(
   * @returns EntityLinkMigrationPlan 实例
  */
 export function scanEntityLinkMigration(app: App, project: string): EntityLinkMigrationPlan {
-    new ObsidianVaultMeta(app);
     const plan: EntityLinkMigrationPlan = { scanned: 0, changes: [] };
 
     for (const { category, dir } of CATEGORY_DIRS) {
@@ -122,19 +121,21 @@ export function scanEntityLinkMigration(app: App, project: string): EntityLinkMi
 }
 
 /**
- * 执行迁移：按计划逐文件写 frontmatter（写锁）。返回成功写入的文件数
+ * 执行迁移：按计划逐文件写 frontmatter（写锁）。
+ *
+ * 写失败不再静默：逐文件计数并回传 failed；applied 只统计**成功写入**
+ * 文件实际的改动处数（旧实现直接返回计划总数，部分/全部失败时会虚报）。
  *
  * @param app - Obsidian 应用实例
  * @param project - 项目（路径或对象）
  * @param plan - 计划
- * @returns 数值结果
+ * @returns 写入统计：成功文件数 / 失败文件数 / 实际改动处数
  */
 export async function applyEntityLinkMigration(
     app: App,
     project: string,
     plan: EntityLinkMigrationPlan,
-): Promise<number> {
-    const fs = new ObsidianFileSystem(app);
+): Promise<{ written: number; failed: number; applied: number }> {
     const frontmatter = new ObsidianFrontmatter(app);
     const vaultMeta = new ObsidianVaultMeta(app);
 
@@ -146,6 +147,8 @@ export async function applyEntityLinkMigration(
     }
 
     let written = 0;
+    let failed = 0;
+    let applied = 0;
     for (const [path, changes] of byPath) {
         const file = vaultMeta.getAbstractFileByPath(path);
         if (!(file instanceof TFile)) continue;
@@ -158,10 +161,11 @@ export async function applyEntityLinkMigration(
                 });
             });
             written++;
+            applied += changes.length;
         } catch (e) {
+            failed++;
             log.warn('[EntityLinkMigrator] 迁移写入失败:', path, e);
         }
     }
-    void fs;
-    return written;
+    return { written, failed, applied };
 }

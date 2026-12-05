@@ -689,13 +689,15 @@ export interface GuideAgentPort {
      *
      * @param project - 项目路径
      * @param kind - 迁移种类
-     * @returns 写入统计
+     * @returns 写入统计；部分/全部文件写入失败时 failed > 0（全失败时 ok 为 false）
      */
     applyNoteMigration?(project: string, kind: 'entityLinks' | 'namespaceTags' | 'completeProperties'): Promise<{
         ok: boolean;
         kind: string;
         written: number;
         applied?: number;
+        /** 写失败的文件数；> 0 时表示部分改动已生效，需向用户说明 */
+        failed?: number;
         error?: string;
     }>;
     /**

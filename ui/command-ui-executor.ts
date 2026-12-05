@@ -140,7 +140,19 @@ export class CommandUiExecutor implements CommandUiPort {
         if (!confirmed) return;
         const result = await applyNoteMigration({ app }, project, 'entityLinks');
         if (!result.ok) {
-            showErrorNotice(result.error || t('commands.MigrateEntityLinksFailed'), { timeout: 8000 });
+            const failed = result.failed ?? 0;
+            showErrorNotice(failed > 0
+                ? t('noteMigration.allWriteFailed', { failed: String(failed) })
+                : (result.error || t('commands.MigrateEntityLinksFailed')), { timeout: 8000 });
+            return;
+        }
+        const failed = result.failed ?? 0;
+        if (failed > 0) {
+            showWarningNotice(t('noteMigration.partialWriteFailed', {
+                written: String(result.written),
+                applied: String(result.applied ?? 0),
+                failed: String(failed),
+            }), { timeout: 10000 });
             return;
         }
         showSuccessNotice(`链接迁移完成：写入 ${result.written} 个实体文件，共 ${result.applied ?? 0} 处`, { timeout: 8000 });
@@ -195,7 +207,19 @@ export class CommandUiExecutor implements CommandUiPort {
         if (!confirmed) return;
         const result = await applyNoteMigration({ app }, project, 'namespaceTags');
         if (!result.ok) {
-            showErrorNotice(result.error || t('commands.TagMigrationFailed'), { timeout: 8000 });
+            const failed = result.failed ?? 0;
+            showErrorNotice(failed > 0
+                ? t('noteMigration.allWriteFailed', { failed: String(failed) })
+                : (result.error || t('commands.TagMigrationFailed')), { timeout: 8000 });
+            return;
+        }
+        const failed = result.failed ?? 0;
+        if (failed > 0) {
+            showWarningNotice(t('noteMigration.partialWriteFailed', {
+                written: String(result.written),
+                applied: String(result.applied ?? 0),
+                failed: String(failed),
+            }), { timeout: 10000 });
             return;
         }
         showSuccessNotice(`标签迁移完成：写入 ${result.written} 个文件，追加 ${result.applied ?? 0} 个标签`, { timeout: 7000 });
@@ -227,7 +251,19 @@ export class CommandUiExecutor implements CommandUiPort {
         if (!confirmed) return;
         const result = await applyNoteMigration({ app }, project, 'completeProperties');
         if (!result.ok) {
-            showErrorNotice(result.error || t('commands.PropertyCompletionFailed'), { timeout: 8000 });
+            const failed = result.failed ?? 0;
+            showErrorNotice(failed > 0
+                ? t('noteMigration.allWriteFailed', { failed: String(failed) })
+                : (result.error || t('commands.PropertyCompletionFailed')), { timeout: 8000 });
+            return;
+        }
+        const failed = result.failed ?? 0;
+        if (failed > 0) {
+            showWarningNotice(t('noteMigration.partialWriteFailed', {
+                written: String(result.written),
+                applied: String(result.applied ?? 0),
+                failed: String(failed),
+            }), { timeout: 10000 });
             return;
         }
         showSuccessNotice(`属性补齐完成：写入 ${result.written} 个文件，补 ${result.applied ?? 0} 个属性`, { timeout: 7000 });

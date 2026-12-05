@@ -144,6 +144,30 @@ describe('apply_note_migration', () => {
         expect(result.content).toContain('18 处');
     });
 
+    it('全部文件写入失败：不再谎报「无需迁移」，返回失败并指向权限/YAML', async () => {
+        const { port } = makePort({
+            applyNoteMigration: async () => ({ ok: true, kind: 'namespaceTags', written: 0, applied: 0, failed: 3 }),
+        });
+        const { find } = makeTools(port);
+        const result = await find('apply_note_migration').execute({ kind: 'namespaceTags' }, {} as never);
+        expect(result.ok).toBe(false);
+        expect(result.content).not.toContain('无需迁移');
+        expect(result.content).toContain('失败');
+        expect(result.content).toContain('3');
+    });
+
+    it('部分文件写入失败：ok:false 并说明其余已生效', async () => {
+        const { port } = makePort({
+            applyNoteMigration: async () => ({ ok: true, kind: 'entityLinks', written: 1, applied: 3, failed: 2 }),
+        });
+        const { find } = makeTools(port);
+        const result = await find('apply_note_migration').execute({ kind: 'entityLinks' }, {} as never);
+        expect(result.ok).toBe(false);
+        expect(result.content).toContain('部分完成');
+        expect(result.content).toContain('2 个文件写入失败');
+        expect(result.content).toContain('1 个文件');
+    });
+
     it('失败时把原因给模型', async () => {
         const { port } = makePort({
             applyNoteMigration: async () => ({ ok: false, kind: 'completeProperties', written: 0, error: '磁盘只读' }),

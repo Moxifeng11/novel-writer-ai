@@ -53,10 +53,12 @@ export interface NoteMigrationScan {
 export interface NoteMigrationApplyResult {
     ok: boolean;
     kind: NoteMigrationKind;
-    /** 写入的文件数 */
+    /** 成功写入的文件数 */
     written: number;
-    /** 实际改动项数（标签数/属性数等，语义随 kind 变化） */
+    /** 实际改动项数（标签数/属性数/链接字段数）；只统计成功写入的文件，语义随 kind 变化 */
     applied?: number;
+    /** 写失败的文件数（写锁/解析异常等）；部分失败时 ok 仍为 true，调用方必须提示 */
+    failed?: number;
     error?: string;
 }
 
@@ -115,6 +117,32 @@ export function scanNoteMigration(
 }
 
 /**
+ * 汇总写结果：全部失败时返回 ok:false（不再让调用方误报「迁移完成」），
+ * 部分失败保留 ok:true 并带 failed 计数，由调用方追加提示。
+ *
+ * @param kind - 迁移种类
+ * @param written - 成功写入的文件数
+ * @param applied - 实际改动项数
+ * @param failed - 写失败的文件数
+ * @returns 统一形状的应用结果
+ */
+function summarizeApply(
+    kind: NoteMigrationKind,
+    written: number,
+    applied: number,
+    failed: number,
+): NoteMigrationApplyResult {
+    if (failed > 0 && written === 0) {
+        // 全失败时只回传计数，由调用方（UI / Agent）按自己的文案层组装提示；
+        // 引擎层不写界面文案（check:cjk-keep 约束）。
+        return { ok: false, kind, written: 0, failed };
+    }
+    return failed > 0
+        ? { ok: true, kind, written, applied, failed }
+        : { ok: true, kind, written, applied };
+}
+
+/**
  * 执行某类迁移（写入）。调用方应已 scan 并确认。
  *
  * @param deps - 依赖
@@ -134,8 +162,8 @@ export async function applyNoteMigration(
             if (plan.changes.length === 0) {
                 return { ok: true, kind, written: 0, applied: 0 };
             }
-            const written = await applyEntityLinkMigration(app, project, plan);
-            return { ok: true, kind, written, applied: plan.changes.length };
+            const result = await applyEntityLinkMigration(app, project, plan);
+            return summarizeApply(kind, result.written, result.applied, result.failed);
         }
         if (kind === 'namespaceTags') {
             const changes = scanTagMigration(app, project);
@@ -143,14 +171,14 @@ export async function applyNoteMigration(
                 return { ok: true, kind, written: 0, applied: 0 };
             }
             const result = await applyTagMigration(app, changes);
-            return { ok: true, kind, written: result.written, applied: result.added };
+            return summarizeApply(kind, result.written, result.added, result.failed);
         }
         const changes = scanPropertyCompletion(app, project);
         if (changes.length === 0) {
             return { ok: true, kind, written: 0, applied: 0 };
         }
         const result = await applyPropertyCompletion(app, changes);
-        return { ok: true, kind, written: result.written, applied: result.filled };
+        return summarizeApply(kind, result.written, result.filled, result.failed);
     } catch (error) {
         log.warn('[NoteMigrationService] apply failed:', kind, error);
         return { ok: false, kind, written: 0, error: error instanceof Error ? error.message : String(error) };

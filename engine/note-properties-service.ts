@@ -162,9 +162,10 @@ function processFrontmatter(app: App, file: TFile, mutate: (fm: Record<string, u
  * @param changes - 变更
   * @returns number }> 结果
  */
-export async function applyTagMigration(app: App, changes: TagMigrationChange[]): Promise<{ written: number; added: number }> {
+export async function applyTagMigration(app: App, changes: TagMigrationChange[]): Promise<{ written: number; added: number; failed: number }> {
     let written = 0;
     let added = 0;
+    let failed = 0;
     for (const change of changes) {
         const file = app.vault.getAbstractFileByPath(change.path);
         if (!(file instanceof TFile)) continue;
@@ -182,10 +183,11 @@ export async function applyTagMigration(app: App, changes: TagMigrationChange[])
             written++;
             added += actualAdded;
         } catch (e) {
+            failed++;
             log.warn('[NoteProperties] 标签迁移失败:', change.path, e);
         }
     }
-    return { written, added };
+    return { written, added, failed };
 }
 
 /**
@@ -195,9 +197,10 @@ export async function applyTagMigration(app: App, changes: TagMigrationChange[])
  * @param changes - 变更
   * @returns number }> 结果
  */
-export async function applyPropertyCompletion(app: App, changes: PropertyCompletionChange[]): Promise<{ written: number; filled: number }> {
+export async function applyPropertyCompletion(app: App, changes: PropertyCompletionChange[]): Promise<{ written: number; filled: number; failed: number }> {
     let written = 0;
     let filled = 0;
+    let failed = 0;
     for (const change of changes) {
         const file = app.vault.getAbstractFileByPath(change.path);
         if (!(file instanceof TFile)) continue;
@@ -217,10 +220,11 @@ export async function applyPropertyCompletion(app: App, changes: PropertyComplet
             written++;
             filled += actualFilled;
         } catch (e) {
+            failed++;
             log.warn('[NoteProperties] 属性补齐失败:', change.path, e);
         }
     }
-    return { written, filled };
+    return { written, filled, failed };
 }
 
 /**

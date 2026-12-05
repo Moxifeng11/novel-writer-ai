@@ -116,7 +116,7 @@ describe('note-properties-service — 用户笔记写路径（C2-1）', () => {
             { ...completion([{ key: 'status', value: 'pending' }]), path: '不存在.md' },
         ]);
 
-        expect(result).toEqual({ written: 1, filled: 2 });
+        expect(result).toEqual({ written: 1, filled: 2, failed: 0 });
         expect(fm['姓名']).toBe('武昭');
         expect(fm['status']).toBe('pending');
         expect(fm['当前状态']).toBe('正常');
@@ -125,7 +125,7 @@ describe('note-properties-service — 用户笔记写路径（C2-1）', () => {
     it('frontmatter 写失败：不计 written/filled，不抛出', async () => {
         const { app } = makeApp({ fail: true });
         const result = await applyPropertyCompletion(app as never, [completion([{ key: 'status', value: 'pending' }])]);
-        expect(result).toEqual({ written: 0, filled: 0 });
+        expect(result).toEqual({ written: 0, filled: 0, failed: 1 });
     });
 
     it('标签迁移只统计真正新增的标签，已有标签不虚报', async () => {
@@ -140,7 +140,7 @@ describe('note-properties-service — 用户笔记写路径（C2-1）', () => {
 
         const result = await applyTagMigration(app as never, [change]);
 
-        expect(result).toEqual({ written: 1, added: 1 });
+        expect(result).toEqual({ written: 1, added: 1, failed: 0 });
         expect(fm['tags']).toEqual(['nw/人物', 'nw/设定']);
     });
 
