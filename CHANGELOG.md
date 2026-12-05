@@ -313,6 +313,12 @@
 - **写失败计数下沉到服务层**：两个 note 服务与实体链接迁移器改为返回 `{ written, failed, applied }`（`applied` 只累加成功文件的改动）；`NoteMigrationApplyResult` 新增 `failed`，`applyNoteMigration` 用 `summarizeApply` 统一收口——全部写失败返回 `ok: false` + `failed` 计数（提示文案由 UI/Agent 各自组装，引擎层不写界面文案），部分失败保留 `ok: true` 但同时带 `failed` 供调用方提示。
 - **UI 与 Agent 按真实状态上报**：`ui/command-ui-executor.ts` 三处迁移入口与侧栏「补齐」按钮在 `failed > 0` 时改用警告/错误提示（i18n `noteMigration.allWriteFailed` / `partialWriteFailed` / `writeFailedCount` / `nothingWritten`，中英双语），不再显示成功；Agent `apply_note_migration` 写失败时返回 `ok: false` 并说明「全部未写入」或「部分完成，其余改动已生效，可重跑处理剩余项」；`engine/agent/agent-types.ts` 的 port 返回类型补 `failed`。
 - **回归测试**：新增 `tests/unit/engine/note-migration-partial-failure.test.ts` 4 条（标签/属性部分失败与全失败、实体链接 `applied` 只计成功文件）；`note-migration-agent.test.ts` +2 条（全失败不再报「无需迁移」、部分失败说明其余已生效）；`note-properties-service.test.ts` 断言补 `failed` 字段；旧实现 9 failed / 21 passed；关联笔记迁移/属性服务套件 3 文件 30 条通过。
+### 第181轮：对抗性审查修复续（2026-12-05）
+
+- **短篇/剧本项目的文面体检恒显示「未发现问题」**：`ui/manuscript-precheck-modal.ts#scan` 固定调 `getChaptersForProject`，后者只扫长篇 `03-大纲与章节/{正文,步骤结果}`；短篇单元在 `短篇创作/03-正文`、剧本单元在 `剧本创作/03-剧本`，短篇/剧本项目 entries 恒为空 → 报告 `total = 0` → 弹窗恒「✅ 未发现问题」。导出弹窗与命令面板都打开这个弹窗，作者导出前看不到重复词/标点/引号等文面问题，而 Agent 的 `precheck_manuscript` 早就按 `.project` 模式枚举——UI 与 Agent 同能力双口径。
+- **章节/单元枚举收口到单一入口**：`ui/project-utils.ts` 新增 `resolveProjectChapters(app, project)`——读 `.project` 创作模式，长篇走 `getChaptersForProject`，短篇/剧本走 `listModeUnits` 并映射为同一 `ChapterListEntry` 形状；文面体检弹窗与 Agent 端口的三处内联模式枚举（`resolveStepTarget` / `listChapters` / `readChapter` / `precheckManuscript` / `getProjectStatus`）全部改调它，`ui/services/agent-port.ts` 删除本地重复实现。
+- **回归测试**：新增 `tests/unit/ui/resolve-project-chapters.test.ts` 6 条（短篇节单元、剧本集单元、旧版短篇回退、长篇卷章排序、缺 `.project` 回退、空项目）＋文面体检弹窗接线 1 条（短篇单元触发重复词后报告非空、摘要不再显示「未发现问题」）；`agent-port-status.test.ts` 改按共享枚举断言；旧口径下 3 条枚举用例失败、旧弹窗接线用例失败；定向 3 文件 23 条通过。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

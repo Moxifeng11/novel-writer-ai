@@ -13,7 +13,7 @@ import type { AgentProjectStatus } from '@/engine/agent/agent-types';
 
 const mocks = vi.hoisted(() => ({
     readProjectMeta: vi.fn(),
-    getChaptersForProject: vi.fn(),
+    resolveProjectChapters: vi.fn(),
     collectCreationFlowState: vi.fn(),
     listModeUnits: vi.fn(),
     registryHas: vi.fn(),
@@ -31,7 +31,7 @@ vi.mock('@/shared/paths', async importOriginal => ({
 
 vi.mock('@/ui/project-utils', async importOriginal => ({
     ...(await importOriginal<typeof import('@/ui/project-utils')>()),
-    getChaptersForProject: mocks.getChaptersForProject,
+    resolveProjectChapters: mocks.resolveProjectChapters,
 }));
 
 vi.mock('@/ui/full-writer/creation-flow-state', async importOriginal => ({
@@ -93,7 +93,7 @@ function chapter(chapterName: string, written: boolean) {
 describe('AgentPort.getProjectStatus — 阶段投影 flow 降级契约', () => {
     beforeEach(() => {
         mocks.readProjectMeta.mockReset().mockResolvedValue(PROJECT_META);
-        mocks.getChaptersForProject.mockReset().mockReturnValue([
+        mocks.resolveProjectChapters.mockReset().mockResolvedValue([
             chapter('第1章', true),
             chapter('第2章', false),
         ]);
@@ -153,7 +153,7 @@ describe('AgentPort.getProjectStatus — 阶段投影 flow 降级契约', () => 
 describe('AgentPort.getProjectStatus — 短篇/剧本模式推断', () => {
     beforeEach(() => {
         mocks.readProjectMeta.mockReset();
-        mocks.getChaptersForProject.mockReset();
+        mocks.resolveProjectChapters.mockReset();
         mocks.collectCreationFlowState.mockReset();
         mocks.listModeUnits.mockReset();
     });
@@ -163,9 +163,9 @@ describe('AgentPort.getProjectStatus — 短篇/剧本模式推断', () => {
         { mode: 'script' as const, meta: SCRIPT_META, unitLabel: '集' },
     ])('$mode 模式：按$unitLabel统计单元并把 mode 透传给阶段采集', async ({ mode, meta, unitLabel }) => {
         mocks.readProjectMeta.mockResolvedValue(meta);
-        mocks.listModeUnits.mockReturnValue([
-            { unitName: `第1${unitLabel}`, title: '开篇', status: 'written', file: { stat: { size: 2400 } } },
-            { unitName: `第2${unitLabel}`, title: '反转', status: 'planned', file: null },
+        mocks.resolveProjectChapters.mockResolvedValue([
+            { chapter: `第1${unitLabel}`, volume: '', title: '开篇', status: 'written', file: null, hasBody: true, written: true, size: 2400 },
+            { chapter: `第2${unitLabel}`, volume: '', title: '反转', status: 'planned', file: null, hasBody: false, written: false, size: 0 },
         ]);
         mocks.collectCreationFlowState.mockResolvedValue({
             mode,
@@ -175,8 +175,8 @@ describe('AgentPort.getProjectStatus — 短篇/剧本模式推断', () => {
 
         const status = await makePort().getProjectStatus!('示例/项目') as AgentProjectStatus;
 
-        expect(mocks.getChaptersForProject).not.toHaveBeenCalled();
-        expect(mocks.listModeUnits).toHaveBeenCalledWith({}, '示例/项目', mode);
+        expect(mocks.resolveProjectChapters).toHaveBeenCalledWith({}, '示例/项目');
+        expect(mocks.listModeUnits).not.toHaveBeenCalled();
         expect(mocks.collectCreationFlowState).toHaveBeenCalledWith({}, '示例/项目', { mode });
         expect(status.mode).toBe(mode);
         expect(status.totalChapters).toBe(2);

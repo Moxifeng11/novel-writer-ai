@@ -67,9 +67,9 @@ import { getStoryStructure } from '@/shared/story-structure';
 import { createLogger } from '@/shared/logger';
 import { spillFolderFor } from './agent-spill-store';
 import { FullWriterView } from '@/ui/full-writer-view';
-import { getChaptersForProject, sortChaptersByNumber, type ChapterListEntry } from '@/ui/project-utils';
-import { isChapterWritten, summarizeChapterProgress } from '@/shared/chapter-progress';
-import { listModeUnits, modeUnitLabel, parseModeUnitPath, type ModeUnitInfo } from '@/shared/mode-content';
+import { getChaptersForProject, resolveProjectChapters, sortChaptersByNumber, type ChapterListEntry } from '@/ui/project-utils';
+import { summarizeChapterProgress } from '@/shared/chapter-progress';
+import { modeUnitLabel, parseModeUnitPath } from '@/shared/mode-content';
 import { readProjectMeta, pjStepDir } from '@/shared/paths';
 import { CoWritingView } from '@/ui/co-writing-view';
 import { listProjectIds, PROJECT_IDENTITY_MARKERS } from '@/shared/project-catalog';
@@ -133,19 +133,7 @@ async function resolveStepTarget(app: App, project: string, chapter: string): Pr
     const targetProject = String(project || '').trim();
     const name = String(chapter || '').trim();
     if (!targetProject || !name) return null;
-    const meta = parseCreationModeMeta(await readProjectMeta(app, targetProject) || '');
-    const chapters: ChapterListEntry[] = meta.mode === 'long'
-        ? sortChaptersByNumber(getChaptersForProject(app, targetProject))
-        : listModeUnits(app, targetProject, meta.mode).map((unit: ModeUnitInfo) => ({
-            chapter: unit.unitName,
-            volume: '',
-            title: unit.title,
-            status: unit.status,
-            file: unit.file,
-            hasBody: !!unit.file,
-            written: isChapterWritten(unit.status, !!unit.file, unit.file?.stat?.size ?? 0),
-            size: unit.file?.stat?.size ?? 0,
-        }));
+    const chapters = await resolveProjectChapters(app, targetProject);
     const hit = chapters.find(e => e.chapter === name || e.title === name);
     if (!hit?.file) return null;
     const volumeMatch = hit.volume || hit.file.path.match(/正文\/(第\d+卷)\//)?.[1] || '';
@@ -352,31 +340,6 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
         }
     };
 
-    /**
-     * 按项目创作模式列出章节/单元。
-     *
-     * list_chapters / read_chapter / write_chapter 必须共用同一口径：
-     * 短篇/剧本的 `第N节/第N集` 不在长篇章节扫描范围内，各写一套会让
-     * list 能看见的单元 read/write 却找不到，逼 Agent 退回 patch_file。
-     *
-     * @param project - 项目路径
-     * @returns 章节/单元条目
-     */
-    const resolveProjectChapters = async (project: string): Promise<ChapterListEntry[]> => {
-        const meta = parseCreationModeMeta(await readProjectMeta(app, project) || '');
-        if (meta.mode === 'long') return sortChaptersByNumber(getChaptersForProject(app, project));
-        return listModeUnits(app, project, meta.mode).map((unit: ModeUnitInfo) => ({
-            chapter: unit.unitName,
-            volume: '',
-            title: unit.title,
-            status: unit.status,
-            file: unit.file,
-            hasBody: !!unit.file,
-            written: isChapterWritten(unit.status, !!unit.file, unit.file?.stat?.size ?? 0),
-            size: unit.file?.stat?.size ?? 0,
-        }));
-    };
-
     return {
         createProject: async (params) => {
             const creationMeta: CreationModeMeta = {
@@ -566,7 +529,7 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
         },
         listChapters: async (project) => {
             try {
-                return (await resolveProjectChapters(project)).map(toChapterSummary);
+                return (await resolveProjectChapters(app, project)).map(toChapterSummary);
             } catch (e) {
                 log.warn('[AgentPort] 读取章节失败:', e);
                 // 读失败 ≠ 项目为空：返回空数组会被工具当成「还没有任何章节」，
@@ -603,21 +566,7 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                 const rawMeta = await readProjectMeta(app, project) || '';
                 const meta = parseCreationModeMeta(rawMeta);
                 const mode = meta.mode;
-                let chapters: ChapterListEntry[];
-                if (mode === 'long') {
-                    chapters = sortChaptersByNumber(getChaptersForProject(app, project));
-                } else {
-                    chapters = listModeUnits(app, project, mode).map((unit: ModeUnitInfo) => ({
-                        chapter: unit.unitName,
-                        volume: '',
-                        title: unit.title,
-                        status: unit.status,
-                        file: unit.file,
-                        hasBody: !!unit.file,
-                        written: isChapterWritten(unit.status, !!unit.file, unit.file?.stat?.size ?? 0),
-                        size: unit.file?.stat?.size ?? 0,
-                    }));
-                }
+                const chapters = await resolveProjectChapters(app, project);
                 const progress = summarizeChapterProgress(chapters.map(chapter => ({
                     chapter: chapter.chapter,
                     status: chapter.status,
@@ -792,7 +741,7 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             // 未命中返回 null（绝不把原始字符串透传成路径）。
             const target = resolveProjectArg(project);
             if (!target) return null;
-            const entries = await resolveProjectChapters(target);
+            const entries = await resolveProjectChapters(app, target);
             const sources = entries
                 .filter((entry): entry is typeof entry & { file: TFile } => entry.file instanceof TFile)
                 .map(entry => ({
@@ -1370,7 +1319,7 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             // 工具只能报「找不到该章节」，模型被迫改用无备份的 patch_file。
             const targetProject = String(project || '').trim() || plugin.getActiveProject() || '';
             if (!targetProject) return null;
-            const chapters = await resolveProjectChapters(targetProject);
+            const chapters = await resolveProjectChapters(app, targetProject);
             const target = chapters.find(entry => entry.chapter === chapterName || entry.title === chapterName);
             if (!target?.file) return null;
             return { path: target.file.path, content: await app.vault.read(target.file) };
@@ -1379,7 +1328,7 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
         writeChapter: async (project, chapterName, content) => {
             const targetProject = String(project || '').trim() || plugin.getActiveProject() || '';
             if (!targetProject) return { path: '', ok: false, error: '未指定项目' };
-            const chapters = await resolveProjectChapters(targetProject);
+            const chapters = await resolveProjectChapters(app, targetProject);
             const target = chapters.find(entry => entry.chapter === chapterName || entry.title === chapterName);
             if (!target?.file) return { path: '', ok: false, error: '找不到该章节' };
             // 必须走 BodyWriter：旧实现直接 writeVaultText，覆盖前没有版本备份，

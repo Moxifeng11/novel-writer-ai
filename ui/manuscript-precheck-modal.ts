@@ -6,7 +6,7 @@
  */
 
 import { App, Editor, Modal, Setting, TFile } from 'obsidian';
-import { getChaptersForProject, sortChaptersByNumber, type ChapterListEntry } from './project-utils';
+import { resolveProjectChapters, type ChapterListEntry } from './project-utils';
 import {
     formatPrecheckSummary,
     type PrecheckChapterResult,
@@ -94,8 +94,9 @@ export class ManuscriptPrecheckModal extends Modal {
         try {
             // 2026-12-03：逻辑抽到 services/manuscript-precheck-service，
             // Agent 工具 precheck_manuscript 与本弹窗共用同一入口（防两份实现）。
-            // 章节枚举仍由 UI 负责（services 层不允许依赖 ui/project-utils）。
-            const entries = sortChaptersByNumber(getChaptersForProject(this.app, this.project));
+            // 章节/单元枚举走 ui/project-utils 的 resolveProjectChapters（按创作模式），
+            // 避免短篇/剧本项目扫不到单元而恒显示「未发现问题」。
+            const entries = await resolveProjectChapters(this.app, this.project);
             const sources = entries
                 .filter((entry): entry is ChapterListEntry & { file: TFile } => entry.file instanceof TFile)
                 .map(entry => ({

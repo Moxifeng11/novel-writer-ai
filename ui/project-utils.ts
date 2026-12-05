@@ -19,6 +19,7 @@ import { RE_VOLUME_RANGE, FIELD_TOTAL_WORDS, FIELD_TOTAL_CHAPTERS } from '@/shar
 import { createLogger } from '@/shared/logger';
 import { CREATION_MODE_SPECS, getCreationModeLabel, parseCreationModeMeta, type CreationMode } from '@/shared/creation-mode';
 import { isChapterWritten } from '@/shared/chapter-progress';
+import { listModeUnits, type ModeUnitInfo } from '@/shared/mode-content';
 import { getStoryStructure } from '@/shared/story-structure';
 import { coverMediaTypeForExt, type BookCover } from '@/engine/export/epub-builder';
 
@@ -303,6 +304,32 @@ export function getChaptersForProject(app: App, project: string): ChapterListEnt
     ];
     const folders = collectFolders(app, stepRoot);
     return buildChapterEntries(app, project, files, folders);
+}
+
+/**
+ * 按项目创作模式枚举章节/单元（长篇章节 ∪ 短篇/剧本单元）。
+ *
+ * 文面体检（UI）与 Agent 的 list_chapters/read_chapter/write_chapter/项目状态
+ * 必须共用同一口径：短篇/剧本单元不在长篇章节扫描范围内，各写一套会让
+ * 体检漏扫、Agent list 能看见的单元 read/write 却找不到。
+ *
+ * @param app - Obsidian 应用实例
+ * @param project - 项目（路径或对象）
+ * @returns 章节/单元条目（长篇按章号排序）
+ */
+export async function resolveProjectChapters(app: App, project: string): Promise<ChapterListEntry[]> {
+    const meta = parseCreationModeMeta(await readProjectMeta(app, project) || '');
+    if (meta.mode === 'long') return sortChaptersByNumber(getChaptersForProject(app, project));
+    return listModeUnits(app, project, meta.mode).map((unit: ModeUnitInfo) => ({
+        chapter: unit.unitName,
+        volume: '',
+        title: unit.title,
+        status: unit.status,
+        file: unit.file,
+        hasBody: !!unit.file,
+        written: isChapterWritten(unit.status, !!unit.file, unit.file?.stat?.size ?? 0),
+        size: unit.file?.stat?.size ?? 0,
+    }));
 }
 
 /**

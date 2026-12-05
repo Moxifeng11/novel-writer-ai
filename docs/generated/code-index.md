@@ -11,7 +11,7 @@
 | `shared/` | 306 | 62288 | 2621 | 1985 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120631 | 1234 | 974 | 79% |
+| `ui/` | 323 | 120608 | 1235 | 975 | 79% |
 
 ## 文件清单
 
@@ -971,7 +971,7 @@
 | `ui/knowledge-monitor-modal.ts` | 513 | 1 | 1 |
 | `ui/knowledge-rebuild-action.ts` | 48 | 1 | 1 |
 | `ui/manage-providers-modal.ts` | 647 | 1 | 1 |
-| `ui/manuscript-precheck-modal.ts` | 197 | 2 | 2 |
+| `ui/manuscript-precheck-modal.ts` | 198 | 2 | 2 |
 | `ui/mcp-file-picker-modal.ts` | 174 | 2 | 2 |
 | `ui/mcp-manager-modal.ts` | 347 | 1 | 1 |
 | `ui/mcp-server-form-modal.ts` | 323 | 3 | 3 |
@@ -1004,7 +1004,7 @@
 | `ui/pre-research-modal.ts` | 738 | 2 | 2 |
 | `ui/project-health-modal.ts` | 313 | 1 | 1 |
 | `ui/project-side-panel-view.ts` | 559 | 5 | 5 |
-| `ui/project-utils.ts` | 416 | 11 | 10 |
+| `ui/project-utils.ts` | 443 | 12 | 11 |
 | `ui/prompt-import-preview-modal.ts` | 135 | 2 | 1 |
 | `ui/prompt-manager-logic.ts` | 76 | 4 | 3 |
 | `ui/prompt-manager-settings.ts` | 1361 | 1 | 1 |
@@ -1022,7 +1022,7 @@
 | `ui/rewrite-suggestion-modal.ts` | 230 | 1 | 1 |
 | `ui/scene-confirm-modal.ts` | 565 | 6 | 3 |
 | `ui/services/agent-attachment-store.ts` | 173 | 10 | 6 |
-| `ui/services/agent-port.ts` | 1560 | 3 | 3 |
+| `ui/services/agent-port.ts` | 1509 | 3 | 3 |
 | `ui/services/agent-session-store.ts` | 248 | 5 | 5 |
 | `ui/services/agent-spill-store.ts` | 125 | 4 | 3 |
 | `ui/services/co-write-facade.ts` | 907 | 2 | 2 |
