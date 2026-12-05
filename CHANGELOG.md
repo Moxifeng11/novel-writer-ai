@@ -583,6 +583,14 @@
 - **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（zh/en 各 6867 条）、`check:cjk-keep` 灰区 245 文件 / 34415 字持平、`check:styles` 通过、`check:jsdoc` 通过、`check:view-tests` 基线 56 个无新增。全量 preflight EXIT 0：1215 测试文件 / 12192 通过 + 3 跳过。
 - **运行时验证（真实 Obsidian 1.15.1 / 插件 4.98.0 / 本地 Ollama qwen2.5:7b）**：真实 vault 三类项目库为空，临时建 `长篇小说/AR63临时验证`（验证后删除，会话存档同步清理）。真实 DOM 中项目卡 `role=button/tabindex=0/data-project/aria-label`、非空分组头 `aria-expanded`、chip `aria-haspopup` 均生效；聚焦项目卡后调用真实 `refreshProjectList`，焦点回到同一项目卡，聚焦输入框时不被抢。点击真实发送按钮走 harness 真实调用 Ollama（服务端日志显示 10,702 token 提示词），界面收到 `API_OK`；`aiEngine.callAI` 直连 1,339ms 返回 `API_OK`。**限制**：本会话中 Obsidian 原生 Menu 对合成事件与 SendKeys 均不渲染（Obsidian 自身右键菜单同样不渲染），缺陷 80/82 的菜单几何仍只有单测覆盖，需真实前台交互或 Playwright E2E 复验；云端供应商密钥均为 `aes256v2` 锁定态，未用真实云端 API（原供应商配置已恢复）。
 
+### 第220轮：运行时找 bug 修复（2026-12-06）
+
+- **封面选择取消后 60 秒内再点「换封面」无响应**：`ui/full-writer/cover-picker-controller.ts#openCoverPicker` 用隐藏 `<input type=file>` + `onchange`，并以 `_coverPickerActive` 防重入。用户在系统文件对话框点「取消」时 Chromium 只派发 `cancel`、不触发 `change`，原实现没有 cancel 监听，该标志要等 60 秒兜底定时器才复位；期间点击封面被直接忽略（不弹选择器、无提示），用户会认为「换封面点不动」。
+- **修复**：`input` 增加 `cancel` 监听——清兜底定时器、移除 input、立即解除 `_coverPickerActive`；60 秒兜底保留，兼容无 cancel 事件的旧环境。
+- **回归测试**：新增 `tests/unit/ui/cover-picker-cancel.test.ts` 1 条（cancel 后 active=false、input 清零、再次点击创建新 input 且防重入仍生效）；旧实现 **1 failed**（active 仍 true、第二次点击被忽略），修复后通过。`tests/unit/ui/support/fake-dom.ts` 补原生 `click()` 语义（文件选择器依赖）。
+- **验证**：`tsc --noEmit` EXIT 0；`check:silent-failures` 0 处（豁免 304 处）；`check:view-tests` 基线 56 个无新增。全量 preflight EXIT 0：1216 测试文件 / 12193 通过 + 3 跳过。
+- **运行时验证（真实 Obsidian 1.15.1 / 插件 4.98.0）**：真实全写工作台点击封面 → 派发 `cancel` → `_coverPickerActive=false`、input 清零；再次点击创建新 input；`obsidian dev:errors` / `dev:console level=error` 均无错误。过程中发现 `obsidian plugin:reload` 不会替换已打开视图里的旧闭包，改用 `disablePlugin` + `enablePluginAndSave` 强重载后复验；该坑已补入 AGENTS 规矩。限制：系统文件对话框的“用户取消”未自动化，本次用 Chromium 标准 `cancel` 事件路径验证（Obsidian 1.15 基于新版 Chromium，支持该事件）。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

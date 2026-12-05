@@ -69,6 +69,16 @@ export class CoverPickerController {
             await this.saveCoverAndRefresh(project, file, coverArea);
         };
 
+        // 用户取消文件对话框时 Chromium 只派发 cancel、不触发 change：立即解锁并清掉 input，
+        // 否则 60 秒兜底定时器到期前再点封面会被防重入忽略（缺陷 83）。
+        input.addEventListener('cancel', () => {
+            window.clearTimeout(cleanupTimer);
+            clearActive();
+            try { input.remove(); } catch (e) { // silent-ok: input 节点已可能在 cleanup 中移除，忽略但记录
+                log.warn('[cover-picker] cancel cleanup remove failed:', e instanceof Error ? e.message : String(e));
+            }
+        });
+
         input.click();
     }
 

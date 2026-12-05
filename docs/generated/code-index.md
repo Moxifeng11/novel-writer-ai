@@ -11,7 +11,7 @@
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 121195 | 1242 | 981 | 79% |
+| `ui/` | 326 | 121205 | 1242 | 981 | 79% |
 
 ## 文件清单
 
@@ -919,7 +919,7 @@
 | `ui/full-writer/chapter-orchestrator.ts` | 571 | 10 | 9 |
 | `ui/full-writer/checkup-bar-controller.ts` | 407 | 3 | 3 |
 | `ui/full-writer/context-loader-controller.ts` | 275 | 2 | 2 |
-| `ui/full-writer/cover-picker-controller.ts` | 150 | 1 | 1 |
+| `ui/full-writer/cover-picker-controller.ts` | 160 | 1 | 1 |
 | `ui/full-writer/creation-flow-state.ts` | 261 | 5 | 4 |
 | `ui/full-writer/entity-state-controller.ts` | 141 | 2 | 2 |
 | `ui/full-writer/entity-state-notice.ts` | 34 | 1 | 1 |

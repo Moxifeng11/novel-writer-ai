@@ -130,6 +130,14 @@ export class FakeEl {
         return this;
     }
 
+    /** 原生 click()：先触发 onclick，再派发 click 监听器（文件选择器等依赖 click 打开） */
+    click(): void {
+        const ev = { type: 'click', detail: 0, preventDefault: () => undefined, stopPropagation: () => undefined };
+        const inline = (this as unknown as { onclick?: (e: unknown) => void }).onclick;
+        if (typeof inline === 'function') inline.call(this, ev);
+        this.dispatch('click', ev);
+    }
+
     setTooltip(_text: string): this {
         return this;
     }
