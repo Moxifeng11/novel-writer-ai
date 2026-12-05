@@ -52,6 +52,22 @@ disabled: false
             expect(frontmatter.get('enabled')).toBe(true);
             expect(frontmatter.get('disabled')).toBe(false);
         });
+
+        it('CRLF 文件（外部编辑器/Windows 保存）仍能解析 frontmatter', () => {
+            const content = '---\r\nname: 测试\r\nage: 25\r\ntags: [a, b]\r\n---\r\n\r\n正文内容';
+            const { frontmatter, body } = FrontmatterSerializer.parse(content);
+            expect(frontmatter.get('name')).toBe('测试');
+            expect(frontmatter.get('age')).toBe(25);
+            expect(frontmatter.get('tags')).toEqual(['a', 'b']);
+            expect(body.trim()).toBe('正文内容');
+        });
+
+        it('BOM + CRLF 文件仍能解析 frontmatter', () => {
+            const content = '\uFEFF---\r\nname: 测试\r\n---\r\n正文';
+            const { frontmatter, body } = FrontmatterSerializer.parse(content);
+            expect(frontmatter.get('name')).toBe('测试');
+            expect(body.trim()).toBe('正文');
+        });
     });
 
     describe('serialize', () => {

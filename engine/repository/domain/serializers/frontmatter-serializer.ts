@@ -5,6 +5,7 @@
  */
 
 import { Frontmatter } from '@/engine/repository/domain/value-objects';
+import { extractFrontmatterBlock } from '@/shared/frontmatter';
 
 /**
  * Frontmatter 序列化器
@@ -18,17 +19,18 @@ export class FrontmatterSerializer {
       * @returns string } 结果
      */
     static parse(content: string): { frontmatter: Frontmatter; body: string } {
-        const match = content.match(/^---\n([\s\S]*?)\n---\n?/);
-        if (!match) {
+        // 2026-12-05 AR22：与 shared/frontmatter 共用 frontmatter 边界判定，
+        // 外部编辑器保存的 CRLF / BOM 文件不再被当成「无 frontmatter」整份丢字段。
+        const block = extractFrontmatterBlock(content);
+        if (!block) {
             return {
                 frontmatter: Frontmatter.empty(),
                 body: content,
             };
         }
 
-        const fmText = match[1];
-        const body = content.slice(match[0].length);
-        const data = FrontmatterSerializer.parseYaml(fmText);
+        const data = FrontmatterSerializer.parseYaml(block.inner);
+        const body = block.body;
 
         return {
             frontmatter: Frontmatter.from(data),
@@ -46,7 +48,7 @@ export class FrontmatterSerializer {
      */
     private static parseYaml(text: string): Record<string, unknown> {
         const result: Record<string, unknown> = {};
-        const lines = text.split('\n');
+        const lines = text.split(/\r?\n/);
         let i = 0;
 
         while (i < lines.length) {

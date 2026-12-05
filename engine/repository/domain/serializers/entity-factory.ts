@@ -492,7 +492,6 @@ export class EntityFactory {
      */
     static projectFromMarkdown(content: string, filePath: string = ''): Project {
         const fm = parseFrontmatter(content);
-        content.replace(/^---\n[\s\S]*?\n---\n?/, '').trim();
 
         const name = fm['name'] || fm['项目名'] || '未命名项目';
         const id = filePath ? filePath.replace(/\/\.project$/, '').split(/[\\/]/).pop() || name : name;

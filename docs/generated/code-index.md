@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154573 | 2035 | 1573 | 77% |
+| `engine/` | 379 | 154578 | 2035 | 1573 | 77% |
 | `services/` | 71 | 20709 | 305 | 210 | 69% |
-| `shared/` | 306 | 62261 | 2619 | 1984 | 76% |
+| `shared/` | 306 | 62286 | 2621 | 1985 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 323 | 120586 | 1234 | 974 | 79% |
@@ -329,8 +329,8 @@
 | `engine/repository/domain/aggregates/location-aggregate.ts` | 115 | 2 | 2 |
 | `engine/repository/domain/aggregates/project-aggregate.ts` | 213 | 3 | 3 |
 | `engine/repository/domain/index.ts` | 12 | 0 | 0 |
-| `engine/repository/domain/serializers/entity-factory.ts` | 549 | 1 | 1 |
-| `engine/repository/domain/serializers/frontmatter-serializer.ts` | 239 | 1 | 1 |
+| `engine/repository/domain/serializers/entity-factory.ts` | 548 | 1 | 1 |
+| `engine/repository/domain/serializers/frontmatter-serializer.ts` | 241 | 1 | 1 |
 | `engine/repository/domain/serializers/index.ts` | 7 | 0 | 0 |
 | `engine/repository/domain/validators/domain-validator.ts` | 288 | 4 | 4 |
 | `engine/repository/domain/validators/index.ts` | 7 | 1 | 0 |
@@ -362,7 +362,7 @@
 | `engine/settlement-engine.ts` | 2437 | 3 | 3 |
 | `engine/settlement-service.ts` | 395 | 5 | 2 |
 | `engine/settlement/markdown-table-utils.ts` | 125 | 6 | 6 |
-| `engine/settlement/report-parser.ts` | 214 | 4 | 4 |
+| `engine/settlement/report-parser.ts` | 218 | 4 | 4 |
 | `engine/settlement/settle-context.ts` | 136 | 2 | 2 |
 | `engine/settlement/settlement-artifacts.ts` | 132 | 5 | 5 |
 | `engine/settlement/settlement-coordinator.ts` | 143 | 6 | 6 |
@@ -595,7 +595,7 @@
 | `shared/format-constants.ts` | 524 | 67 | 15 |
 | `shared/free-write.ts` | 13 | 2 | 0 |
 | `shared/frontmatter-schema.ts` | 487 | 15 | 10 |
-| `shared/frontmatter.ts` | 271 | 9 | 8 |
+| `shared/frontmatter.ts` | 296 | 11 | 9 |
 | `shared/ghost-trigger.ts` | 26 | 1 | 1 |
 | `shared/github-repo.ts` | 81 | 11 | 11 |
 | `shared/goal-model.ts` | 177 | 12 | 7 |

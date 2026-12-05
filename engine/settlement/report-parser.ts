@@ -4,6 +4,7 @@
  *
  * 从 settlement-engine.ts 提取（2026-06-30 P1-2 拆分阶段一）。
  */
+import { extractFrontmatterBlock } from '@/shared/frontmatter';
 import type { Instructions } from './settlement-types';
 
 /**
@@ -171,10 +172,13 @@ export function resolveForceRevealNames(
  * @returns 映射结果
  */
 export function parseFrontmatterFromText(content: string): Record<string, string> {
-    const fm = content.match(/^---\n([\s\S]*?)\n---/);
-    if (!fm) return {};
+    // 2026-12-05 AR22：外部编辑器/Windows 保存的正文可能是 CRLF 或带 BOM，
+    // 旧实现只认 LF 的 "---\n"，导致轻结算读不到「涉及人物/地点/势力/物品功法」，
+    // 实体出场状态全部静默不更新、正文却仍被标记 settled。边界判定统一走 shared/frontmatter。
+    const block = extractFrontmatterBlock(content);
+    if (!block) return {};
     const result: Record<string, string> = {};
-    const lines = fm[1].split('\n');
+    const lines = block.inner.split(/\r?\n/);
     for (const line of lines) {
         const match = line.match(/^([^:]+):\s*(.*)$/);
         if (match) {

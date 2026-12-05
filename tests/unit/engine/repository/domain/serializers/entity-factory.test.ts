@@ -31,6 +31,19 @@ tags: [开篇, 武侠]
             expect(chapter.body).toContain('张三踏入京城的那一刻');
         });
 
+        it('CRLF 章节 Markdown（外部编辑器保存）不丢卷章号/标题/涉及列表', () => {
+            const content = '---\r\n卷: 2\r\n章: 7\r\n标题: 第七章 夜探\r\nstatus: written\r\n涉及人物: [张三, 李四]\r\n涉及地点: [京城]\r\ntags: [武侠]\r\n---\r\n\r\n# 第七章 夜探\r\n\r\n正文。\r\n';
+            const chapter = EntityFactory.chapterFromMarkdown(content, 'project/03-大纲与章节/正文/第2卷/第7章_正文.md');
+            expect(chapter.volume).toBe(2);
+            expect(chapter.chapterNum).toBe(7);
+            expect(chapter.title).toBe('第七章 夜探');
+            expect(chapter.status.isWritten()).toBe(true);
+            expect(chapter.characters).toEqual(['张三', '李四']);
+            expect(chapter.locations).toEqual(['京城']);
+            expect(chapter.tags).toContain('武侠');
+            expect(chapter.body).not.toContain('卷: 2');
+        });
+
         it('序列化和反序列化往返一致', () => {
             const original = `---
 卷: 1

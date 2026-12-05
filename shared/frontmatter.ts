@@ -15,6 +15,32 @@ export interface MarkdownSection {
     content: string[];
 }
 
+/** frontmatter 块提取结果 */
+export interface FrontmatterBlock {
+    /** frontmatter 内部文本（不含 --- 分隔行） */
+    inner: string;
+    /** 去掉 frontmatter 块后的正文（原样保留，含其后的换行） */
+    body: string;
+}
+
+// 外部编辑器/Windows 保存的 frontmatter 起始行可能带 BOM，闭合行可能带尾随空格。
+// 全仓凡需要识别 frontmatter 边界的地方都复用本正则，避免各自维护 LF-only 版本。
+const FRONTMATTER_BLOCK_PATTERN = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+
+/**
+ * 从 Markdown 内容中提取 frontmatter 块（容忍 BOM / CRLF / 闭合行尾随空格）。
+ *
+ * 供需要自行解析 YAML 值类型的调用方（如仓储层 FrontmatterSerializer）复用，
+ * 保证 frontmatter 边界判定只有一处真源。
+ * @param content - Markdown 原文
+ * @returns frontmatter 块与正文；无 frontmatter 时返回 null
+ */
+export function extractFrontmatterBlock(content: string): FrontmatterBlock | null {
+    const match = content.match(FRONTMATTER_BLOCK_PATTERN);
+    if (!match) return null;
+    return { inner: match[1], body: content.slice(match[0].length) };
+}
+
 /**
  * 从 Markdown 文件内容中解析 YAML frontmatter 为键值对象
  *
@@ -22,8 +48,7 @@ export interface MarkdownSection {
  * @returns 映射结果
  */
 export function parseFrontmatter(content: string): Record<string, string> {
-    // 外部编辑器/Windows 保存的 frontmatter 闭合行可能带尾随空格，也要能解析
-    const fm = content.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
+    const fm = content.match(FRONTMATTER_BLOCK_PATTERN);
     if (!fm) return {};
 
     const result: Record<string, string> = {};

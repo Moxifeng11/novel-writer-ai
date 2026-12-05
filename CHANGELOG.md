@@ -293,6 +293,13 @@
 - **失败语义按数据状态分流**：`SettlementOutcome.aborted` 区分 `rolled-back` / `rollback-incomplete` / `partial-failure` / `light-partial`，新增 `lightFailures` 透传；ledger 失败文案按三态写「已回滚 / 回滚不完整 / 附加步骤已写入部分无法回滚」。弹窗与 Agent 工具补三种警告分支（i18n `chapterSettlement.*`），明确「轻结算幂等可重跑修复」「先用章节版本历史手动核对」「先人工核对关系图/承诺账本/角色弧线」。新增导出纯函数 `allowSettlementConfirm(kind, options)`，`already-settled` 只认 `allowRerun`、`light-settlement` 只认 `allowLight`。
 - **回归测试**：新增 `tests/unit/engine/settlement-service-partial-states.test.ts` 11 条（轻结算 lightPartial 透传与明细、无明细部分失败、正常轻结算、partialFailure→partial-failure、settlementPartial→rollback-incomplete、rollback→rolled-back、`allowSettlementConfirm` 4 组授权组合、已 settled 拒绝）；旧实现 8 failed / 3 passed；关联结算服务/轻结算套件 3 文件 19 条回归通过。
 
+### 第178轮：对抗性审查修复续（2026-12-05）
+
+- **外部编辑器 CRLF/BOM 正文的轻结算变成「成功的空操作」**：无分析报告的章节走轻结算时，`engine/settlement/report-parser.ts#parseFrontmatterFromText` 用 LF-only 正则匹配正文 frontmatter，Windows 编辑器/同步工具写成 CRLF 或带 BOM 的正文被判定为「没有 frontmatter」——`涉及人物/涉及地点/涉及势力/涉及物品功法` 四个列表全空，引擎不更新任何实体出场状态，但仍把正文 frontmatter 标 `status: settled`，界面与 Agent 报「轻结算完成」。第二十一轮补的 `lightPartial` 失败可见性救不了这条路径——解析器根本没检测到失败。
+- **仓储层把 CRLF 章节读成空元数据**：`engine/repository/domain/serializers/frontmatter-serializer.ts#parse` 同样 LF-only，`parseYaml` 按 `\n` 切分——章节文本为 CRLF 时卷/章号解析为 0、标题为空、涉及人物/地点/势力/物品/tags 全空，正文里还混入 YAML 块。该解析器被 `entity-factory.ts#chapterFromMarkdown` 与协同写作、上下文管理、实体状态、一致性审计、`co-write-facade` 读取器共用，属真实读写路径。
+- **frontmatter 边界收口到唯一真源**：`shared/frontmatter.ts` 新增 `extractFrontmatterBlock(content)`（兼容 BOM、CRLF、闭合行尾随空格，返回 `{ inner, body }`），`parseFrontmatter` 复用同一常量；`parseFrontmatterFromText` 与 `frontmatter-serializer.parse()` 改走它、YAML 行按 `\r?\n` 切分。顺带删除 `entity-factory.ts#projectFromMarkdown` 中结果被丢弃的 LF-only 替换死表达式（项目解析本就走 shared 真源）。
+- **回归测试**：新增 `tests/unit/engine/settlement-light-crlf-frontmatter.test.ts` 2 条（CRLF 正文四个列表仍解析、实体出场章与正文 settled 正常写入；BOM+CRLF 同样可解析），`report-parser.test.ts` +3（CRLF / BOM+CRLF / 闭合行尾随空格）、`frontmatter-serializer.test.ts` +2、`entity-factory.test.ts` +1；旧实现 7 failed / 41 passed；关联结算/仓储/frontmatter 套件 30 文件 353 条回归通过。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

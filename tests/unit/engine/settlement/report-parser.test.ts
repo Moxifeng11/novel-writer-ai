@@ -110,6 +110,22 @@ describe('parseFrontmatterFromText', () => {
     it('无 frontmatter 返回空对象', () => {
         expect(parseFrontmatterFromText('纯文本内容')).toEqual({});
     });
+
+    it('CRLF 正文（外部编辑器/Windows 保存）仍能解析 frontmatter', () => {
+        const r = parseFrontmatterFromText('---\r\n涉及人物: [张三, 李四]\r\nstatus: written\r\n---\r\n\r\n正文');
+        expect(r['涉及人物']).toBe('[张三, 李四]');
+        expect(r.status).toBe('written');
+    });
+
+    it('BOM + CRLF 正文仍能解析 frontmatter', () => {
+        const r = parseFrontmatterFromText('\uFEFF---\r\n涉及地点: [山门]\r\n---\r\n正文');
+        expect(r['涉及地点']).toBe('[山门]');
+    });
+
+    it('闭合行带尾随空格仍能解析 frontmatter', () => {
+        const r = parseFrontmatterFromText('---\nname: 甲\n---   \n正文');
+        expect(r.name).toBe('甲');
+    });
 });
 
 describe('parseFmList', () => {
