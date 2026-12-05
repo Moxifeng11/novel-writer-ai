@@ -413,6 +413,13 @@
 - **情节画布跨卷拖拽只改章号、不移动章节表格行，分卷大纲章号错乱且提示保存成功**：`ui/plot-canvas-modal.ts#handleDrop` 跨卷时只把章节节点 splice 到目标卷的内存数组，`#saveAll` 旧实现再按「原卷文件的原行号」把全局重编号后的章号逐行写回——章节表格行从未搬到目标卷文件。两卷各一章时把第2卷 B 拖到第1卷最前面，写回结果第1卷是 `| 2 | A |`、第2卷是 `| 1 | B |`，界面仍提示「✅ 已重排并保存 2 处章节顺序」；重开画布第1卷从第2章开始、第2卷里出现第1章，后续批量建章/章节树按错误章号定位正文。
 - **回写改为按卷重建章节表格 + 保存后重解析**：`ui/plot-canvas-parser.ts#VolumeNode` 记录 `sourceIdx / sectionStartLine / sectionEndLine / tableStartLine / tableEndLine`，新增纯函数 `formatChapterRow`、`rebuildVolumeTableRows`（按当前卷节点顺序重写数据区，保留非章节行，无表但有章节时补表）、`rebuildSourceLines`（同文件从后往前按卷重建）；`saveAll` 先全局重编号，再按 `sourceIdx` 分组重建各分卷文件表格写盘，最后 `await this.loadOutline()` 刷新行号与卷归属。同卷重排、无变更保存、多列表格的其余列行为不变。
 - **回归测试**：新增 `tests/unit/ui/plot-canvas-save-cross-volume.test.ts` 4 条（跨卷拖拽落盘到目标卷文件且章号连续、同卷重排、无变更保存逐字节不变、多列表格保留其余列），`tests/unit/ui/plot-canvas-parser.test.ts` +2 条（卷归属/段落/表格数据区范围、无章节表记 -1）；旧实现 3 failed / 11 passed，修复后 3 文件 19 passed。`tsc --noEmit` EXIT 0，`check:feature-split` 四族 0 未走通道。
+
+### 第197轮：对抗性审查修复续（2026-12-05）
+
+- **章节树点按 ▲▼ 重排不标记未保存，成功提示后关闭弹窗静默丢弃顺序**：`ui/chapter-outline-tree-modal.ts` 的 `moveChapter` / `moveScene` 只改内存并弹「已移动」，但未调用 `dirtyGuard.markDirty()`；`ui/components/modal-dirty-guard.ts` 覆写的 `close` 在 dirty=false 时直接关闭，因此 Esc / 点外部关闭不弹未保存确认，分卷大纲文件保持原顺序（▲▼ 是 M3-3 触屏唯一排序入口，拖拽路径 `handleDrop` / `handleSceneDrop` 原本就会标脏）。
+- **两处点按入口补齐未保存标记**：移动成功后调用 `this.dirtyGuard.markDirty()`，与拖拽入口语义一致；边界移动（`moveArrayItem` 返回 false）提前 return 不标脏；不改保存时机与撤销栈。
+- **回归测试**：新增 `tests/unit/ui/outline-tree-move-dirty.test.ts` 4 条（章节/场景下移各标脏 1 次、边界移动不标脏），并在 `tests/unit/ui/mobile-reorder-contract.test.ts` 的 helper 补 dirtyGuard 替身；旧实现 2 failed / 2 passed，修复后 2 文件 9 passed。
+- **验证**：`tsc --noEmit` EXIT 0，`check:feature-split` 四族 0 未走通道。
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

@@ -27,6 +27,8 @@ function chapterModal(volumes: AnyModal['volumes']): AnyModal {
     const modal = Object.create(ChapterOutlineTreeModal.prototype) as AnyModal;
     modal.volumes = volumes;
     modal.render = () => undefined;
+    // 点按排序必须标记未保存（AR41），这里提供最小 dirtyGuard 替身
+    modal.dirtyGuard = { markDirty: () => undefined, markClean: () => undefined };
     return modal;
 }
 

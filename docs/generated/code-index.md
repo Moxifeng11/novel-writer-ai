@@ -11,7 +11,7 @@
 | `shared/` | 307 | 62463 | 2629 | 1990 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 324 | 120885 | 1239 | 979 | 79% |
+| `ui/` | 324 | 120889 | 1239 | 979 | 79% |
 
 ## 文件清单
 
@@ -810,7 +810,7 @@
 | `ui/batch-novels-modal.ts` | 255 | 1 | 1 |
 | `ui/button-busy.ts` | 37 | 1 | 1 |
 | `ui/changelog-modal.ts` | 207 | 1 | 1 |
-| `ui/chapter-outline-tree-modal.ts` | 1453 | 1 | 1 |
+| `ui/chapter-outline-tree-modal.ts` | 1457 | 1 | 1 |
 | `ui/chapter-settlement-modal.ts` | 259 | 1 | 1 |
 | `ui/chapter-version-modal.ts` | 549 | 2 | 2 |
 | `ui/character-recognition-modal.ts` | 282 | 1 | 1 |

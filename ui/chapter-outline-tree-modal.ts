@@ -1036,6 +1036,8 @@ export class ChapterOutlineTreeModal extends Modal {
     private moveScene(chap: ChapterNode, sceneIndex: number, delta: -1 | 1): void {
         if (!moveArrayItem(chap.scenes, sceneIndex, sceneIndex + delta)) return;
         this.reindexScenes(chap);
+        // 点按入口与拖拽入口语义一致：排序只改内存，必须标记未保存，关闭弹窗才会拦（AR41）
+        this.dirtyGuard.markDirty();
         showSuccessNotice(t('outlineTree.notice.sceneMoved'), { timeout: 2000 });
         this.render();
     }
@@ -1052,6 +1054,8 @@ export class ChapterOutlineTreeModal extends Modal {
         if (!vol) return;
         if (!moveArrayItem(vol.chapters, chapIndex, chapIndex + delta)) return;
         this.updateAllChapterNumbers();
+        // 点按入口与拖拽入口语义一致：排序只改内存，必须标记未保存，关闭弹窗才会拦（AR41）
+        this.dirtyGuard.markDirty();
         showSuccessNotice(t('outlineTree.notice.chapterMoved'), { timeout: 2000 });
         this.render();
     }
