@@ -53,3 +53,12 @@
   历史记述引用已删除的路径时，行内加 `<!-- anchor-ok: 历史记述 -->` 豁免。
 - 过期的活文档宁可改名降级为 `*-snapshot.md`，也不要留着误导后续优化。
 
+## 附：每次改码后的真实运行时验收（2026-12-06 规矩，用户要求固化）
+
+- **凡改了插件代码（`ui/` / `services/` / `engine/` / `shared/` / `main.ts` 等），交付前必须在真实 Obsidian 里跑一遍用户路径**：
+  1. `npm run build` → `obsidian plugin:reload id=novel-writer-ai`；
+  2. 用 Obsidian CLI / 插件做实际操作（打开视图/弹窗、键盘操作、真实发送；需要项目时建临时项目，用完删除并清理会话存档）；
+  3. `obsidian dev:errors` 与 `obsidian dev:console level=error` 抓使用阶段的开发者控制台 / 模型输出错误，有错先修；
+  4. 单测与 preflight 全绿不等于验收完成；交付说明必须写真实运行时证据与未覆盖限制（例如原生 Menu 在受控会话中不渲染）。
+- **真实 API**：云端密钥为 `aes256v2` 锁定态时，用本机 Ollama（`http://localhost:11434`）走真实调用；临时切换供应商后必须恢复原配置。
+
