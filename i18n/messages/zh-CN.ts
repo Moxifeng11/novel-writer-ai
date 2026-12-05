@@ -5945,6 +5945,11 @@ export const zhCN: MessageTree = {
         wizardLabel: '🧙 项目向导',
         closeBtn: '✕ 关闭',
         unknownError: '未知错误',
+        entityState: {
+            updated: '✅ 已自动更新 {count} 位角色的状态',
+            skippedSuffix: '另有 {count} 项变化未自动写入（未匹配人物卡或非人物类型）',
+            noneApplied: '⚠️ 检测到 {count} 项状态变化，但未匹配人物卡或非人物类型，未更新任何角色状态',
+        },
     },
     cowrite: {
         view: {

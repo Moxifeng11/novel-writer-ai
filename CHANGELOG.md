@@ -377,6 +377,13 @@
 - **元文件备份：子目录读不出来被当成空目录，整棵子树缺失仍报「备份完成」**：`engine/meta-backup-service.ts#scanDir` 把 `adapter.list()` 的异常 catch 后只写 `log.warn` 并返回空结果，`backupMetaFiles` 的 `ok` 只统计逐文件复制失败——某个子目录读不出来（权限/同步冲突等）时备份缺少整棵子树仍返回 `ok: true`，UI 弹窗与 Agent 工具都提示「备份完成：…（N 个文件）」；顶层 `元文件` 读不出来时因文件列表为空被误报成「元文件为空」（`meta-empty`），而不是读取失败。
 - **扫描失败单独记录并在界面/Agent 如实上报**：`ScanResult`/`MetaBackupOutcome` 新增 `failures`/`scanFailures`（读取失败的目录路径，前 20 条），`ok` 改为「复制失败与扫描失败均为空」，顶层扫描失败返回 `error: 'scan-failed'` 而不再冒充 `meta-empty`；`ui/backup-yuan-modal.ts` 与 Agent 工具 `backup_meta_files` 在 `scanFailures` 非空时列出失败目录并明确「备份不完整、其下文件未进备份、请检查权限或同步状态后重试」，不再报完成；`engine/agent/agent-types.ts` 端口返回类型同步补字段。
 - **回归测试**：新增 `tests/unit/engine/meta-backup-service-scan-failure.test.ts` 4 条（子目录 EPERM、顶层读失败、深层目录失败递归记录、全成功基线）与 `tests/unit/engine/meta-backup-prune-agent.test.ts` +1 条（Agent 工具列出失败目录、不报完成）；旧实现 4 failed / 12 passed，修复后 2 文件 16 passed；`check:i18n` zh/en 各 6846 条（新增 `backupYuan.scanIncomplete` 双语键、占位符一致）。
+
+### 第191轮：对抗性审查修复续（2026-12-05）
+
+- **实体状态自动同步检测六类、实际只写人物，界面却按检测条数报「已更新 N 位角色」**：`engine/entity-state-manager.ts#applyStateChanges` 旧实现只 for 循环调 `applySingleChange`，而后者完全不看 `change.entityType`——一律拿 `entityName` 去人物库匹配：命中就改写人物卡「当前状态」，未命中就静默 `return`；新地点、新道具、关系、伏笔、剧情节点变化全部丢弃。提示词却明确要求 AI 输出这六类，消费方 `ui/full-writer/entity-state-controller.ts:106` 直接用 `changes.length` 报「✅ 已自动更新 N 位角色的状态」，`main.ts` 的手动编辑重检也用 `changes.length` 写日志。即一条都没写进人物卡时仍报已更新，同名地点还会被误当人物卡改写状态。
+- **按实际写入结果回报，不再拿检测数冒充结果**：`engine/entity-state-manager.ts` 新增导出 `EntityStateChangeOutcome { applied, unmatchedCharacters, unsupported }`，`applyStateChanges` 按 `entityType`（缺省 character）分支——非人物进 `unsupported` 并跳过，人物写入结果进 `applied`/`unmatchedCharacters`；`applySingleChange` 改为 `Promise<boolean>`（真正写入才 true）。新增 `ui/full-writer/entity-state-notice.ts#buildEntityStateNotice`，按实际写入数/跳过数组装提示（`fullwriter.entityState.*` 三个双语键，6849 条/语言），`main.ts` 日志改为「写入 X 项，跳过 Y 项」。
+- **回归测试**：新增 `tests/unit/engine/entity-state-manager-outcome.test.ts` 3 条（六类变化只写人物并回报 5 条跳过、同名地点类型不改人物卡、缺省 `entityType` 视为 character）与 `tests/unit/ui/entity-state-notice.test.ts` 2 条（有写入时报实际角色数+跳过数、零写入时警告不报「已自动更新」）；旧实现 2 个测试文件失败 / 3 条用例失败，修复后 2 文件 5 passed，关联 `entity-crlf-body.test.ts` / `co-writer-confirm-queue.test.ts` 10 条回归通过。`check:i18n` zh/en 各 6849 条、UI 中文棘轮 201 文件 / 4835 条（下降），`check:cjk-keep` 灰区 34190 字持平，`check:feature-split` 四族 0 未走通道。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

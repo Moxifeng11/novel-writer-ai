@@ -41,6 +41,21 @@ export interface EntityStateChange {
 }
 
 /**
+ * 实体状态自动写入结果（AR35）。
+ *
+ * 检测阶段支持六类变化，但自动写入当前只覆盖人物状态；
+ * 非人物类型与「未匹配到人物卡」的变更必须回报给调用方，不能静默丢弃或算作已更新。
+ */
+export interface EntityStateChangeOutcome {
+    /** 实际写入成功的人物名 */
+    applied: string[];
+    /** 类型为 character（或缺省）但项目内未找到对应人物卡的变更名 */
+    unmatchedCharacters: string[];
+    /** 检测到但当前自动同步不写入的非人物类型变更 */
+    unsupported: Array<{ entityName: string; entityType: EntityChangeType }>;
+}
+
+/**
  * EntityStateManagerOptions 类型定义。
  */
 export interface EntityStateManagerOptions {
@@ -231,21 +246,41 @@ export class EntityStateManager {
     }
 
     /**
-     * 将状态变更写入人物 frontmatter
+     * 将状态变更写入人物 frontmatter（AR35：其余类型与未匹配项如实回报）
      * @param project - 项目（路径或对象）
      * @param changes - 变更
      * @param chapterNum - 章号
      * @param chapterName - 章节名
+     * @returns 实际写入 / 未匹配人物 / 非人物类型跳过的明细；调用方不得按 changes.length 报更新数
      */
     async applyStateChanges(
         project: string,
         changes: EntityStateChange[],
         chapterNum: number,
         chapterName: string,
-    ): Promise<void> {
+    ): Promise<EntityStateChangeOutcome> {
+        const outcome: EntityStateChangeOutcome = {
+            applied: [],
+            unmatchedCharacters: [],
+            unsupported: [],
+        };
         for (const change of changes) {
-            await this.applySingleChange(project, change, chapterNum, chapterName);
+            const entityType = change.entityType || 'character';
+            // 六类检测共用同一入口，但自动写入只实现人物状态：其余类型交给结算/人工，
+            // 不能拿地名/道具名去匹配人物卡，也不能计入「已更新角色」。
+            if (entityType !== 'character') {
+                outcome.unsupported.push({ entityName: change.entityName, entityType });
+                log.info('[EntityStateManager] non-character change skipped:', entityType, change.entityName);
+                continue;
+            }
+            const written = await this.applySingleChange(project, change, chapterNum, chapterName);
+            if (written) {
+                outcome.applied.push(change.entityName);
+            } else {
+                outcome.unmatchedCharacters.push(change.entityName);
+            }
         }
+        return outcome;
     }
 
     /**
@@ -321,13 +356,14 @@ ${bodyContent.slice(0, 6000)}
 
     /**
      * 将单条状态变更写入人物文件
+     * @returns 是否真正写入（false = 未找到对应人物卡）
      */
     private async applySingleChange(
         project: string,
         change: EntityStateChange,
         chapterNum: number,
         chapterName: string,
-    ): Promise<void> {
+    ): Promise<boolean> {
         const repo = this.getCharacterRepo(project);
 
         // Task 2.1: 优先通过 CharacterRepository 更新
@@ -342,7 +378,7 @@ ${bodyContent.slice(0, 6000)}
                     const updatedChar = this.updateCharacterWithStateChange(targetChar, change, chapterNum, chapterName);
                     await repo.save(updatedChar);
                     log.info('[EntityStateManager] 通过 Repository 更新状态:', change.entityName);
-                    return;
+                    return true;
                 } else {
                     this.repoPerfStats.writeMisses++;
                 }
@@ -370,7 +406,7 @@ ${bodyContent.slice(0, 6000)}
             }
         }
 
-        if (!targetFile) return;
+        if (!targetFile) return false;
 
         // v3.4.6 跨模块写入保护：与 settlement-engine 共用文件级锁
         const filePath = targetFile.path;
@@ -395,6 +431,7 @@ ${bodyContent.slice(0, 6000)}
 
             await this.getFS().write(filePath, content);
         });
+        return true;
     }
 
     /**

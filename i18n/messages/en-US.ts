@@ -5942,6 +5942,11 @@ export const enUS: MessageTree = {
         wizardLabel: '🧙 Project wizard',
         closeBtn: '✕ Close',
         unknownError: 'unknown error',
+        entityState: {
+            updated: '✅ Updated the status of {count} character(s)',
+            skippedSuffix: '; {count} change(s) were not written automatically (no matching character card or non-character type)',
+            noneApplied: '⚠️ Detected {count} state change(s), but none matched a character card or they were non-character types; no character status was updated',
+        },
     },
     cowrite: {
         view: {

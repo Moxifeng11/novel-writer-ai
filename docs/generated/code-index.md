@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154724 | 2035 | 1573 | 77% |
+| `engine/` | 379 | 154761 | 2036 | 1574 | 77% |
 | `services/` | 71 | 20709 | 305 | 210 | 69% |
 | `shared/` | 306 | 62401 | 2625 | 1989 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120719 | 1235 | 975 | 79% |
+| `ui/` | 324 | 120757 | 1236 | 976 | 79% |
 
 ## 文件清单
 
@@ -199,7 +199,7 @@
 | `engine/entity-graph.ts` | 199 | 6 | 6 |
 | `engine/entity-link-migrator.ts` | 172 | 5 | 5 |
 | `engine/entity-scorer.ts` | 197 | 6 | 5 |
-| `engine/entity-state-manager.ts` | 516 | 4 | 3 |
+| `engine/entity-state-manager.ts` | 553 | 5 | 4 |
 | `engine/export/docx-builder.ts` | 232 | 1 | 1 |
 | `engine/export/epub-builder.ts` | 420 | 7 | 7 |
 | `engine/export/manuscript-compiler.ts` | 288 | 12 | 12 |
@@ -918,7 +918,8 @@
 | `ui/full-writer/context-loader-controller.ts` | 275 | 2 | 2 |
 | `ui/full-writer/cover-picker-controller.ts` | 150 | 1 | 1 |
 | `ui/full-writer/creation-flow-state.ts` | 261 | 5 | 4 |
-| `ui/full-writer/entity-state-controller.ts` | 137 | 2 | 2 |
+| `ui/full-writer/entity-state-controller.ts` | 141 | 2 | 2 |
+| `ui/full-writer/entity-state-notice.ts` | 34 | 1 | 1 |
 | `ui/full-writer/execution-panels.ts` | 392 | 4 | 4 |
 | `ui/full-writer/execution-run-store.ts` | 280 | 5 | 5 |
 | `ui/full-writer/fanfic-settings-utils.ts` | 306 | 13 | 13 |

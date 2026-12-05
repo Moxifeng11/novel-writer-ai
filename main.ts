@@ -3487,9 +3487,11 @@ export default class NovelWriterPlugin extends Plugin {
             if (signal?.aborted) return;
 
             if (changes.length > 0) {
-                await manager.applyStateChanges(project, changes, chapN, `第${chapN}章`);
+                const outcome = await manager.applyStateChanges(project, changes, chapN, `第${chapN}章`);
                 await manager.updateInvolvedEntities(project, file.path, content);
-                log.info(`[小说工坊] 正文手动编辑触发实体状态更新: ${changes.length}项变更`);
+                // AR35：检测六类、实际只写人物，日志必须按真实写入/跳过数报
+                const skipped = outcome.unmatchedCharacters.length + outcome.unsupported.length;
+                log.info(`[小说工坊] 正文手动编辑触发实体状态更新: 写入 ${outcome.applied.length} 项，跳过 ${skipped} 项（未匹配人物卡或非人物类型）`);
             }
         } catch (e) {
             log.warn('[小说工坊] 实体状态自动重检异常:', e);

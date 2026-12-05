@@ -8,6 +8,7 @@ import { getInvolvedEntities } from '@/engine/chapter-context-builder';
 import type { GatheredContext } from '@/engine/context-manager';
 import { ContextPanel } from '@/ui/rendering/context-panel';
 import { FullWriterStore } from './full-writer-store';
+import { buildEntityStateNotice } from './entity-state-notice';
 import { createLogger } from '@/shared/logger';
 
 
@@ -85,7 +86,7 @@ export class EntityStateController {
             );
 
             if (changes.length > 0) {
-                await manager.applyStateChanges(
+                const outcome = await manager.applyStateChanges(
                     this.deps.state.project,
                     changes,
                     this.deps.state.chapterNum,
@@ -103,8 +104,11 @@ export class EntityStateController {
                     );
                 }
 
-                new Notice(`✅ 已自动更新 ${changes.length} 位角色的状态`);
-                
+                // AR35：检测支持六类，但自动写入只覆盖人物；提示按真实写入/跳过数组装
+                const notice = buildEntityStateNotice(outcome, changes.length);
+                if (notice.warning) new Notice(notice.message, 6000);
+                else new Notice(notice.message);
+
                 this.refreshContextBar();
             }
         } catch (e: unknown) {
