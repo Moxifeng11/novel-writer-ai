@@ -509,6 +509,15 @@
 - **回归测试**：新增 `tests/unit/ui/agent-port-move-file.test.ts` 5 条（目标已存在拒绝且两侧内容不变、目标不存在正常移动、同路径不删文件、目标是目录时拒绝、跨项目仍拒绝）；旧实现 **2 failed / 3 passed**（用 `git show HEAD` 换回旧文件实跑验证），修复后 5 passed；关联 agent-port 套件 3 文件 27 passed。测试夹具用真实 `TFile`/`TFolder` 实例（`agent-port` 以 `instanceof` 区分文件与目录，普通对象会被误判成目录）。
 - **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（UI 中文棘轮 201 文件 / 4832 条，低于基线；新增错误文案用英文，既有中文 throw 未动）；`check:cjk-keep` 灰区 245 文件 / 34419 字；`check:feature-split` 四族 0。 全量 preflight EXIT 0：1205 测试文件 / 12120 通过 + 3 跳过。
 
+### 第210轮：对抗性审查修复续（2026-12-05）
+
+- **目标模式的指针更新失败被吞，新目标成孤儿且后续进度记到旧目标上**：`services/goal-service.ts#save` 先写 `<项目>/04-项目总控/goal/<id>.json`（本体），再写同目录 `latest.md`（指针，一行 = 当前目标 id）。旧实现把指针写入包在 `try/catch` 里只 `log.warn`，然后**照常返回成功**。用户在已有目标 A 时让 Agent `create_goal` 建目标 B：本体写入成功、指针写入失败（文件被占用/权限/磁盘满）→ 工具回「目标已创建：B」，但 `readLatest()` 仍读 `latest.md` 返回 A：`read_goal` 看到的是旧目标、之后的 `update_goal` 把进度 append 到 A 上（以为在推进 B），B.json 成为永远读不到的孤儿。
+- **修复**：`save()` 不再吞指针写入失败，直接抛错（`create()` 同样上抛），工具据此报失败；顺带移除因此不再使用的 `createLogger` 实例（避免死变量）。
+- **章节摘要解析只认 LF，CRLF/BOM 摘要整章读不到**：`engine/memory/chapter-digest.ts#parseChapterDigest` 用 `/^---\n([\s\S]*?)\n---/` 解析 `<项目>/04-项目总控/剧情记忆/<章>_摘要.md`。插件写出用 LF，但这是用户可见的 Markdown，外部编辑器另存后变 CRLF（Windows 默认）、旧记事本还会加 BOM，两种情况下解析都返回 null：`chapter-digest.ts:303` 的批量读取跳过该章（长程记忆里整章消失），`engine/consistency/consistency-audit-wiring.ts:144` 的一致性审计拿不到该章的在场人物/未回收线索/未兑现承诺（审计结论偏松），全程无提示。
+- **修复**：解析边界改用 `shared/frontmatter` 的 `FRONTMATTER_BLOCK_PATTERN`（容忍 BOM / CRLF / 闭合行尾随空格），与 AR47 的 `写作配置.md`、AR33 向导检查同一真源。
+- **回归测试**：新增 `tests/unit/services/goal-service-pointer.test.ts` 6 条（指针失败必须抛错、失败后 readLatest 不会误认新目标、正常路径、本体失败不写指针、create 同样抛错、目标 JSON 损坏返回 null 的既有降级回归）与 `tests/unit/engine/chapter-digest-crlf.test.ts` 6 条（LF 基准、CRLF、BOM、BOM+CRLF、正文含三横线不截断、无 frontmatter 仍返回 null）；旧实现分别 2 failed / 4 passed 与 4 failed / 2 passed，修复后共 12 条全绿。
+- **验证**：`tsc --noEmit` EXIT 0；`check:i18n`、`check:silent-failures`、`check:feature-split`、`check:write-entry`、`check:bad-regex`、`check:any`、`check:test-standard`、`check:cjk-keep`（灰区 245 文件 / 34419 字）全通过。 全量 preflight EXIT 0：1207 测试文件 / 12132 通过 + 3 跳过。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

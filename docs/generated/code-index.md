@@ -6,8 +6,8 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154875 | 2038 | 1575 | 77% |
-| `services/` | 71 | 21501 | 305 | 210 | 69% |
+| `engine/` | 379 | 154879 | 2038 | 1575 | 77% |
+| `services/` | 71 | 21497 | 305 | 210 | 69% |
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
@@ -255,7 +255,7 @@
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |
 | `engine/long-term-memory.ts` | 152 | 6 | 3 |
 | `engine/memory-trigger.ts` | 409 | 13 | 9 |
-| `engine/memory/chapter-digest.ts` | 403 | 9 | 7 |
+| `engine/memory/chapter-digest.ts` | 407 | 9 | 7 |
 | `engine/memory/memory-shard-writer.ts` | 144 | 5 | 5 |
 | `engine/meta-backup-service.ts` | 193 | 4 | 2 |
 | `engine/mode-doc-service.ts` | 169 | 3 | 1 |
@@ -439,7 +439,7 @@
 | `services/four-check-store.ts` | 247 | 2 | 2 |
 | `services/genre-classifier.ts` | 856 | 2 | 2 |
 | `services/genre-preference-memory.ts` | 378 | 3 | 3 |
-| `services/goal-service.ts` | 73 | 1 | 1 |
+| `services/goal-service.ts` | 69 | 1 | 1 |
 | `services/id-registry-service.ts` | 170 | 1 | 1 |
 | `services/job-service.ts` | 364 | 9 | 1 |
 | `services/knowledge-base-manager.ts` | 1843 | 6 | 4 |

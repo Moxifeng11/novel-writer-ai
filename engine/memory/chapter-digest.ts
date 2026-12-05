@@ -16,6 +16,7 @@ import { chapterNumOf, normalizeLedgerName } from '@/engine/ledger/ledger-model'
 import { loadStoryLedger } from '@/engine/ledger/ledger-io';
 import { openPromises } from '@/engine/ledger/ledger-index';
 import { createLogger } from '@/shared/logger';
+import { FRONTMATTER_BLOCK_PATTERN } from '@/shared/frontmatter';
 
 const log = createLogger('ChapterDigest');
 
@@ -156,7 +157,10 @@ export function formatChapterDigest(digest: ChapterDigest): string {
  * @returns ChapterDigest 或 null
  */
 export function parseChapterDigest(content: string, fallbackChapter = ''): ChapterDigest | null {
-    const fmMatch = /^---\n([\s\S]*?)\n---/.exec(content);
+    // Shared boundary pattern: tolerates BOM / CRLF / trailing spaces on the closing line.
+    // LF-only used to return null for any digest the user edited in an external editor (AR54 #72),
+    // dropping that chapter from long-term memory and consistency audit without any notice.
+    const fmMatch = FRONTMATTER_BLOCK_PATTERN.exec(content);
     if (!fmMatch) return null;
     const fm = fmMatch[1];
     const get = (key: string): string => {

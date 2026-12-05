@@ -5,12 +5,9 @@
  */
 
 import { App, TFile } from 'obsidian';
-import { createLogger } from '@/shared/logger';
 import { pjGoalDir } from '@/shared/paths';
 import type { FileTxService } from './file-tx';
 import { createGoal, parseGoal, type GoalDefinition } from '@/shared/goal-model';
-
-const log = createLogger('GoalService');
 
 /**
  * 目标服务。
@@ -32,11 +29,10 @@ export class GoalService {
     async save(project: string, goal: GoalDefinition): Promise<string> {
         const path = `${pjGoalDir(project)}/${goal.id}.json`;
         await this.fileTx.run(project, [{ path, content: JSON.stringify(goal, null, 2) + '\n' }]);
-        try {
-            await this.fileTx.run(project, [{ path: `${pjGoalDir(project)}/latest.md`, content: goal.id + '\n' }]);
-        } catch (error) { // silent-ok: 指针写入失败不影响目标本体
-            log.warn('目标指针写入失败:', error);
-        }
+        // The pointer is what makes a goal "current": swallowing its write failure left the new
+        // goal unreachable (readLatest kept returning the old one) while the caller reported
+        // success, so update_goal appended progress to the stale goal (AR54 #71).
+        await this.fileTx.run(project, [{ path: `${pjGoalDir(project)}/latest.md`, content: goal.id + '\n' }]);
         return path;
     }
 
