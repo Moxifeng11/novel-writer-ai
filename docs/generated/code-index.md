@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154879 | 2038 | 1575 | 77% |
+| `engine/` | 379 | 154900 | 2038 | 1575 | 77% |
 | `services/` | 71 | 21497 | 305 | 210 | 69% |
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
@@ -159,9 +159,9 @@
 | `engine/corpus/corpus-retriever.ts` | 109 | 2 | 2 |
 | `engine/corpus/corpus-types.ts` | 58 | 4 | 1 |
 | `engine/craft-constraints.ts` | 84 | 5 | 5 |
-| `engine/cross-volume-integration.ts` | 477 | 6 | 1 |
+| `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 638 | 16 | 14 |
-| `engine/cross-volume-snapshot-service.ts` | 191 | 3 | 1 |
+| `engine/cross-volume-snapshot-service.ts` | 196 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 3569 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 714 | 3 | 3 |
 | `engine/deconstructors/character-deconstructor.ts` | 4066 | 14 | 14 |

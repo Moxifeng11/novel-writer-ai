@@ -28,6 +28,7 @@ import { parseFrontmatter } from '@/shared/frontmatter';
 import { parseForeshadowLibrary } from './ledger/ledger-parse';
 import { mkdirp } from '@/utils/helpers';
 import { withWriteLock } from '@/shared/write-lock';
+import { sanitizeName } from '@/shared/paths';
 import { createLogger } from '@/shared/logger';
 
 const log = createLogger('CrossVolumeSnapshotService');
@@ -138,7 +139,11 @@ export async function generateCrossVolumeSnapshot(
 
     const now = deps.now ?? new Date();
     await mkdirp(app, pjControlDir(project));
-    const snapshotPath = `${pjControlDir(project)}/${volumeName}_状态快照.md`;
+    // The volume label comes from the user-editable volume outline and is passed straight through
+    // by the Agent tool, so it can contain `/ : ? * " < > |` or be very long. Sanitize before it
+    // becomes a file name: an unsanitized `/` escapes into a subdirectory, `:` fails on Windows,
+    // and a long CJK label exceeds the 255-byte segment limit (AR55 #73).
+    const snapshotPath = `${pjControlDir(project)}/${sanitizeName(volumeName)}_状态快照.md`;
     const content = `---
 tags: [状态快照]
 卷: ${volumeName}

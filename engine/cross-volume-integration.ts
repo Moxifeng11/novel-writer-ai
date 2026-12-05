@@ -5,7 +5,7 @@ import { parseFrontmatter } from '@/shared/frontmatter';
 import { parseForeshadowRows } from '@/shared/foreshadow-table';
 import { RE_VOLUME_HEADER, RE_CHAPTER_RANGE } from '@/shared/format-constants';
 import { readMergedVolumeOutline } from '@/utils/helpers';
-import { pjForeshadowDB, pjTimelineBoard, pjControlDir } from '@/shared/paths';
+import { pjForeshadowDB, pjTimelineBoard, pjControlDir, sanitizeName } from '@/shared/paths';
 import type { Notifier } from '@/shared/types';
 import { NOOP_NOTIFIER } from '@/shared/types';
 import { FileSystemPort, VaultMetaPort, ObsidianFileSystem, ObsidianVaultMeta } from '@/shared/file-system-port';
@@ -14,6 +14,20 @@ import { withWriteLock } from '@/shared/write-lock';
 
 
 const log = createLogger('CrossVolumeIntegration');
+
+/**
+ * 跨卷状态快照的文件名（卷名消毒后的单段名）。
+ *
+ * 卷名来自用户可编辑的分卷大纲与 Agent 工具参数，可能含 `/ : ? * " < > |` 或超长；
+ * `sanitizeName` 负责控制字符/Windows 保留名/超长截断+稳定哈希。
+ * `generateSnapshot` 与 `getSnapshotContext` 必须共用本函数，否则读写路径不一致（AR55 #73）。
+ *
+ * @param volumeName - 卷名（如「第1卷」）
+ * @returns 文件名，如 `第1卷_状态快照.md`
+ */
+function snapshotFileName(volumeName: string): string {
+    return `${sanitizeName(volumeName)}_状态快照.md`;
+}
 // ============================================================
 // 类型定义
 // ============================================================
@@ -118,8 +132,9 @@ export class CrossVolumeIntegrator {
 
         const snapshot = this.buildSnapshotMarkdown(volumeName, characters, factions, foreshadows, timeline);
 
-        // 写入快照文件
-        const snapshotPath = `${outputDir}/${volumeName}_状态快照.md`;
+        // 写入快照文件：卷名来自用户可编辑大纲/Agent 参数，先消毒再用作文件名（AR55 #73）。
+        // 读侧 getSnapshotContext 必须用同一规则，否则会「写得到、读不到」。
+        const snapshotPath = `${outputDir}/${snapshotFileName(volumeName)}`;
         await this.writeFile(snapshotPath, snapshot);
 
         return snapshot;
@@ -139,7 +154,8 @@ export class CrossVolumeIntegrator {
      */
     async getSnapshotContext(project: string, volumeName: string): Promise<string> {
         const outputDir = pjControlDir(project);
-        const snapshotPath = `${outputDir}/${volumeName}_状态快照.md`;
+        // 与 generateSnapshot 同一文件名规则（AR55 #73）
+        const snapshotPath = `${outputDir}/${snapshotFileName(volumeName)}`;
 
         const existing = this.getVaultMeta().getAbstractFileByPath(snapshotPath);
         if (existing instanceof TFile) {

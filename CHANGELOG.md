@@ -518,6 +518,13 @@
 - **回归测试**：新增 `tests/unit/services/goal-service-pointer.test.ts` 6 条（指针失败必须抛错、失败后 readLatest 不会误认新目标、正常路径、本体失败不写指针、create 同样抛错、目标 JSON 损坏返回 null 的既有降级回归）与 `tests/unit/engine/chapter-digest-crlf.test.ts` 6 条（LF 基准、CRLF、BOM、BOM+CRLF、正文含三横线不截断、无 frontmatter 仍返回 null）；旧实现分别 2 failed / 4 passed 与 4 failed / 2 passed，修复后共 12 条全绿。
 - **验证**：`tsc --noEmit` EXIT 0；`check:i18n`、`check:silent-failures`、`check:feature-split`、`check:write-entry`、`check:bad-regex`、`check:any`、`check:test-standard`、`check:cjk-keep`（灰区 245 文件 / 34419 字）全通过。 全量 preflight EXIT 0：1207 测试文件 / 12132 通过 + 3 跳过。
 
+### 第211轮：对抗性审查修复续（2026-12-05）
+
+- **跨卷状态快照用未消毒的卷名拼文件名——路径逃逸 / Windows 非法字符 / 超长名写盘失败**：`engine/cross-volume-snapshot-service.ts#generateCrossVolumeSnapshot` 只用 `parseVolumeNumberFromText(volumeName) > 0` 校验「能解析出卷号」，随后用**原始卷名**拼 `${pjControlDir(project)}/${volumeName}_状态快照.md`。卷名来自用户可编辑的分卷大纲（`**卷名**：《XX》`）与 Agent 工具 `generate_cross_volume_snapshot` 的自由参数，完全可能含 `/ : ? * " < > |` 或超长中文：含 `/` 会写到不存在的子目录（写盘失败或错位落盘）、含 `:` 在 Windows 直接失败、623 字节的长中文名超过 255 字节段限制。同仓 `sanitizeName` 已处理控制字符/Windows 保留名/超长截断+稳定哈希，`chapter-utils.ts#getChapterFileName` 也早已使用，唯独快照路径漏了。
+- **修复**：快照路径改用 `sanitizeName(volumeName)`。同时修 `engine/cross-volume-integration.ts` 的两处同形态（`generateSnapshot` 写、`getSnapshotContext` 读）并抽出 `snapshotFileName()` 共用一个规则——否则读写会「写得到、读不到」。
+- **回归测试**：新增 `tests/unit/engine/cross-volume-snapshot-filename.test.ts` 6 条（普通卷名基准、含 `/` 不产生子目录、含 Windows 非法字符不落非法名、超长名截断后 ≤255 字节、无数字卷名仍拒绝的既有校验回归、`CrossVolumeIntegrator` 读写同规则）；旧实现 **3 failed / 2 passed**，修复后 6 passed，含既有 `cross-volume-integrator.test.ts` 共 2 文件 11 passed。
+- **验证**：`tsc --noEmit` EXIT 0；`check:i18n`、`check:silent-failures`、`check:feature-split`、`check:write-entry`、`check:bad-regex`、`check:any`、`check:test-standard`、`check:jsdoc`、`check:cjk-keep`（灰区 245 文件 / 34415 字）全通过。 全量 preflight EXIT 0：1208 测试文件 / 12138 通过 + 3 跳过。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。
