@@ -9,7 +9,7 @@
 | `engine/` | 359 | 2013 | 2011 | 100% | 1236 | 1236 | 100% | 0 |
 | `services/` | 71 | 304 | 304 | 100% | 324 | 324 | 100% | 0 |
 | `shared/` | 305 | 2635 | 2633 | 100% | 163 | 163 | 100% | 0 |
-| `ui/` | 323 | 1230 | 1230 | 100% | 716 | 715 | 100% | 0 |
+| `ui/` | 324 | 1232 | 1232 | 100% | 716 | 715 | 100% | 0 |
 
 ## 缺口最大的文件（按未注释导出数）
 
@@ -76,6 +76,7 @@
 | `ui/components/emotion-curve-view.ts` | 1 | 1 | 100% | — |
 | `ui/components/empty-state.ts` | 3 | 3 | 100% | — |
 | `ui/components/error-state.ts` | 1 | 1 | 100% | — |
+| `ui/components/menu-anchor.ts` | 1 | 1 | 100% | — |
 | `ui/components/modal-dirty-guard.ts` | 1 | 1 | 100% | — |
 | `ui/components/modal-running-guard.ts` | 1 | 1 | 100% | — |
 | `ui/components/notice-helpers.ts` | 3 | 3 | 100% | — |

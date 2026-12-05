@@ -12,6 +12,7 @@
  * 命令面板「切换 AI 提供商」也复用同一份菜单逻辑。
  */
 import { Menu, Notice } from 'obsidian';
+import { showMenuAtEvent } from './components/menu-anchor';
 
 
 /**
@@ -196,6 +197,7 @@ interface MenuLike {
     }) => void): MenuLike;
     addSeparator?(): MenuLike;
     showAtMouseEvent(evt: MouseEvent): unknown;
+    showAtPosition(position: { x: number; y: number }, doc?: Document): unknown;
 }
 
 /**
@@ -223,9 +225,14 @@ function addMenuItem(
  * 第一级：供应商列表（当前供应商置顶并勾选）；
  * 第二级：该供应商的模型列表（当前默认模型勾选）。
  * @param plugin - 插件实例
- * @param evt - 事件
+ * @param evt - 触发事件（键盘激活时是 detail=0 的合成 click）
+ * @param anchor - 触发按钮；键盘/读屏激活时菜单锚定到它下方
  */
-export function openModelSwitcherMenu(plugin: ModelSwitcherPluginLike, evt?: MouseEvent): void {
+export function openModelSwitcherMenu(
+    plugin: ModelSwitcherPluginLike,
+    evt?: MouseEvent,
+    anchor?: HTMLElement,
+): void {
     const snapshot = resolveModelSwitcherSnapshot(plugin);
     const providers = sortProviderOptions(
         (plugin.getEnabledProviders?.() ?? plugin.getAllProviders()).map(p => ({
@@ -243,7 +250,11 @@ export function openModelSwitcherMenu(plugin: ModelSwitcherPluginLike, evt?: Mou
         return;
     }
 
-    const showModelMenu = (provider: ModelSwitcherProviderOption, anchor: MouseEvent | undefined) => {
+    const showModelMenu = (
+        provider: ModelSwitcherProviderOption,
+        anchorEvt: MouseEvent | undefined,
+        anchorEl: HTMLElement | undefined,
+    ) => {
         if (provider.models.length === 0) {
             new Notice(`⚠️「${provider.name}」没有配置模型`, 6000);
             return;
@@ -258,7 +269,7 @@ export function openModelSwitcherMenu(plugin: ModelSwitcherPluginLike, evt?: Mou
                 onClick: () => { void applyModelChoice(plugin, provider, model); },
             });
         }
-        if (anchor) modelMenu.showAtMouseEvent(anchor);
+        if (anchorEvt || anchorEl) showMenuAtEvent(modelMenu, anchorEvt, anchorEl);
     };
 
     const providerMenu = new Menu() as unknown as MenuLike;
@@ -268,10 +279,10 @@ export function openModelSwitcherMenu(plugin: ModelSwitcherPluginLike, evt?: Mou
         addMenuItem(providerMenu, `${sourceIcon} ${provider.name}（${provider.models.length} 模型）`, {
             checked,
             icon: checked ? 'check' : undefined,
-            onClick: () => showModelMenu(provider, evt),
+            onClick: () => showModelMenu(provider, evt, anchor),
         });
     }
-    if (evt) providerMenu.showAtMouseEvent(evt);
+    if (evt || anchor) showMenuAtEvent(providerMenu, evt, anchor);
 }
 
 /**
@@ -305,7 +316,7 @@ export function renderModelQuickSwitcher(
     refresh();
 
     button.addEventListener('click', (evt) => {
-        openModelSwitcherMenu(plugin, evt);
+        openModelSwitcherMenu(plugin, evt, button);
     });
 
     const unregister = registerModelSwitcherRefresher(refresh);

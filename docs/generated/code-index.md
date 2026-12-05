@@ -11,7 +11,7 @@
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 325 | 121118 | 1240 | 980 | 79% |
+| `ui/` | 326 | 121174 | 1242 | 981 | 79% |
 
 ## 文件清单
 
@@ -798,7 +798,7 @@
 | `shared/yield.ts` | 47 | 2 | 2 |
 | `ui/add-fanfic-setting-modal.ts` | 805 | 1 | 1 |
 | `ui/advanced-maintenance-modal.ts` | 222 | 1 | 1 |
-| `ui/agent-workbench-view.ts` | 1905 | 1 | 1 |
+| `ui/agent-workbench-view.ts` | 1896 | 1 | 1 |
 | `ui/agent-workbench/stage-panel.ts` | 140 | 6 | 6 |
 | `ui/ai-builder-modal.ts` | 1164 | 1 | 1 |
 | `ui/appearance-settings.ts` | 605 | 3 | 3 |
@@ -866,6 +866,7 @@
 | `ui/components/emotion-curve-view.ts` | 131 | 1 | 1 |
 | `ui/components/empty-state.ts` | 196 | 5 | 3 |
 | `ui/components/error-state.ts` | 57 | 3 | 3 |
+| `ui/components/menu-anchor.ts` | 44 | 2 | 1 |
 | `ui/components/modal-dirty-guard.ts` | 113 | 1 | 1 |
 | `ui/components/modal-running-guard.ts` | 91 | 1 | 1 |
 | `ui/components/notice-helpers.ts` | 161 | 3 | 3 |
@@ -931,14 +932,14 @@
 | `ui/full-writer/full-writer-utils.ts` | 116 | 6 | 6 |
 | `ui/full-writer/intervention-controller.ts` | 414 | 3 | 3 |
 | `ui/full-writer/next-step.ts` | 152 | 2 | 1 |
-| `ui/full-writer/project-selector-controller.ts` | 1234 | 3 | 3 |
+| `ui/full-writer/project-selector-controller.ts` | 1235 | 3 | 3 |
 | `ui/full-writer/quick-tools-panel.ts` | 152 | 3 | 3 |
 | `ui/full-writer/recent-projects.ts` | 133 | 6 | 4 |
 | `ui/full-writer/scene-card-audit-controller.ts` | 200 | 3 | 1 |
 | `ui/full-writer/scene-outline-controller.ts` | 1210 | 2 | 1 |
 | `ui/full-writer/scene-outline-format.ts` | 215 | 7 | 7 |
 | `ui/full-writer/setting-lib-controller.ts` | 64 | 1 | 1 |
-| `ui/full-writer/settings-menu.ts` | 85 | 4 | 3 |
+| `ui/full-writer/settings-menu.ts` | 92 | 4 | 3 |
 | `ui/full-writer/status-bar-controller.ts` | 106 | 2 | 2 |
 | `ui/full-writer/step-render-controller.ts` | 689 | 2 | 2 |
 | `ui/full-writer/streamlined-nav-presenter.ts` | 294 | 12 | 12 |
@@ -973,7 +974,7 @@
 | `ui/knowledge-folder-navigation.ts` | 45 | 1 | 1 |
 | `ui/knowledge-monitor-modal.ts` | 513 | 1 | 1 |
 | `ui/knowledge-rebuild-action.ts` | 48 | 1 | 1 |
-| `ui/manage-providers-modal.ts` | 647 | 1 | 1 |
+| `ui/manage-providers-modal.ts` | 648 | 1 | 1 |
 | `ui/manuscript-precheck-modal.ts` | 198 | 2 | 2 |
 | `ui/mcp-file-picker-modal.ts` | 174 | 2 | 2 |
 | `ui/mcp-manager-modal.ts` | 347 | 1 | 1 |
@@ -985,7 +986,7 @@
 | `ui/model-editor-modal.ts` | 150 | 2 | 1 |
 | `ui/model-picker-modal.ts` | 290 | 4 | 4 |
 | `ui/model-picker-popover.ts` | 307 | 4 | 3 |
-| `ui/model-quick-switcher.ts` | 321 | 13 | 12 |
+| `ui/model-quick-switcher.ts` | 332 | 13 | 12 |
 | `ui/monitor-panel-a.ts` | 190 | 2 | 2 |
 | `ui/monitor-panel-b.ts` | 1910 | 2 | 2 |
 | `ui/novel-analysis-modal.ts` | 279 | 1 | 1 |
@@ -1039,7 +1040,7 @@
 | `ui/settings-tab.ts` | 394 | 1 | 1 |
 | `ui/settings-utils.ts` | 64 | 2 | 2 |
 | `ui/settings/agent-section.ts` | 87 | 1 | 1 |
-| `ui/settings/api-section.ts` | 1886 | 1 | 1 |
+| `ui/settings/api-section.ts` | 1887 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
 | `ui/settings/deconstruction-section.ts` | 518 | 1 | 1 |

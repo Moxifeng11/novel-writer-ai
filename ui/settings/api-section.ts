@@ -22,6 +22,7 @@ import {
 } from '@/shared/provider-ui-model';
 import { ModelEditorModal } from '@/ui/model-editor-modal';
 import { withWarningStyle } from '@/ui/components/button-compat';
+import { showMenuAtEvent } from '@/ui/components/menu-anchor';
 import { CanonResearchService, PROVIDER_LABELS } from '@/services/canon-research-service';
 import { normalizeMcpServers } from '@/shared/mcp-config';
 import { API_FORMAT_OPTIONS, normalizeApiFormat, resolveEffectiveRequestUrl, type ApiFormat } from '@/shared/api-format';
@@ -507,7 +508,7 @@ export class ApiSection extends SettingsSection {
                 rerender();
                 showSuccessNotice(t('settings.api.deleteDeleted', { name: raw.name }));
             }));
-            menu.showAtMouseEvent(event);
+            showMenuAtEvent(menu, event, moreBtn);
         };
 
         // ── Base URL ──

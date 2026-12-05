@@ -1,5 +1,6 @@
 import { App, Menu, Modal, Notice, Setting } from 'obsidian';
 import { OperationConfirmModal } from './components/progress';
+import { showMenuAtEvent } from './components/menu-anchor';
 import { API_FORMAT_OPTIONS, normalizeApiFormat, type ApiFormat } from '@/shared/api-format';
 import { discoverModels } from '@/services/model-discovery';
 import { ModelPickerModal } from './model-picker-modal';
@@ -246,7 +247,7 @@ export class ManageProvidersModal extends Modal {
                 this.render();
                 this.onChanged();
             }));
-            menu.showAtMouseEvent(event);
+            showMenuAtEvent(menu, event, moreBtn);
         };
 
         // Base URL

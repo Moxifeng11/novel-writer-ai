@@ -12,6 +12,7 @@ import { t } from '@/i18n';
 import NovelWriterPlugin from '@/main';
 import { ContextManager } from '@/engine/context-manager';
 import { CoverPickerController } from './cover-picker-controller';
+import { showMenuAtEvent } from '@/ui/components/menu-anchor';
 import { renderQuickToolsPanel, type ProjectQuickAction } from './quick-tools-panel';
 import { WritingStyleModal } from '@/ui/writing-style-modal';
 import { CreateProjectModal } from '@/ui/create-project-modal';
@@ -580,7 +581,7 @@ export class ProjectSelectorController {
                 menu.addItem(item => item
                     .setTitle(t('fullwriter.selector.menuDelete'))
                     .onClick(() => this.showDeleteProjectModal(project)));
-                menu.showAtMouseEvent(e);
+                showMenuAtEvent(menu, e, moreBtn);
             };
 
             card.onclick = () => {

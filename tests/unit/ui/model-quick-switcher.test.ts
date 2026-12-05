@@ -195,6 +195,9 @@ describe('model-quick-switcher — 装配与刷新', () => {
                     contains(cls: string) { return this._set.has(cls); },
                 },
                 setAttribute(name: string, value: string) { el.attrs[name] = value; },
+                getBoundingClientRect() {
+                    return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0 };
+                },
                 appendChild(child: any) { el.children.push(child); child.parentElement = el; return child; },
                 addEventListener(type: string, fn: (evt?: unknown) => void) {
                     (el.listeners[type] ||= []).push(fn);
@@ -246,6 +249,35 @@ describe('model-quick-switcher — 装配与刷新', () => {
 
         handle.destroy();
         expect(container.children).toHaveLength(0);
+    });
+
+    // AR62：键盘 Enter/Space 触发的 click detail=0、坐标 0，菜单不能开到 (0,0)
+    it('键盘激活按钮时菜单锚定按钮下方（不是 0,0）', () => {
+        installDocumentShim();
+        const plugin = makePlugin();
+        const container: any = { children: [] as any[] };
+        Object.assign(container, {
+            appendChild(child: any) { container.children.push(child); child.parentElement = container; return child; },
+        });
+        const handle = renderModelQuickSwitcher(container as unknown as HTMLElement, plugin);
+
+        (handle.button as unknown as { getBoundingClientRect: () => DOMRect }).getBoundingClientRect = () => ({
+            left: 40, top: 100, width: 120, height: 24,
+            right: 160, bottom: 124, x: 40, y: 100,
+            toJSON: () => ({}),
+        }) as DOMRect;
+
+        const shownAtPosition = vi.spyOn(Menu.prototype, 'showAtPosition');
+        const shownAtMouse = vi.spyOn(Menu.prototype, 'showAtMouseEvent');
+
+        (handle.button as unknown as { dispatchEventLike: (type: string, evt: unknown) => void })
+            .dispatchEventLike('click', { type: 'click', detail: 0, clientX: 0, clientY: 0 });
+
+        expect(shownAtMouse).not.toHaveBeenCalled();
+        expect(shownAtPosition).toHaveBeenCalledTimes(1);
+        expect(shownAtPosition.mock.calls[0][0]).toEqual({ x: 40, y: 124 });
+        handle.destroy();
+        vi.restoreAllMocks();
     });
 
     it('刷新广播会更新按钮文案与未配置态', () => {

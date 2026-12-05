@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeEl, stubCreateDiv, stubDocument } from './support/fake-dom';
+import { Menu } from 'obsidian';
 import { ApiSection } from '../../../ui/settings/api-section';
 import { setLocale } from '../../../i18n';
 import type { SettingsSectionHost } from '../../../ui/settings/section-base';
@@ -174,6 +175,33 @@ describe('ApiSection.render', () => {
         const root = renderApi(makeHost({ providers: PROVIDERS, currentId: 'p1' }));
         // 侧栏/详情头都渲染 p2 时会带「设为当前」动作文案；至少头部当前供应商可见
         expect(root.allText()).toContain('DeepSeek 官方');
+    });
+
+    // AR62：真实按钮键盘激活会合成 detail=0、坐标 0 的 click，菜单不能开到 (0,0)
+    it('「⋯」更多操作菜单在键盘激活时锚定按钮下方，不开到 (0,0)', () => {
+        const root = renderApi(makeHost({ providers: PROVIDERS, currentId: 'p1' }));
+        const moreBtn = root.findAll('nw-api-icon-btn')
+            .find(btn => btn.getAttribute('aria-label') === '更多操作');
+        if (!moreBtn) throw new Error('未找到供应商「更多操作」按钮');
+        moreBtn.getBoundingClientRect = () => ({
+            left: 40, top: 100, width: 24, height: 24,
+            right: 64, bottom: 124, x: 40, y: 100,
+            toJSON: () => ({}),
+        }) as DOMRect;
+
+        const shownAtPosition = vi.spyOn(Menu.prototype, 'showAtPosition');
+        const shownAtMouse = vi.spyOn(Menu.prototype, 'showAtMouseEvent');
+
+        (moreBtn as unknown as { onclick: (ev: Record<string, unknown>) => void }).onclick({
+            type: 'click', detail: 0, clientX: 0, clientY: 0,
+            preventDefault: () => undefined,
+            stopPropagation: () => undefined,
+        });
+
+        expect(shownAtMouse).not.toHaveBeenCalled();
+        expect(shownAtPosition).toHaveBeenCalledTimes(1);
+        expect(shownAtPosition.mock.calls[0][0]).toEqual({ x: 40, y: 124 });
+        vi.restoreAllMocks();
     });
 
     it('API 配置重构：顶部密钥卡片 + 启用语义（其他模块显示）+ 行内新建入口', () => {

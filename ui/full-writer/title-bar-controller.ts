@@ -160,7 +160,7 @@ export class TitleBarController {
         const settingsBtn = secondaryRow.createEl('button', { text: t('fullwriter.tbSettings'), cls: 'novel-writer-settings-btn' });
         settingsBtn.setAttribute('title', t('fullwriter.tbSettingsTip'));
         settingsBtn.onclick = (event) => {
-            openWorkbenchSettingsMenu(this.deps.app, this.deps.plugin, event);
+            openWorkbenchSettingsMenu(this.deps.app, this.deps.plugin, event, settingsBtn);
         };
 
         // 常驻快捷工具条：章节相关高频工具直接可见，不再藏进弹窗

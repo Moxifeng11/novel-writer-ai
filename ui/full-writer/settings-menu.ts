@@ -11,6 +11,7 @@ import { App, Menu } from 'obsidian';
 import type NovelWriterPlugin from '@/main';
 import { MiniSettingsModal } from '@/ui/mini-settings-modal';
 import { SETTINGS_TAB_DEFINITIONS } from '@/ui/settings/section-factory';
+import { showMenuAtEvent } from '@/ui/components/menu-anchor';
 
 /**
  * 工作台设置菜单里的常用分区（顺序即菜单顺序）。
@@ -61,10 +62,16 @@ export function buildWorkbenchSettingsMenuItems(
  * @param app - Obsidian 应用
  * @param plugin - 插件实例（用于打开完整设置页）
  * @param event - 触发点击事件（菜单位置）
+ * @param anchor - 触发按钮；键盘/读屏激活时菜单锚定到它下方
  * @example
- * openWorkbenchSettingsMenu(app, plugin, event);
+ * openWorkbenchSettingsMenu(app, plugin, event, settingsBtn);
  */
-export function openWorkbenchSettingsMenu(app: App, plugin: NovelWriterPlugin, event: MouseEvent): void {
+export function openWorkbenchSettingsMenu(
+    app: App,
+    plugin: NovelWriterPlugin,
+    event: MouseEvent,
+    anchor?: HTMLElement,
+): void {
     const menu = new Menu();
     const items = buildWorkbenchSettingsMenuItems();
     for (const item of items) {
@@ -80,5 +87,5 @@ export function openWorkbenchSettingsMenu(app: App, plugin: NovelWriterPlugin, e
             .setTitle(item.label)
             .onClick(() => new MiniSettingsModal(app, plugin, tabId).open()));
     }
-    menu.showAtMouseEvent(event);
+    showMenuAtEvent(menu, event, anchor);
 }

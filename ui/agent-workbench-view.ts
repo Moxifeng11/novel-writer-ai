@@ -53,9 +53,9 @@ import { creationModeDisplayName, type CreationMode } from '@/shared/creation-mo
 import { resolveProjectMode as resolveModeFromShared } from '@/shared/project-mode';
 import { openModelPickerPopover, formatWorkbenchModelBadge, closeExistingPopovers } from './model-picker-popover';
 import { makeActivatable } from './components/activatable';
+import { showMenuAtEvent } from './components/menu-anchor';
 import { VIEW_TYPE_AGENT_WORKBENCH } from '@/shared/view-types';
 import { classifyPreviewKind } from '@/shared/preview-kind';
-import { resolveNodeDoc } from '@/shared/dom-window';
 import { createVaultSpillSink, pruneSpillArchive } from './services/agent-spill-store';
 import { createAgentSessionStore, type AgentSessionStore } from './services/agent-session-store';
 import {
@@ -1019,17 +1019,8 @@ export class AgentWorkbenchView extends ItemView {
                 }));
             }
         }
-        // 只有真实指针点击才跟随鼠标；键盘 Enter/Space 与读屏器合成的 click
-        // （detail=0、坐标为 0）都会把菜单开到 (0,0)，统一锚定到 chip 下方。
-        if (ev && ev.type === 'click' && (ev as MouseEvent).detail > 0) {
-            menu.showAtMouseEvent(ev as MouseEvent);
-            return;
-        }
-        const rect = this.projectChipEl?.getBoundingClientRect();
-        menu.showAtPosition(
-            { x: rect?.left ?? 0, y: rect?.bottom ?? 0 },
-            resolveNodeDoc(this.projectChipEl) ?? undefined,
-        );
+        // 真实指针点击跟随鼠标；键盘/读屏合成 click（detail=0、坐标 0）锚定 chip 下方。
+        showMenuAtEvent(menu, ev, this.projectChipEl);
     }
 
     // ─── 右栏：文件树 + 预览 ─────────────────────────────────

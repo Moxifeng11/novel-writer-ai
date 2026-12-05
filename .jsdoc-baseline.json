@@ -5879,6 +5879,15 @@
       "exampleTargets": 1,
       "examplesDocumented": 1
     },
+    "ui/components/menu-anchor.ts": {
+      "exports": 1,
+      "documented": 1,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0,
+      "exampleTargets": 1,
+      "examplesDocumented": 1
+    },
     "ui/components/modal-dirty-guard.ts": {
       "exports": 1,
       "documented": 1,

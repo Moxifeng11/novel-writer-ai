@@ -567,6 +567,13 @@
 - **回归测试**：新增 `tests/unit/ui/agent-workbench-nav.test.ts` 5 条（分组头/卡片可聚焦 + Enter/Space 选项目、分组头折叠与 aria-expanded 同步、chip Enter 菜单锚定 chip 非 (0,0)、读屏合成 click 同样锚定、鼠标点击仍跟随指针）；旧实现 **4 failed / 1 passed**（鼠标守卫旧实现本就通过；`git show HEAD` 换回旧视图实跑验证），修复后 5 passed，含 AR60 弹层 4 条共 9 passed。
 - **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（zh/en 各 6867 条）、`check:cjk-keep` 灰区 245 文件 / 34415 字持平、`check:styles` 通过、`check:jsdoc` 通过（新增导出 1）、`check:view-tests` 基线收紧至 56。全量 preflight EXIT 0：1214 测试文件 / 12175 通过 + 3 跳过。
 
+### 第218轮：可访问性修复（2026-12-06）
+
+- **多个真实按钮触发的原生菜单在键盘激活时开到窗口左上角 (0,0)**：供应商「⋯」更多操作（`ui/manage-providers-modal.ts:250`、`ui/settings/api-section.ts:511`）、模型快速切换按钮（`ui/model-quick-switcher.ts:272/:285` 两级菜单）、工作台「⚙️ 设置」按钮（`ui/full-writer/title-bar-controller.ts:163` → `ui/full-writer/settings-menu.ts:90`）、项目卡「⋯」（`ui/full-writer/project-selector-controller.ts:584`）全部是真实 `<button>` + `Menu.showAtMouseEvent(event)`。键盘 Enter/Space 合成 `click` 的 `detail=0`、`clientX/Y=0`，菜单在 `(0,0)` 打开，远离触发按钮且可能被边缘裁切；鼠标点击正常。与 AR60/AR61 同族（原生 Menu 定位假设事件带指针坐标）。
+- **修复**：新增 `ui/components/menu-anchor.ts#showMenuAtEvent(menu, ev, anchor)`：仅真实指针点击（`ev.type==='click' && detail>0`）走 `showAtMouseEvent`；键盘/读屏合成 click（`detail=0`）与无事件时用 `showAtPosition(anchorRect.left, bottom)` 并传宿主 document（popout 安全）。上述 6 个入口统一接入，工作台项目 chip 的 inline 判断改为调用共享助手（AR61 行为不变）。
+- **回归测试**：新增 `tests/unit/ui/menu-anchor.test.ts` 10 条（助手 3 条：指针跟随 / 键盘锚定 / 无事件 + popout document；接线 7 条）；扩展 `tests/unit/ui/api-section-dom.test.ts`（键盘激活「⋯」锚定按钮）与 `tests/unit/ui/model-quick-switcher.test.ts`（键盘激活切换按钮锚定）各 1 条。旧实现换回实跑 **9 failed**（2 条行为 + 7 条接线；助手 3 条新单测通过），修复后目标 5 文件 44 passed。
+- **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（zh/en 各 6867 条）、`check:cjk-keep` 灰区 245 文件 / 34415 字持平、`check:styles` 通过、`check:jsdoc` 通过（新增导出 1）、`check:view-tests` 基线 56 个无新增。全量 preflight EXIT 0：1215 测试文件 / 12187 通过 + 3 跳过。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。
