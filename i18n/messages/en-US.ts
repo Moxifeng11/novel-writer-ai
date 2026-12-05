@@ -4434,6 +4434,11 @@ export const enUS: MessageTree = {
     },
     chapterSettlement: {
         lightPartialLedger: "Light settlement partially failed (entities/foreshadows/body status)",
+        notCompletedTitle: 'Settlement not completed',
+        unknownReason: 'unknown reason',
+        lightPartial: 'Light settlement partially failed ({detail}). Entity appearances and body status were not fully written, and the chapter was not marked settled; light settlement is idempotent, so running it again repairs the state.',
+        rollbackIncomplete: 'Settlement failed and the rollback was incomplete ({detail}). No settlement table was written, but some files may be left half-changed; check the chapter version history manually before retrying.',
+        partialFailure: 'Settlement failed ({detail}). These extra steps run after the rollback has finished, so what was already written cannot be rolled back; manually check the relationship graph, promise ledger and character arcs before retrying.',
     },
     projectName: {
         empty: "Project name cannot be empty",

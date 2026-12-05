@@ -4437,6 +4437,11 @@ export const zhCN: MessageTree = {
     },
     chapterSettlement: {
         lightPartialLedger: '轻量结算部分失败（实体/伏笔/正文回写）',
+        notCompletedTitle: '结算未完成',
+        unknownReason: '未知原因',
+        lightPartial: '轻结算部分失败（{detail}）。实体出场状态/正文状态未完整写入，本章未标记 settled；轻结算幂等，重新执行即可修复。',
+        rollbackIncomplete: '本次结算失败，回滚不完整（{detail}）。未写结算表，但部分文件可能仍处于半改状态；请先用章节版本历史手动核对，再重试。',
+        partialFailure: '本次结算失败（{detail}）。这些附加步骤在回滚终态之后执行，已写入部分无法回滚；请先人工核对关系图/承诺账本/角色弧线，再重试结算。',
     },
     projectName: {
         empty: '项目名不能为空',

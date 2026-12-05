@@ -1,6 +1,6 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮 + AR13 第十三轮 + AR14 第十四轮 + AR15 第十五轮 + AR16 第十六轮 + AR17 第十七轮 + AR18 第十八轮 + AR19 第十九轮 + AR20 第二十轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮 + AR13 第十三轮 + AR14 第十四轮 + AR15 第十五轮 + AR16 第十六轮 + AR17 第十七轮 + AR18 第十八轮 + AR19 第十九轮 + AR20 第二十轮 + AR21 第二十一轮）
 
-> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11` / `AR12` / `AR13` / `AR14` / `AR15` / `AR16` / `AR17` / `AR18` / `AR19` / `AR20`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
+> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11` / `AR12` / `AR13` / `AR14` / `AR15` / `AR16` / `AR17` / `AR18` / `AR19` / `AR20` / `AR21`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
 
 ## 审查方法
@@ -29,6 +29,7 @@
 | 状态判定 × 表格分节 | 共享状态判定是否覆盖台账状态枚举、解析器是否按 `##` 分节与表头映射、同一数据源是否有多个消费方在用不同口径 | 第十八轮（AR18）发现缺陷 23：伏笔管理器固定下标/无视分节，信息债看板与正文注入的未揭示伏笔失真；共享状态判定漏「待回收」 |
 | 角色卡解析 × 缩进/行尾 | 灵魂层与审查上下文提取是否依赖固定缩进或 LF 行尾、frontmatter 兼容性是否与共享真源一致 | 第十九轮（AR19）发现缺陷 24：4 空格/tab 缩进与 CRLF/BOM 人物卡的 9 个灵魂字段全部丢失、审查提示词整张跳过该角色 |
 | 自动保存 × 切章生命周期 | 防抖 key 是否跨目标复用、切章/重渲染/销毁前是否先落盘、迟到回调会不会写错章节 | 第二十轮（AR20）发现缺陷 25：润色编辑器 500ms 防抖跨章复用同键，旧章末段编辑丢稿、迟到回调污染新章 `stepResults` |
+| 失败语义 × 状态压缩 × 确认授权 | 结算失败/部分失败的数据状态是否原样传递给用户、确认回调是否按拒绝原因分别授权 | 第二十一轮（AR21）发现缺陷 26、27、28：轻结算部分失败被报成成功；回滚不完整与附加步骤未回滚被统一说成「已回滚」；`allowLight` 绕过已结算重跑守卫 |
 
 ## 已确认并修复的缺陷
 
@@ -251,8 +252,36 @@
 - **修复**：`PolishEditor` 新增 `flushPendingAutoSave()`（flush 防抖并等待在途写盘）与 `renderSeq` 目标序号；`render()` 换章前先 flush 再自增序号；自动保存回调抽出 `runAutoSave(renderSeq, ctx)`——写盘始终按发起时的章目录执行，内存回写 / 状态栏 / 失败回滚 / `onSaved` 仅在目标仍是当前章时生效。接线：`handleFileChange`、`resetAndGoToSelector`、`onClose`（`destroy()` 改 async 且先 flush），以及 `TabController` 新增的 `flushPendingEdits`（在 `tabContent.empty()` 与清空 `stepResults` 之前调用）。
 - **回归测试**：新增 `tests/unit/ui/polish-editor-autosave-switch.test.ts` 9 条（切章前落盘、迟到回调不污染新章、同章重渲染先落盘、destroy 前落盘、写失败回滚、无待保存不写盘 + 3 条接线断言）；旧实现 5 failed / 1 passed；关联 `full-writer-tab-controller-dispose` / `full-writer-view-contracts` / `polish-editor-flow` / `polish-editor-project-d6` / `polish-editor-entity-marked` 5 文件 32 条通过。
 
+### 26（P1）轻结算部分失败被吞——界面与 Agent 报「轻结算完成」，本章实际未标记 settled
+
+- **位置**：`engine/settlement-service.ts#settleLight`（无分析报告走轻结算的私有分支）；消费方 `ui/chapter-settlement-modal.ts`（章节结算弹窗）与 `engine/agent/harness/host-tools.ts`（Agent `settle_chapter` 工具）。
+- **复现**：对一章没有分析报告的正文点章节结算（或 Agent 传 `allowLight: true`）。引擎 `engine/settlement-engine.ts#settleLightUnlocked` 在实体卡、伏笔库、正文 frontmatter 任一写入失败时会聚合 `lightFailures` 并置 `lightPartial = true`（且 `hasPreBodyFailure` 为真时不把正文标 `status: settled`）。旧实现 `settleLight` 丢弃引擎返回值、固定返回 `{ ok: true, mode: 'light', wordCount }`，因此弹窗走成功分支显示「轻结算完成（…字）」并刷新关闭，Agent 返回 `ok: true`。
+- **完整使用路径**：章节结算弹窗 → `settleChapter` →（`listFolderFiles` 找不到「分析报告」）→ `settleLight` → `SettlementEngine#settleLight`（引擎侧已正确标记部分失败）→ service 吞掉结果 → 弹窗 `showSuccessNotice` / Agent 成功文案。后续批量结算与下一章推进都会把本章当已成功结算。
+- **影响**：实体出场状态、伏笔状态或正文 `settled` 标记写入失败时，用户与 Agent 都被告知「轻结算完成」，实际本章可能仍未标记 settled；用户不会重跑，信息债看板/出场状态/下一章上下文全部基于旧数据，且全程无任何提示。同类能力 `engine/mode-unit-settlement.ts` 与 `ui/full-writer/unit-writer-controller.ts` 早已按 `lightPartial` 显式警告，这条「长篇小说章节结算」链漏了同一语义。
+- **修复**：`settleLight` 捕获引擎返回值，`detail.lightPartial` 时按 `lightFailures` 组装明细（实体卡名单/伏笔库/正文状态），返回 `{ ok: false, mode: 'light', aborted: 'light-partial', failure, wordCount, lightFailures }` 并 `log.warn`；`SettlementOutcome` 新增 `lightFailures` 字段与 `aborted = 'light-partial'`。弹窗新增警告分支（i18n `chapterSettlement.lightPartial`，不关闭弹窗可直接重试）；Agent 工具返回 `ok: false` + 「本章未标记 settled，轻结算幂等，修正失败项后重跑即可修复」。
+- **回归测试**：新增 `tests/unit/engine/settlement-service-partial-states.test.ts` 中覆盖：`lightPartial` → `ok: false / aborted 'light-partial'`、`wordCount` 保留、`lightFailures` 透传、failure 含实体名与「未标记 settled」；无明细的部分失败同样报失败；正常轻结算仍 `{ ok: true }`。
+
+### 27（P1）三种失败状态被压平成「已回滚」——附加步骤已写入部分无法回滚，用户被告知数据干净
+
+- **位置**：`engine/settlement-service.ts` 的回滚/部分失败分支（`aborted` 只产出 `'rolled-back'`）；消费方 `ui/chapter-settlement-modal.ts` 与 `engine/agent/harness/host-tools.ts` 对 `'rolled-back'` 硬编码「已回滚」。
+- **复现**：核心结算失败后引擎先按 journal 回滚；如果回滚成功后附加步骤（V2 关系、承诺账本、角色弧线）写入失败，引擎置 `partialFailure`（此时 journal 已清空，附加写入无法回滚）；如果回滚本身有失败项，引擎置 `settlementPartial = true`。旧实现把两者都压成 `aborted: 'rolled-back'`，弹窗提示「本次结算失败并已回滚…未写结算表、未标记正文 settled，请修正报告后重试」，Agent 同样说「结算失败并已回滚」。
+- **完整使用路径**：章节结算弹窗 / Agent `settle_chapter` → `settleChapter` → `SettlementEngine#settle` 返回 `partialFailure` / `settlementPartial` → service 压平为 `rolled-back` → 用户按提示只修报告便重试，未核对已半写的关系图/承诺账本/角色弧线，也未用章节版本历史核对回滚不完整的文件。
+- **影响**：`partialFailure` 时关系/账本/弧线已部分生效且不回滚，界面却告诉用户「已回滚」——用户以为数据干净，重新结算前不会检查被覆盖的实体；`settlementPartial` 时文件可能处于半改状态，界面也不提示手动核对。引擎自己在回滚不完整时弹「需用章节版本历史手动核对」的 critical Notice，与弹窗/Agent 文案互相矛盾。其它三个同类消费方（`engine/step-settlement.ts`、`engine/step-runner.ts`、`ui/full-writer/batch-pipeline-runner.ts`）早已按 `result.rollback` 条件化措辞，这条「service + 弹窗 + Agent 工具」链漏网。
+- **修复**：`aborted` 区分 `'rollback-incomplete'`（`settlementPartial`）、`'partial-failure'`（`partialFailure` 且无 `rollback`）、`'rolled-back'`（真正已回滚）；ledger 失败文案按三态分别写「已回滚 / 回滚不完整 / 附加步骤已写入部分无法回滚」。弹窗新增两个警告分支（i18n `chapterSettlement.rollbackIncomplete` / `partialFailure`），明确「先用章节版本历史手动核对」与「先人工核对关系图/承诺账本/角色弧线，再重试」；Agent 工具同样返回 ok:false 与对应指引。
+- **回归测试**：同文件覆盖 `partialFailure` 无 rollback → `'partial-failure'` 且 failure `附加步骤失败：V2 关系、承诺账本`；`settlementPartial + rollback{2,1}` → `'rollback-incomplete'` 且 `恢复 2 项，回滚失败 1 项`；`rollback{2,0}` → `'rolled-back'` 且仍含「恢复 2 项」。
+
+### 28（P2）`allowLight` 绕过已结算重跑守卫——Agent 未声明 `allowRerun` 也能重跑已结算章节
+
+- **位置**：`ui/services/agent-port.ts` 的 `settleChapter` 确认回调（`confirm: async () => options?.allowRerun === true || options?.allowLight === true`）。
+- **复现**：对已标记 settled 的章节，Agent 调 `settle_chapter` 只传 `allowLight: true`（无分析报告时轻结算的常规用法）→ `engine/settlement-service.ts#settleChapter` 先调 `confirm({ kind: 'already-settled' })` 询问 → 旧实现在回调里忽略 `request.kind`，`allowLight` 直接放行 → 结算重跑。工具描述与 `SettlementConfirmRequest` 契约都要求「默认拒绝重跑已结算的章，确需重跑必须显式 `allowRerun: true`」。
+- **完整使用路径**：Agent 工具 `settle_chapter`（`engine/agent/harness/host-tools.ts`）→ `AgentPort#settleChapter` → service 的已结算守卫 `confirm` → 旧实现放行 → 重跑结算，可能重复写结算表/覆盖实体状态。
+- **影响**：Agent 在未声明重跑意图时即可重跑已结算章节，违反工具契约；用户以为 Agent 只能对未结算章节做轻结算，实际可能覆盖已结算数据。
+- **修复**：`engine/settlement-service.ts` 导出纯函数 `allowSettlementConfirm(kind, options)`：`already-settled` 只认 `allowRerun === true`，`light-settlement` 只认 `allowLight === true`，未传 options 一律拒绝；`agent-port.ts` 改为 `confirm: async request => allowSettlementConfirm(request.kind, options)`。
+- **回归测试**：同文件覆盖 `allowSettlementConfirm` 4 组组合（undefined/{} 全拒绝；只 `allowLight` 仅放行 `light-settlement`；只 `allowRerun` 仅放行 `already-settled`；两者皆 true 全放行）与「已 settled 正文 + confirm 拒绝 → `user-declined`」。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
+- **第二十一轮（AR21）复核**：`engine/settlement-engine.ts#settleLightUnlocked` 的 `lightFailures/lightPartial` 聚合与「部分失败不标 settled」语义本身正确，问题只在 service 层丢弃返回值；`engine/mode-unit-settlement.ts` 与 `ui/full-writer/unit-writer-controller.ts` 是正确参照（`lightPartial` 显式警告），已核对无需再改；`engine/step-settlement.ts`、`engine/step-runner.ts`、`ui/full-writer/batch-pipeline-runner.ts` 三个消费方早已按 `result.rollback` 条件化措辞，本轮只补「service + 弹窗 + Agent 工具」这条链，未发现第四套结算入口。
 - **第二十轮（AR20）复核**：`PolishEditor.destroy()` 旧实现全仓无调用方（`debounceManager.dispose` 是死接线），本轮已接到 `onClose`；`AdaptiveDebounceManager#flush` 同步执行回调但不等待异步结果，因此 `flushPendingAutoSave` 额外 await 在途 `pendingSave`；`TabController#renderTabContent` 会就地清空共享 `stepResults`（不换引用），所以 flush 必须放在它之前；其余带定时器的弹窗（`ui/volume-intro-modal.ts` 等）onClose 已有 flush/清理，未发现同类丢数据路径。
 - **Agent 文件工具链**（`engine/agent/harness/host-tools.ts` + `ui/services/agent-port.ts`）：路径清洗、正文强制 BodyWriter、写入锁内重查存在性、删除/移动仅限当前项目等加固仍在位，未发现绕过。
 - **6 处 setInterval** 均有对应 clear；两处队列式 `.then(task, task)` 是串行模式，不是吞错。
@@ -266,7 +295,7 @@
 ## 未完成 / 下一轮候选
 
 - `validateBodyGeneration` 的字数用 `pureText.length`（含标点与空白），与 UI/平台口径（`shared/word-count.ts`）不同——历史行为，改动会移动完成门禁阈值，需单独评估。
-- 旧数据迁移、结算 `partialFailure` 分支、UI 弹窗关闭竞态尚未系统审查。
+- 第二十一轮（AR21）已完成结算失败语义审查（缺陷 26–28）；旧数据迁移与 UI 弹窗关闭竞态仍待系统审查。
 - 第二轮（AR2）已全仓扫描 `new RegExp(\`...${project}...\`)` 形态，除缺陷 4 的 4 处外未再发现把**项目路径**直接拼进正则的写路径；`engine/deconstructors/character-deconstructor.ts` 把角色名直接拼正则的 2 处已在第三轮（AR3）验证：名字来自 `extractNameCandidates`，只产纯 CJK 2-4 字，不含正则元字符，判定安全。
 - 大文件拆分按用户 m01650 决定**不做**（避免开发文档索引失效）。
 - **第五轮（AR5）复核**：章节状态的写入口（`engine/settlement-engine.ts:534/:1757`、`engine/settlement-service.ts:321`、`engine/mode-unit-settlement.ts:64`）当前全部写 `settled`；`已结算` / `已完成` / `done` 没有插件写入方，触发面是旧版真值 `已完稿` 与用户手改 frontmatter——`STATUS_ALIASES` 已声明接受这些算已结算，所以内部不自洽仍属真实缺陷（旧项目 `已完稿` 可稳定复现降级）。
@@ -276,7 +305,7 @@
 
 ## 验证
 
-- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）；第七轮（AR7）`rebuild-chapters-lock.test.ts` 15 条通过（旧实现 10 failed / 5 passed）；第八轮（AR8）`foreshadow-table.test.ts` 8 条 + `constraint-block.test.ts` / `post-generation-check.test.ts` 3 条共 11 条通过（旧实现 2 failed / 16 passed）；第九轮（AR9）`foreshadow-plan-table.test.ts` 7 条 + `pure-helpers-coverage.test.ts` 端到端 1 条共 8 条通过（旧实现 1 failed / 118 passed）；第十轮（AR10）`volume-outline-summarizer.test.ts` +3 / `long-term-memory.test.ts` +1 / `ai-outline-generator.test.ts` +1 共 5 条通过（旧实现 5 failed / 32 passed）。第十一轮（AR11）`session-path-rewrite.test.ts` 8 条 + `project-scoped-state-service.test.ts` +1 条 + `project-rename-service.test.ts` +1 条共 10 条通过（旧实现 6 failed / 14 passed）；第十二轮（AR12）`cross-volume-integrator.test.ts` 6 条通过（旧实现 6 failed / 0 passed）；第十三轮（AR13）`ledger-card-model-current-template.test.ts` 4 条 + `ledger-migration-service.test.ts` / `knowledge-migration-service.test.ts` 各 +1 条共 6 条通过（旧实现 6 failed / 11 passed）。第十四轮（AR14）`diagnose-foreshadow-count.test.ts` 6 条通过（旧实现 4 failed / 2 passed）。第十五轮（AR15）`settlement-derived-boards.test.ts` 4 条通过（旧实现 4 failed / 0 passed），关联 5 个结算测试文件 39 条回归通过。 第十六轮（AR16）`writing-stats-rename.test.ts` 6 条通过（旧实现 6 failed / 0 passed），关联 6 个写作统计测试文件 46 条回归通过。 第十七轮（AR17）`plan-book-existing-elements.test.ts` 7 条通过（旧实现 7 failed / 0 passed），关联 `ai-outline-generator.test.ts` 13 条回归通过。 第十八轮（AR18）`foreshadow-manager-info-debt.test.ts` 4 条通过（旧实现 4 failed / 4 passed），关联看板/结算/injector 套件 18 + 153 + 44 条回归通过。 第十九轮（AR19）`character-soul.test.ts` +4 条与 `review-agent-character-cards.test.ts` 3 条共 7 条通过（旧实现 6 failed / 18 passed），关联灵魂层/审查/情绪规划套件 89 条回归通过。 第二十轮（AR20）`polish-editor-autosave-switch.test.ts` 9 条通过（旧实现 5 failed / 1 passed），关联页签/工作台契约/润色编辑器套件 5 文件 32 条回归通过。
+- 定向测试：`frontmatter-guard.test.ts` + `data-consistency-r3.test.ts` 28 条通过；`body-writer*`/`step-result-saver*`/`template-service` 相关 12 文件 127 条通过；`analysis-report-foreshadow-regex.test.ts` 5 条通过（旧实现 4 failed / 1 passed）；`continue-chapters-volume.test.ts` 4 条通过（旧实现 3 failed / 1 passed）。；第五轮（AR5）5 个测试文件 87 条通过（旧实现 7 failed / 80 passed），关联 20 个测试文件 119 条回归通过；第六轮（AR6）`cross-volume-snapshot-service.test.ts` 4 条通过（旧实现 3 failed / 1 passed）；第七轮（AR7）`rebuild-chapters-lock.test.ts` 15 条通过（旧实现 10 failed / 5 passed）；第八轮（AR8）`foreshadow-table.test.ts` 8 条 + `constraint-block.test.ts` / `post-generation-check.test.ts` 3 条共 11 条通过（旧实现 2 failed / 16 passed）；第九轮（AR9）`foreshadow-plan-table.test.ts` 7 条 + `pure-helpers-coverage.test.ts` 端到端 1 条共 8 条通过（旧实现 1 failed / 118 passed）；第十轮（AR10）`volume-outline-summarizer.test.ts` +3 / `long-term-memory.test.ts` +1 / `ai-outline-generator.test.ts` +1 共 5 条通过（旧实现 5 failed / 32 passed）。第十一轮（AR11）`session-path-rewrite.test.ts` 8 条 + `project-scoped-state-service.test.ts` +1 条 + `project-rename-service.test.ts` +1 条共 10 条通过（旧实现 6 failed / 14 passed）；第十二轮（AR12）`cross-volume-integrator.test.ts` 6 条通过（旧实现 6 failed / 0 passed）；第十三轮（AR13）`ledger-card-model-current-template.test.ts` 4 条 + `ledger-migration-service.test.ts` / `knowledge-migration-service.test.ts` 各 +1 条共 6 条通过（旧实现 6 failed / 11 passed）。第十四轮（AR14）`diagnose-foreshadow-count.test.ts` 6 条通过（旧实现 4 failed / 2 passed）。第十五轮（AR15）`settlement-derived-boards.test.ts` 4 条通过（旧实现 4 failed / 0 passed），关联 5 个结算测试文件 39 条回归通过。 第十六轮（AR16）`writing-stats-rename.test.ts` 6 条通过（旧实现 6 failed / 0 passed），关联 6 个写作统计测试文件 46 条回归通过。 第十七轮（AR17）`plan-book-existing-elements.test.ts` 7 条通过（旧实现 7 failed / 0 passed），关联 `ai-outline-generator.test.ts` 13 条回归通过。 第十八轮（AR18）`foreshadow-manager-info-debt.test.ts` 4 条通过（旧实现 4 failed / 4 passed），关联看板/结算/injector 套件 18 + 153 + 44 条回归通过。 第十九轮（AR19）`character-soul.test.ts` +4 条与 `review-agent-character-cards.test.ts` 3 条共 7 条通过（旧实现 6 failed / 18 passed），关联灵魂层/审查/情绪规划套件 89 条回归通过。 第二十轮（AR20）`polish-editor-autosave-switch.test.ts` 9 条通过（旧实现 5 failed / 1 passed），关联页签/工作台契约/润色编辑器套件 5 文件 32 条回归通过。 第二十一轮（AR21）`settlement-service-partial-states.test.ts` 11 条通过（旧实现 8 failed / 3 passed），关联结算服务/轻结算套件 3 文件 19 条回归通过。
 - `node node_modules/typescript/bin/tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1164 个测试文件 / 11862 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，第十三轮 +1 文件 / +6 条，第十四轮 +1 文件 / +6 条，第十五轮 +1 文件 / +4 条，第十六轮 +1 文件 / +6 条，第十七轮 +1 文件 / +7 条，第十八轮 +1 文件 / +4 条，第十九轮 +1 文件 / +7 条，第二十轮 +1 文件 / +9 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1165 个测试文件 / 11873 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，第十三轮 +1 文件 / +6 条，第十四轮 +1 文件 / +6 条，第十五轮 +1 文件 / +4 条，第十六轮 +1 文件 / +6 条，第十七轮 +1 文件 / +7 条，第十八轮 +1 文件 / +4 条，第十九轮 +1 文件 / +7 条，第二十轮 +1 文件 / +9 条，第二十一轮 +1 文件 / +11 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
 

@@ -10,6 +10,7 @@ import { ENGINE_NAMES } from '@/shared/engine-names';
 import { OperationConfirmModal } from './components/progress';
 import { showSuccessNotice, showWarningNotice, showErrorNotice } from './components/notice-helpers';
 import { settleChapter } from '@/engine/settlement-service';
+import { t } from '@/i18n';
 
 interface SettlementTargetChapter {
     project: string;
@@ -182,6 +183,27 @@ export class ChapterSettlementModal extends Modal {
             }
             if (outcome.aborted === 'rolled-back') {
                 showWarningNotice(`本次结算失败并已回滚（${outcome.failure || '未知原因'}）；未写结算表、未标记正文 settled，请修正报告后重试`, { title: '结算未完成', timeout: 10000 });
+                return;
+            }
+            if (outcome.aborted === 'rollback-incomplete') {
+                showWarningNotice(
+                    t('chapterSettlement.rollbackIncomplete', { detail: outcome.failure || t('chapterSettlement.unknownReason') }),
+                    { title: t('chapterSettlement.notCompletedTitle'), timeout: 12000 },
+                );
+                return;
+            }
+            if (outcome.aborted === 'partial-failure') {
+                showWarningNotice(
+                    t('chapterSettlement.partialFailure', { detail: outcome.failure || t('chapterSettlement.unknownReason') }),
+                    { title: t('chapterSettlement.notCompletedTitle'), timeout: 12000 },
+                );
+                return;
+            }
+            if (outcome.aborted === 'light-partial') {
+                showWarningNotice(
+                    t('chapterSettlement.lightPartial', { detail: outcome.failure || t('chapterSettlement.unknownReason') }),
+                    { title: t('chapterSettlement.notCompletedTitle'), timeout: 12000 },
+                );
                 return;
             }
             showErrorNotice(outcome.failure || '结算失败', { timeout: 8000 });

@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154488 | 2034 | 1572 | 77% |
+| `engine/` | 379 | 154573 | 2035 | 1573 | 77% |
 | `services/` | 71 | 20709 | 305 | 210 | 69% |
 | `shared/` | 306 | 62261 | 2619 | 1984 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120563 | 1234 | 974 | 79% |
+| `ui/` | 323 | 120586 | 1234 | 974 | 79% |
 
 ## 文件清单
 
@@ -39,7 +39,7 @@
 | `domains/script/tool-catalog.ts` | 47 | 1 | 0 |
 | `domains/short/harness-profile.ts` | 42 | 1 | 1 |
 | `domains/short/tool-catalog.ts` | 46 | 1 | 0 |
-| `engine/agent/agent-types.ts` | 918 | 28 | 22 |
+| `engine/agent/agent-types.ts` | 919 | 28 | 22 |
 | `engine/agent/conversation-engine.ts` | 1267 | 1 | 1 |
 | `engine/agent/harness/agent-adapter.ts` | 83 | 2 | 1 |
 | `engine/agent/harness/agent-loop.ts` | 648 | 6 | 6 |
@@ -51,7 +51,7 @@
 | `engine/agent/harness/goal-tools.ts` | 94 | 2 | 2 |
 | `engine/agent/harness/harness-engine.ts` | 691 | 7 | 4 |
 | `engine/agent/harness/harness-types.ts` | 249 | 17 | 14 |
-| `engine/agent/harness/host-tools.ts` | 2385 | 5 | 5 |
+| `engine/agent/harness/host-tools.ts` | 2403 | 5 | 5 |
 | `engine/agent/harness/mcp-client.ts` | 164 | 6 | 3 |
 | `engine/agent/harness/mcp-http-transport.ts` | 61 | 1 | 1 |
 | `engine/agent/harness/mcp-manager.ts` | 159 | 7 | 4 |
@@ -360,7 +360,7 @@
 | `engine/semantic-analyzer.ts` | 1342 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
 | `engine/settlement-engine.ts` | 2437 | 3 | 3 |
-| `engine/settlement-service.ts` | 329 | 4 | 1 |
+| `engine/settlement-service.ts` | 395 | 5 | 2 |
 | `engine/settlement/markdown-table-utils.ts` | 125 | 6 | 6 |
 | `engine/settlement/report-parser.ts` | 214 | 4 | 4 |
 | `engine/settlement/settle-context.ts` | 136 | 2 | 2 |
@@ -810,7 +810,7 @@
 | `ui/button-busy.ts` | 37 | 1 | 1 |
 | `ui/changelog-modal.ts` | 207 | 1 | 1 |
 | `ui/chapter-outline-tree-modal.ts` | 1453 | 1 | 1 |
-| `ui/chapter-settlement-modal.ts` | 237 | 1 | 1 |
+| `ui/chapter-settlement-modal.ts` | 259 | 1 | 1 |
 | `ui/chapter-version-modal.ts` | 549 | 2 | 2 |
 | `ui/character-recognition-modal.ts` | 282 | 1 | 1 |
 | `ui/co-write/logic-check-format.ts` | 92 | 6 | 4 |
@@ -1022,7 +1022,7 @@
 | `ui/rewrite-suggestion-modal.ts` | 230 | 1 | 1 |
 | `ui/scene-confirm-modal.ts` | 565 | 6 | 3 |
 | `ui/services/agent-attachment-store.ts` | 173 | 10 | 6 |
-| `ui/services/agent-port.ts` | 1559 | 3 | 3 |
+| `ui/services/agent-port.ts` | 1560 | 3 | 3 |
 | `ui/services/agent-session-store.ts` | 248 | 5 | 5 |
 | `ui/services/agent-spill-store.ts` | 125 | 4 | 3 |
 | `ui/services/co-write-facade.ts` | 907 | 2 | 2 |

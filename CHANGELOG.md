@@ -285,6 +285,14 @@
 - **切章/重渲染/销毁前先落盘，迟到回调只写旧章**：`PolishEditor` 新增 `flushPendingAutoSave()`（flush 防抖 + 等待在途写盘），`render()` 换章前先 flush 并自增 `renderSeq`；自动保存回调抽出 `runAutoSave(renderSeq, …)`，写盘始终按发起时的章目录执行，但内存回写 / 状态栏 / 失败回滚 / `onSaved` 只在目标仍是当前章时生效。接线：`ui/full-writer-view.ts` 的 `handleFileChange`、`resetAndGoToSelector`、`onClose`（`destroy()` 改为 async 且先 flush），`ui/full-writer/tab-controller.ts#renderTabContent` 在清空共享 `stepResults` 之前调用新增的 `flushPendingEdits`。
 - **回归测试**：新增 `tests/unit/ui/polish-editor-autosave-switch.test.ts` 9 条（切章前落盘、迟到回调不污染新章、同章重渲染、destroy 前落盘、写失败回滚、无待保存不写盘 + 3 条接线断言），旧实现 5 failed / 1 passed；关联页签/工作台契约/润色编辑器套件 5 文件 32 条回归通过。
 
+### 第177轮：对抗性审查修复续（2026-12-05）
+
+- **轻结算部分失败被报成成功，本章实际没标 settled**：`engine/settlement-service.ts#settleLight`（无分析报告的轻结算分支）丢弃引擎返回的 `lightFailures / lightPartial`，固定返回 `ok: true`。实体卡、伏笔库或正文 frontmatter 写入失败时，引擎已聚合失败项且不把正文标 `status: settled`，但章节结算弹窗仍显示「轻结算完成（…字）」并刷新关闭，Agent `settle_chapter` 工具也返回成功；用户不会重跑，信息债看板/出场状态/下一章上下文继续用旧数据。单元结算（`mode-unit-settlement` + `unit-writer-controller`）早已按 `lightPartial` 显式警告，章节结算链漏了同一语义。
+- **三种失败状态被压平成「已回滚」**：`engine/settlement-service.ts` 把 `settlementPartial`（回滚本身有失败项）、`partialFailure`（回滚终态之后追加的 V2 关系/承诺账本/角色弧线写入失败，`journal` 已清空无法回滚）与真正已回滚统一成 `aborted: 'rolled-back'`，弹窗和 Agent 工具据此硬编码「本次结算失败并已回滚」——关系/账本/弧线已部分生效且不回滚，用户却以为数据干净，重试前不会核对，也不会用章节版本历史检查半改文件。`step-settlement` / `step-runner` / `batch-pipeline-runner` 三个同类消费方早已按 `result.rollback` 条件化措辞，这条「service + 弹窗 + Agent 工具」链漏网。
+- **`allowLight` 绕过已结算重跑守卫**：`ui/services/agent-port.ts` 的 `settleChapter` 确认回调忽略 `request.kind`，`allowLight: true`（轻结算常规用法）也会放行 `already-settled` 的确认请求。工具契约要求默认拒绝重跑已结算章节、必须显式 `allowRerun: true`；旧实现让 Agent 在未声明重跑意图时覆盖已结算数据。
+- **失败语义按数据状态分流**：`SettlementOutcome.aborted` 区分 `rolled-back` / `rollback-incomplete` / `partial-failure` / `light-partial`，新增 `lightFailures` 透传；ledger 失败文案按三态写「已回滚 / 回滚不完整 / 附加步骤已写入部分无法回滚」。弹窗与 Agent 工具补三种警告分支（i18n `chapterSettlement.*`），明确「轻结算幂等可重跑修复」「先用章节版本历史手动核对」「先人工核对关系图/承诺账本/角色弧线」。新增导出纯函数 `allowSettlementConfirm(kind, options)`，`already-settled` 只认 `allowRerun`、`light-settlement` 只认 `allowLight`。
+- **回归测试**：新增 `tests/unit/engine/settlement-service-partial-states.test.ts` 11 条（轻结算 lightPartial 透传与明细、无明细部分失败、正常轻结算、partialFailure→partial-failure、settlementPartial→rollback-incomplete、rollback→rolled-back、`allowSettlementConfirm` 4 组授权组合、已 settled 拒绝）；旧实现 8 failed / 3 passed；关联结算服务/轻结算套件 3 文件 19 条回归通过。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

@@ -1513,6 +1513,24 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
                         content: `「${chapter}」结算失败并已回滚（${result.failure || '未知原因'}）；未写结算表、未标记 settled。请修正报告后重试。`,
                     };
                 }
+                if (result.aborted === 'rollback-incomplete') {
+                    return {
+                        ok: false,
+                        content: `「${chapter}」结算失败，回滚不完整（${result.failure || '未知原因'}）；未写结算表，但部分文件可能仍处于半改状态。请让用户先在章节版本历史手动核对，再重试。`,
+                    };
+                }
+                if (result.aborted === 'partial-failure') {
+                    return {
+                        ok: false,
+                        content: `「${chapter}」结算失败（${result.failure || '未知原因'}）；附加步骤（关系/承诺账本/角色弧线）已写入部分无法回滚。请让用户先人工核对这些数据，再重试结算。`,
+                    };
+                }
+                if (result.aborted === 'light-partial') {
+                    return {
+                        ok: false,
+                        content: `「${chapter}」轻结算部分失败（${result.failure || '未知原因'}）；本章未标记 settled。轻结算幂等，修正失败项后重跑即可修复。`,
+                    };
+                }
                 return { ok: false, content: `结算失败：${result.error || result.failure || '未知原因'}` };
             }
             if (result.mode === 'light') {

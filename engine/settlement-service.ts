@@ -21,8 +21,9 @@
  * ## 关键语义（照抄弹窗，不能简化）
  *
  * - `mode === 'empty'`：分析报告无可应用指令 → **不写结算表、不标记 settled**；
- * - `rollback` / `settlementPartial` / `partialFailure`：结算失败已回滚 →
- *   同样不写表不标记，返回 failure；
+ * - `rollback` / `settlementPartial` / `partialFailure`：结算失败不写表不标记，返回 failure；
+ *   三者数据状态不同，`aborted` 必须区分「已回滚 / 回滚不完整 / 附加步骤未回滚」，不能统一说「已回滚」；
+ * - `lightPartial`：轻结算部分写入失败（实体/伏笔/正文状态），同样按未完成返回；
  * - 重复结算守卫：已 settled 时先问 confirm，用户拒绝则直接返回。
  */
 import type { App } from 'obsidian';
@@ -72,8 +73,19 @@ export interface SettlementOutcome {
     ok: boolean;
     /** 实际执行的是完整结算还是轻结算 */
     mode: 'full' | 'light' | 'none';
-    /** 因何种原因中止（确认被拒 / 无可应用指令 / 回滚） */
-    aborted?: 'user-declined' | 'no-report' | 'empty-instructions' | 'rolled-back';
+    /** 因何种原因中止（消费方据此给用户正确的处置建议） */
+    aborted?:
+        | 'user-declined'
+        | 'no-report'
+        | 'empty-instructions'
+        /** 核心写入失败且回滚完成（数据已恢复） */
+        | 'rolled-back'
+        /** 核心写入失败、回滚不完整（部分文件可能半改，需人工核对） */
+        | 'rollback-incomplete'
+        /** 附加步骤（V2 关系/承诺账本/角色弧线）失败，已提交部分无法回滚 */
+        | 'partial-failure'
+        /** 轻结算部分写入失败（实体/伏笔/正文状态），幂等重跑可修复 */
+        | 'light-partial';
     /** 失败原因（回滚/部分失败） */
     failure?: string;
     /** 更新/新建计数（完整结算才有） */
@@ -81,6 +93,8 @@ export interface SettlementOutcome {
     created?: number;
     /** 轻结算时的字数 */
     wordCount?: number;
+    /** 轻结算部分失败明细（仅 aborted === 'light-partial'） */
+    lightFailures?: { entities: string[]; foreshadow: boolean; bodyFrontmatter: boolean };
     /** artifacts 警告文本（原 Notice 内容） */
     artifactWarning?: string;
 }
@@ -100,6 +114,25 @@ export interface SettlementDeps {
     }) => Promise<boolean>;
     /** 结算成功后是否把结算表打开给用户看（UI 传 true，Agent 不传） */
     openSettlementFile?: boolean;
+}
+
+/**
+ * 判定「需要用户确认的分支」是否放行。
+ *
+ * 两个分支的授权是独立的：`allowRerun` 只放行重复结算，`allowLight` 只放行
+ * 无报告时的轻结算。旧实现用 `allowRerun || allowLight` 一把梭，导致只想要
+ * 轻结算的调用方（Agent 常带 allowLight）意外放行了「重跑已结算章」。
+ *
+ * @param kind - 确认分支
+ * @param options - 授权开关
+ * @returns 是否放行
+ */
+export function allowSettlementConfirm(
+    kind: 'already-settled' | 'light-settlement',
+    options: { allowRerun?: boolean; allowLight?: boolean } | undefined,
+): boolean {
+    if (!options) return false;
+    return kind === 'already-settled' ? options.allowRerun === true : options.allowLight === true;
 }
 
 /**
@@ -175,18 +208,31 @@ export async function settleChapter(deps: SettlementDeps, target: SettlementTarg
         return { ok: false, mode: 'none', aborted: 'empty-instructions' };
     }
 
-    // 回滚/部分失败：不写表、不标记
+    // 回滚/部分失败：不写表、不标记。三种数据状态不同，不能统一说「已回滚」：
+    // - settlementPartial：回滚不完整（部分文件可能半改，需人工核对）；
+    // - partialFailure（无 rollback）：附加步骤在回滚终态之后执行，已写入部分无法回滚；
+    // - rollback：回滚完成，数据已恢复。
     if (result.rollback || result.settlementPartial || result.partialFailure?.length) {
         const detail = result.rollback
             ? `恢复 ${result.rollback.reverted} 项${result.rollback.failed > 0 ? `，回滚失败 ${result.rollback.failed} 项` : ''}`
             : result.settlementPartial
                 ? '回滚不完整'
                 : `附加步骤失败：${result.partialFailure!.join('、')}`;
+        const aborted: SettlementOutcome['aborted'] = result.settlementPartial
+            ? 'rollback-incomplete'
+            : result.partialFailure?.length && !result.rollback
+                ? 'partial-failure'
+                : 'rolled-back';
+        const ledgerFailure = aborted === 'rolled-back'
+            ? `${target.chapName} 结算失败并已回滚（${detail}）`
+            : aborted === 'rollback-incomplete'
+                ? `${target.chapName} 结算失败，回滚不完整（${detail}）`
+                : `${target.chapName} 结算失败，附加步骤已写入部分无法回滚（${detail}）`;
         ledger.finish(runId, {
             status: 'failed',
-            failure: `${target.chapName} 结算失败${result.rollback ? '并已回滚' : ''}（${detail}）`,
+            failure: ledgerFailure,
         });
-        return { ok: false, mode: 'full', aborted: 'rolled-back', failure: detail };
+        return { ok: false, mode: 'full', aborted, failure: detail };
     }
 
     ledger.finish(runId, {
@@ -236,12 +282,32 @@ export async function settleChapter(deps: SettlementDeps, target: SettlementTarg
 async function settleLight(deps: SettlementDeps, target: SettlementTarget, bodyText: string): Promise<SettlementOutcome> {
     const trimmed = bodyText.trim();
     const wordCount = trimmed.length;
+    let detail: Awaited<ReturnType<SettlementEngine['settleLight']>>;
     try {
         // 弹窗原实现把 bodyText 整段传入（引擎内部自己截取摘要）
-        await deps.engine.settleLight(target.project, target.chapDir, target.chapName, trimmed);
+        detail = await deps.engine.settleLight(target.project, target.chapDir, target.chapName, trimmed);
     } catch (error) {
         log.warn('[SettlementService] light settlement failed:', error);
         return { ok: false, mode: 'light', failure: error instanceof Error ? error.message : String(error) };
+    }
+    // 部分失败：引擎不标 settled，且每次写入幂等（重跑即可修复）。必须结构化返回，
+    // 不能按「轻结算完成」收尾——旧实现丢弃返回值，UI/Agent 都会报成功（AR21）。
+    if (detail.lightPartial) {
+        const failures = detail.lightFailures;
+        const parts: string[] = [];
+        if (failures && failures.entities.length > 0) parts.push(`实体卡 ${failures.entities.join('、')}`);
+        if (failures?.foreshadow) parts.push('伏笔库');
+        if (failures?.bodyFrontmatter) parts.push('正文状态');
+        const failure = `部分更新失败：${parts.join('、') || '实体/伏笔/正文状态'}；本章未标记 settled`;
+        log.warn('[SettlementService] light settlement partial:', failure);
+        return {
+            ok: false,
+            mode: 'light',
+            aborted: 'light-partial',
+            failure,
+            wordCount,
+            ...(failures ? { lightFailures: failures } : {}),
+        };
     }
     return { ok: true, mode: 'light', wordCount };
 }

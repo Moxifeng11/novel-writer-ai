@@ -24,7 +24,7 @@ import { parseVolumePlan } from '@/shared/volume-plan';
 import { readMergedVolumeOutline } from '@/utils/helpers';
 import { ENGINE_NAMES } from '@/shared/engine-names';
 import { batchCreateChapters } from '@/engine/batch-create-service';
-import { settleChapter as runSettlement } from '@/engine/settlement-service';
+import { settleChapter as runSettlement, allowSettlementConfirm } from '@/engine/settlement-service';
 import { scanDistill, runDistill } from '@/engine/distill-run-service';
 import {
     generateEntities as generateEntitiesService,
@@ -1095,7 +1095,8 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             return { ...outcome };
         },
         // 章节结算（写数据）：复用 engine/settlement-service，与 ChapterSettlementModal 同源。
-        // 需确认的分支（已结算重跑 / 无报告转轻结算）按调用方选项决定；
+        // 需确认的分支（已结算重跑 / 无报告转轻结算）按调用方选项**分别**授权：
+        // already-settled 只认 allowRerun，light-settlement 只认 allowLight（见 allowSettlementConfirm）。
         // Agent 默认 fail-closed（false），由工具层显式传 allowRerun/allowLight。
         settleChapter: async (project, chapter, options) => {
             const target = resolveProjectArg(project);
@@ -1110,7 +1111,7 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
                     {
                         app,
                         engine,
-                        confirm: async () => options?.allowRerun === true || options?.allowLight === true,
+                        confirm: async request => allowSettlementConfirm(request.kind, options),
                     },
                     {
                         project: target,

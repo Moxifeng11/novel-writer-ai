@@ -512,6 +512,7 @@ export interface GuideAgentPort {
         updated?: number;
         created?: number;
         wordCount?: number;
+        lightFailures?: { entities: string[]; foreshadow: boolean; bodyFrontmatter: boolean };
         artifactWarning?: string;
         error?: string;
     }>;
