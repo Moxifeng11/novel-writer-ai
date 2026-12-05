@@ -12,6 +12,13 @@ import type { SceneTask } from '@/engine/scene-generation-loop';
 
 const log = createLogger('SceneRetrieval');
 
+/** Ledger read result: missing / read-failed / invalid / ok */
+type LedgerReadResult =
+    | { kind: 'missing' }
+    | { kind: 'read-failed'; reason: string }
+    | { kind: 'invalid'; raw: string; reason: string }
+    | { kind: 'ok'; chapters: Record<string, SceneCoverageRecord> };
+
 /** 单场检索结果 */
 export interface SceneRetrievalResult {
     /** 场景序号 */
@@ -97,7 +104,8 @@ export class SceneRetrievalService {
             scenesWithGaps: scenes.filter(scene => scene.missing.length > 0).length,
         };
         const path = this.ledgerPath(project);
-        const existing = await this.loadLedger(project);
+        // Write path validates strictly: never merge onto the degraded empty ledger (AR49 #66).
+        const existing = await this.loadLedgerForWrite(project);
         const merged = { ...existing, [chapterName]: record };
         await this.writeText(path, JSON.stringify({ version: 1, chapters: merged }, null, 2));
         log.info(`场景覆盖记录：${chapterName} ${scenes.length} 场，缺口场景 ${record.scenesWithGaps}`);
@@ -130,16 +138,91 @@ export class SceneRetrievalService {
         return `${project}/04-项目总控/注入账本/场景覆盖.json`;
     }
 
-    /** 读账本 */
+    /** Read the ledger (display/diagnostic path); missing or corrupt yields {} */
     private async loadLedger(project: string): Promise<Record<string, SceneCoverageRecord>> {
+        const result = await this.readLedgerFile(project);
+        if (result.kind === 'ok') return result.chapters;
+        if (result.kind === 'read-failed' || result.kind === 'invalid') {
+            // Display path keeps degrading so diagnostics panels still open.
+            log.warn('Scene coverage ledger unreadable/corrupt; treating as empty:', result.reason);
+        }
+        return {};
+    }
+
+    /**
+     * Write-path read: classify missing / read-failed / invalid / ok.
+     * Corrupt raw text is archived before rebuilding; unreadable or archive failure aborts.
+     *
+     * @param project - project path
+     * @returns chapter map safe to merge onto
+     */
+    private async loadLedgerForWrite(project: string): Promise<Record<string, SceneCoverageRecord>> {
+        const result = await this.readLedgerFile(project);
+        if (result.kind === 'missing') return {};
+        if (result.kind === 'ok') return result.chapters;
+        if (result.kind === 'read-failed') {
+            throw new Error(`[SceneRetrieval] Coverage ledger read failed; write aborted to protect the original file: ${result.reason}`);
+        }
+        const archived = await this.archiveCorruptLedger(project, result.raw);
+        if (!archived) {
+            throw new Error('[SceneRetrieval] Coverage ledger is corrupt and archiving failed; write aborted to protect the original file');
+        }
+        log.warn('Coverage ledger corrupt (raw text archived); rebuilding:', result.reason);
+        return {};
+    }
+
+    /**
+     * Read and validate the ledger file (missing / read-failed / invalid / ok).
+     *
+     * @param project - project path
+     * @returns read result; corrupt results carry the raw text for archiving
+     */
+    private async readLedgerFile(project: string): Promise<LedgerReadResult> {
         const file = this.app.vault.getAbstractFileByPath(this.ledgerPath(project));
-        if (!(file instanceof TFile)) return {};
+        if (!(file instanceof TFile)) return { kind: 'missing' };
+        let rawText: string;
         try {
-            const parsed = JSON.parse(await this.app.vault.read(file)) as { chapters?: Record<string, SceneCoverageRecord> };
-            return parsed.chapters ?? {};
-        } catch (error) { // silent-ok: 账本损坏时按空处理并记 warn，不阻断新记录
-            log.warn('场景覆盖账本读取失败，按空处理：', error);
-            return {};
+            rawText = await this.app.vault.read(file);
+        } catch (error) {
+            return { kind: 'read-failed', reason: error instanceof Error ? error.message : String(error) };
+        }
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(rawText);
+        } catch (error) {
+            return {
+                kind: 'invalid',
+                raw: rawText,
+                reason: `JSON parse failed: ${error instanceof Error ? error.message : String(error)}`,
+            };
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            return { kind: 'invalid', raw: rawText, reason: 'invalid structure: top level is not an object' };
+        }
+        const chapters = (parsed as { chapters?: unknown }).chapters;
+        if (!chapters || typeof chapters !== 'object' || Array.isArray(chapters)) {
+            return { kind: 'invalid', raw: rawText, reason: 'invalid structure: chapters is not an object' };
+        }
+        return { kind: 'ok', chapters: chapters as Record<string, SceneCoverageRecord> };
+    }
+
+    /**
+     * Archive the corrupt ledger raw text as a sibling `.corrupt-<ts>.json`.
+     *
+     * @param project - project path
+     * @param raw - corrupt raw text
+     * @returns whether archiving succeeded; false means the caller must not overwrite
+     */
+    private async archiveCorruptLedger(project: string, raw: string): Promise<boolean> {
+        const path = this.ledgerPath(project);
+        const backup = `${path}.corrupt-${Date.now()}.json`;
+        try {
+            // write-entry-allow: corrupt-ledger archive; JSON under project control dir, not Markdown
+            await this.app.vault.adapter.write(backup, raw);
+            return true;
+        } catch (error) {
+            log.error('Coverage ledger archive failed; rebuild aborted to protect the original file:', error);
+            return false;
         }
     }
 

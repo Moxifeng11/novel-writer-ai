@@ -2780,6 +2780,7 @@ export const enUS: MessageTree = {
             scenePreciseDesc: 'When on, the body step hands the full cast, faction, place and item libraries plus world and setting libraries to precise scene context, reducing duplicate injection; off keeps the previous full injection',
             sceneLoopName: 'Per-scene body generation (experimental)',
             sceneLoopDesc: 'When on, the body step expands scenes one by one then merges (failed scenes are not saved and can be rolled back); off generates the whole chapter at once',
+            sceneCoverageWriteFailed: '⚠️ Failed to write the scene coverage ledger (the chapter body was saved normally): {error}',
             settlementName: 'Settlement write validation (experimental)',
             settlementDesc: 'When on, settlement drops instructions with empty fields, missing names or illegal foreshadowing states and logs them; off writes parsed results directly',
             structuredName: 'Structured constraint injection (experimental)',

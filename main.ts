@@ -252,7 +252,7 @@ import { migrateLegacyPluginData } from '@/shared/plugin-data-migration';
 import { mergeDuplicateOverrideKeys, pruneUnknownProviderIds } from '@/shared/provider-settings-maintenance';
 import { UnloadBarrier } from '@/shared/unload-barrier';
 import { createLogger } from './shared/logger';
-import { applyLocaleSetting } from './i18n';
+import { applyLocaleSetting, t } from './i18n';
 import { pruneSessions, SESSION_RETENTION_DEFAULTS } from './shared/session-retention';
 import type { PruneResult, RetentionTarget } from './shared/session-retention';
 import { cancelScheduledGraphValidations } from './engine/graph/graph-validation-trigger';
@@ -2179,7 +2179,15 @@ export default class NovelWriterPlugin extends Plugin {
             },
         );
         const outcome = await service.generate(project, chapterName, { dryRun });
-        if (stats.length > 0) await retrieval.recordCoverage(project, chapterName, stats);
+        if (stats.length > 0) {
+            // The chapter body is already on disk: a ledger write failure must not turn a
+            // successful generation into a reported failure. Surface it as a warning (AR49).
+            try {
+                await retrieval.recordCoverage(project, chapterName, stats);
+            } catch (e) {
+                new Notice(t('settings.writing.sceneCoverageWriteFailed', { error: e instanceof Error ? e.message : String(e) }), 8000);
+            }
+        }
         return outcome;
     }
 

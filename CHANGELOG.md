@@ -473,6 +473,13 @@
 - **回归测试**：新增 `tests/unit/services/planning-store-corrupt.test.ts` 7 条（正常基准、截断 JSON 留档重建、version 不符留档、nodes 非数组留档、读不出中止且原文不变、留档失败中止、视图 persist 同口径）与 `tests/unit/services/memory-graph-corrupt.test.ts` 7 条（正常基准、截断 JSON 留档、edges 非数组留档、version 不符留档、读不出中止、留档失败中止、appendEdge 同口径）；旧实现 13 failed / 1 passed，修复后两文件 14 passed。
 - **验证**：`tsc --noEmit` EXIT 0；`check:feature-split` 四族 0 未走通道；`check:cjk-keep` 灰区 245 文件 / 34433 字（services 层新增文案按规矩改用英文，未新增未声明中文）；`check:i18n` 通过（未新增界面文案）；全量 preflight EXIT 0：1200 测试文件 / 12090 通过 + 3 跳过。
 
+### 第205轮：对抗性审查修复续（2026-12-05）
+
+- **场景覆盖账本读坏被当空账本，逐场生成一次就洗掉全部历史章节记录**：`services/scene-retrieval-service.ts#loadLedger` 把「读不出 / JSON 解析失败 / chapters 非对象」一律返回 `{}`，而 `recordCoverage()` 是 `load → {...existing, [本章]: record} → 整份覆盖写`。该账本是**跨章节累积**的单文件 `04-项目总控/注入账本/场景覆盖.json`，逐场生成每章都会写一次；一次写盘中断/同步冲突后，用户写下一章就把此前所有章节的覆盖记录静默抹掉，目录里没有任何留档，界面照常报生成成功。
+- **读写语义分离**：新增 `LedgerReadResult` 与私有 `readLedgerFile()` 区分「不存在 / 读失败 / 解析失败或结构非法 / 正常」；新增 `loadLedgerForWrite()` 与 `archiveCorruptLedger()`。`loadLedger()`（诊断/展示路径）保持降级为空并 warn；写入口 `recordCoverage()` 改走 `loadLedgerForWrite()`——解析失败/结构非法先把原文留档为 `场景覆盖.json.corrupt-<时间戳>.json` 再重建，文件存在但读不出或留档失败抛错中止、原文件不动。`main.ts#generateChapterBySceneLoop` 的调用点把账本写入失败降级为警告提示（i18n `settings.writing.sceneCoverageWriteFailed`，中英双语）：正文已落盘，不能因为账本失败把整章报成失败。
+- **回归测试**：新增 `tests/unit/services/scene-coverage-corrupt.test.ts` 9 条（正常基准、截断 JSON 留档重建、chapters 非对象留档、顶层非对象留档、读不出中止且原文不变、留档失败中止、readCoverage 降级不抛错、首次使用不产留档、调用点降级语义）；旧实现 5 failed / 3 passed，修复后该文件 9 passed，含既有 `scene-retrieval.test.ts` 共 2 文件 14 passed。
+- **验证**：`tsc --noEmit` EXIT 0；`check:feature-split` 四族 0 未走通道；`check:cjk-keep` 灰区 245 文件 / 34419 字；`check:i18n` 通过（zh/en 各 6861 条）。；全量 preflight EXIT 0：1201 测试文件 / 12099 通过 + 3 跳过。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

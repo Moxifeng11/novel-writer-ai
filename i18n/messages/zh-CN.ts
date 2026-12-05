@@ -2783,6 +2783,7 @@ export const zhCN: MessageTree = {
             scenePreciseDesc: '开启后，正文步把整库人物/势力/地点/物品与世界观/设定库交给「场景精确上下文」，减少重复注入；关闭时保持原有全量注入',
             sceneLoopName: '逐场生成正文（实验）',
             sceneLoopDesc: '开启后，正文步按 Scene 展开逐场生成再合并（失败场景不落盘、可回退）；关闭时整章一次性生成',
+            sceneCoverageWriteFailed: '⚠️ 场景覆盖账本写入失败（正文已正常落盘）：{error}',
             settlementName: '结算写入校验（实验）',
             settlementDesc: '开启后，结算前会剔除字段值为空、缺名称、伏笔状态非法的指令并记录日志；关闭时按解析结果直接写入',
             structuredName: '结构化约束注入（实验）',
