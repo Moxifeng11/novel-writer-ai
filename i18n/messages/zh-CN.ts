@@ -3807,6 +3807,8 @@ export const zhCN: MessageTree = {
         delete: '删除',
         empty: '这个场景还没有互动点',
         saved: '互动点已保存',
+        saveFailed: '保存互动点失败（互动数据文件可能损坏，详情见控制台日志）。',
+        deleteFailed: '删除互动点失败（互动数据文件可能损坏，详情见控制台日志）。',
         type: {
             choice: '选择',
             poll: '投票',

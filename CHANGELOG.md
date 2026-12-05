@@ -428,6 +428,13 @@
 - **回归测试**：新增 `tests/unit/services/corpus-store-corrupt.test.ts` 6 条（解析失败留档重建、留档失败中止且原文保留、读不出中止且不凭空造空索引、entries 非数组按损坏处理、索引缺失正常写入、listAll 降级）；旧实现 4 failed / 2 passed，修复后 2 文件 10 passed。
 - **验证**：`tsc --noEmit` EXIT 0，`check:feature-split` 四族 0 未走通道。
 
+### 第199轮：对抗性审查修复续（2026-12-05）
+
+- **读者互动数据文件读坏被当空集合，任意一次保存/删除静默覆盖全部互动点与选择记录**：`services/reader-interaction-store.ts` 旧实现把 `05-读者互动/interactions.json` 与 `responses/<章节>.json` 的「读不出 / JSON 解析失败 / 字段非数组」一律 catch 成空集合；`upsert` / `remove` 在写锁内先 `list()` 再「空集合 + 新数据」覆盖写，`recordResponse` 解析失败直接新建空记录文件写回。同步冲突或写入中断导致文件损坏后，作者在场景卡保存/删除互动点、读者提交任一选择，都会把原有互动点与全部章节的选择记录静默清空，且目录里没有任何留档；而「本来就没有互动」与「刚被清空」在界面上无法区分。
+- **读写语义分离**：新增 `readJsonFile()` 区分「不存在 / 读失败 / 解析失败」，新增 `loadPointsForWrite` / `loadResponsesForWrite` 与 `archiveCorrupt()`；`list()` / `listResponses()` 展示路径保持降级为空列表并 warn；`upsert` / `remove` / `recordResponse` 三个写入口统一走校验——解析失败先把原始内容留档为 `*.corrupt-<时间戳>.json` 再按空集合重建，文件存在但读不出或留档失败时抛错中止写入、原文件与后续写入都不动。弹窗保存/删除补失败提示（i18n `readerInteraction.saveFailed` / `readerInteraction.deleteFailed`，中英双语）。
+- **回归测试**：新增 `tests/unit/services/reader-interaction-store-corrupt.test.ts` 8 条（互动点/选择记录解析失败留档重建、读不出中止且原文保留、留档失败中止、展示降级不写盘、正常写入不产留档）与 `tests/unit/ui/reader-interaction-modal-write-failure.test.ts` 2 条（保存/删除失败 Notice、删除失败不误刷新）；旧存储实现 6 failed / 2 passed、旧弹窗 2 failed，修复后 4 文件 16 passed。
+- **验证**：`tsc --noEmit` EXIT 0，`check:feature-split` 四族 0 未走通道。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

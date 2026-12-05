@@ -7,11 +7,11 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 379 | 154868 | 2038 | 1575 | 77% |
-| `services/` | 71 | 20793 | 305 | 210 | 69% |
+| `services/` | 71 | 20925 | 305 | 210 | 69% |
 | `shared/` | 307 | 62463 | 2629 | 1990 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 324 | 120893 | 1239 | 979 | 79% |
+| `ui/` | 324 | 120899 | 1239 | 979 | 79% |
 
 ## 文件清单
 
@@ -463,7 +463,7 @@
 | `services/prompt-templates-default.ts` | 441 | 1 | 1 |
 | `services/quality-history-store.ts` | 186 | 5 | 5 |
 | `services/quality-panel-service.ts` | 116 | 2 | 1 |
-| `services/reader-interaction-store.ts` | 146 | 1 | 0 |
+| `services/reader-interaction-store.ts` | 278 | 1 | 0 |
 | `services/relation-graph-sync-service.ts` | 141 | 6 | 1 |
 | `services/rules-registry.ts` | 146 | 7 | 5 |
 | `services/rules-service.ts` | 290 | 3 | 2 |
@@ -1013,7 +1013,7 @@
 | `ui/protect-yuan-modal.ts` | 88 | 1 | 1 |
 | `ui/quality-dashboard-modal.ts` | 541 | 2 | 2 |
 | `ui/quality-loop-modal.ts` | 431 | 1 | 1 |
-| `ui/reader-interaction-modal.ts` | 170 | 1 | 0 |
+| `ui/reader-interaction-modal.ts` | 176 | 1 | 0 |
 | `ui/reader-preview-view.ts` | 277 | 2 | 0 |
 | `ui/rebuild-chapters-modal.ts` | 438 | 1 | 1 |
 | `ui/refill-modal.ts` | 668 | 1 | 1 |

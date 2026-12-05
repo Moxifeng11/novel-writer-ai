@@ -12,6 +12,9 @@ class MemoryAdapter {
     async write(path: string, content: string): Promise<void> {
         this.files.set(path, content);
     }
+    exists(path: string): boolean {
+        return this.files.has(path);
+    }
     async mkdir(): Promise<void> {
         // no-op
     }

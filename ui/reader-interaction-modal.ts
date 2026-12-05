@@ -122,6 +122,8 @@ export class ReaderInteractionModal extends Modal {
             new Notice(t('readerInteraction.saved'), 3000);
             this.resetForm();
             await this.refreshList();
+        } catch {
+            new Notice(t('readerInteraction.saveFailed'), 6000);
         } finally {
             this.saving = false;
         }
@@ -147,7 +149,11 @@ export class ReaderInteractionModal extends Modal {
             edit.addEventListener('click', () => this.fillForm(point));
             const del = row.createEl('button', { text: t('readerInteraction.delete') });
             del.addEventListener('click', () => {
-                void this.store.remove(this.project, point.id).then(() => this.refreshList());
+                void this.store.remove(this.project, point.id)
+                    .then(() => this.refreshList())
+                    .catch(() => {
+                        new Notice(t('readerInteraction.deleteFailed'), 6000);
+                    });
             });
         }
     }

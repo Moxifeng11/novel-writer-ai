@@ -3804,6 +3804,8 @@ export const enUS: MessageTree = {
         delete: "Delete",
         empty: "No interaction points in this scene",
         saved: "Interaction saved",
+        saveFailed: "Failed to save the interaction (the data file may be corrupted; see the console log).",
+        deleteFailed: "Failed to delete the interaction (the data file may be corrupted; see the console log).",
         type: {
             choice: "Choice",
             poll: "Poll",
