@@ -20,6 +20,7 @@ import {
     formatTimelineEventsForPrompt,
     formatUnrevealedForeshadowsForPrompt,
 } from '@/engine/ledger/ledger-prompt-context';
+import { summarizeOutlineIssues, type OutlineIssueKind } from '@/shared/outline-annotations';
 
 
 const log = createLogger('PlanBookModal');
@@ -27,6 +28,15 @@ import { showErrorNotice, showSuccessNotice, showWarningNotice } from '@/ui/comp
 
 /** 单个实体 frontmatter 摘要注入大纲上下文时的长度上限，防止超长字段拖垮 prompt（不裁剪实体数量） */
 const MAX_ENTITY_SUMMARY_LENGTH = 400;
+
+/** 大纲质量问题类别的界面文案（静态 t() 键，便于 i18n 门禁逐条校验） */
+function outlineIssueLabel(kind: OutlineIssueKind): string {
+    if (kind === 'blueprint-degraded') return t('planBook.outlineIssue.blueprintDegraded');
+    if (kind === 'volume-degraded') return t('planBook.outlineIssue.volumeDegraded');
+    if (kind === 'cross-volume-warning') return t('planBook.outlineIssue.crossVolumeWarning');
+    if (kind === 'cross-volume-critical') return t('planBook.outlineIssue.crossVolumeCritical');
+    return t('planBook.outlineIssue.chapterNumberGaps');
+}
 
 /**
  * 计划书籍弹窗。
@@ -364,11 +374,17 @@ ${worldviewResult.content}`;
             // v4.0：按卷拆分写入 分卷大纲/第N卷_分卷大纲.md（全书总览归入第1卷头部）
             const volCount = await writeVolumeOutlines(this.app, project, result.content || '');
 
-            // 检查是否有验证警告或降级生成（本次生成未完全达标，但内容已保留）
+            // 生成端共追加 5 类质量注释（蓝图降级/分卷降级/跨卷警告/跨卷关键问题/
+            // 全局章号缺口）；旧实现只识别其中 2 类，其余会被当成「全书规划已生成」（AR38）。
             const content = result.content || '';
-            const hasWarnings = content.includes('验证警告') || content.includes('降级生成提示');
-            if (hasWarnings) {
-                showWarningNotice(t('planBook.planDoneWithWarnings', { count: volCount }), { timeout: 8000 });
+            const issues = summarizeOutlineIssues(content);
+            if (issues.hasIssues) {
+                const labels = issues.kinds.map(outlineIssueLabel).join('、');
+                showWarningNotice(t('planBook.planDoneWithIssues', {
+                    count: volCount,
+                    issueCount: String(issues.kinds.length),
+                    issues: labels,
+                }), { timeout: 12000 });
             } else {
                 showSuccessNotice(t('planBook.planDone', { count: volCount }), { timeout: 3000 });
             }

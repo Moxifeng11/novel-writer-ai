@@ -34,6 +34,7 @@ import {
 } from './cross-volume-outline-validator';
 import { CrossVolumeIntegrator, type CrossVolumeSnapshot } from './cross-volume-integration';
 import { createLogger } from '@/shared/logger';
+import { OUTLINE_ISSUE_MARKERS } from '@/shared/outline-annotations';
 
 const log = createLogger('AiOutlineGenerator');
 
@@ -467,27 +468,27 @@ ${previousSummaries}
         // 降级项与遗留问题以 HTML 注释追加，不阻断输出、不重复调用 AI
         const annotations: string[] = [];
         if (blueprintOutcome.degraded) {
-            annotations.push('<!-- 蓝图质量提示 -->\n' +
+            annotations.push(`<!-- ${OUTLINE_ISSUE_MARKERS.blueprintDegraded} -->\n` +
                 `- 全局蓝图经 ${OUTLINE_BLUEPRINT_MAX_ATTEMPTS} 轮定向补全后仍未完全满足契约（转折点/伏笔/势力与角色时间线可能不完整），跨卷约束校验能力受限\n` +
                 '\n<!-- 蓝图质量提示结束 -->');
         }
         if (finalDegradedVolumes.length > 0) {
-            annotations.push('<!-- 降级生成提示 -->\n' +
+            annotations.push(`<!-- ${OUTLINE_ISSUE_MARKERS.volumeDegraded} -->\n` +
                 `- 第 ${finalDegradedVolumes.join('、')} 卷在 ${OUTLINE_VOLUME_MAX_ATTEMPTS} 轮内未完全达标，已保留最佳结果\n` +
                 '\n<!-- 降级提示结束 -->');
         }
         if (report && report.warningIssues.length > 0) {
-            annotations.push('<!-- 跨卷验证警告 -->\n' +
+            annotations.push(`<!-- ${OUTLINE_ISSUE_MARKERS.crossVolumeWarning} -->\n` +
                 report.warningIssues.map(i => `- [${i.severity}] ${i.message}`).join('\n') +
                 '\n<!-- 警告结束 -->');
         }
         if (report && report.criticalIssues.length > 0) {
-            annotations.push('<!-- 跨卷验证待完善问题（修复后仍存在） -->\n' +
+            annotations.push(`<!-- ${OUTLINE_ISSUE_MARKERS.crossVolumeCritical}（修复后仍存在） -->\n` +
                 report.criticalIssues.map(i => `- ${i.message}`).join('\n') +
                 '\n<!-- 待完善问题结束 -->');
         }
         if (globalGaps.length > 0) {
-            annotations.push('<!-- 全局章号待完善问题 -->\n' +
+            annotations.push(`<!-- ${OUTLINE_ISSUE_MARKERS.chapterNumberGaps} -->\n` +
                 globalGaps.map(g => `- ${g}`).join('\n') +
                 '\n<!-- 全局章号待完善问题结束 -->');
         }

@@ -396,6 +396,12 @@
 - **按 .project 模式复用同一章节枚举入口**：`ui/project-utils.ts#resolveProjectChapters` 新增可选 `files` 快照参数（短篇/剧本传给 `listModeUnits`，侧栏不必每次全库扫描）；侧栏改调该模式感知入口，进度单位随 `meta.unitLabel` 显示（节/集/章），i18n `projectSidePanel.progressValue` 中英同步改为 `{written}/{total} {unit}（{percent}%）` 形式。
 - **回归测试**：新增 `tests/unit/ui/project-side-panel-overview.test.ts` 3 条（短篇 2/2 节 100%、剧本 1/2 集 50%、长篇 1/1 章回归）与 `tests/unit/ui/resolve-project-chapters.test.ts` +1 条（传 files 快照后不再调 `vault.getFiles`）；旧实现 3 failed / 8 passed（短篇/剧本实际显示「进度 0/0 章（0%）」），修复后 2 文件 11 passed。`tsc --noEmit` EXIT 0，`check:i18n` 6850 条/语言，`check:cjk-keep` 灰区 34190 字持平，`check:feature-split` 四族 0 未走通道。
 
+### 第194轮：对抗性审查修复续（2026-12-05）
+
+- **全书规划：5 类质量注释只识别 2 类，蓝图降级/跨卷关键问题/章号缺口被报成「全书规划已生成」**：`engine/ai-outline-generator.ts` 在内容已保留但不完全达标时向大纲正文追加 HTML 注释——蓝图质量提示（全局蓝图 3 轮补全后仍不完整）、降级生成提示（某卷未达标保留最佳结果）、跨卷验证警告、跨卷验证待完善问题（定向修复后仍存在的关键问题）、全局章号待完善问题（缺章/重叠/超章）；界面消费方 `ui/plan-book-modal.ts` 旧实现只用 `content.includes('验证警告') || content.includes('降级生成提示')` 判两项，另外 3 类被静默忽略并走成功提示，随后直接打开章节树按有缺陷大纲继续建章。
+- **质量注释识别收敛为单一真源**：新增 `shared/outline-annotations.ts` 导出 `OUTLINE_ISSUE_MARKERS` / `OutlineIssueKind` / `summarizeOutlineIssues`，生成端 5 个注释标题改引用同一组常量；弹窗改调 `summarizeOutlineIssues`，有任一问题时警告提示按类别清单列出（`planBook.planDoneWithIssues` + `planBook.outlineIssue.*` 六个中英双语键，6856 条/语言），只有全部无问题才提示成功；判定不阻断生成与落盘。
+- **回归测试**：新增 `tests/unit/shared/outline-annotations.test.ts` 10 条（5 类真实注释形态各自命中、组合顺序、干净大纲不误报、关键问题带后缀标题仍识别）与 `tests/unit/ui/plan-book-modal-outline-issues.test.ts` 3 条（弹窗改走共享识别且旧两类启发式已移除、生成端 5 类引用同一常量）；旧实现 2 个测试文件失败 / 3 条用例失败，修复后 2 文件 13 passed。`tsc --noEmit` EXIT 0，`check:i18n` 6856 条/语言，`check:cjk-keep` 灰区 244 文件 / 34226 字，`check:feature-split` 四族 0 未走通道。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

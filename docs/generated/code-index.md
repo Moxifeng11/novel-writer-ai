@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154777 | 2036 | 1574 | 77% |
+| `engine/` | 379 | 154778 | 2036 | 1574 | 77% |
 | `services/` | 71 | 20716 | 305 | 210 | 69% |
-| `shared/` | 306 | 62401 | 2625 | 1989 | 76% |
+| `shared/` | 307 | 62463 | 2629 | 1990 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 324 | 120763 | 1236 | 976 | 79% |
+| `ui/` | 324 | 120779 | 1236 | 976 | 79% |
 
 ## 文件清单
 
@@ -78,7 +78,7 @@
 | `engine/ai-engine.ts` | 471 | 4 | 2 |
 | `engine/ai-entity-generator.ts` | 227 | 1 | 1 |
 | `engine/ai-lexicon.ts` | 97 | 3 | 3 |
-| `engine/ai-outline-generator.ts` | 1382 | 1 | 1 |
+| `engine/ai-outline-generator.ts` | 1383 | 1 | 1 |
 | `engine/ai-scene-expander.ts` | 286 | 2 | 2 |
 | `engine/ai-scene-generator.ts` | 302 | 2 | 2 |
 | `engine/ai-types.ts` | 93 | 6 | 6 |
@@ -644,6 +644,7 @@
 | `shared/obsidian-query.ts` | 100 | 3 | 2 |
 | `shared/opening-explore.ts` | 246 | 9 | 4 |
 | `shared/optimization-advisor.ts` | 617 | 16 | 6 |
+| `shared/outline-annotations.ts` | 62 | 4 | 1 |
 | `shared/paths.ts` | 2150 | 238 | 231 |
 | `shared/pet-activity.ts` | 131 | 8 | 5 |
 | `shared/pet-geometry.ts` | 127 | 10 | 4 |
@@ -995,7 +996,7 @@
 | `ui/password-modal.ts` | 192 | 1 | 1 |
 | `ui/pending-bodies-modal.ts` | 165 | 1 | 1 |
 | `ui/pet-image-settings.ts` | 472 | 3 | 3 |
-| `ui/plan-book-modal.ts` | 662 | 1 | 1 |
+| `ui/plan-book-modal.ts` | 678 | 1 | 1 |
 | `ui/planning/canvas-link.ts` | 108 | 3 | 2 |
 | `ui/planning/canvas-tools.ts` | 139 | 10 | 6 |
 | `ui/planning/outline-bridge.ts` | 128 | 5 | 3 |
