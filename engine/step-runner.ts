@@ -38,7 +38,7 @@ import { StyleFingerprintLibrary } from './style-fingerprint-library';
 import { selectBodyStyleSamples, formatStyleSamplesForPrompt } from './style/style-sample-service';
 import { parseContrastLibrary, selectContrastPair, formatContrastPairForPrompt } from '@/shared/contrast-library';
 import { writeChapterStateSnapshot } from './chapter-state-snapshot-service';
-import { writeSettlementArtifacts } from './settlement/settlement-coordinator';
+import { settlementArtifactNotice, writeSettlementArtifacts } from './settlement/settlement-coordinator';
 import { writeSettlementTableFile } from './settlement/settlement-table-writer';
 import { pjNarrativeOverview } from '@/shared/paths';
 import { parseQualityControlReport } from './revision/quality-issue-parser';
@@ -2471,6 +2471,10 @@ ${userPrompt}`),
             for (const warning of artifactReport.warnings) {
                 log.warn('[StepRunner] 结算产物未完全写入:', warning);
             }
+            // 结算数据已写入，但结算表/章节快照/叙事总览缺失必须让用户看到：
+            // 此前只写日志，用户以为章节已完整结算（AR28）。
+            const artifactNotice = settlementArtifactNotice(artifactReport);
+            if (artifactNotice) this.callbacks.showNotice(artifactNotice, NOTICE_WARNING);
         }
     }
 

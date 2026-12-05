@@ -5432,6 +5432,8 @@ export const zhCN: MessageTree = {
             extraStepsFailed: '附加步骤失败：{steps}',
             settleFailed: '结算失败{rolledBack}（{detail}），本章未完成',
             rolledBack: '并已回滚',
+            artifactWarningLine: '⚠️ {chapter}：{detail}',
+            artifactIncomplete: '成功 {done} 章、失败 {failed} 章；其中 {count} 章结算产物不完整（详见列表）',
         },
         co: {
             jobRunning: '已有章节生成任务在运行',

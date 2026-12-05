@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154662 | 2035 | 1573 | 77% |
+| `engine/` | 379 | 154666 | 2035 | 1573 | 77% |
 | `services/` | 71 | 20709 | 305 | 210 | 69% |
 | `shared/` | 306 | 62288 | 2621 | 1985 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120635 | 1235 | 975 | 79% |
+| `ui/` | 323 | 120661 | 1235 | 975 | 79% |
 
 ## 文件清单
 
@@ -375,7 +375,7 @@
 | `engine/step-result-saver.ts` | 1129 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
-| `engine/step-runner.ts` | 2816 | 2 | 1 |
+| `engine/step-runner.ts` | 2820 | 2 | 1 |
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 272 | 5 | 4 |
@@ -806,7 +806,7 @@
 | `ui/backup-yuan-modal.ts` | 90 | 1 | 1 |
 | `ui/batch-create-modal.ts` | 445 | 1 | 1 |
 | `ui/batch-import-modal.ts` | 1757 | 1 | 1 |
-| `ui/batch-novels-modal.ts` | 238 | 1 | 1 |
+| `ui/batch-novels-modal.ts` | 255 | 1 | 1 |
 | `ui/button-busy.ts` | 37 | 1 | 1 |
 | `ui/changelog-modal.ts` | 207 | 1 | 1 |
 | `ui/chapter-outline-tree-modal.ts` | 1453 | 1 | 1 |
@@ -910,7 +910,7 @@
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
 | `ui/full-writer-view.ts` | 3058 | 2 | 2 |
-| `ui/full-writer/batch-pipeline-runner.ts` | 526 | 5 | 4 |
+| `ui/full-writer/batch-pipeline-runner.ts` | 535 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 28 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |
 | `ui/full-writer/chapter-orchestrator.ts` | 571 | 10 | 9 |

@@ -56,6 +56,11 @@ export interface BatchChapterResult {
     completedSteps: string[];
     failedStep?: string;
     error?: string;
+    /**
+     * 结算完成但结算产物（章节快照/叙事总览）未全部写入时的警告明细。
+     * 非空表示结算数据已写入，但产物缺失，需要用户处理（AR28）。
+     */
+    warnings?: string[];
 }
 
 /**
@@ -180,6 +185,7 @@ export class BatchPipelineRunner {
     ): Promise<BatchChapterResult> {
         const ctx = await this.buildCtx(project, target, options);
         const completed: string[] = [];
+        let warnings: string[] = [];
 
         // 步骤文件存在却读不出来（同步冲突/权限）：继续跑会用「空结果」重新生成并覆盖原文，
         // 直接中止本章并把路径报给用户是最安全的选择。
@@ -245,7 +251,7 @@ export class BatchPipelineRunner {
 
         if (options.runSettlement !== false && !(options.resume !== false && settled)) {
             try {
-                await this.settle(project, ctx, target);
+                warnings = await this.settle(project, ctx, target);
             } catch (e) {
                 return {
                     target,
@@ -257,7 +263,7 @@ export class BatchPipelineRunner {
             }
         }
 
-        return { target, status: 'done', completedSteps: completed };
+        return { target, status: 'done', completedSteps: completed, ...(warnings.length > 0 ? { warnings } : {}) };
     }
 
     /**
@@ -470,7 +476,8 @@ export class BatchPipelineRunner {
         return results;
     }
 
-    private async settle(project: string, ctx: StepRunCtx, target: BatchChapterTarget): Promise<void> {
+    /** 执行结算；返回结算产物未完全写入的警告（空数组表示产物齐全） */
+    private async settle(project: string, ctx: StepRunCtx, target: BatchChapterTarget): Promise<string[]> {
         const analysisReport = ctx.stepResults[STEP_KEYS.ANALYSIS_REPORT] || '';
         const bodyText = stripFrontmatter(ctx.stepResults[STEP_KEYS.BODY_GENERATION] || '');
         if (!analysisReport.trim() || !bodyText.trim()) {
@@ -521,5 +528,7 @@ export class BatchPipelineRunner {
         for (const warning of artifactReport.warnings) {
             log.warn('[BatchPipeline] 结算产物未完全写入:', warning);
         }
+        // 结算成功但产物缺失：调用方必须把它带给用户，不能只留在日志里（AR28）。
+        return artifactReport.warnings.slice();
     }
 }

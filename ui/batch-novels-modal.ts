@@ -12,6 +12,7 @@ import {
     type BatchChapterResult,
 } from './full-writer/batch-pipeline-runner';
 import { showSuccessNotice, showWarningNotice } from './components/notice-helpers';
+import { t } from '@/i18n';
 import { parseChapterNumberFromName } from '@/shared/mode-content';
 
 /**
@@ -189,6 +190,8 @@ export class BatchNovelsModal extends Modal {
         const done = results.filter(r => r.status === 'done').length;
         const skipped = results.filter(r => r.status === 'skipped').length;
         const failed = results.filter(r => r.status === 'failed');
+        // 结算产物（章节快照/叙事总览）写入失败不影响已写入的结算数据，但必须让用户看到（AR28）
+        const warned = results.filter(r => r.status === 'done' && (r.warnings?.length ?? 0) > 0);
         const summary = this.progressEl.createDiv();
         const skippedText = skipped > 0 ? `，跳过 ${skipped} 章（已结算）` : '';
         summary.createEl('h3', { text: `完成 ${done}/${results.length} 章${skippedText}` });
@@ -197,9 +200,23 @@ export class BatchNovelsModal extends Modal {
                 text: `❌ ${item.target.chapterName}${item.failedStep ? `（${item.failedStep}）` : ''}：${item.error || '未知错误'}`,
             });
         }
+        for (const item of warned) {
+            summary.createDiv({
+                text: t('fullwriter.bp.artifactWarningLine', {
+                    chapter: item.target.chapterName,
+                    detail: (item.warnings ?? []).join('; '),
+                }),
+            });
+        }
         const skippedNotice = skipped > 0 ? `，跳过 ${skipped} 章` : '';
-        const summaryMessage = `成功 ${done} 章${skippedNotice}，失败 ${failed.length} 章`;
-        if (failed.length > 0) {
+        const summaryMessage = warned.length > 0
+            ? t('fullwriter.bp.artifactIncomplete', {
+                done: String(done),
+                failed: String(failed.length),
+                count: String(warned.length),
+            })
+            : `成功 ${done} 章${skippedNotice}，失败 ${failed.length} 章`;
+        if (failed.length > 0 || warned.length > 0) {
             showWarningNotice(summaryMessage, { title: '批量生成结束', timeout: 6000 });
         } else {
             showSuccessNotice(summaryMessage, { title: '批量生成结束', timeout: 6000 });

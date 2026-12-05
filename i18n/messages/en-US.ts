@@ -5429,6 +5429,8 @@ export const enUS: MessageTree = {
             extraStepsFailed: 'Extra steps failed: {steps}',
             settleFailed: 'Settlement failed{rolledBack} ({detail}); this chapter is not complete',
             rolledBack: ' and rolled back',
+            artifactWarningLine: '⚠️ {chapter}: {detail}',
+            artifactIncomplete: 'Completed {done} chapter(s), failed {failed}; settlement artifacts are incomplete for {count} chapter(s) (see list)',
         },
         co: {
             jobRunning: 'A chapter generation job is already running',

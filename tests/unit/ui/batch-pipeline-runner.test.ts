@@ -1,10 +1,19 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('../../../main', () => ({
+    default: class NovelWriterPlugin {},
+    DEFAULT_PROVIDERS: {},
+    resolveProviderSourceType: () => 'cloud',
+}));
+
 import {
     BATCH_STEP_MAX_ATTEMPTS,
     shouldRetryBatchStep,
 } from '../../../ui/full-writer/batch-step-retry';
 import { BATCH_STEP_KEYS, buildBatchTargets, isBodySettled } from '../../../ui/full-writer/batch-targets';
 import { ALL_FULL_STEPS } from '../../../engine/step-definitions';
+import { BatchPipelineRunner } from '../../../ui/full-writer/batch-pipeline-runner';
+import { ENGINE_NAMES } from '../../../engine/engine-registry';
 
 describe('buildBatchTargets', () => {
     it('按起始章与数量生成连续目标', () => {
@@ -90,5 +99,49 @@ describe('shouldRetryBatchStep — 单步失败重试', () => {
 
     it('看门狗超时后不重试（controller 已 abort，重试只会得到「已取消」）', () => {
         expect(shouldRetryBatchStep({ produced: false, cancelled: false, attempts: 1, timedOut: true })).toBe(false);
+    });
+});
+
+describe('BatchPipelineRunner.settle — 结算产物失败必须回传（AR28）', () => {
+    const ctx = {
+        stepResults: {
+            analysisReport: 'UPDATE_CHAR: 林舟',
+            bodyGeneration: '---\nstatus: written\n---\n正文内容',
+        },
+        chapDir: '书甲/03-大纲与章节/正文/第1卷',
+    };
+    const target = { chapterName: '第1章', volume: '第1卷', chapterNum: 1 };
+    const makeRunner = (generateNarrativeOverview: () => Promise<string>): BatchPipelineRunner => {
+        const plugin = {
+            engineRegistry: {
+                get: (name: string) => (name === ENGINE_NAMES.SETTLEMENT_ENGINE
+                    ? { settle: async () => ({ created: 2, updated: 1, chars: [] }), generateNarrativeOverview }
+                    : {}),
+            },
+        };
+        // writeVaultText 需要带 adapter 的最小 App（无索引能力时退回 adapter.write）
+        const app = { vault: { adapter: { mkdir: async () => undefined, write: async () => undefined } } };
+        return new BatchPipelineRunner(app as never, plugin as never);
+    };
+    const callSettle = (runner: BatchPipelineRunner): Promise<string[]> => {
+        const whitebox = runner as unknown as {
+            settle: (project: string, context: unknown, chapterTarget: unknown) => Promise<string[]>;
+        };
+        return whitebox.settle('书甲', ctx, target);
+    };
+
+    it('叙事总览写入失败时返回 warning，而不是只打日志', async () => {
+        const runner = makeRunner(async () => { throw new Error('总览读取台账失败'); });
+
+        const warnings = await callSettle(runner);
+
+        expect(warnings.join('; ')).toContain('叙事总览写入失败');
+        expect(warnings.join('; ')).toContain('总览读取台账失败');
+    });
+
+    it('产物全部写入成功时没有 warning', async () => {
+        const runner = makeRunner(async () => '# 叙事总览');
+
+        await expect(callSettle(runner)).resolves.toEqual([]);
     });
 });

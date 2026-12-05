@@ -331,6 +331,12 @@
 - **取消语义在引擎出口与控制器续体两层收口**：引擎新增 `abortedError()`（`name = 'AbortError'`），流式循环结束后与一次性调用前各补 abort 判定，`response.error === 'aborted'` 且 signal 已 abort 时抛 `AbortError`；控制器新增 `runSeq` 轮次号与 `AbortController` 身份快照，flushStream / 成功回写 / catch / finally 全部按 `runSeq + ctx + signal` 守卫，只有当前轮次的 `finally` 才能清 `running` 状态。
 - **回归测试**：新增 `tests/unit/engine/mode-unit-writer-abort.test.ts` 4 条（流式半截后取消抛 AbortError、零产出取消不回退一次性调用、非取消流异常仍回退、one-shot 返回 aborted 抛 AbortError）与 `tests/unit/ui/unit-writer-controller-abort.test.ts` 2 条（取消后立刻重新生成时旧续体不恢复原文/不落盘、切单元后迟到结果不写新单元）；旧实现引擎 3 failed / 1 passed、控制器 2 failed，修复后 3 文件 31 passed。
 
+### 第184轮：对抗性审查修复续（2026-12-05）
+
+- **结算产物写入失败在步骤流与批量入口静默**：`engine/settlement/settlement-coordinator.ts#writeSettlementArtifacts` 会把结算表/章节快照/叙事总览的逐项写入失败收进 `warnings`，`settlementArtifactNotice` 也已能格式化成「⚠️ …」；结算弹窗、`engine/settlement-service.ts` 与 Agent `settle_chapter` 都已展示，但一键成文的 `engine/step-runner.ts` 与批量 `ui/full-writer/batch-pipeline-runner.ts` 只 `log.warn`，`BatchChapterResult` 也不携带警告。磁盘只读/文件被占用/快照与总览写入抛错时，本章结算主数据已写入、用户仍看到「章节结算完成」，产物缺失却无任何提示，作者不会重跑也不会核对。
+- **警告透传到两个消费方**：步骤流在写产物后把 `settlementArtifactNotice` 经 `callbacks.showNotice(…, NOTICE_WARNING)` 送到执行日志（复用既有文案，不新增引擎层界面文案）；批量 `settle` 改为返回警告数组，`BatchChapterResult` 新增可选 `warnings` 并由 `runChapter` 回传；批量弹窗汇总逐章列出警告、改用警告提示，汇总文案走新增 i18n `fullwriter.bp.artifactWarningLine` / `artifactIncomplete`（中英双语）。
+- **回归测试**：`tests/unit/engine/step-runner-settlement.test.ts` +1（结算表写入失败 → `showNotice` 含「结算表写入失败」与 `EACCES`，旧实现 0 次调用）；`tests/unit/ui/batch-pipeline-runner.test.ts` +2（叙事总览写入失败时 `settle` 返回含失败原因的 warnings、全部成功返回空数组）；旧实现 3 failed / 26 passed，修复后 2 文件 29 passed。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

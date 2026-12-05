@@ -212,6 +212,21 @@ describe('StepRunner.executeSettlement — 结算与总览', () => {
         }
     });
 
+    it('结算产物写入失败：进用户可见通道而不是只写日志（AR28）', async () => {
+        const h = makeHarness();
+        // 结算表写盘失败（磁盘只读/被占用）：本章结算数据已落库，但产物缺失必须让用户知道
+        h.fs.write.mockRejectedValueOnce(new Error('EACCES: 只读'));
+
+        await runSettlement(h);
+
+        expect(h.callbacks.showNotice).toHaveBeenCalledWith(
+            expect.stringContaining('结算表写入失败'),
+            expect.any(Number),
+        );
+        const shown = String(h.callbacks.showNotice.mock.calls.at(-1)?.[0]);
+        expect(shown).toContain('EACCES');
+    });
+
     it('无新增无更新时给出专门的完成提示', async () => {
         const h = makeHarness();
         h.settle.mockResolvedValueOnce({ created: 0, updated: 0 });
