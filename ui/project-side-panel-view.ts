@@ -35,7 +35,7 @@ import {
 import { CommandIds } from '@/shared/command-ids';
 import { createLogger } from '@/shared/logger';
 import { projectIdFromPath } from '@/shared/paths';
-import { scanProjectChapters, getProjectMeta } from '@/ui/project-utils';
+import { resolveProjectChapters, getProjectMeta } from '@/ui/project-utils';
 import { formatWords } from '@/shared/writing-stats';
 
 import { ObsidianFrontmatter } from '@/shared/file-system-port';
@@ -254,16 +254,19 @@ export class ProjectSidePanelView extends ItemView {
     /**
      * 项目级概览：章节进度 / 目标字数 / 题材 / 模式。
      *
-     * 「项目速览」此前只显示当前笔记属性，项目指标要跳去工作台右栏才能看到；
-     * 这里用与项目选择页同一套 scanProjectChapters/getProjectMeta 口径，避免两处数字打架。
+     * 「项目速览」此前只显示当前笔记属性，项目指标要跳去工作台右栏才能看到。
+     * 章节口径必须走 resolveProjectChapters（按 .project 模式分流）：短篇/剧本的单元
+     * 不在 03-大纲与章节/ 下，旧实现固定 scanProjectChapters 会让这两类项目恒显示 0/0（AR37）。
      */
     private async renderProjectOverview(container: HTMLElement, project: string): Promise<void> {
         const body = this.section(container, 'project', t('projectSidePanel.overview'));
         try {
-            // 一次快照复用给章节扫描与元数据读取：避免每次自动保存都构造 2~3 次全库文件数组。
+            // 一次快照复用给章节枚举与元数据读取：避免每次自动保存都构造 2~3 次全库文件数组。
             const files = this.app.vault.getFiles();
-            const entries = scanProjectChapters(this.app, [project], files).get(project) ?? [];
-            const meta = await getProjectMeta(this.app, project, files);
+            const [entries, meta] = await Promise.all([
+                resolveProjectChapters(this.app, project, files),
+                getProjectMeta(this.app, project, files),
+            ]);
             const total = entries.length > 0 ? entries.length : meta.totalChapters;
             const written = entries.filter((entry) => entry.written).length;
             const percent = total > 0 ? Math.round((written / total) * 100) : 0;
@@ -275,6 +278,7 @@ export class ProjectSidePanelView extends ItemView {
             row(t('projectSidePanel.progress'), t('projectSidePanel.progressValue', {
                 written: String(written),
                 total: String(total),
+                unit: meta.unitLabel,
                 percent: String(percent),
             }));
             row(t('projectSidePanel.targetWords'), meta.totalWordsTarget || formatWords(meta.modeTargetWords));

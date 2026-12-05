@@ -11,7 +11,7 @@
 | `shared/` | 306 | 62401 | 2625 | 1989 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 324 | 120758 | 1236 | 976 | 79% |
+| `ui/` | 324 | 120763 | 1236 | 976 | 79% |
 
 ## 文件清单
 
@@ -1004,8 +1004,8 @@
 | `ui/polish-editor.ts` | 1066 | 5 | 5 |
 | `ui/pre-research-modal.ts` | 738 | 2 | 2 |
 | `ui/project-health-modal.ts` | 313 | 1 | 1 |
-| `ui/project-side-panel-view.ts` | 559 | 5 | 5 |
-| `ui/project-utils.ts` | 443 | 12 | 11 |
+| `ui/project-side-panel-view.ts` | 563 | 5 | 5 |
+| `ui/project-utils.ts` | 444 | 12 | 11 |
 | `ui/prompt-import-preview-modal.ts` | 135 | 2 | 1 |
 | `ui/prompt-manager-logic.ts` | 76 | 4 | 3 |
 | `ui/prompt-manager-settings.ts` | 1361 | 1 | 1 |

@@ -315,12 +315,13 @@ export function getChaptersForProject(app: App, project: string): ChapterListEnt
  *
  * @param app - Obsidian 应用实例
  * @param project - 项目（路径或对象）
+ * @param files - 可选的仓库文件快照（侧栏等调用方复用，避免每次全库扫描）
  * @returns 章节/单元条目（长篇按章号排序）
  */
-export async function resolveProjectChapters(app: App, project: string): Promise<ChapterListEntry[]> {
+export async function resolveProjectChapters(app: App, project: string, files?: TFile[]): Promise<ChapterListEntry[]> {
     const meta = parseCreationModeMeta(await readProjectMeta(app, project) || '');
     if (meta.mode === 'long') return sortChaptersByNumber(getChaptersForProject(app, project));
-    return listModeUnits(app, project, meta.mode).map((unit: ModeUnitInfo) => ({
+    return listModeUnits(app, project, meta.mode, files).map((unit: ModeUnitInfo) => ({
         chapter: unit.unitName,
         volume: '',
         title: unit.title,

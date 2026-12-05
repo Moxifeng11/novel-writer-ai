@@ -1100,7 +1100,7 @@ export const zhCN: MessageTree = {
         readOnly: '🔒 只读模式已开启：不能修改文件属性、补齐属性或执行写操作。',
         overview: '项目概览',
         progress: '进度',
-        progressValue: '{written}/{total} 章（{percent}%）',
+        progressValue: '{written}/{total} {unit}（{percent}%）',
         targetWords: '目标字数',
         genre: '题材',
         mode: '模式',

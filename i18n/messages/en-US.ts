@@ -1097,7 +1097,7 @@ export const enUS: MessageTree = {
         readOnly: '🔒 Read-only mode is on: file properties, completion and write actions are disabled.',
         overview: 'Project overview',
         progress: 'Progress',
-        progressValue: '{written}/{total} chapters ({percent}%)',
+        progressValue: '{written}/{total} {unit} ({percent}%)',
         targetWords: 'Target words',
         genre: 'Genre',
         mode: 'Mode',

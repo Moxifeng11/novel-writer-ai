@@ -390,6 +390,12 @@
 - **失败明细接入命令与 Agent 工具**：新增 `readUnitText()` 供单元读取（读取失败直接抛错并计入 `failures`；备份旧派生文件仍用容错 `readText`）；`ui/services/agent-port.ts` 返回 `ok: failures.length === 0` 并原样透传 `failures`，`engine/agent/agent-types.ts` 端口返回类型同步；`engine/agent/harness/host-tools.ts` 在 failures 非空时列出前 5 项并明确「未完整生成/未全部写入，请修复后重试」；`core/command-registry.ts` 改用警告 Notice（新增 `commands.RebuildUnitOutlineIncomplete` 双语键，6850 条/语言）列出失败项，不再报已重建；成功路径文案不变。
 - **回归测试**：`tests/unit/services/unit-derived-service.test.ts` +1（单元读取 EBUSY 计入 failures 且该节不渲染）、`tests/unit/ui/agent-port-status.test.ts` +2（failures 透传/ok 判定）、`tests/unit/engine/synopsis-maint-agent.test.ts` +2（工具失败明细与成功文案）、新增 `tests/unit/core/rebuild-unit-outline-command.test.ts` 3 条（命令行失败 Notice / 成功 Notice / 项目模式守卫）；旧实现 5 failed / 36 passed，修复后 4 文件 41 passed。`check:i18n` zh/en 各 6850 条、UI 中文棘轮 201 文件 / 4835 条（下降），`check:cjk-keep` 灰区 34190 字持平，`check:feature-split` 四族 0 未走通道。
 
+### 第193轮：对抗性审查修复续（2026-12-05）
+
+- **右侧栏「项目速览」对短篇/剧本恒显示 0/0**：`ui/project-side-panel-view.ts#renderProjectOverview` 旧实现固定调 `scanProjectChapters`（只扫长篇 `03-大纲与章节/`），短篇/剧本单元在 `短篇创作/03-正文`、`剧本创作/03-剧本`，entries 恒空；`getProjectMeta.totalChapters` 又来自分卷大纲（短篇/剧本没有），于是已写多节/多集仍显示「进度 0/0（0%）」。注释自称与项目选择页同口径，但选择页对短篇/剧本走 `listModeUnits`，两处数字互相打架。
+- **按 .project 模式复用同一章节枚举入口**：`ui/project-utils.ts#resolveProjectChapters` 新增可选 `files` 快照参数（短篇/剧本传给 `listModeUnits`，侧栏不必每次全库扫描）；侧栏改调该模式感知入口，进度单位随 `meta.unitLabel` 显示（节/集/章），i18n `projectSidePanel.progressValue` 中英同步改为 `{written}/{total} {unit}（{percent}%）` 形式。
+- **回归测试**：新增 `tests/unit/ui/project-side-panel-overview.test.ts` 3 条（短篇 2/2 节 100%、剧本 1/2 集 50%、长篇 1/1 章回归）与 `tests/unit/ui/resolve-project-chapters.test.ts` +1 条（传 files 快照后不再调 `vault.getFiles`）；旧实现 3 failed / 8 passed（短篇/剧本实际显示「进度 0/0 章（0%）」），修复后 2 文件 11 passed。`tsc --noEmit` EXIT 0，`check:i18n` 6850 条/语言，`check:cjk-keep` 灰区 34190 字持平，`check:feature-split` 四族 0 未走通道。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

@@ -114,6 +114,28 @@ describe('resolveProjectChapters — 短篇/剧本单元', () => {
     });
 });
 
+describe('resolveProjectChapters — 文件快照复用（AR37）', () => {
+    it('传入 files 快照时不再全库扫描，短篇单元仍按「节」返回', async () => {
+        readProjectMeta.mockResolvedValue(SHORT_META);
+        const app = makeApp();
+        const project = '短篇书';
+        const dir = `${project}/短篇创作/03-正文`;
+        const f2 = (app.vault as any)._seedFile(`${dir}/第02节.md`, '# 正文\n');
+        const f1 = (app.vault as any)._seedFile(`${dir}/第01节.md`, '# 正文\n');
+        withCaches(app, {
+            [`${dir}/第01节.md`]: { frontmatter: { '标题': '开端', status: 'written' } },
+            [`${dir}/第02节.md`]: { frontmatter: { '标题': '相遇', status: 'draft' } },
+        });
+        // 传入快照后不应再走 vault.getFiles()（侧栏已有一份快照，避免每次自动保存全库扫描）
+        (app.vault as any).getFiles = () => { throw new Error('should not scan vault'); };
+
+        const entries = await resolveProjectChapters(app, project, [f2, f1]);
+
+        expect(entries.map(entry => entry.chapter)).toEqual(['第1节', '第2节']);
+        expect(entries.map(entry => entry.title)).toEqual(['开端', '相遇']);
+    });
+});
+
 describe('resolveProjectChapters — 长篇与回退', () => {
     it('长篇项目按章号排序返回章节（含卷号）', async () => {
         readProjectMeta.mockResolvedValue(LONG_META);
