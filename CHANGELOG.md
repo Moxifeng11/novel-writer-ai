@@ -488,6 +488,13 @@
 - **回归测试**：新增 `tests/unit/ui/memory-graph-view-failure.test.ts` 5 条（恢复失败有提示且不泄漏拒绝、恢复成功仍提示且不误报失败、刷新历史失败有提示、重新扫描失败有提示、重新扫描成功有提示）；旧实现 4 failed / 1 passed，修复后 5 passed（含既有 `memory-graph-view.test.ts` 共 2 文件 10 passed）。测试用 `vi.mock('obsidian')` 捕获 Notice：视图在模块加载时绑定 Notice，改 `globalThis.Notice` 无效。
 - **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（UI 中文棘轮 201 文件 / 4832 条，低于基线 4964）；`check:cjk-keep` 灰区 245 文件 / 34419 字；`check:feature-split` 四族 0。 全量 preflight EXIT 0：1202 测试文件 / 12104 通过 + 3 跳过。
 
+### 第207轮：对抗性审查修复续（2026-12-05）
+
+- **场景覆盖账本「读 → 合并 → 整份覆盖写」没有串行化，并发记录丢章**：`services/scene-retrieval-service.ts#recordCoverage` 先 `loadLedgerForWrite()` 读磁盘、在内存 `{...existing, [本章]: record}` 合并、再整份写回，全程无锁。两次并发的逐场生成（批量逐场两章、双窗口同时跑、或用户快速触发两次）会读到同一份旧快照，后写者覆盖先写者——先写那一章的覆盖记录静默消失，且两条都各自报成功。该 store 是仓库里「读改写」存储中唯一漏用 `shared/write-lock` 的（ID 登记表、语料库、读者互动、质量面板等 AR42–AR49 均已加锁）。
+- **修复**：`recordCoverage()` 的「严格读 → 合并 → 写」整体放进 `withWriteLock(ledgerPath, …)`，与 `FileTxService`/`IdRegistryService` 同口径（按数据文件路径串行化，不同项目互不阻塞）；写入失败与 AR49 的留档/中止语义保持不变。
+- **回归测试**：新增 `tests/unit/services/scene-coverage-concurrency.test.ts` 4 条（并发两章两条都保留、并发五章五条都保留、并发写同一章不损坏、串行写入回归）；旧实现 **2 failed / 2 passed**（并发两章只剩第1章、并发五章只剩第1章），修复后 4 passed；含 AR49 损坏套件与既有 `scene-retrieval.test.ts` 共 3 文件 18 passed。
+- **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（UI 中文棘轮 201 文件 / 4832 条）；`check:cjk-keep` 灰区 245 文件 / 34419 字；`check:feature-split` 四族 0。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

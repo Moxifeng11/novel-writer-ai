@@ -9,6 +9,7 @@
 import { App, TFile } from 'obsidian';
 import { createLogger } from '@/shared/logger';
 import type { SceneTask } from '@/engine/scene-generation-loop';
+import { withWriteLock } from '@/shared/write-lock';
 
 const log = createLogger('SceneRetrieval');
 
@@ -104,10 +105,14 @@ export class SceneRetrievalService {
             scenesWithGaps: scenes.filter(scene => scene.missing.length > 0).length,
         };
         const path = this.ledgerPath(project);
-        // Write path validates strictly: never merge onto the degraded empty ledger (AR49 #66).
-        const existing = await this.loadLedgerForWrite(project);
-        const merged = { ...existing, [chapterName]: record };
-        await this.writeText(path, JSON.stringify({ version: 1, chapters: merged }, null, 2));
+        // The whole read-merge-overwrite must be serialized: two concurrent records used to read
+        // the same snapshot and the later write dropped the earlier chapter (AR51 #68).
+        await withWriteLock(path, async () => {
+            // Write path validates strictly: never merge onto the degraded empty ledger (AR49 #66).
+            const existing = await this.loadLedgerForWrite(project);
+            const merged = { ...existing, [chapterName]: record };
+            await this.writeText(path, JSON.stringify({ version: 1, chapters: merged }, null, 2));
+        });
         log.info(`场景覆盖记录：${chapterName} ${scenes.length} 场，缺口场景 ${record.scenesWithGaps}`);
         return record;
     }

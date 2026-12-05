@@ -7,7 +7,7 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 379 | 154875 | 2038 | 1575 | 77% |
-| `services/` | 71 | 21496 | 305 | 210 | 69% |
+| `services/` | 71 | 21501 | 305 | 210 | 69% |
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
@@ -470,7 +470,7 @@
 | `services/scene-card-audit-service.ts` | 42 | 2 | 2 |
 | `services/scene-context-service.ts` | 126 | 2 | 1 |
 | `services/scene-loop-body-service.ts` | 201 | 3 | 1 |
-| `services/scene-retrieval-service.ts` | 240 | 4 | 1 |
+| `services/scene-retrieval-service.ts` | 245 | 4 | 1 |
 | `services/session-preset-service.ts` | 85 | 2 | 1 |
 | `services/settlement-journal-store.ts` | 215 | 2 | 1 |
 | `services/setup-readiness-service.ts` | 287 | 5 | 1 |
