@@ -2200,13 +2200,31 @@ export function createHostTools(deps: HostToolDeps): HarnessTool[] {
             // 默认 dryRun=true：这条迁移会改多个文件，Agent 不应默认写
             const dryRun = args.dryRun !== false;
             const result = await port.migrateLedgerAndKnowledge(String(args.project || '').trim(), dryRun);
+            // 部分失败/整批回滚时 ok=false 且 failures 非空：必须先报失败明细，
+            // 不能落到下面的「迁移失败：未知原因」，更不能报迁移完成（AR26）。
+            const failures = result.failures ?? [];
+            if (failures.length > 0) {
+                const shown = failures.slice(0, 5)
+                    .map(f => `- ${f.part === 'ledger' ? '台账' : '知识库'}「${f.path}」：${f.reason}`)
+                    .join('\n');
+                const more = failures.length > 5 ? `\n…另有 ${failures.length - 5} 项未列出` : '';
+                return {
+                    ok: false,
+                    content: `${dryRun ? '迁移预览' : '迁移执行'}有 ${failures.length} 项失败：\n${shown}${more}\n\n`
+                        + '迁移未全部完成；请按失败原因修复后重试（失败项不会自动重试）。',
+                    data: { ...result },
+                };
+            }
             if (!result.ok) {
                 if (result.error === 'project-not-found') return { ok: false, content: '未找到项目；请用 list_projects 确认完整路径' };
                 return { ok: false, content: `迁移失败：${result.error || '未知原因'}` };
             }
+            const written = dryRun
+                ? ''
+                : `\n- 实际写入卡片：台账 ${result.ledgerCards ?? 0} 张 / 知识库 ${result.knowledgeCards ?? 0} 张`;
             return {
                 ok: true,
-                content: `${dryRun ? '迁移预览' : '迁移完成'}：\n- 台账：${result.ledgerSummary || '（无）'}\n- 知识库：${result.knowledgeSummary || '（无）'}`
+                content: `${dryRun ? '迁移预览' : '迁移完成'}：\n- 台账：${result.ledgerSummary || '（无）'}\n- 知识库：${result.knowledgeSummary || '（无）'}${written}`
                     + (dryRun ? '\n\n确认无误后用 dryRun=false 执行。' : ''),
                 data: { ...result },
             };

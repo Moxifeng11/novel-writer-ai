@@ -725,12 +725,18 @@ export interface GuideAgentPort {
      *
      * @param project - 项目路径
      * @param dryRun - true=只预览不写
-     * @returns 台账与知识库两部分摘要
+     * @returns 台账与知识库两部分摘要；有 failures 时不得当作迁移完成
      */
     migrateLedgerAndKnowledge?(project: string, dryRun: boolean): Promise<{
         ok: boolean;
         ledgerSummary?: string;
         knowledgeSummary?: string;
+        /** 实际写入的台账卡片数（dryRun 时为 0） */
+        ledgerCards?: number;
+        /** 实际写入的知识库卡片数（dryRun 时为 0） */
+        knowledgeCards?: number;
+        /** 未成功写入的条目；有值时 ok 为 false，界面/工具必须列出并提示重试 */
+        failures?: Array<{ part: 'ledger' | 'knowledge'; path: string; reason: string }>;
         error?: string;
     }>;
     /**

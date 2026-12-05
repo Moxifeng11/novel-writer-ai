@@ -319,6 +319,12 @@
 - **章节/单元枚举收口到单一入口**：`ui/project-utils.ts` 新增 `resolveProjectChapters(app, project)`——读 `.project` 创作模式，长篇走 `getChaptersForProject`，短篇/剧本走 `listModeUnits` 并映射为同一 `ChapterListEntry` 形状；文面体检弹窗与 Agent 端口的三处内联模式枚举（`resolveStepTarget` / `listChapters` / `readChapter` / `precheckManuscript` / `getProjectStatus`）全部改调它，`ui/services/agent-port.ts` 删除本地重复实现。
 - **回归测试**：新增 `tests/unit/ui/resolve-project-chapters.test.ts` 6 条（短篇节单元、剧本集单元、旧版短篇回退、长篇卷章排序、缺 `.project` 回退、空项目）＋文面体检弹窗接线 1 条（短篇单元触发重复词后报告非空、摘要不再显示「未发现问题」）；`agent-port-status.test.ts` 改按共享枚举断言；旧口径下 3 条枚举用例失败、旧弹窗接线用例失败；定向 3 文件 23 条通过。
 
+### 第182轮：对抗性审查修复续（2026-12-05）
+
+- **Agent 台账/知识库迁移失败被吞成成功**：`ui/services/agent-port.ts` 的 `migrateLedgerAndKnowledge` 丢弃迁移服务返回的 `failures` / `cards`，只要不抛异常就 `ok: true`；`engine/agent/harness/host-tools.ts` 的 `migrate_ledger_and_knowledge` 工具据此输出「迁移完成」+ 迁移前算的计划摘要。项目文件被占用/只读或整批写事务回滚时，实际可能一张卡都没写，用户与模型都以为迁移完成，不会再重试。与第 180 轮笔记迁移同根：失败明细已在 service 层收集，Agent 消费链把它吞了。
+- **失败明细透传到 Agent 工具**：端口聚合台账/知识库两侧 `failures` 并按 `part` 标注来源、以「无失败」作为 `ok`、回报实际写入卡片数；工具在失败时返回 `ok: false` + 前 5 项「台账/知识库 + 路径 + 原因」+「迁移未全部完成，请修复后重试」，成功时追加「实际写入卡片：台账 N 张 / 知识库 M 张」；dryRun 预览文案不变。
+- **回归测试**：`synopsis-maint-agent.test.ts` +2（部分失败/整批回滚不报迁移完成、成功时报实际写入卡片数）、`agent-port-status.test.ts` +2（两端成功、任一失败按来源标注）；旧实现 4 failed / 25 passed，修复后 2 文件 29 passed。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

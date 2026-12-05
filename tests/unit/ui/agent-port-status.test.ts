@@ -296,3 +296,56 @@ describe('AgentPort.listCommands — 可发现集合与可执行集合一致', (
         expect(listPort().listCommands!()).toEqual([]);
     });
 });
+
+describe('AgentPort.migrateLedgerAndKnowledge — 迁移失败明细透传（AR26）', () => {
+    function migrationPlugin(
+        ledger: Record<string, unknown>,
+        knowledge: Record<string, unknown>,
+    ) {
+        return {
+            getActiveProject: () => '长篇小说/测试书',
+            migrateLedger: async () => ledger,
+            migrateKnowledge: async () => knowledge,
+        };
+    }
+
+    it('两部分都成功时 ok=true，并回报实际写入卡片数', async () => {
+        const port = makePort(migrationPlugin(
+            { dryRun: false, summary: '台账 1 条', cards: ['a'], backups: [], failures: [] },
+            { dryRun: false, summary: '知识 2 条', cards: ['b', 'c'], backups: [], failures: [] },
+        ));
+
+        const result = await port.migrateLedgerAndKnowledge!('', false);
+
+        expect(result.ok).toBe(true);
+        expect(result.failures).toEqual([]);
+        expect(result.ledgerCards).toBe(1);
+        expect(result.knowledgeCards).toBe(2);
+        expect(result.ledgerSummary).toBe('台账 1 条');
+        expect(result.knowledgeSummary).toBe('知识 2 条');
+    });
+
+    it('任一服务返回 failures 时 ok=false，并按来源标注失败明细', async () => {
+        const port = makePort(migrationPlugin(
+            {
+                dryRun: false, summary: '台账 1 条', cards: ['a'], backups: [],
+                failures: [{ path: '台账/时间线看板.md', reason: '写入失败' }],
+            },
+            {
+                dryRun: false, summary: '知识 2 条', cards: [], backups: [],
+                failures: [{ path: '(事务)', reason: '批量写入回滚' }],
+            },
+        ));
+
+        const result = await port.migrateLedgerAndKnowledge!('', false);
+
+        expect(result.ok).toBe(false);
+        expect(result.failures).toEqual([
+            { part: 'ledger', path: '台账/时间线看板.md', reason: '写入失败' },
+            { part: 'knowledge', path: '(事务)', reason: '批量写入回滚' },
+        ]);
+        // 只有实际写成的部分计入，不能被计划摘要掩盖
+        expect(result.ledgerCards).toBe(1);
+        expect(result.knowledgeCards).toBe(0);
+    });
+});

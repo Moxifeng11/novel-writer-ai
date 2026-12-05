@@ -194,4 +194,54 @@ describe('migrate_ledger_and_knowledge', () => {
         expect(result.ok).toBe(false);
         expect(result.content).toContain('账本格式不支持');
     });
+
+    it('部分失败/整批回滚时列出失败明细，不报迁移完成（AR26）', async () => {
+        const { port } = makePort({
+            migrateLedgerAndKnowledge: async () => ({
+                ok: false,
+                ledgerSummary: '计划迁移 3 项',
+                knowledgeSummary: '计划迁移 5 项',
+                ledgerCards: 0,
+                knowledgeCards: 0,
+                failures: [
+                    { part: 'ledger', path: '长篇小说/测试书/01-台账/时间线看板.md', reason: 'Read failed: EBUSY' },
+                    { part: 'knowledge', path: '长篇小说/测试书/02-设定/世界观总览.md', reason: 'YAML 解析失败' },
+                ],
+            }),
+        });
+        const { find } = makeTools(port);
+        const result = await find('migrate_ledger_and_knowledge').execute({ dryRun: false }, {} as never);
+
+        expect(result.ok).toBe(false);
+        expect(result.content).toContain('2 项失败');
+        expect(result.content).toContain('台账');
+        expect(result.content).toContain('时间线看板.md');
+        expect(result.content).toContain('Read failed: EBUSY');
+        expect(result.content).toContain('知识库');
+        expect(result.content).toContain('世界观总览.md');
+        expect(result.content).toContain('未全部完成');
+        // 旧实现会报「迁移完成」或「迁移失败：未知原因」，两者都不允许
+        expect(result.content).not.toContain('迁移完成');
+        expect(result.content).not.toContain('未知原因');
+    });
+
+    it('成功时报告实际写入卡片数，不把计划摘要当结果（AR26）', async () => {
+        const { port } = makePort({
+            migrateLedgerAndKnowledge: async () => ({
+                ok: true,
+                ledgerSummary: '迁移 3 项',
+                knowledgeSummary: '迁移 5 项',
+                ledgerCards: 2,
+                knowledgeCards: 4,
+                failures: [],
+            }),
+        });
+        const { find } = makeTools(port);
+        const result = await find('migrate_ledger_and_knowledge').execute({ dryRun: false }, {} as never);
+
+        expect(result.ok).toBe(true);
+        expect(result.content).toContain('迁移完成');
+        expect(result.content).toContain('实际写入卡片：台账 2 张 / 知识库 4 张');
+        expect(result.content).not.toContain('失败');
+    });
 });

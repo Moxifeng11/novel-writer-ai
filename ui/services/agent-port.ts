@@ -920,7 +920,20 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             try {
                 const ledger = await plugin.migrateLedger(target, dryRun);
                 const knowledge = await plugin.migrateKnowledge(target, dryRun);
-                return { ok: true, ledgerSummary: ledger.summary, knowledgeSummary: knowledge.summary };
+                // 服务在失败时已把明细收进 failures（整批事务回滚时 path 为「(事务)」）。
+                // 端口必须原样透传：丢弃后 Agent 工具只能看到计划摘要，会把失败报成迁移完成（AR26）。
+                const failures = [
+                    ...ledger.failures.map(f => ({ part: 'ledger' as const, path: f.path, reason: f.reason })),
+                    ...knowledge.failures.map(f => ({ part: 'knowledge' as const, path: f.path, reason: f.reason })),
+                ];
+                return {
+                    ok: failures.length === 0,
+                    ledgerSummary: ledger.summary,
+                    knowledgeSummary: knowledge.summary,
+                    ledgerCards: ledger.cards.length,
+                    knowledgeCards: knowledge.cards.length,
+                    failures,
+                };
             } catch (error) {
                 return { ok: false, error: error instanceof Error ? error.message : String(error) };
             }
