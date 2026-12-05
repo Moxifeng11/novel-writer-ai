@@ -27,6 +27,7 @@ import {
 import { WV_SECTIONS } from '@/shared/format-constants';
 import { entityDir } from '@/shared/entity-reader';
 import { isSafeProjectFolderName } from '@/shared/project-name';
+import { extractFrontmatterBlock, parseFrontmatter } from '@/shared/frontmatter';
 
 // WizardTab/WizardStep 接口由 full-writer/wizard-types 统一定义，避免重复（v6.0 去重）
 import { WizardTab, WizardStep } from './full-writer/wizard-types';
@@ -147,14 +148,13 @@ export class WizardChecker {
             return { complete: false, project, renamed: false };
         }
 
-        const fmMatch = content.match(/^---\s*\n([\s\S]*?)\n---/);
+        // AR33：frontmatter 边界走共享真源（容忍 BOM / CRLF），避免 BOM 文件被判「无 frontmatter」后整段重写
+        const fm = parseFrontmatter(content);
         let fmNamesComplete = false;
-        if (fmMatch) {
-            const fm = fmMatch[1];
+        if (Object.keys(fm).length > 0) {
             const extractFieldVal = (fieldName: string): string => {
-                const m = fm.match(new RegExp(`^${fieldName}:\\s*(.+)$`, 'm'));
-                if (!m) return '';
-                return m[1].trim().replace(/^["']+|["']+$/g, '');
+                const value = fm[fieldName];
+                return value === undefined ? '' : String(value).trim().replace(/^["']+|["']+$/g, '');
             };
             const worldName = extractFieldVal('世界名称');
             const projName = extractFieldVal('项目名称');
@@ -232,26 +232,25 @@ export class WizardChecker {
      * @returns 写入后的有效项目路径（自动改名时为新路径）
      */
     async autoFillWorldviewNames(project: string, file: TFile, content: string): Promise<string> {
-        let fmMatch = content.match(/^---\s*\n([\s\S]*?)\n---/);
-        let body = content;
-        if (!fmMatch) {
-            const basicFm = `tags: [世界观]\n世界名称: ""\n项目名称: "${project}"`;
-            body = content.replace(/^---\s*(\n[\s\S]*?)\n---\s*/, '').trim();
-            const newContent = `---\n${basicFm}\n---\n\n${body}`;
-            await this.app.vault.modify(file, newContent);
-            fmMatch = newContent.match(/^---\s*\n([\s\S]*?)\n---/);
-            if (!fmMatch) return project;
-            body = newContent.slice(fmMatch[0].length);
+        // AR33：frontmatter 边界走共享真源。BOM/CRLF 文件此前会被当成「无 frontmatter」，
+        // 整段 fm（含自定义字段）被 basicFm 覆盖，项目名称还会被写成完整项目路径。
+        const block = extractFrontmatterBlock(content);
+        let fm: string;
+        let body: string;
+        if (!block) {
+            fm = `tags: [世界观]\n世界名称: ""\n项目名称: "${project}"`;
+            body = `\n\n${content.replace(/^---\s*(\n[\s\S]*?)\n---\s*/, '').trim()}`;
         } else {
-            body = content.slice(fmMatch[0].length);
+            fm = block.inner.replace(/\r\n/g, '\n');
+            body = `\n${block.body.replace(/\r\n/g, '\n')}`;
         }
-        let fm = fmMatch[1];
 
         const extractFieldVal = (fieldName: string): string => {
             const m = fm.match(new RegExp(`^${fieldName}:\\s*(.+)$`, 'm'));
             if (!m) return '';
             return m[1].trim().replace(/^["']+|["']+$/g, '');
         };
+
         const isValid = (s: string) => s && s !== '—' && s !== '-' && !/^\{\{.+\}\}$/.test(s);
 
         let worldName = extractFieldVal('世界名称');
@@ -418,11 +417,9 @@ export class WizardChecker {
 
         let fmSource: string | undefined;
         try {
-            const fmMatch = wsContent.match(/^---\n([\s\S]*?)\n---/);
-            if (fmMatch) {
-                const sm = fmMatch[1].match(/^source:\s*(.+)$/m);
-                if (sm) fmSource = sm[1].trim();
-            }
+            // AR33：走共享真源解析 frontmatter（容忍 BOM / CRLF），避免外部编辑器保存后 source 丢失、步骤被判未完成
+            const source = parseFrontmatter(wsContent)['source'];
+            if (source !== undefined) fmSource = String(source).trim();
         } catch (e) {
             const errMsg = e instanceof Error ? e.message : String(e);
             log.warn('[wizard-checker] 读取 frontmatter 失败:', errMsg);
@@ -487,10 +484,11 @@ export class WizardChecker {
             const content = await this.app.vault.read(checkFile);
             if (content.trim().length === 0) return false;
 
-            const fmMatch = content.match(/^---\s*\n([\s\S]*?)\n---/);
-            if (!fmMatch) return false;
+            // AR33：frontmatter 边界走共享真源（容忍 BOM / CRLF），避免外部编辑器保存的实体卡被判未完成
+            const block = extractFrontmatterBlock(content);
+            if (!block) return false;
 
-            const body = content.replace(/^---\s*\n[\s\S]*?\n---/, '').trim();
+            const body = block.body.trim();
             if (body.includes('（待AI生成）') || body.includes('{{')) return false;
         }
 

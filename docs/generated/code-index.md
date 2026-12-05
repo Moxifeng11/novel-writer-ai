@@ -11,7 +11,7 @@
 | `shared/` | 306 | 62401 | 2625 | 1989 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120710 | 1235 | 975 | 79% |
+| `ui/` | 323 | 120708 | 1235 | 975 | 79% |
 
 ## 文件清单
 
@@ -1108,7 +1108,7 @@
 | `ui/views/writing-fingerprint-view.ts` | 2035 | 3 | 3 |
 | `ui/volume-intro-modal.ts` | 448 | 1 | 1 |
 | `ui/welcome-modal.ts` | 232 | 1 | 1 |
-| `ui/wizard-checker.ts` | 598 | 3 | 2 |
+| `ui/wizard-checker.ts` | 596 | 3 | 2 |
 | `ui/workspace-manager.ts` | 139 | 2 | 2 |
 | `ui/world-map-layout.ts` | 191 | 6 | 1 |
 | `ui/world-map-modal.ts` | 758 | 1 | 1 |

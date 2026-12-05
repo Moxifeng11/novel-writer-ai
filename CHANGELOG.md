@@ -365,6 +365,13 @@
 - **待揭示伏笔与人物卡走过期数据源**：伏笔段旧实现列 `02-时间线与伏笔/` 目录逐文件读 frontmatter，并显式跳过文件名含「伏笔库」的文件；当前模板的伏笔数据是单文件 `伏笔库.md` 的 Markdown 表格，因此「### 待揭示伏笔」恒为空。人物卡 frontmatter 用 `/^---\n…/` LF-only 正则（`getField` 也用 `new RegExp` 拼字段名），CRLF/BOM 卡 `fm=null` 后整行被跳过，人物表只剩表头。改为 `shared/foreshadow-table.ts#parseForeshadowRows`（只取 `state === 'unrevealed'`、最多 3 条）与 `shared/frontmatter.ts#parseFrontmatter`（容忍 BOM/CRLF、字段按名称取值），读失败仍 catch 降级为空、不阻断注入。
 - **回归测试**：新增 `tests/unit/ui/context-injector-foreshadow.test.ts` 4 条（嵌套项目从伏笔库表格注入未揭示伏笔且已回收不注入、CRLF 人物卡取到状态/动机/能力、LF 人物卡回归、BOM+CRLF 伏笔库可解析）；旧实现 4 failed / 0 passed，修复后 4 passed；`check:view-tests` 基线已收紧。
 
+### 第189轮：对抗性审查修复续（2026-12-05）
+
+- **BOM 开头的世界观总览打开向导就被整段重写**：`ui/wizard-checker.ts#checkWorldviewComplete` 用 `/^---\s*\n([\s\S]*?)\n---/` 判 frontmatter——该形态能吸收 CRLF 里的 `\r`，但 `^---` 匹配不到 BOM 开头；`autoFillWorldviewNames` 用同一正则，于是 Windows 记事本等以「UTF-8 带 BOM」另存的文件被当成「无 frontmatter」：原 frontmatter（世界名称/项目名称/题材等自定义字段）被 `basicFm` 整段覆盖，`项目名称` 被写成完整项目路径（`长篇小说/书A`），世界名称再从正文提炼（提炼不到就用文件夹名）。打开完整写作工作台向导的每次渲染都会走 `restoreWizardStepStatus`，因此只要打开向导就会静默发生。
+- **frontmatter 边界与字段读取统一走共享真源**：`ui/wizard-checker.ts` 改为 `import { extractFrontmatterBlock, parseFrontmatter } from '@/shared/frontmatter'`（AR22 真源，容忍 BOM/CRLF/闭合行尾随空格）：`checkWorldviewComplete` 用 `parseFrontmatter` 取 世界名称/项目名称；`autoFillWorldviewNames` 用 `extractFrontmatterBlock` 取 `inner/body`（内部 CRLF 归一化后写回，不再出现混合行尾），只有真正没有 frontmatter 的旧文件才走 `basicFm` 分支，且合并为一次写入（不再先写一次再读回）；原有「无 frontmatter 时项目名称写完整路径」的既有行为保持不变，避免移动旧文件口径。
+- **CRLF 文笔风格 / BOM+CRLF 实体卡的向导步骤被误判未完成**：`checkWritingStyleComplete` 的 `/^---\n…/` 不接受 CRLF/BOM，外部编辑器保存后 `source: manual` 读不到，原本凭「用户已手改」直接放行的文件改走模板结构检查 → false；`checkEntitiesComplete` 的 `^---\s*\n` 能被 BOM 打断 → 第一张实体卡 fp 判空 → false。`restoreWizardStepStatus` 随即把已完成步骤降级（done→complete_with_warnings、executing→retry），重新生成入口重新出现，用户手写的文笔风格/实体卡有被覆盖风险。两处都改走共享真源（`parseFrontmatter` / `extractFrontmatterBlock`），结构检查与占位判定逻辑不变。
+- **回归测试**：`tests/unit/ui/pure-helpers-coverage.test.ts` 的 WizardChecker 套件新增 4 条（LF/CRLF/BOM/BOM+CRLF 世界观保留原名称与自定义字段；BOM+CRLF 且名称无效时只补名称、保留题材、项目名称写文件夹名；CRLF/BOM 四类实体卡判完整；CRLF `source: manual` 文笔风格判完整）；旧实现 4 failed / 0 passed，修复后该文件 123 条全部通过；`tsc --noEmit` EXIT 0。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

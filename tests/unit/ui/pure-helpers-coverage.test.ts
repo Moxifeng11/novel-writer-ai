@@ -1188,6 +1188,80 @@ describe('WizardChecker（ui/wizard-checker.ts）', () => {
         await manual.checker.restoreWizardStepStatus(tab3 as never, true);
         expect(tab3.currentStepIdx).toBe(0);
     });
+
+    it('checkWorldviewComplete：CRLF/BOM 文件不被自动补全改写，保留名称与自定义字段（AR33）', async () => {
+        const path = `${PROJECT}/01-世界架构/世界观总览.md`;
+        const baseFm = 'tags:\n  - 世界观\n世界名称: "盘古大陆"\n项目名称: "书A"\n题材: 玄幻';
+        const variants = [
+            worldviewContent({ frontmatter: baseFm }),
+            worldviewContent({ frontmatter: baseFm }).replace(/\n/g, '\r\n'),
+            `\uFEFF${worldviewContent({ frontmatter: baseFm })}`,
+            `\uFEFF${worldviewContent({ frontmatter: baseFm }).replace(/\n/g, '\r\n')}`,
+        ];
+        for (const content of variants) {
+            const { checker, vault } = makeChecker({ [path]: content });
+            await expect(checker.checkWorldviewComplete(PROJECT)).resolves.toMatchObject({ complete: true });
+            const stored = await vault.adapter.read(path);
+            expect(stored).toContain('世界名称: "盘古大陆"');
+            expect(stored).toContain('项目名称: "书A"');
+            expect(stored).toContain('题材: 玄幻');
+            expect(stored).not.toContain('项目名称: "长篇小说/书A"');
+        }
+    });
+
+    it('checkWorldviewComplete：CRLF 文件需要自动填充时保留其余 frontmatter 字段（AR33）', async () => {
+        const path = `${PROJECT}/01-世界架构/世界观总览.md`;
+        const content = `\uFEFF${worldviewContent({
+            frontmatter: 'tags:\n  - 世界观\n世界名称: "{{Name}}"\n项目名称: "—"\n题材: 玄幻',
+            inject: '**世界名称**：九州世界',
+        }).replace(/\n/g, '\r\n')}`;
+        const { checker, vault } = makeChecker({ [path]: content });
+
+        await expect(checker.checkWorldviewComplete(PROJECT)).resolves.toMatchObject({ complete: true });
+
+        const stored = await vault.adapter.read(path);
+        expect(stored).toContain('世界名称: "九州世界"');
+        expect(stored).toContain('项目名称: "书A"');
+        expect(stored).toContain('题材: 玄幻');
+        expect(stored).not.toContain('"长篇小说/书A"');
+    });
+
+    it('checkEntitiesComplete：CRLF 实体卡视为完整（AR33）', async () => {
+        const templateNames: Record<string, string> = {
+            characters: '人物模板.md',
+            locations: '地点模板.md',
+            factions: '势力模板.md',
+            items: '物品功法模板.md',
+        };
+        const nameLines: Record<string, string> = {
+            characters: '姓名: 林渊',
+            locations: '名称: 山门',
+            factions: '名称: 青云宗',
+            items: '名称: 断剑',
+        };
+        const buildSeed = (bom: boolean) => {
+            const seed: Record<string, string> = {};
+            for (const kind of ['characters', 'locations', 'factions', 'items'] as const) {
+                const dir = entityDir(PROJECT, kind);
+                seed[`${dir}/${templateNames[kind]}`] = '（待AI生成）';
+                const card = `---\r\n${nameLines[kind]}\r\n---\r\n\r\n这是一段真实内容，说明该实体已经填写完毕。`;
+                seed[`${dir}/测试卡.md`] = bom ? `\uFEFF${card}` : card;
+            }
+            return seed;
+        };
+        for (const bom of [false, true]) {
+            const { checker } = makeChecker(buildSeed(bom));
+            await expect(checker.checkEntitiesComplete(PROJECT)).resolves.toBe(true);
+        }
+    });
+
+    it('checkWritingStyleComplete：CRLF 的 source: manual 直接通过（AR33）', async () => {
+        const wsPath = getWritingStylePath(PROJECT);
+        const { checker } = makeChecker({
+            [wsPath]: '---\r\nsource: manual\r\n---\r\n用户手写的文笔风格，没有模板结构。',
+        });
+        await expect(checker.checkWritingStyleComplete(PROJECT)).resolves.toBe(true);
+    });
 });
 
 // ---------------------------------------------------------------------------
