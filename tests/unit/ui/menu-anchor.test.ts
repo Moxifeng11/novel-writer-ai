@@ -75,6 +75,30 @@ describe('showMenuAtEvent — 指针与键盘分流', () => {
         expect(menu.showAtPosition.mock.calls[0][0]).toEqual({ x: 40, y: 124 });
         expect(menu.showAtPosition.mock.calls[0][1]).toBe(fakeDoc);
     });
+
+    it('鼠标右键 contextmenu（带坐标）跟随指针', () => {
+        const menu = makeMenu();
+        const anchor = makeAnchor();
+        const ev = { type: 'contextmenu', clientX: 12, clientY: 34 };
+
+        showMenuAtEvent(menu, ev as unknown as MouseEvent, anchor as unknown as HTMLElement);
+
+        expect(menu.showAtMouseEvent).toHaveBeenCalledTimes(1);
+        expect(menu.showAtMouseEvent.mock.calls[0][0]).toBe(ev);
+        expect(menu.showAtPosition).not.toHaveBeenCalled();
+    });
+
+    it('键盘 Shift+F10 的 contextmenu（坐标 0）锚定触发元素下方', () => {
+        const menu = makeMenu();
+        const anchor = makeAnchor();
+        const ev = { type: 'contextmenu', clientX: 0, clientY: 0 };
+
+        showMenuAtEvent(menu, ev as unknown as MouseEvent, anchor as unknown as HTMLElement);
+
+        expect(menu.showAtMouseEvent).not.toHaveBeenCalled();
+        expect(menu.showAtPosition).toHaveBeenCalledTimes(1);
+        expect(menu.showAtPosition.mock.calls[0][0]).toEqual({ x: 40, y: 124 });
+    });
 });
 
 describe('真实按钮菜单入口已接入共享定位（AR62 接线）', () => {
@@ -84,6 +108,7 @@ describe('真实按钮菜单入口已接入共享定位（AR62 接线）', () =>
         ['ui/model-quick-switcher.ts', 'showMenuAtEvent(providerMenu, evt, anchor)'],
         ['ui/full-writer/settings-menu.ts', 'showMenuAtEvent(menu, event, anchor)'],
         ['ui/full-writer/project-selector-controller.ts', 'showMenuAtEvent(menu, e, moreBtn)'],
+        ['ui/full-writer/project-selector-controller.ts', 'showMenuAtEvent(menu, ev, item)'],
         ['ui/agent-workbench-view.ts', 'showMenuAtEvent(menu, ev, this.projectChipEl)'],
     ])('%s 走 showMenuAtEvent', (rel, call) => {
         expect(read(rel)).toContain(call);

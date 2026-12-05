@@ -574,6 +574,15 @@
 - **回归测试**：新增 `tests/unit/ui/menu-anchor.test.ts` 10 条（助手 3 条：指针跟随 / 键盘锚定 / 无事件 + popout document；接线 7 条）；扩展 `tests/unit/ui/api-section-dom.test.ts`（键盘激活「⋯」锚定按钮）与 `tests/unit/ui/model-quick-switcher.test.ts`（键盘激活切换按钮锚定）各 1 条。旧实现换回实跑 **9 failed**（2 条行为 + 7 条接线；助手 3 条新单测通过），修复后目标 5 文件 44 passed。
 - **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（zh/en 各 6867 条）、`check:cjk-keep` 灰区 245 文件 / 34415 字持平、`check:styles` 通过、`check:jsdoc` 通过（新增导出 1）、`check:view-tests` 基线 56 个无新增。全量 preflight EXIT 0：1215 测试文件 / 12187 通过 + 3 跳过。
 
+### 第219轮：可访问性修复（2026-12-06）
+
+- **工作台项目卡键盘激活后重建列表丢失焦点**：AR61 后项目卡可 Tab/Enter，但 Enter 选中项目会触发 `refreshProjectList` 清空重建卡片；焦点随被移除的卡片落到 `document.body`，下一次 Tab 从页面顶部重新开始，读屏器失去列表上下文（连续切换两个项目时尤其明显）。
+- **章节选择行 Shift+F10 右键菜单开到 (0,0)**：`ui/full-writer/project-selector-controller.ts` 的章节行是真实 `<button>`，`oncontextmenu` 直接 `Menu.showAtMouseEvent(ev)`；键盘 Shift+F10 / Windows 菜单键派发 `contextmenu` 的 `clientX/Y=0`，菜单开到窗口左上角。鼠标右键正常。
+- **修复**：项目卡补 `data-project`，`refreshProjectList` 重建前记录 `ownerDocument.activeElement` 所属项目，重建后按项目路径找到新卡片并 `focus()`；焦点不在列表内时不动（不抢焦点）。`showMenuAtEvent` 扩展 `contextmenu` 分支：带真实指针坐标的右键仍跟随鼠标，坐标为 0 的键盘右键锚定触发元素下方；章节行菜单接入共享助手。
+- **回归测试**：`tests/unit/ui/agent-workbench-nav.test.ts` +2（重渲染回焦、列表外不抢焦点）；`tests/unit/ui/menu-anchor.test.ts` +3（鼠标右键跟随 / Shift+F10 锚定 / 章节行接线）。旧实现换回实跑 **3 failed**（回焦、鼠标右键、章节行接线），修复后目标 5 文件 49 passed。
+- **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（zh/en 各 6867 条）、`check:cjk-keep` 灰区 245 文件 / 34415 字持平、`check:styles` 通过、`check:jsdoc` 通过、`check:view-tests` 基线 56 个无新增。全量 preflight EXIT 0：1215 测试文件 / 12192 通过 + 3 跳过。
+- **运行时验证（真实 Obsidian 1.15.1 / 插件 4.98.0 / 本地 Ollama qwen2.5:7b）**：真实 vault 三类项目库为空，临时建 `长篇小说/AR63临时验证`（验证后删除，会话存档同步清理）。真实 DOM 中项目卡 `role=button/tabindex=0/data-project/aria-label`、非空分组头 `aria-expanded`、chip `aria-haspopup` 均生效；聚焦项目卡后调用真实 `refreshProjectList`，焦点回到同一项目卡，聚焦输入框时不被抢。点击真实发送按钮走 harness 真实调用 Ollama（服务端日志显示 10,702 token 提示词），界面收到 `API_OK`；`aiEngine.callAI` 直连 1,339ms 返回 `API_OK`。**限制**：本会话中 Obsidian 原生 Menu 对合成事件与 SendKeys 均不渲染（Obsidian 自身右键菜单同样不渲染），缺陷 80/82 的菜单几何仍只有单测覆盖，需真实前台交互或 Playwright E2E 复验；云端供应商密钥均为 `aes256v2` 锁定态，未用真实云端 API（原供应商配置已恢复）。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

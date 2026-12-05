@@ -558,6 +558,15 @@ export class AgentWorkbenchView extends ItemView {
         }
         // 每回合都会重建列表：保留滚动位置与分组折叠态（旧实现两者都被重置）
         const scrollTop = this.projectListEl.scrollTop;
+        // 键盘激活项目卡会触发本函数重建列表：记下当时聚焦的项目，重建后把焦点还回去，
+        // 否则焦点落到 body，Tab 从页面顶部重新开始。
+        const activeEl = this.projectListEl.ownerDocument?.activeElement ?? null;
+        let focusedProject = '';
+        if (activeEl) {
+            const focusedCard = [...this.projectListEl.querySelectorAll<HTMLElement>('.nw-awb-project-card')]
+                .find(card => card === activeEl);
+            focusedProject = focusedCard?.getAttribute('data-project') ?? '';
+        }
         const grouped: Record<CreationMode, string[]> = { long: [], short: [], script: [] };
         const fallback: string[] = [];
 
@@ -608,6 +617,7 @@ export class AgentWorkbenchView extends ItemView {
                 });
                 card.createSpan({ cls: 'nw-awb-project-name', text: name });
                 card.setAttr('title', t('agentWorkbench.project.cardTip', { project }));
+                card.setAttr('data-project', project);
                 card.setAttr('aria-label', t('agentWorkbench.project.cardAria', { project }));
                 if (isActive) card.setAttr('aria-current', 'true');
                 makeActivatable(card, () => {
@@ -625,6 +635,7 @@ export class AgentWorkbenchView extends ItemView {
             hasAny = true;
             for (const project of fallback) {
                 const card = cards.createDiv({ cls: 'nw-awb-project-card', text: project });
+                card.setAttr('data-project', project);
                 card.setAttr('aria-label', t('agentWorkbench.project.cardAria', { project }));
                 makeActivatable(card, () => {
                     void (async () => {
@@ -638,6 +649,11 @@ export class AgentWorkbenchView extends ItemView {
             this.projectListEl.createDiv({ cls: 'nw-awb-project-empty', text: t('agentWorkbench.project.emptyAll') });
         }
         this.projectListEl.scrollTop = scrollTop;
+        if (focusedProject) {
+            const card = [...this.projectListEl.querySelectorAll<HTMLElement>('.nw-awb-project-card')]
+                .find(el => el.getAttribute('data-project') === focusedProject);
+            card?.focus();
+        }
         void this.refreshStagePanel();
     }
 

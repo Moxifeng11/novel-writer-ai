@@ -11,7 +11,7 @@
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 121174 | 1242 | 981 | 79% |
+| `ui/` | 326 | 121195 | 1242 | 981 | 79% |
 
 ## 文件清单
 
@@ -798,7 +798,7 @@
 | `shared/yield.ts` | 47 | 2 | 2 |
 | `ui/add-fanfic-setting-modal.ts` | 805 | 1 | 1 |
 | `ui/advanced-maintenance-modal.ts` | 222 | 1 | 1 |
-| `ui/agent-workbench-view.ts` | 1896 | 1 | 1 |
+| `ui/agent-workbench-view.ts` | 1912 | 1 | 1 |
 | `ui/agent-workbench/stage-panel.ts` | 140 | 6 | 6 |
 | `ui/ai-builder-modal.ts` | 1164 | 1 | 1 |
 | `ui/appearance-settings.ts` | 605 | 3 | 3 |
@@ -866,7 +866,7 @@
 | `ui/components/emotion-curve-view.ts` | 131 | 1 | 1 |
 | `ui/components/empty-state.ts` | 196 | 5 | 3 |
 | `ui/components/error-state.ts` | 57 | 3 | 3 |
-| `ui/components/menu-anchor.ts` | 44 | 2 | 1 |
+| `ui/components/menu-anchor.ts` | 49 | 2 | 1 |
 | `ui/components/modal-dirty-guard.ts` | 113 | 1 | 1 |
 | `ui/components/modal-running-guard.ts` | 91 | 1 | 1 |
 | `ui/components/notice-helpers.ts` | 161 | 3 | 3 |

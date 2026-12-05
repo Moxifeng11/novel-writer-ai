@@ -1120,7 +1120,7 @@ export class ProjectSelectorController {
                                     startChapter: chapNum + 1,
                                 }).open();
                             }));
-                        menu.showAtMouseEvent(ev);
+                        showMenuAtEvent(menu, ev, item);
                     };
                 }
                 rows.push({

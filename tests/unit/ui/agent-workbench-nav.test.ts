@@ -158,6 +158,46 @@ describe('工作台项目导航可访问性（AR61）', () => {
         expect(internals.collapsedGroups.has('long')).toBe(false);
     });
 
+    it('项目卡激活后列表重渲染，把焦点还给同一项目卡', async () => {
+        const { internals } = mount();
+        internals.activeProject = '长篇小说/甲';
+        const root = await renderProjects(internals);
+        const cards = root.findAll('nw-awb-project-card');
+        expect(cards[0].getAttribute('data-project')).toBe('长篇小说/甲');
+        expect(cards[1].getAttribute('data-project')).toBe('短篇小说/乙');
+
+        const focused: FakeEl[] = [];
+        vi.spyOn(FakeEl.prototype, 'focus').mockImplementation(function (this: FakeEl) {
+            focused.push(this);
+            return this;
+        });
+        // 模拟键盘激活后焦点仍停在旧卡片上，随后列表重建
+        (root as unknown as { ownerDocument?: { activeElement: FakeEl | null } }).ownerDocument = {
+            activeElement: cards[0],
+        };
+        await internals.refreshProjectList();
+
+        const rebuilt = root.findAll('nw-awb-project-card');
+        expect(rebuilt).toHaveLength(cards.length);
+        expect(focused.length).toBeGreaterThan(0);
+        expect(focused[focused.length - 1].getAttribute('data-project')).toBe('长篇小说/甲');
+    });
+
+    it('焦点在列表外时刷新项目列表不抢焦点', async () => {
+        const { internals } = mount();
+        const root = await renderProjects(internals);
+        const focused: FakeEl[] = [];
+        vi.spyOn(FakeEl.prototype, 'focus').mockImplementation(function (this: FakeEl) {
+            focused.push(this);
+            return this;
+        });
+        (root as unknown as { ownerDocument?: { activeElement: FakeEl | null } }).ownerDocument = {
+            activeElement: new FakeEl('textarea'),
+        };
+        await internals.refreshProjectList();
+        expect(focused).toHaveLength(0);
+    });
+
     it('输入条项目 chip 可聚焦，Enter 打开菜单并锚定到 chip 下方（不是 0,0）', () => {
         const { internals } = mount();
         const center = new FakeEl('div');

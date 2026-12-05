@@ -1,10 +1,10 @@
 /**
  * menu-anchor.ts — 原生 Menu 的键盘/读屏安全定位。
  *
- * 真实鼠标点击的 MouseEvent 带 `detail>=1` 与指针坐标；键盘 Enter/Space 与读屏器
- * 合成的 click 是 `detail=0`、`clientX/Y=0`。直接 `showAtMouseEvent` 会把菜单开到
- * 窗口左上角 `(0,0)`，远离触发按钮。这里统一判定：只有真实指针点击跟随鼠标，
- * 其余（键盘、读屏合成 click、无事件）锚定到触发元素下方。
+ * 真实鼠标点击的 MouseEvent 带 `detail>=1` 与指针坐标；键盘 Enter/Space、Shift+F10
+ * 与读屏器合成的 click/contextmenu 是 `detail=0`、`clientX/Y=0`。直接 `showAtMouseEvent`
+ * 会把菜单开到窗口左上角 `(0,0)`，远离触发元素。这里统一判定：只有带真实指针坐标的
+ * click / contextmenu 跟随鼠标，其余（键盘、读屏合成、无事件）锚定到触发元素下方。
  */
 import { resolveNodeDoc } from '@/shared/dom-window';
 
@@ -31,7 +31,12 @@ export function showMenuAtEvent(
     ev: Event | undefined,
     anchor: HTMLElement | null | undefined,
 ): void {
-    if (ev && ev.type === 'click' && (ev as MouseEvent).detail > 0) {
+    const mouse = ev as MouseEvent | undefined;
+    const pointerClick = ev?.type === 'click' && (mouse?.detail ?? 0) > 0;
+    // 右键菜单：鼠标右键带坐标，键盘 Shift+F10 的 contextmenu 坐标为 0
+    const pointerContext = ev?.type === 'contextmenu'
+        && ((mouse?.clientX ?? 0) > 0 || (mouse?.clientY ?? 0) > 0);
+    if (ev && (pointerClick || pointerContext)) {
         menu.showAtMouseEvent(ev as MouseEvent);
         return;
     }
