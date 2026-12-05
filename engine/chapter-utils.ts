@@ -5,6 +5,7 @@ import { ObsidianFileSystem, ObsidianVaultMeta } from '@/shared/file-system-port
 import { listFolderFiles } from '@/shared/vault-tree';
 import { createLogger } from '@/shared/logger';
 import { isWrittenOrSettledStatus, readFrontmatterStatus } from '@/shared/chapter-status';
+import { extractFrontmatterBlock } from '@/shared/frontmatter';
 import { parseChapterNumberFromName } from '@/shared/mode-content';
 
 
@@ -138,9 +139,15 @@ export async function migrateLegacyFile(
     if (!detectedType) {
         try {
             const content = await fs.read(file.path);
-            const fm = content.match(/^---\n[\s\S]*?\n---/);
-            if (fm) {
-                const tagsMatch = fm[0].match(/tags:\s*\n((?:\s+-\s*.*\n?)+)/);
+            // Shared boundary pattern: legacy chapter files written by an external editor are
+            // CRLF (Windows default) or BOM-prefixed, and the LF-only regex used to skip them —
+            // tagging then fell back to content keywords and could pick the wrong type (AR59 #77).
+            const fmBlock = extractFrontmatterBlock(content);
+            if (fmBlock) {
+                // Normalize line endings: the boundary pattern keeps the file's own EOL, and the
+                // tags list below is matched line-by-line.
+                const fmInner = fmBlock.inner.replace(/\r\n/g, '\n');
+                const tagsMatch = fmInner.match(/tags:[ \t]*\n((?:[ \t]+-[ \t]*.*\n?)+)/);
                 if (tagsMatch) {
                     const tags = tagsMatch[1].split('\n').map(t => t.trim().replace(/^-\s*/, '')).filter(Boolean);
                     for (const tag of tags) {
@@ -171,9 +178,11 @@ export async function migrateLegacyFile(
     let title = '';
     try {
         const content = await fs.read(file.path);
-        const fm = content.match(/^---\n[\s\S]*?\n---/);
-        if (fm) {
-            const titleMatch = fm[0].match(/标题:\s*(.+)/);
+        // Same shared boundary: a CRLF/BOM legacy card used to lose its 标题, so the migrated
+        // file name degraded to 第X章_类型.md without the title segment (AR59 #77).
+        const fmBlock = extractFrontmatterBlock(content);
+        if (fmBlock) {
+            const titleMatch = fmBlock.inner.replace(/\r\n/g, '\n').match(/标题:[ \t]*(.*)/);
             if (titleMatch) title = titleMatch[1].trim();
         }
         // 从旧文件名提取标题（如 _棋手落子_正文.md）

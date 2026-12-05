@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154911 | 2038 | 1575 | 77% |
+| `engine/` | 379 | 154920 | 2038 | 1575 | 77% |
 | `services/` | 71 | 21497 | 305 | 210 | 69% |
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
@@ -98,7 +98,7 @@
 | `engine/chapter-context-builder.ts` | 143 | 3 | 3 |
 | `engine/chapter-snapshot-builder.ts` | 146 | 2 | 1 |
 | `engine/chapter-state-snapshot-service.ts` | 176 | 2 | 2 |
-| `engine/chapter-utils.ts` | 503 | 21 | 19 |
+| `engine/chapter-utils.ts` | 512 | 21 | 19 |
 | `engine/character-arc.ts` | 141 | 9 | 9 |
 | `engine/character-consistency-checker.ts` | 520 | 3 | 3 |
 | `engine/character-consistency-service.ts` | 138 | 6 | 4 |

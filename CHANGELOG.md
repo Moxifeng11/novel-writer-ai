@@ -546,6 +546,13 @@
 - **回归测试**：新增 `tests/unit/engine/plot-completion-bom-frontmatter.test.ts` 10 条（LF 基准、CRLF/BOM/BOM+CRLF 的 wordCount、两种编码下的「短稿不得越过门槛」、无 frontmatter 回归，以及 `QualityScoreEngine` 的 BOM/CRLF/无 frontmatter 三条）；旧实现 **5 failed / 2 passed**（另 3 条为新增的姊妹引擎用例，改造前同样失败），修复后 10 passed；含既有 `quality-score-engine` / `deviation-detector` 套件共 3 文件 168 passed。
 - **验证**：`tsc --noEmit` EXIT 0；`check:i18n`（201 文件 / 4832 条）、`check:silent-failures`、`check:feature-split`、`check:write-entry`、`check:bad-regex`、`check:any`、`check:test-standard`、`check:jsdoc`、`check:cjk-keep` 全通过。 全量 preflight EXIT 0：1211 测试文件 / 12160 通过 + 3 跳过。
 
+### 第215轮：对抗性审查修复续（2026-12-05）
+
+- **旧格式章节文件迁移的 frontmatter 只认 LF，CRLF/BOM 文件丢标题与类型标签**：`engine/chapter-utils.ts#migrateLegacyFile` 有两处 `/^---\n[\s\S]*?\n---/`（`:141` 读 `tags` 推断类型、`:177` 读 `标题` 生成新文件名）。旧格式文件（文件名不含「正文/大纲摘要/…」这类类型词）正是靠这两处推断：用户早期用记事本创建的章节通常是 CRLF（Windows 默认），旧记事本还会加 BOM，两处正则都匹配不到 → 类型推断退化到内容关键词兜底（「字数」→正文、「核心冲突」→大纲摘要，可能误判），`标题` 取不到则新文件名退化为 `第X章_正文.md`，标题段丢失。
+- **修复**：两处都改用 `shared/frontmatter#extractFrontmatterBlock`（容忍 BOM / CRLF / 闭合行尾随空格），并把取到的 `inner` 归一化为 LF 再做逐行匹配（边界模式保留文件原行尾，而 tags 列表是按行匹配的）。
+- **回归测试**：新增 `tests/unit/engine/chapter-utils-migrate-crlf.test.ts` 6 条（LF 基准、CRLF/BOM/BOM+CRLF 三种编码的新文件名带标题、CRLF 文件的 tags 优先于关键词兜底、无 frontmatter 旧文件仍可迁移）；旧实现 **4 failed / 2 passed**，修复后 6 passed，含既有 `chapter-utils.test.ts` 共 28 passed。
+- **验证**：`tsc --noEmit` EXIT 0；`check:i18n`（201 文件 / 4832 条）、`check:silent-failures`、`check:feature-split`、`check:write-entry`、`check:bad-regex`、`check:any`、`check:test-standard`、`check:jsdoc`、`check:cjk-keep` 全通过。 全量 preflight EXIT 0：1212 测试文件 / 12166 通过 + 3 跳过。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。
