@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154900 | 2038 | 1575 | 77% |
+| `engine/` | 379 | 154911 | 2038 | 1575 | 77% |
 | `services/` | 71 | 21497 | 305 | 210 | 69% |
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
@@ -274,7 +274,7 @@
 | `engine/pending-body-service.ts` | 189 | 6 | 5 |
 | `engine/planning-combined.ts` | 242 | 9 | 7 |
 | `engine/planning-step-advance.ts` | 58 | 5 | 2 |
-| `engine/plot-completion-engine.ts` | 804 | 6 | 6 |
+| `engine/plot-completion-engine.ts` | 810 | 6 | 6 |
 | `engine/plot-divergence-engine.ts` | 954 | 8 | 8 |
 | `engine/plot-redundancy-checker.ts` | 129 | 4 | 4 |
 | `engine/preference-memory.ts` | 295 | 0 | 0 |
@@ -305,11 +305,11 @@
 | `engine/prompts/writing-rules.ts` | 9 | 0 | 0 |
 | `engine/quality-gate.ts` | 242 | 6 | 5 |
 | `engine/quality-scorer.ts` | 388 | 5 | 3 |
-| `engine/quality/deviation-detector.ts` | 2063 | 26 | 22 |
+| `engine/quality/deviation-detector.ts` | 2066 | 26 | 22 |
 | `engine/quality/four-check-refresh.ts` | 179 | 3 | 3 |
 | `engine/quality/gate-snapshot.ts` | 152 | 4 | 4 |
 | `engine/quality/quality-engine-factory.ts` | 113 | 5 | 4 |
-| `engine/quality/quality-score-engine.ts` | 2056 | 15 | 12 |
+| `engine/quality/quality-score-engine.ts` | 2058 | 15 | 12 |
 | `engine/quality/quality-worker.ts` | 87 | 0 | 0 |
 | `engine/quality/rewrite-prompts.ts` | 258 | 6 | 6 |
 | `engine/quality/rewrite-suggestion-engine.ts` | 626 | 2 | 2 |

@@ -32,6 +32,7 @@ import {
   QSE_SUB_WEIGHTS,
 } from '@/shared/thresholds';
 import { createLogger } from '@/shared/logger';
+import { extractFrontmatterBlock } from '@/shared/frontmatter';
 import { findCommonTypos } from '@/shared/typo-rules';
 
 const log = createLogger('QualityScoreEngine');
@@ -1764,9 +1765,10 @@ export class QualityScoreEngine {
 
   // ── 工具方法 ─────────────────────────────────────────────
 
-  /** 清理 frontmatter */
+  /** 清理 frontmatter（共享边界：容忍 BOM / CRLF / 闭合行尾随空格） */
   private cleanText(text: string): string {
-    return text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
+    // LF-only 版本遇 BOM 时整段 frontmatter 会留着，被算进 wordCount 与各项统计（AR58 #76）。
+    return (extractFrontmatterBlock(String(text ?? ''))?.body ?? String(text ?? '')).trim();
   }
 
   /** 计算文本哈希（简单 djb2） */

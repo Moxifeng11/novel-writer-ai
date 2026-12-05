@@ -539,6 +539,13 @@
 - **回归测试**：新增 `tests/unit/ui/scene-outline-flush-on-close.test.ts` 5 条（方法存在、无脏数据立即返回 false 且不写盘、有在途定时器 + 脏数据立即写盘、flush 后定时器为 null、写盘失败返回 false 但仍清定时器）；旧实现 **5 failed / 0 passed**，修复后 5 passed。
 - **验证**：`tsc --noEmit` EXIT 0；`check:i18n`（UI 中文棘轮 201 文件 / 4832 条）、`check:silent-failures`、`check:feature-split`、`check:write-entry`、`check:bad-regex`、`check:any`、`check:test-standard`、`check:jsdoc`、`check:cjk-keep` 全通过。 全量 preflight EXIT 0：1210 测试文件 / 12150 通过 + 3 跳过。
 
+### 第214轮：对抗性审查修复续（2026-12-05）
+
+- **情节完成度 / 质量评分 / 偏离检测三个引擎的 frontmatter 剥离不认 BOM，字数虚高越过「可评估」门槛**：`engine/plot-completion-engine.ts#evaluate` 用 `/^---\n[\s\S]*?\n---\n?/` 剥 frontmatter——`^` 遇 BOM 不匹配、闭合行只认 LF，CRLF 文件也剥不干净。`engine/quality/quality-score-engine.ts#cleanText` 与 `engine/quality/deviation-detector.ts#cleanText` 用 `\r?\n` 能处理 CRLF 但仍不认 BOM。三种情况下整段 frontmatter 都被当作正文，计入 `wordCount` 与各项统计：一段 18 字的正文配 40 字 frontmatter，`wordCount` 变成 129–136，直接越过 `PLOT_COMPLETION_MIN_EVALUABLE_CHARS = 50` 的门槛，进入正常评分并给出虚高完成度；面板 B 显示的字数同样错误。
+- **修复**：三处 `cleanText` / frontmatter 剥离统一改用 `shared/frontmatter#extractFrontmatterBlock`（容忍 BOM / CRLF / 闭合行尾随空格），与 AR47/AR54/AR56 同一真源。
+- **回归测试**：新增 `tests/unit/engine/plot-completion-bom-frontmatter.test.ts` 10 条（LF 基准、CRLF/BOM/BOM+CRLF 的 wordCount、两种编码下的「短稿不得越过门槛」、无 frontmatter 回归，以及 `QualityScoreEngine` 的 BOM/CRLF/无 frontmatter 三条）；旧实现 **5 failed / 2 passed**（另 3 条为新增的姊妹引擎用例，改造前同样失败），修复后 10 passed；含既有 `quality-score-engine` / `deviation-detector` 套件共 3 文件 168 passed。
+- **验证**：`tsc --noEmit` EXIT 0；`check:i18n`（201 文件 / 4832 条）、`check:silent-failures`、`check:feature-split`、`check:write-entry`、`check:bad-regex`、`check:any`、`check:test-standard`、`check:jsdoc`、`check:cjk-keep` 全通过。 全量 preflight EXIT 0：1211 测试文件 / 12160 通过 + 3 跳过。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

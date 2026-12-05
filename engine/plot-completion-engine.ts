@@ -1,5 +1,6 @@
 import { createLogger } from '@/shared/logger';
 import { splitSentences } from '@/shared/text-utils';
+import { extractFrontmatterBlock } from '@/shared/frontmatter';
 import { PLOT_COMPLETION_MIN_EVALUABLE_CHARS } from '@/shared/thresholds';
 
 const log = createLogger('PlotCompletionEngine');
@@ -160,7 +161,12 @@ export class PlotCompletionEngine {
    */
   evaluate(text: string): PlotCompletionResult {
     const startTime = Date.now();
-    const cleanText = text.replace(/^---\n[\s\S]*?\n---\n?/, '').trim();
+    // Strip the frontmatter with the shared boundary pattern (tolerates BOM / CRLF).
+    // The old LF-only regex left the whole block in place for files saved by an external
+    // editor, inflating wordCount past PLOT_COMPLETION_MIN_EVALUABLE_CHARS and letting a
+    // 18-char body be scored as a full chapter (AR58 #76).
+    const bodyText = extractFrontmatterBlock(String(text ?? ''))?.body ?? String(text ?? '');
+    const cleanText = bodyText.trim();
     const wordCount = cleanText.length;
 
     if (wordCount < PLOT_COMPLETION_MIN_EVALUABLE_CHARS) {

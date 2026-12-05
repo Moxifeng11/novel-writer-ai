@@ -21,6 +21,7 @@ import { LruCache } from '@/shared/lru-cache';
 import { analyzeCoherence, CoherenceReport } from '@/engine/coherence-checker';
 import type { CharacterContextInfo } from './quality-score-engine';
 import { DIVERGENCE_CRITICAL, DIVERGENCE_WARNING, FORESHADOW_APPROACHING_CHAPTERS } from '@/shared/thresholds';
+import { extractFrontmatterBlock } from '@/shared/frontmatter';
 import { APPEARANCE_CONTRADICTIONS as SHARED_APPEARANCE_CONTRADICTIONS } from '@/shared/character-rules';
 
 // ============================================================
@@ -1622,9 +1623,11 @@ export class DeviationDetector {
 
   // ── 工具方法 ─────────────────────────────────────────────
 
-  /** 清理 frontmatter */
+  /** 清理 frontmatter（共享边界：容忍 BOM / CRLF / 闭合行尾随空格） */
   private cleanText(text: string): string {
-    return text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
+    // Same as quality-score-engine: an LF-only boundary leaves the block intact on BOM
+    // files, so it is counted as body text by every divergence metric (AR58 #76).
+    return (extractFrontmatterBlock(String(text ?? ''))?.body ?? String(text ?? '')).trim();
   }
 
   /** 计算文本哈希（简单 djb2，与 quality-score-engine 保持一致） */
