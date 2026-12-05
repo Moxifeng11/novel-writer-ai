@@ -591,6 +591,18 @@
 - **验证**：`tsc --noEmit` EXIT 0；`check:silent-failures` 0 处（豁免 304 处）；`check:view-tests` 基线 56 个无新增。全量 preflight EXIT 0：1216 测试文件 / 12193 通过 + 3 跳过。
 - **运行时验证（真实 Obsidian 1.15.1 / 插件 4.98.0）**：真实全写工作台点击封面 → 派发 `cancel` → `_coverPickerActive=false`、input 清零；再次点击创建新 input；`obsidian dev:errors` / `dev:console level=error` 均无错误。过程中发现 `obsidian plugin:reload` 不会替换已打开视图里的旧闭包，改用 `disablePlugin` + `enablePluginAndSave` 强重载后复验；该坑已补入 AGENTS 规矩。限制：系统文件对话框的“用户取消”未自动化，本次用 Chromium 标准 `cancel` 事件路径验证（Obsidian 1.15 基于新版 Chromium，支持该事件）。
 
+### 第221轮：真实落地项目验收（2026-12-06）
+
+按用户要求「通过真实点击操作调用 AI，写一个真实落地小说项目，把真实问题暴露出来」，在真实 Obsidian 1.15.1 + 真实 SenseNova API 上完成全流程，修掉 4 个真实缺陷：
+
+- **（缺陷 86，P1）正文写作全链路 HTTP 400，用户被误导去「检查 API 配置」**：用户给自定义供应商配的 `maxOutput=131072` 高于服务端硬上限（SenseNova `field MaxTokens invalid, should be in [1, 65536]`）。`resolveMaxOutput` 只能夹到用户配置值，`Math.min()` 后仍发 131072，于是上下文加载之后的每一步都被 400 拒绝。修复：`engine/ai-api-client.ts` 在 `!response.ok` 分支识别「参数越界」错误文本，解析服务端上限并降档重试一次（`extractServerMaxTokensLimit`，只处理带明确上限的 4xx，其余 400 维持快速失败）。
+- **（缺陷 86b）`maxApiRetries=0` 时一次请求都不发**：该值语义是「失败后重试次数」，旧实现直接当循环次数上限，0 时直接返回「重试耗尽」。修复：`Math.max(1, resolveMaxRetries(...))`。
+- **（缺陷 84）新建项目的「作品信息.md」是全局模板原样复制**：用户在表单填的简介/题材/目标字数只进了 `.project`（点文件、不在索引内），用户可见的作品信息全空；且「开始日期」继承全局模板里的旧日期（真实事故：2026-12-06 新建的项目显示 2026-06-27）。修复：新增 `fillProjectInfo()`（只填空字段、不覆盖已有内容、开始日期改为本地今天），字段解析键下沉到 `shared/paths.ts` 的 `PROJECT_INFO_FIELDS`/`pjProjectInfoFile`。
+- **（缺陷 85）空模板世界观被判「✅ 已找到」，失败后只报「请检查 API 配置」**：全新项目的 `世界观总览.md` 是空模板（字段值全空、只有说明文字），弹窗仍显示已找到，用户据此生成全书规划，AI 拿到空世界观后失败，错误文案把用户引向密钥/网络。修复：新增 `hasFilledFields(content, template)` 与内置模板逐字段比对，空模板显示「⚠️ 存在但未填写」；`ai-outline-generator` 的兜底错误改为如实说明「模型已响应但输出不满足大纲契约，请补世界观或换模型」。
+
+- **回归测试**：新增 `tests/unit/engine/ai-max-tokens-server-limit.test.ts` 2 条（超上限降档重试成功、非参数越界不重试）、`tests/unit/ui/project-info-fill.test.ts` 3 条（填空/不覆盖/无文件时创建）、`tests/unit/ui/plan-book-context-status.test.ts` 4 条（空模板/已填/frontmatter/空内容）。旧实现下前两文件对应断言失败（降档不生效、作品信息为空），修复后全绿。
+- **运行时验证**：真实新建 6 个项目、真实填写表单并点击「创建项目」——`作品信息.md` 的简介/类型/目标字数均写入且开始日期为当天；真实点击「逐步完成」后步骤从 0/8 推进到 5/8（上下文加载→情节蒸馏→大纲摘要 2093 字→Scene 展开→正文生成），HTTP 400 消失；规划弹窗对空模板显示「⚠️ 存在但未填写」。全程 `obsidian dev:errors` 与 `dev:console level=error` 无错误。所有临时项目与 `.sessions/agent` 存档已删除，供应商配置保持原样。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

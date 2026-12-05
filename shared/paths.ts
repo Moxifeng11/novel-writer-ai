@@ -2147,3 +2147,27 @@ export function pjGoalDir(project: string) { return `${project}/04-项目总控/
  * @returns vault 相对路径
  */
 export function pjIdRegistryFile(project: string) { return `${project}/04-项目总控/ID登记表.json`; }
+
+/** 作品信息文件名（项目身份文件之一） */
+export const PROJECT_INFO_FILE = '作品信息.md';
+
+/**
+ * 作品信息文件的字段标签。
+ *
+ * 这些标签是与 `作品信息.md` 模板逐行匹配的解析键，不是界面文案：
+ * 迁到 i18n 会让填写逻辑失去落点，因此在 shared 层集中声明。
+ */
+export const PROJECT_INFO_FIELDS = {
+    summary: '简介',
+    type: '类型',
+    targetWords: '目标字数',
+    startDate: '开始日期',
+} as const;
+
+/**
+ * 作品信息文件路径。
+ *
+ * @param project - 项目路径
+ * @returns vault 相对路径
+ */
+export function pjProjectInfoFile(project: string): string { return `${project}/${PROJECT_INFO_FILE}`; }

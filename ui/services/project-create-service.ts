@@ -17,12 +17,16 @@ import {
     PJ_OUTLINE_DIR,
     pjFanficDir,
     pjProjectMeta,
+    pjProjectInfoFile,
+    PROJECT_INFO_FILE,
+    PROJECT_INFO_FIELDS,
     templateFingerprintsFile,
     projectFingerprintsFile,
     projectFingerprintLibraryDir,
 } from '@/shared/paths';
 import { createLogger } from '@/shared/logger';
 import { ensureTemplateScaffold } from '@/shared/template-scaffold';
+import { TEMPLATE_SCAFFOLD_FILES } from '@/shared/template-scaffold-assets.generated';
 import { writeVaultText } from '@/shared/file-system-port';
 import { newProjectPath } from '@/domains/kernel/project-locator';
 import { removeProjectDirectory } from '@/shared/project-catalog';
@@ -33,6 +37,82 @@ import { t } from '@/i18n';
 import { progressHandle } from '@/utils/helpers';
 
 const log = createLogger('ProjectCreateService');
+
+/** 作品信息写入需要的最小字段集合 */
+interface ProjectInfoInput {
+    name: string;
+    genre: string;
+    projectType: string;
+    description: string;
+    targetWords: number;
+}
+
+/** 本地日期（YYYY-MM-DD）：不能用 toISOString，否则 UTC+8 凌晨会落到前一天 */
+function localDateStamp(now = new Date()): string {
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+/** 匹配「**开始日期**：YYYY-MM-DD」整行，日期改由 today 覆盖 */
+function dateLinePattern(): RegExp {
+    return new RegExp(`^(\\*\\*${PROJECT_INFO_FIELDS.startDate}\\*\\*[：:])\\s*\\d{4}-\\d{2}-\\d{2}\\s*$`, 'm');
+}
+
+/**
+ * 把新建项目表单里的真实信息填进用户可见的 `作品信息.md`。
+ *
+ * 模板是全局 `元文件/作品信息.md` 的原样复制：字段全空，且「开始日期」可能带着
+ * 上一个项目的旧值。这里只填仍然为空的字段（不覆盖用户/模板里已有的自定义内容），
+ * 并把开始日期修正为今天。
+ *
+ * @param app - Obsidian 应用实例
+ * @param projectId - 项目路径
+ * @param input - 表单信息
+ * @param now - 当前时间（测试注入；默认取系统时间）
+ *
+ * @example
+ * await fillProjectInfo(app, '长篇小说/示例', { name: '示例', genre: '仙侠', projectType: 'original', description: '简介', targetWords: 1000000 });
+ */
+export async function fillProjectInfo(
+    app: App,
+    projectId: string,
+    input: ProjectInfoInput,
+    now: Date = new Date(),
+): Promise<void> {
+    const path = pjProjectInfoFile(projectId);
+    const file = app.vault.getAbstractFileByPath(path);
+    let content = file instanceof TFile ? await app.vault.read(file) : '';
+    // Fallback skeleton when the global template is missing, so form values have a target.
+    // Reuse the scaffold source instead of duplicating UI copy here.
+    if (!content.trim()) {
+        content = TEMPLATE_SCAFFOLD_FILES[PROJECT_INFO_FILE] || '';
+        if (!content.trim()) return;
+    }
+    const today = localDateStamp(now);
+
+    /** Replace only still-empty values; keep existing content untouched. */
+    const fillLine = (text: string, label: string, value: string): string => {
+        if (!value) return text;
+        const pattern = new RegExp(`^(\\*\\*${label}\\*\\*[：:])\\s*$`, 'm');
+        return pattern.test(text) ? text.replace(pattern, `$1${value}`) : text;
+    };
+
+    content = fillLine(content, PROJECT_INFO_FIELDS.summary, input.description);
+    content = fillLine(content, PROJECT_INFO_FIELDS.type, input.genre || input.projectType);
+    content = fillLine(content, PROJECT_INFO_FIELDS.targetWords, input.targetWords > 0 ? String(input.targetWords) : '');
+    // Normalize start date to today so a new project never inherits the template owner's date.
+    content = content.replace(dateLinePattern(), `$1${today}`);
+    content = fillLine(content, PROJECT_INFO_FIELDS.startDate, today);
+
+    if (file instanceof TFile) {
+        await app.vault.modify(file, content);
+    } else {
+        await app.vault.create(path, content);
+    }
+}
+
 
 /** 只声明创建流程实际用到的插件能力，避免 ui service 反向 import main 造成循环依赖。 */
 export interface ProjectCreatePluginHost {
@@ -394,6 +474,21 @@ ${description ? `## 描述\n${description}\n\n` : ''}${buildCreationModeMetaSect
             // DSH-20261113-27 A 档：.project 写不出来 = 项目对插件根本不存在，
             // 必须让创建失败，不能提示「创建完成」然后留一个空壳目录。
             throw new Error(`写入 .project 失败，项目未创建：` + (e instanceof Error ? e.message : String(e)));
+        }
+
+        try {
+            // 用户填写的简介/题材/目标字数此前只写进 .project（点文件，不在 Obsidian 索引内），
+            // 用户可见的 作品信息.md 仍是模板原样复制：简介/主角/类型/目标字数全空，
+            // 且开始日期沿用全局模板里的旧值（真实事故：新项目显示上月日期，缺陷 84）。
+            await fillProjectInfo(app, projectRootId, {
+                name: projectName,
+                genre,
+                projectType,
+                description,
+                targetWords: creationMeta.targetWords,
+            });
+        } catch (e) { // silent-ok: 作品信息是展示文件，失败不影响项目结构与 .project，创建仍成立
+            log.warn('[ProjectCreate] fill project info failed (project creation unaffected):', e);
         }
 
         if (projectType === 'fanfic' && fanficSettingPath) {

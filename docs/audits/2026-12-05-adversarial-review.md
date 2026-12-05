@@ -804,8 +804,35 @@
 - **回归测试**：新增 `tests/unit/ui/cover-picker-cancel.test.ts` 1 条（cancel 后 active=false、input 清零、再次点击创建新 input 且防重入仍生效）；旧实现 **1 failed**（active 仍 true、第二次点击被忽略），修复后通过；`tests/unit/ui/support/fake-dom.ts` 补原生 `click()` 语义。
 - **运行时验证**：真实 Obsidian 1.15.1 / 插件 4.98.0 的全写工作台点击封面 → 派发 cancel → `_coverPickerActive=false`、input 0；再点创建新 input；`dev:errors` / `dev:console level=error` 无错误。过程中发现 `obsidian plugin:reload` 不替换已打开视图的旧闭包，改 `disablePlugin` + `enablePluginAndSave` 强重载后复验（已补入 AGENTS 规矩）。限制：系统文件对话框的用户取消未自动化，本次用 Chromium 标准 `cancel` 事件路径验证。
 
+### 84（P2）新建项目「作品信息.md」不填表单内容且继承模板旧开始日期
+
+- **位置**：`ui/services/project-create-service.ts#createLongNovelProject`（表单值只写 `.project`，作品信息靠模板复制）。
+- **复现**：新建长篇小说，填书名/题材/项目描述后创建。打开 `项目/作品信息.md`：简介/主角/类型/目标字数全空；开始日期是全局模板 `元文件/作品信息.md` 里的旧值（真实事故：2026-12-06 创建显示 2026-06-27）。
+- **影响**：用户可见的身份文件与表单不一致；日期错误会让写作统计/进度判断的起点失真；用户需手工再填一遍。
+- **修复**：新增 `fillProjectInfo()`——只填仍为空的字段（不覆盖用户/模板已有内容），开始日期改为本地今天；字段标签与路径下沉到 `shared/paths.ts`（`PROJECT_INFO_FIELDS` / `pjProjectInfoFile` / `PROJECT_INFO_FILE`），避免在 UI 层堆解析键。
+- **回归测试**：`tests/unit/ui/project-info-fill.test.ts` 3 条（填空、不覆盖、无文件时创建）。
+- **运行时验证**：真实新建 6 个项目，最终项目 `作品信息.md` = 简介/类型/目标字数已填 + 开始日期 2026-12-06。
+
+### 85（P2）空模板世界观被判「已找到」，失败后误报「请检查 API 配置」
+
+- **位置**：`ui/plan-book-modal.ts#loadContextPreview`（旧实现 `abstractFile instanceof TFile` 即算已找到）；`engine/ai-outline-generator.ts` 的兜底错误文案。
+- **复现**：全新项目 → AI 全书规划：上下文面板显示「世界观总览 — ✅ 已找到」，实际文件是空模板；点「生成全书规划」，AI 拿到空世界观，重试耗尽后提示「各卷均未生成有效内容，请检查 API 配置后重试」。
+- **影响**：用户被引导去反复检查密钥/网络，真正原因（世界观没填 + 输出不满足大纲契约）被掩盖。
+- **修复**：新增 `hasFilledFields(content, template)`，与内置模板逐字段比对；空模板显示「⚠️ 存在但未填写」。大纲兜底错误改为如实说明「模型已响应，但输出缺少章节分配表/必填字段，请补世界观或换模型，这不是密钥或网络问题」。
+- **回归测试**：`tests/unit/ui/plan-book-context-status.test.ts` 4 条。
+- **运行时验证**：真实规划弹窗对空模板显示「⚠️ 存在但未填写」。
+
+### 86（P1）maxOutput 高于服务端上限导致正文写作全链路 HTTP 400
+
+- **位置**：`engine/ai-api-client.ts`（`resolveMaxOutput` 采用用户配置值；错误分支把 400 直接返回）。
+- **复现**：自定义供应商配 `maxOutput=131072`，服务端只接受 `[1, 65536]`。点「逐步完成」→ 执行日志反复 `请求失败（HTTP 400）：field MaxTokens invalid, should be in [1, 65536]`，上下文加载之后的步骤全部失败。
+- **影响**：整本书写不下去，而提示只有「检查 API 地址、密钥、模型名与输出上限」，普通用户很难定位到「输出上限超了服务端硬限制」。
+- **修复**：`!response.ok` 分支新增 `extractServerMaxTokensLimit(errorText)`：识别 `[1, 65536]` / `at most N` 等服务端上限表述，降档并以新上限重试一次（只重试一次，避免死循环；其余 400 维持快速失败）。同时修正 `maxApiRetries=0` 时一次请求都不发的问题（语义是「失败后重试次数」，至少发 1 次）。
+- **回归测试**：`tests/unit/engine/ai-max-tokens-server-limit.test.ts` 2 条（超上限第二次 65536 成功；非参数越界不重试）。
+- **运行时验证**：修复前后同一条链路对比——修复前 0/8 卡在上下文加载并 400；修复后真实推进到 5/8（上下文加载 → 情节蒸馏 → 大纲摘要 2093 字 → Scene 展开 → 正文生成），无 400、无开发者错误。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
-- **第六十四轮（AR64）复核**：全写项目卡本体/封面区仍是 `div + onclick`，键盘不可达，属真实 a11y 缺陷但本轮只修「封面取消锁」，不混入键盘改造，登记候选。`obsidian plugin:reload` 不替换已打开视图旧闭包属开发工具行为，不是插件缺陷，已补入 AGENTS 规矩（强重载/重开视图后再验）。
+- **第六十五轮（AR65）复核**：本轮真实落地项目验收（真实 Obsidian + 真实 SenseNova API）修掉 4 个缺陷（见缺陷 84-86）。过程中确认两件事**不是**产品缺陷：①「正文生成」写入前的确认弹窗（取消/开始）是设计如此，取消后不写盘属于预期；②新建表单里「一句话故事」（故事设置）与「项目描述」（作品信息简介）是两个不同字段，只填前者时作品信息简介为空属正确行为——最初误判为缺陷，经 `.project` 与表单逐字段核对后纠正。`obsidian plugin:reload` 不替换已打开视图旧闭包仍是开发工具行为（已在 AGENTS 固化强重载流程）。
 - **第六十二轮（AR62）复核（AR63 修正）**：`ui/co-writing/quality-popup.ts:117` 的 `showAtMouseEvent` 由 span 上的 `contextmenu` 触发，该 span 不可聚焦，键盘 Shift+F10 无法定位到它（键盘路径不存在），不属「键盘激活菜单跑位」同族，登记为候选（需可见按钮或 tabindex）。`ui/full-writer/project-selector-controller.ts` 的章节行右键菜单当时误判为「键盘打不开」——章节行是真实 `<button>`，Shift+F10 可触发，AR63 已按同族缺陷修复（缺陷 82）。`nw-api-icon-btn` 的其余按钮（恢复默认/添加供应商等）打开的是确认弹窗而非菜单，不受影响。
 - **第六十一轮（AR61）复核**：空分组头（`refreshProjectList:585-591`）在 `continue` 前不绑定 click，保持静态、不补 role/tabindex 是正确的——不可操作元素不应进 Tab 序列；fallback「其他位置」的静态分组标题同理只是标签，其项目卡已补键盘语义。输入条 `🔌 模型` 徽章是真实 `<button>`（AR60 已修弹层内部），不在本轮范围。原生 `Menu` 自带方向键/Enter 导航，本轮只修「键盘/读屏激活时菜单坐标」。
 - **第五十九轮（AR59）复核**：本轮把 `migrateLegacyFile` 的两处 frontmatter 解析收敛到共享真源后，同文件 `:204` 的 `oldContent.replace(/^---[\s\S]*?---/, '')`（目标已存在时比较两份正文长度）**未改**：`^---` 后紧跟 `[\s\S]`，`[\s\S]` 含 `\r`，所以 CRLF 能剥；BOM 场景下两段文本都不剥（对照双方同等失真），比较结果仍等价，不构成决策错误。`chapter-utils.ts:338` 的 `${chapterName}_正文.md` 精确匹配是文件名比较而非 frontmatter 解析，与编码无关。提示词组装链的 `slice` 截断本轮复核了 8 处主要调用点：`ai-chapter-helpers` / `ai-scene-expander` / `ai-scene-generator` 按固定字符数切上下文（截断点在句子中部但不影响可达性），`context-compressor` 的 `cut.slice(0, newline)` 已优先落在换行处；未发现「切断 Markdown 结构导致解析错位」的可复现路径，判为非缺陷。共享 frontmatter 正则的残余消费方已由 `check:format-contracts` 之外的 AR47/AR54/AR56/AR58/AR59 逐处收敛到 `shared/frontmatter`，剩余 LF-only 命中经抽查均为 AI 输出或纯内存文本。
@@ -886,6 +913,7 @@
 - 第六十二轮（AR62）已完成「原生 Menu × 键盘激活定位」审查（缺陷 80）：6 个真实按钮菜单入口（管理供应商、API 设置、模型快速切换、工作台设置、项目卡更多操作、工作台项目 chip）统一接入 `showMenuAtEvent`，键盘/读屏合成 click 锚定触发元素下方，鼠标行为不变，已收口。剩余候选：右键上下文菜单键盘不可达（`co-writing-view` 质量问题右键菜单、`project-selector-controller` 章节行右键菜单，需支持 Shift+F10 或提供可见按钮）；项目卡激活后列表重渲染焦点落 body；其余 div+click 导航（`ui/full-writer/project-selector-controller.ts` 项目卡片本体、`ui/plot-canvas-modal.ts` 画布节点）。
 - 第六十三轮（AR63）已完成「焦点保持 + 键盘右键菜单定位」审查（缺陷 81、82）：工作台项目卡在列表重建后按 `data-project` 回焦（列表外焦点不动），章节行 Shift+F10 右键菜单改走 `showMenuAtEvent` 锚定触发元素，已收口。剩余候选：全写工作台项目卡片本体与封面区仍是 div+click，未进 Tab 序列（卡片选择/预览、换封面键盘不可达）；`co-writing-view` 质量问题行的 span 右键菜单不可聚焦；`ui/plot-canvas-modal.ts` 画布节点、项目卡选中态缺 aria。
 - 第六十四轮（AR64）已完成「运行时找 bug：封面选择 × 取消」审查（缺陷 83）：取消文件对话框后 `cancel` 事件立即解除防重入并清理 input，不再有 60 秒「换封面点不动」窗口，已收口。剩余候选：全写项目卡本体与封面区 div+click（键盘不可达）、`co-writing-view` quality span 右键不可聚焦、`plot-canvas-modal` 画布节点、原生 Menu 几何的真实前台/E2E 复验；`obsidian plugin:reload` 的旧闭包坑已写入 AGENTS 验收规矩。
+- 第六十五轮（AR65）已完成「真实落地项目验收」审查（缺陷 84-86）：新建项目作品信息写入表单内容并把开始日期改为当天；空模板世界观改为「⚠️ 存在但未填写」且大纲失败提示不再甩锅 API 配置；服务端 max_tokens 上限越界自动降档重试（P1 阻断）。全流程在真实 Obsidian 1.15.1 + 真实 SenseNova API 上走通：新建→选题→逐步写作推进到 5/8。剩余候选：①「📝 大纲摘要/正文生成」依赖分卷大纲，未先做 AI 全书规划时无清晰阻断引导（本次实测靠手工建目录推进）；②世界观/实体仍为空时仍允许一路往下点，缺前置校验；③人物/势力/地点/物品生成链、伏笔库、章节结算、成稿导出本轮未逐一实测。
 - 第二十二轮（AR22）遗留候选：`parseFmList` 对无引号 `[甲, 乙]` flow array 的 JSON 失败回退会保留方括号（插件自身写带引号 JSON，手工/迁移数据才会触发，需单独评估）。
 - 第二轮（AR2）已全仓扫描 `new RegExp(\`...${project}...\`)` 形态，除缺陷 4 的 4 处外未再发现把**项目路径**直接拼进正则的写路径；`engine/deconstructors/character-deconstructor.ts` 把角色名直接拼正则的 2 处已在第三轮（AR3）验证：名字来自 `extractNameCandidates`，只产纯 CJK 2-4 字，不含正则元字符，判定安全。
 - 大文件拆分按用户 m01650 决定**不做**（避免开发文档索引失效）。

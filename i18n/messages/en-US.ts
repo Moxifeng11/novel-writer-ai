@@ -164,6 +164,7 @@ export const enUS: MessageTree = {
         fileLocations: 'Location profiles',
         fileItems: 'Items and techniques',
         statusMissing: 'Not found',
+        statusBlank: '⚠️ Present but empty',
         statusFound: '✅ Found',
         statusFoundCount: '✅ {count} files',
         tipLabel: 'Tip: ',

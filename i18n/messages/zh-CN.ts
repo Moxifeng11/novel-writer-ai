@@ -167,6 +167,7 @@ export const zhCN: MessageTree = {
         fileLocations: '地点档案',
         fileItems: '物品功法',
         statusMissing: '未找到',
+        statusBlank: '⚠️ 存在但未填写',
         statusFound: '✅ 已找到',
         statusFoundCount: '✅ {count} 个文件',
         tipLabel: '提示：',

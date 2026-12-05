@@ -16,6 +16,7 @@ import { scanExistingVolumes, detectVolumeConflict } from '@/shared/volume-confl
 import { isImeComposing } from '@/shared/keyboard';
 import { parseFrontmatter } from '@/shared/frontmatter';
 import { parseForeshadowLibrary, parseTimelineBoard } from '@/engine/ledger/ledger-parse';
+import { TEMPLATE_SCAFFOLD_FILES } from '@/shared/template-scaffold-assets.generated';
 import {
     formatTimelineEventsForPrompt,
     formatUnrevealedForeshadowsForPrompt,
@@ -28,6 +29,49 @@ import { showErrorNotice, showSuccessNotice, showWarningNotice } from '@/ui/comp
 
 /** 单个实体 frontmatter 摘要注入大纲上下文时的长度上限，防止超长字段拖垮 prompt（不裁剪实体数量） */
 const MAX_ENTITY_SUMMARY_LENGTH = 400;
+
+/**
+ * 判断一个上下文文件是否「真的填写过」。
+ *
+ * 新建项目会带出模板：`- **字段**：` 后面要么为空，要么是说明文字（如「（单层/多层，由题材决定）」）。
+ * 只按 `isTemplateSkeleton` 判定会被这些说明文字骗过，所以改看实质修改：
+ * 与内置模板的对应行逐行比对，只要有一行的值既非空、也不等于模板说明文字，就算填写过。
+ *
+ * @param content - 文件全文（含 frontmatter）
+ * @param template - 可选的模板全文；缺省时仅按「非空且非括号说明」判定
+ * @returns true = 已有真实内容
+ *
+ * @example
+ * hasFilledFields('- **层级数量**：（单层/多层，由题材决定）'); // => false
+ * hasFilledFields('- **层级数量**：三层：凡界、灵界、九幽');     // => true
+ */
+export function hasFilledFields(content: string, template?: string): boolean {
+    const stripFm = (text: string): string => String(text || '').replace(/^---[\s\S]*?\n---\n?/, '');
+    const toFields = (text: string): Map<string, string> => {
+        const map = new Map<string, string>();
+        for (const raw of stripFm(text).split('\n')) {
+            const m = raw.match(/^\s*[-*]?\s*\*\*([^*]+)\*\*\s*[：:]\s*(.*)$/);
+            if (m) map.set(m[1].trim(), m[2].trim());
+        }
+        return map;
+    };
+
+    const body = stripFm(content).trim();
+    if (!body) return false;
+    const blank = /^(?:待定|待补充|待完善|TBD|N\/A|无|-|—|…+)?$/i;
+
+    const fields = toFields(content);
+    const templateFields = template ? toFields(template) : new Map<string, string>();
+    for (const [key, value] of fields) {
+        if (blank.test(value)) continue;
+        // 与模板说明文字完全相同 → 仍是模板
+        if (templateFields.get(key) === value) continue;
+        // 无模板可比时，至少排除「整段括号说明」
+        if (!template && /^[（(][\s\S]*[）)]$/.test(value)) continue;
+        return true;
+    }
+    return false;
+}
 
 /** 大纲质量问题类别的界面文案（静态 t() 键，便于 i18n 门禁逐条校验） */
 function outlineIssueLabel(kind: OutlineIssueKind): string {
@@ -418,7 +462,24 @@ ${worldviewResult.content}`;
             const abstractFile = this.app.vault.getAbstractFileByPath(file.path);
             if (abstractFile) {
                 if (abstractFile instanceof TFile) {
-                    file.status = t('planBook.statusFound');
+                    // 文件存在 ≠ 已填写：新建项目自带的是空模板（只有字段名与冒号）。
+                    // 旧实现一律显示「✅ 已找到」，用户按提示生成全书规划，AI 实际拿到空世界观，
+                    // 最终只报「请检查 API 配置」，把用户引向错误方向（缺陷 85）。
+                    // 判据不能只看 isTemplateSkeleton：模板里的说明文字会被当成实质内容。
+                    let content = '';
+                    try {
+                        content = await this.app.vault.read(abstractFile);
+                    } catch (e) { // silent-ok: 读取失败按未填写处理，下方提示用户先补充
+                        log.warn('[PlanBookModal] 读取上下文文件失败:', file.path, e);
+                    }
+                    // 与内置模板对照：用户没动过的文件，字段值与模板完全一致
+                    const templateKey = file.path.startsWith(`${project}/`)
+                        ? file.path.slice(project.length + 1)
+                        : '';
+                    const template = templateKey ? (TEMPLATE_SCAFFOLD_FILES[templateKey] ?? '') : '';
+                    file.status = hasFilledFields(content, template)
+                        ? t('planBook.statusFound')
+                        : t('planBook.statusBlank');
                 } else {
                     // 是文件夹
                     const filesInFolder = this.app.vault.getFiles().filter(f => f.path.startsWith(file.path));

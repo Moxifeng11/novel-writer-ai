@@ -497,9 +497,16 @@ ${previousSummaries}
             ? finalContent + '\n\n' + annotations.join('\n\n')
             : finalContent;
 
-        // 极端兜底：所有卷均未产出有效内容时返回错误，供 UI 提示
+        // 极端兜底：所有卷均未产出有效内容时返回错误，供 UI 提示。
+        // 提示必须如实：模型已经应答（否则会走网络/鉴权错误分支），失败原因是输出不满足
+        // 大纲契约（缺「章节分配」两列表等），不能笼统甩给「请检查 API 配置」——
+        // 真实事故：全新项目空世界观触发此分支，用户被引去反复改密钥（缺陷 85）。
         if (volumeResults.length === 0 || volumeResults.every(c => c.includes('（AI 未返回有效内容）'))) {
-            return { content: output, error: '各卷均未生成有效内容，请检查 API 配置后重试' };
+            return {
+                content: output,
+                error: '各卷大纲均未通过结构校验（模型已响应，但输出缺少「章节分配」两列表或必填字段）。'
+                    + '请先补全世界观总览/分卷要求，或换用输出更稳定的模型后重试；这不是密钥或网络问题。',
+            };
         }
         return { content: output };
     }

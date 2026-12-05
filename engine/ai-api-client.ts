@@ -45,6 +45,40 @@ import {
 const log = createLogger('AiApiClient');
 
 /**
+ * 从服务端 400 错误文本里解析 max_tokens 的合法上限。
+ *
+ * 实测样例（SenseNova）：`field MaxTokens invalid, should be in [1, 65536]`。
+ * 只有能拿到明确上限时才降档重试，其余 400 保持原有快速失败语义。
+ *
+ * @param errorText - 服务端返回的错误正文
+ * @returns 上限值；无法解析时返回 null
+ *
+ * @example
+ * ```ts
+ * extractServerMaxTokensLimit('{"error":{"message":"field MaxTokens invalid, should be in [1, 65536]"}}');
+ * // => 65536
+ * ```
+ */
+export function extractServerMaxTokensLimit(errorText: string): number | null {
+    if (!errorText) return null;
+    if (!/max_?tokens/i.test(errorText)) return null;
+    // 匹配 [1, 65536] 形式的区间，取上界
+    const range = errorText.match(/\[\s*\d+\s*,\s*(\d+)\s*\]/);
+    if (range) {
+        const upper = Number(range[1]);
+        if (Number.isFinite(upper) && upper > 0) return upper;
+    }
+    // 匹配 "must be <= 65536" / "at most 65536" 类表述
+    const atMost = errorText.match(/(?:at most|must be\s*<=?|小于等于|最大)\s*(\d+)/i);
+    if (atMost) {
+        const upper = Number(atMost[1]);
+        if (Number.isFinite(upper) && upper > 0) return upper;
+    }
+    return null;
+}
+
+
+/**
  * 判断流式结果是否缺失 usage（DSH-20261113-25 ④）。
  *
  * 流式主路径（写章/共写/单元写作）的响应不携带 usage 帧，记账若照常
@@ -734,6 +768,10 @@ export class AIApiClient {
             // 这种请求重试同模型（关闭思考）比直接切模型更可能救回来（真实链路实测）。
             let thinkingRetryUsed = false;
             let thinkingExtraAttempts = 0;
+            /** 服务端参数越界只降档重试一次，避免死循环 */
+            let serverLimitRetried = false;
+            /** 降档重试需要额外一次尝试（否则 maxApiRetries=0 时 continue 直接耗尽） */
+            let serverLimitExtraAttempts = 0;
             // 渠道级思考强度优先于全局；渠道不支持（本地/未识别）时不下发，避免 400。
             const providerThinking = this.providerThinking(endpoint);
             let attemptThinkingMode: ThinkingMode | undefined = (providerThinking.mode ?? options?.thinkingMode) as ThinkingMode | undefined;
@@ -780,10 +818,12 @@ export class AIApiClient {
                 }
             }
 
-            const maxRetries = this.resolveMaxRetries(endpoint);
+            // maxApiRetries 语义是「失败后重试次数」：设为 0 表示不重试，但仍必须发起 1 次请求。
+            // 旧实现直接把它当循环次数上限，0 时一次都不发、直接返回「重试耗尽」。
+            const maxRetries = Math.max(1, this.resolveMaxRetries(endpoint));
             // 本地端点只重试 1 次，但截断扩容不应被重试上限吃掉：单独放宽 1 次
             let truncationExtraAttempts = 0;
-            for (let attempt = 0; attempt < maxRetries + truncationExtraAttempts + thinkingExtraAttempts; attempt++) {
+            for (let attempt = 0; attempt < maxRetries + truncationExtraAttempts + thinkingExtraAttempts + serverLimitExtraAttempts; attempt++) {
                 // 退避/限流等待期间用户可能已取消；signal 已 abort 时 addEventListener
                 // 不会补触发，必须在每次尝试入口主动检查，否则会再发一次请求。
                 if (externalSignal?.aborted) return { content: '', error: 'aborted' };
@@ -862,6 +902,22 @@ export class AIApiClient {
                             const authError = `API 密钥无效或无权限 (HTTP ${response.status})：${errorText}`;
                             this.notifier.showNotice('🔒 API 密钥无效或无权限，请检查设置中的密钥', NOTICE_ERROR);
                             return { content: '', error: authError };
+                        }
+
+                        // 服务端参数越界（如 `field MaxTokens invalid, should be in [1, 65536]`）：
+                        // 用户为自定义供应商配置的 maxOutput 可能高于服务端硬上限（真实事故：
+                        // 131072 对 SenseNova 的 65536），resolveMaxOutput 只能夹到用户配置值，
+                        // 于是每次调用都被 400 拒绝、整条写作链路不可用。这里解析上限并降档重试一次。
+                        if (!serverLimitRetried && !externalSignal?.aborted) {
+                            const serverMax = extractServerMaxTokensLimit(errorText);
+                            if (serverMax && serverMax < attemptMaxTokens) {
+                                serverLimitRetried = true;
+                                serverLimitExtraAttempts = 1;
+                                log.warn(`[小说工坊] ${currentModel} 服务端 max_tokens 上限 ${serverMax}，从 ${attemptMaxTokens} 降档重试`);
+                                notifyMaxTokensClamp(attemptMaxTokens, serverMax, currentModel);
+                                attemptMaxTokens = serverMax;
+                                continue;
+                            }
                         }
 
                         if (this.shouldFallback(null, response.status, fallbackModels.length > triedModels.length)) {
