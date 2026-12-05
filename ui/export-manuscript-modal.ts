@@ -638,7 +638,7 @@ export class ExportManuscriptModal extends Modal {
             chapterCount = built.chapterCount;
             wordCount = built.wordCount;
             emptyChapters = built.emptyChapters;
-            result = await exportBinaryFile(this.app, filename, built.data, { mime: option.mime });
+            result = await exportBinaryFile(this.app, filename, built.data, { mime: option.mime, preferVault: true });
         } else {
             const compiled = compileManuscript(exportChapters, {
                 format: request.format,
@@ -656,7 +656,7 @@ export class ExportManuscriptModal extends Modal {
             const content = request.format === 'text' && request.textBom
                 ? `\uFEFF${header}${compiled.content}`
                 : `${header}${compiled.content}`;
-            result = await exportTextFile(this.app, filename, content, { mime: option.mime });
+            result = await exportTextFile(this.app, filename, content, { mime: option.mime, preferVault: true });
         }
 
         this.throwIfAborted(ctx);

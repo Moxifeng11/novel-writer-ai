@@ -613,6 +613,13 @@
 - **回归测试**：新增 `tests/unit/ui/character-batch-generation.test.ts` 4 条（分批常量/逐批参数/失败诊断/原始输出留存）、`tests/unit/shared/model-timeout-sensenova.test.ts` 4 条（6.7/6.8 为 300s、未知模型走默认、已登记短超时不受影响）。
 - **运行时验证**：真实向导逐步执行——新建项目（题材校验生效）→ 世界观生成成功（9 模块，真实 AI，11,380 字）→ 设定库成功（8 模块）→ 文笔风格（需点「应用预设」再保存，保存后 748 字且向导标 ✅）→ 实体生成（分批文案「正在生成第 1/3 批」生效；受缺陷 88/89 影响未能产出人物）→ 全书规划（缺陷 89）。全程 `dev:errors` / `dev:console level=error` 无错误。
 
+### 第227轮：成稿导出落盘可靠性（2026-12-06）
+
+- **（缺陷 93，P1）成稿导出提示「已导出」但桌面端文件未落盘**：`ui/export-manuscript-modal.ts` 的文本/二进制两条导出路径都没传 `preferVault`，桌面端走 `shared/export-file.ts#downloadBlob`（blob + `<a download>`）；该路径无条件返回 `ok:true`，不校验下载是否真的发生，Obsidian/Electron 下下载可能被静默丢弃。真实导出 EPUB 后界面提示「✅ 已导出 400 章」，系统下载目录与 vault 都找不到文件。
+- **修复**：两条路径统一传 `preferVault: true`，写入 vault「导出文件」目录，Notice 给出完整路径。
+- **回归测试**：新增 `tests/unit/ui/ar71-export-prefer-vault.test.ts` 3 条。
+- **运行时验证**：真实导出 EPUB 落盘 **371,878 字节**（魔数 `PK\x03\x04`，有效 EPUB），Markdown 落盘 20,980 字节；导出前检查如实提示「未结算 400 章 / 未填作者 / 出版建议」，EPUB 缺作者时正确阻断。
+
 ### 第226轮：正文预算与运行结束刷新（2026-12-06）
 
 - **（缺陷 91，P1）正文生成输出预算沿用供应商上限，8 分钟超时写不出正文**：`engine/step-runner.ts` 的 `stepMaxOutput` 直接取 `taskConfig.maxOutput`；供应商配 131072 时正文步骤也申请 131072，慢模型单次请求 8 分钟仍未完成并被超时中止（正文停在 287 字节模板），131072 的输出预留还把输入预算压到 130K。修复：新增 `BODY_STEP_MAX_OUTPUT_TOKENS = 12_000`，仅对 `bodyGeneration` / `fix` / `finalFix` 取 `Math.min(配置, 12000)`；规划/分析仍走共享预算契约，不破坏既有「均衡档用满模型上限」的行为。
