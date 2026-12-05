@@ -11,7 +11,7 @@
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 324 | 121034 | 1239 | 979 | 79% |
+| `ui/` | 324 | 121056 | 1239 | 979 | 79% |
 
 ## 文件清单
 
@@ -815,7 +815,7 @@
 | `ui/chapter-version-modal.ts` | 549 | 2 | 2 |
 | `ui/character-recognition-modal.ts` | 282 | 1 | 1 |
 | `ui/co-write/logic-check-format.ts` | 92 | 6 | 4 |
-| `ui/co-writing-view.ts` | 4204 | 3 | 2 |
+| `ui/co-writing-view.ts` | 4214 | 3 | 2 |
 | `ui/co-writing/asset-status.ts` | 167 | 7 | 5 |
 | `ui/co-writing/brief-panel.ts` | 255 | 9 | 8 |
 | `ui/co-writing/chapter-context.ts` | 276 | 15 | 11 |
@@ -934,7 +934,7 @@
 | `ui/full-writer/quick-tools-panel.ts` | 152 | 3 | 3 |
 | `ui/full-writer/recent-projects.ts` | 133 | 6 | 4 |
 | `ui/full-writer/scene-card-audit-controller.ts` | 200 | 3 | 1 |
-| `ui/full-writer/scene-outline-controller.ts` | 1198 | 2 | 1 |
+| `ui/full-writer/scene-outline-controller.ts` | 1210 | 2 | 1 |
 | `ui/full-writer/scene-outline-format.ts` | 215 | 7 | 7 |
 | `ui/full-writer/setting-lib-controller.ts` | 64 | 1 | 1 |
 | `ui/full-writer/settings-menu.ts` | 85 | 4 | 3 |

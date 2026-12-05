@@ -581,6 +581,16 @@ export class CoWritingView extends ItemView {
     // L2-1/D3-13：整个 performClose 已由 onClose 同步登记进卸载屏障，
     // 这里只 await 保存本身（不再单独 track，避免重复登记与顺序歧义）。
     await this.saveBody(false);
+    // Scene outline panel keeps its own 1s debounce: closing the view inside that window
+    // used to drop the pending edit together with the controller (AR57 #75). Flush it here,
+    // same contract as switching chapters (loadScenes flushes before reloading).
+    if (this.sceneOutlineController) {
+      try {
+        await this.sceneOutlineController.flushPendingSave();
+      } catch (e) { // silent-ok: 视图已在关闭，失败只记日志，不能阻断其余清理
+        log.warn('[CoWritingView] Failed to flush scene outline before close:', e);
+      }
+    }
     this.autoSaveDebouncer.dispose();
   }
   /**

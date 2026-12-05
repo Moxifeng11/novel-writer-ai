@@ -532,6 +532,13 @@
 - **回归测试**：新增 `tests/unit/ui/fanfic-settings-filename.test.ts` 7 条（普通名基准、Windows 非法字符、控制字符、6 个保留设备名、600 字节超长名 ≤255 字节、超长名两次一致、空名/纯非法字符回退）；旧实现 **3 failed / 4 passed**，修复后 7 passed，含既有 `fanfic-settings-utils.test.ts` 共 22 passed。
 - **验证**：`tsc --noEmit` EXIT 0；`check:i18n`（UI 中文棘轮 201 文件 / 4832 条，与基线持平）、`check:silent-failures`、`check:feature-split`、`check:write-entry`、`check:bad-regex`、`check:any`、`check:test-standard`、`check:jsdoc`、`check:cjk-keep` 全通过。 全量 preflight EXIT 0：1209 测试文件 / 12145 通过 + 3 跳过。
 
+### 第213轮：对抗性审查修复续（2026-12-05）
+
+- **关闭协同写作视图时未冲刷场景大纲的待保存编辑——改完 1 秒内关窗口直接丢**：`ui/full-writer/scene-outline-controller.ts` 的场景卡编辑走 `markDirty()` 的 1 秒防抖 `saveTimer`；`ui/co-writing-view.ts#performClose` 清理了 dashboard 刷新定时器、预览定时器、两个 AbortController、emitter 与若干子组件，**唯独没有冲刷 `sceneOutlineController`**。用户在场景大纲里改一个字段后 1 秒内关闭视图，`saveTimer` 随控制器一起被丢弃，编辑从未落盘且没有任何提示。对照 `loadScenes()`（切章）里早已实现「清定时器 + `if (isDirty) await saveScenes()`」，说明「切上下文前必须冲刷」是既有契约，只是关闭视图这条路径漏了。
+- **修复**：`SceneOutlineController` 新增公开 `flushPendingSave()`（清定时器 → 有脏数据则立即 `saveScenes()`，返回是否真的写盘）；`loadScenes()` 改为复用该方法（去掉重复的清定时器逻辑）；`CoWritingView#performClose` 在 `saveBody` 之后调用它，失败只记日志（`silent-ok`）不阻断其余清理。
+- **回归测试**：新增 `tests/unit/ui/scene-outline-flush-on-close.test.ts` 5 条（方法存在、无脏数据立即返回 false 且不写盘、有在途定时器 + 脏数据立即写盘、flush 后定时器为 null、写盘失败返回 false 但仍清定时器）；旧实现 **5 failed / 0 passed**，修复后 5 passed。
+- **验证**：`tsc --noEmit` EXIT 0；`check:i18n`（UI 中文棘轮 201 文件 / 4832 条）、`check:silent-failures`、`check:feature-split`、`check:write-entry`、`check:bad-regex`、`check:any`、`check:test-standard`、`check:jsdoc`、`check:cjk-keep` 全通过。 全量 preflight EXIT 0：1210 测试文件 / 12150 通过 + 3 跳过。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

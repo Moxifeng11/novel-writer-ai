@@ -890,17 +890,29 @@ export class SceneOutlineController {
     // 数据加载与保存
     // ============================================================
 
-    /** 加载场景数据 */
-    async loadScenes(): Promise<void> {
-        // 切章前先把上一章未落盘的编辑写回它自己的文件：
-        // 定时器可能还没触发，直接清空会让这次编辑丢失；而继续等定时器则会写错章。
+    /**
+     * 立即冲刷待保存的编辑（关闭面板/视图前调用）。
+     *
+     * 与 `loadScenes()` 的切章冲刷同一契约：清掉防抖定时器，把脏数据马上写回
+     * `pendingSaveTarget` 指向的那一章。不做这一步时，用户在 1 秒防抖窗口内关闭
+     * 视图，定时器会随控制器一起被丢弃，编辑静默丢失（AR57 #75）。
+     *
+     * @returns 是否真的写了盘；false 表示没有脏数据或写盘失败（调用方可据此提示）
+     */
+    async flushPendingSave(): Promise<boolean> {
         if (this.saveTimer) {
             window.clearTimeout(this.saveTimer);
             this.saveTimer = null;
         }
-        if (this.isDirty) {
-            await this.saveScenes();
-        }
+        if (!this.isDirty) return false;
+        return this.saveScenes();
+    }
+
+    /** 加载场景数据 */
+    async loadScenes(): Promise<void> {
+        // 切章前先把上一章未落盘的编辑写回它自己的文件：
+        // 定时器可能还没触发，直接清空会让这次编辑丢失；而继续等定时器则会写错章。
+        await this.flushPendingSave();
         this.pendingSaveTarget = null;
 
         const project = this.deps.getProject();
