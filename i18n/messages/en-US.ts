@@ -6796,7 +6796,9 @@ export const enUS: MessageTree = {
             emptyAll: "No projects yet — tell the Agent “new long-form project” to start",
             none: "No project selected",
             cardTip: "{project} (click to tell the Agent to switch to this project)",
+            cardAria: "Select project {project}",
             chipTip: "Switch the project the Agent is working on",
+            chipAria: "Switch the current project (now: {project})",
             askAgent: "I want to work on project “{project}”",
         },
         model: {

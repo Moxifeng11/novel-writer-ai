@@ -1,11 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-05T16:21:14.576Z",
+  "updatedAt": "2026-12-05T17:05:32.619Z",
   "threshold": 200,
-  "note": "已补测试，收紧基线",
+  "note": "AR61 项目导航补测，收紧基线",
   "files": [
     "ui/add-fanfic-setting-modal.ts",
-    "ui/agent-workbench-view.ts",
     "ui/ai-builder-modal.ts",
     "ui/batch-import-modal.ts",
     "ui/batch-novels-modal.ts",
@@ -64,7 +63,6 @@
   ],
   "lineCounts": {
     "ui/add-fanfic-setting-modal.ts": 805,
-    "ui/agent-workbench-view.ts": 1883,
     "ui/ai-builder-modal.ts": 1164,
     "ui/batch-import-modal.ts": 1757,
     "ui/batch-novels-modal.ts": 255,

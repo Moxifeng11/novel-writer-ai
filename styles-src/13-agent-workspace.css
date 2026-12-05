@@ -665,6 +665,14 @@
     color: var(--text-normal);
 }
 
+/* AR61：项目导航与 chip 可用键盘 Tab 后，焦点必须有可见描边 */
+.nw-awb-type-header:focus-visible,
+.nw-awb-project-card:focus-visible,
+.nw-awb-chip-project:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: -2px;
+}
+
 .nw-awb-project-name {
     overflow: hidden;
     text-overflow: ellipsis;

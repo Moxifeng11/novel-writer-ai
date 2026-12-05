@@ -13,6 +13,7 @@ import { t } from '@/i18n';
 import { resolveNodeDoc } from '@/shared/dom-window';
 import type NovelWriterPlugin from '@/main';
 import { ManageProvidersModal } from './manage-providers-modal';
+import { makeActivatable } from './components/activatable';
 import { applyModelChoice, resolveProviderDisplayName } from './model-quick-switcher';
 import { nearestThinkingLevel, THINKING_LEVELS, clampThinkingIntensity, thinkingLevelSpec } from '@/shared/task-model';
 
@@ -34,27 +35,6 @@ interface PickerProvider {
 
 /** 弹层根容器 class；外部点击检测用 */
 const POPOVER_CLASS = 'nw-model-picker';
-
-/**
- * 让非 button 的可点击项可被键盘操作：role=button + tabindex + Enter/Space。
- *
- * 弹层用 div 承载选项便于 flex 排版，但不能因此丢失键盘可达性；
- * 与 ui/co-writing/model-picker-modal.ts 的既有做法保持一致。
- *
- * @param el - 承载点击行为的元素
- * @param onActivate - 点击 / Enter / Space 触发的动作
- */
-function makeActivatable(el: HTMLElement, onActivate: () => void): void {
-    el.setAttr('role', 'button');
-    el.setAttr('tabindex', '0');
-    el.addEventListener('click', onActivate);
-    el.addEventListener('keydown', (ev: KeyboardEvent) => {
-        if (ev.key === 'Enter' || ev.key === ' ') {
-            ev.preventDefault();
-            onActivate();
-        }
-    });
-}
 
 /**
  * openModelPickerPopover 函数。

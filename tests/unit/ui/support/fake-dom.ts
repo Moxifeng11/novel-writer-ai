@@ -150,6 +150,11 @@ export class FakeEl {
         return this;
     }
 
+    /** Obsidian HTMLElement 扩展：hasClass 是 classList.contains 的语义别名 */
+    hasClass(cls: string): boolean {
+        return this.className.split(' ').includes(cls);
+    }
+
     /** 支持 `.class` / `tag` / 逗号分隔组合（attachChartInteractions 的选择器形态） */
     querySelectorAll<T = FakeEl>(selector: string): T[] {
         const hits: FakeEl[] = [];

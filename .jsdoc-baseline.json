@@ -5789,6 +5789,15 @@
       "methodsDocumented": 1,
       "incomplete": 0
     },
+    "ui/components/activatable.ts": {
+      "exports": 1,
+      "documented": 1,
+      "methods": 0,
+      "methodsDocumented": 0,
+      "incomplete": 0,
+      "exampleTargets": 1,
+      "examplesDocumented": 1
+    },
     "ui/components/ai-detection-report.ts": {
       "exports": 2,
       "documented": 2,

@@ -560,6 +560,13 @@
 - **回归测试**：新增 `tests/unit/ui/model-picker-popover.test.ts` 4 条（dialog 语义 + 选项可聚焦 + 焦点进入首项、模型行 Enter 等价点击、供应商头 Enter 切面板、Escape 关闭回焦）；旧实现 **4 failed / 0 passed**（`git show HEAD` 换回旧文件实跑验证），修复后 4 passed。
 - **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（zh/en 各 6865 条）；`check:cjk-keep` 灰区 245 文件 / 34415 字持平；`check:styles` 通过；`check:view-tests` 基线收紧至 57。全量 preflight EXIT 0：1213 测试文件 / 12170 通过 + 3 跳过。
 
+### 第217轮：可访问性修复（2026-12-06）
+
+- **工作台项目导航对键盘/读屏不可用，键盘用户无法切换项目或折叠分组**：`ui/agent-workbench-view.ts` 的左侧分组折叠头（`:575`）、项目卡（`:606`）、fallback 卡（`:627`）与输入条项目 chip（`:693`）全部是 `createDiv` + `addEventListener('click')`，没有 `role` / `tabindex` / Enter-Space；纯键盘用户 Tab 直接越过整块项目导航，读屏器只读成普通文本。chip 打开的原生菜单走 `showAtMouseEvent(event)`，键盘 Enter/Space 与读屏器合成的 click（`detail=0`、坐标 0）都会把菜单开到窗口左上角 `(0,0)`，远离 chip。
+- **修复**：把 AR60 的 `makeActivatable` 抽到 `ui/components/activatable.ts`（弹层与视图共用，签名扩为 `onActivate(ev)`）；分组头补 role/tabindex/Enter-Space/`aria-expanded`（切换时同步）、chevron `aria-hidden`；项目卡与 fallback 卡补 role/tabindex/Enter-Space、活动项 `aria-current`、`aria-label`（`project.cardAria`）；chip 补 role/tabindex/Enter-Space/`aria-haspopup=menu`/`aria-label`（`project.chipAria`）。菜单定位只对真实指针点击（`detail>0`）走鼠标坐标；键盘与读屏合成 click 用 `Menu.showAtPosition` 锚定 chip 下方并按宿主 document 兼容 popout。样式补 `:focus-visible` 描边。
+- **回归测试**：新增 `tests/unit/ui/agent-workbench-nav.test.ts` 5 条（分组头/卡片可聚焦 + Enter/Space 选项目、分组头折叠与 aria-expanded 同步、chip Enter 菜单锚定 chip 非 (0,0)、读屏合成 click 同样锚定、鼠标点击仍跟随指针）；旧实现 **4 failed / 1 passed**（鼠标守卫旧实现本就通过；`git show HEAD` 换回旧视图实跑验证），修复后 5 passed，含 AR60 弹层 4 条共 9 passed。
+- **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（zh/en 各 6867 条）、`check:cjk-keep` 灰区 245 文件 / 34415 字持平、`check:styles` 通过、`check:jsdoc` 通过（新增导出 1）、`check:view-tests` 基线收紧至 56。全量 preflight EXIT 0：1214 测试文件 / 12175 通过 + 3 跳过。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

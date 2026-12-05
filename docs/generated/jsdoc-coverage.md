@@ -9,7 +9,7 @@
 | `engine/` | 359 | 2013 | 2011 | 100% | 1236 | 1236 | 100% | 0 |
 | `services/` | 71 | 304 | 304 | 100% | 324 | 324 | 100% | 0 |
 | `shared/` | 305 | 2635 | 2633 | 100% | 163 | 163 | 100% | 0 |
-| `ui/` | 322 | 1229 | 1229 | 100% | 716 | 715 | 100% | 0 |
+| `ui/` | 323 | 1230 | 1230 | 100% | 716 | 715 | 100% | 0 |
 
 ## 缺口最大的文件（按未注释导出数）
 
@@ -66,6 +66,7 @@
 | `shared/store/middleware/persist.ts` | 3 | 3 | 100% | — |
 | `shared/time-estimator.ts` | 2 | 2 | 100% | — |
 | `shared/versioned-registry.ts` | 7 | 7 | 100% | — |
+| `ui/components/activatable.ts` | 1 | 1 | 100% | — |
 | `ui/components/ai-detection-report.ts` | 1 | 1 | 100% | — |
 | `ui/components/analysis-report-panel.ts` | 1 | 1 | 100% | — |
 | `ui/components/button-compat.ts` | 1 | 1 | 100% | — |

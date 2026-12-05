@@ -11,7 +11,7 @@
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 324 | 121085 | 1239 | 979 | 79% |
+| `ui/` | 325 | 121118 | 1240 | 980 | 79% |
 
 ## 文件清单
 
@@ -798,7 +798,7 @@
 | `shared/yield.ts` | 47 | 2 | 2 |
 | `ui/add-fanfic-setting-modal.ts` | 805 | 1 | 1 |
 | `ui/advanced-maintenance-modal.ts` | 222 | 1 | 1 |
-| `ui/agent-workbench-view.ts` | 1883 | 1 | 1 |
+| `ui/agent-workbench-view.ts` | 1905 | 1 | 1 |
 | `ui/agent-workbench/stage-panel.ts` | 140 | 6 | 6 |
 | `ui/ai-builder-modal.ts` | 1164 | 1 | 1 |
 | `ui/appearance-settings.ts` | 605 | 3 | 3 |
@@ -856,6 +856,7 @@
 | `ui/co-writing/word-goal.ts` | 116 | 5 | 3 |
 | `ui/co-writing/writing-advice.ts` | 185 | 3 | 3 |
 | `ui/command-ui-executor.ts` | 1095 | 2 | 2 |
+| `ui/components/activatable.ts` | 31 | 1 | 1 |
 | `ui/components/ai-detection-report.ts` | 110 | 2 | 1 |
 | `ui/components/analysis-report-panel.ts` | 266 | 1 | 1 |
 | `ui/components/button-compat.ts` | 38 | 1 | 1 |
@@ -983,7 +984,7 @@
 | `ui/mode-document-modal.ts` | 220 | 2 | 2 |
 | `ui/model-editor-modal.ts` | 150 | 2 | 1 |
 | `ui/model-picker-modal.ts` | 290 | 4 | 4 |
-| `ui/model-picker-popover.ts` | 327 | 4 | 3 |
+| `ui/model-picker-popover.ts` | 307 | 4 | 3 |
 | `ui/model-quick-switcher.ts` | 321 | 13 | 12 |
 | `ui/monitor-panel-a.ts` | 190 | 2 | 2 |
 | `ui/monitor-panel-b.ts` | 1910 | 2 | 2 |

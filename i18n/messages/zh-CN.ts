@@ -6799,7 +6799,9 @@ export const zhCN: MessageTree = {
             emptyAll: "还没有项目，对 Agent 说「新建长篇」开始",
             none: "未选择项目",
             cardTip: "{project}（点击告知 Agent 切换到该项目）",
+            cardAria: "选择项目 {project}",
             chipTip: "切换 Agent 当前操作的项目",
+            chipAria: "切换当前项目（当前：{project}）",
             askAgent: "我要操作项目「{project}」",
         },
         model: {

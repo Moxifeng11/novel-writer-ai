@@ -54,6 +54,8 @@ const SAMPLES: Record<string, Record<string, string | number>> = {
     'agentWorkbench.stage.tooltip': { progress: '5/10', reason: '; finish the outline first' },
     'agentWorkbench.stage.tooltipReason': { reason: 'finish the outline first' },
     'agentWorkbench.project.cardTip': { project: 'long/example' },
+    'agentWorkbench.project.cardAria': { project: 'long/example' },
+    'agentWorkbench.project.chipAria': { project: 'example' },
     'agentWorkbench.project.askAgent': { project: 'long/example' },
     'agentWorkbench.file.projectMissing': { root: 'long/example' },
     'agentWorkbench.preview.unsupported': { ext: 'pdf', path: 'long/example/a.pdf' },

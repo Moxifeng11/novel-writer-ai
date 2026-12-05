@@ -355,6 +355,7 @@ export interface MockMenuItemState {
     title: string;
     icon?: string;
     checked?: boolean;
+    disabled?: boolean;
     onClick?: (evt?: MouseEvent) => void;
 }
 
@@ -373,6 +374,7 @@ export class Menu {
         setTitle(title: string): unknown;
         setIcon(icon: string): unknown;
         setChecked(checked: boolean): unknown;
+        setDisabled(disabled: boolean): unknown;
         onClick(cb: (evt?: MouseEvent) => void): unknown;
     }) => void): this {
         const state: MockMenuItemState = { title: '' };
@@ -380,6 +382,7 @@ export class Menu {
             setTitle(title: string) { state.title = title; return builder; },
             setIcon(icon: string) { state.icon = icon; return builder; },
             setChecked(checked: boolean) { state.checked = checked; return builder; },
+            setDisabled(disabled: boolean) { state.disabled = disabled; return builder; },
             onClick(cb: (evt?: MouseEvent) => void) { state.onClick = cb; return builder; },
         };
         build(builder as Parameters<typeof build>[0]);

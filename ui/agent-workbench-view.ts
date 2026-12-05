@@ -52,8 +52,10 @@ import { shouldAutoApproveNewFile } from '@/shared/file-path-guard';
 import { creationModeDisplayName, type CreationMode } from '@/shared/creation-mode';
 import { resolveProjectMode as resolveModeFromShared } from '@/shared/project-mode';
 import { openModelPickerPopover, formatWorkbenchModelBadge, closeExistingPopovers } from './model-picker-popover';
+import { makeActivatable } from './components/activatable';
 import { VIEW_TYPE_AGENT_WORKBENCH } from '@/shared/view-types';
 import { classifyPreviewKind } from '@/shared/preview-kind';
+import { resolveNodeDoc } from '@/shared/dom-window';
 import { createVaultSpillSink, pruneSpillArchive } from './services/agent-spill-store';
 import { createAgentSessionStore, type AgentSessionStore } from './services/agent-session-store';
 import {
@@ -571,7 +573,11 @@ export class AgentWorkbenchView extends ItemView {
             const collapsed = this.collapsedGroups.has(section.mode);
             const typeEl = this.projectListEl.createDiv({ cls: 'nw-awb-type' });
             const typeHeader = typeEl.createDiv({ cls: 'nw-awb-type-header' });
-            typeHeader.createSpan({ cls: 'nw-awb-type-chevron', text: collapsed ? '▸' : '▾' });
+            typeHeader.createSpan({
+                cls: 'nw-awb-type-chevron',
+                text: collapsed ? '▸' : '▾',
+                attr: { 'aria-hidden': 'true' },
+            });
             typeHeader.createSpan({ cls: 'nw-awb-type-label', text: section.label });
             typeHeader.createSpan({ cls: 'nw-awb-type-count', text: String(list.length) });
             const cards = typeEl.createDiv({ cls: 'nw-awb-type-cards' });
@@ -584,9 +590,11 @@ export class AgentWorkbenchView extends ItemView {
                 continue;
             }
             hasAny = true;
-            typeHeader.addEventListener('click', () => {
+            typeHeader.setAttr('aria-expanded', String(!collapsed));
+            makeActivatable(typeHeader, () => {
                 const nowCollapsed = !cards.hasClass('nw-awb-collapsed');
                 cards.toggleClass('nw-awb-collapsed', nowCollapsed);
+                typeHeader.setAttr('aria-expanded', String(!nowCollapsed));
                 if (nowCollapsed) this.collapsedGroups.add(section.mode);
                 else this.collapsedGroups.delete(section.mode);
                 const chevron = typeHeader.querySelector('.nw-awb-type-chevron');
@@ -594,12 +602,15 @@ export class AgentWorkbenchView extends ItemView {
             });
             for (const project of list) {
                 const name = project.split('/').pop() || project;
+                const isActive = project === this.activeProject;
                 const card = cards.createDiv({
-                    cls: 'nw-awb-project-card' + (project === this.activeProject ? ' is-active' : ''),
+                    cls: 'nw-awb-project-card' + (isActive ? ' is-active' : ''),
                 });
                 card.createSpan({ cls: 'nw-awb-project-name', text: name });
                 card.setAttr('title', t('agentWorkbench.project.cardTip', { project }));
-                card.addEventListener('click', () => {
+                card.setAttr('aria-label', t('agentWorkbench.project.cardAria', { project }));
+                if (isActive) card.setAttr('aria-current', 'true');
+                makeActivatable(card, () => {
                     void (async () => {
                         await this.setActiveProject(project);
                         await this.submit(t('agentWorkbench.project.askAgent', { project }), 'project');
@@ -614,7 +625,8 @@ export class AgentWorkbenchView extends ItemView {
             hasAny = true;
             for (const project of fallback) {
                 const card = cards.createDiv({ cls: 'nw-awb-project-card', text: project });
-                card.addEventListener('click', () => {
+                card.setAttr('aria-label', t('agentWorkbench.project.cardAria', { project }));
+                makeActivatable(card, () => {
                     void (async () => {
                         await this.setActiveProject(project);
                         await this.submit(t('agentWorkbench.project.askAgent', { project }), 'project');
@@ -680,9 +692,8 @@ export class AgentWorkbenchView extends ItemView {
         const toolbar = container.createDiv({ cls: 'nw-awb-input-toolbar' });
         this.projectChipEl = toolbar.createDiv({ cls: 'nw-awb-chip-project' });
         this.projectChipEl.setAttr('title', t('agentWorkbench.project.chipTip'));
-        this.projectChipEl.addEventListener('click', (event) => {
-            this.openProjectChipMenu(event);
-        });
+        this.projectChipEl.setAttr('aria-haspopup', 'menu');
+        makeActivatable(this.projectChipEl, (ev) => this.openProjectChipMenu(ev));
         this.modelBadgeEl = toolbar.createEl('button', {
             cls: 'nw-awb-chip-model',
             attr: { title: t('agentWorkbench.model.chipTip') },
@@ -963,6 +974,7 @@ export class AgentWorkbenchView extends ItemView {
         if (!this.projectChipEl) return;
         const current = this.resolveActiveProject();
         const name = current ? (current.split('/').pop() || current) : t('agentWorkbench.project.none');
+        this.projectChipEl.setAttr('aria-label', t('agentWorkbench.project.chipAria', { project: name }));
         this.projectChipEl.empty();
         this.projectChipEl.createSpan({ cls: 'nw-awb-chip-project-icon', text: '📋' });
         this.projectChipEl.createSpan({ cls: 'nw-awb-chip-project-label', text: name });
@@ -975,7 +987,7 @@ export class AgentWorkbenchView extends ItemView {
     }
 
     /** 项目 chip 的快捷菜单：三个类型分组 → 项目（原生 Menu，分组标题用禁用项承载） */
-    private openProjectChipMenu(event: MouseEvent): void {
+    private openProjectChipMenu(ev?: Event): void {
         const menu = new Menu();
         const projects = listProjectIds(this.app);
         const sections = typeSections();
@@ -1007,7 +1019,17 @@ export class AgentWorkbenchView extends ItemView {
                 }));
             }
         }
-        menu.showAtMouseEvent(event);
+        // 只有真实指针点击才跟随鼠标；键盘 Enter/Space 与读屏器合成的 click
+        // （detail=0、坐标为 0）都会把菜单开到 (0,0)，统一锚定到 chip 下方。
+        if (ev && ev.type === 'click' && (ev as MouseEvent).detail > 0) {
+            menu.showAtMouseEvent(ev as MouseEvent);
+            return;
+        }
+        const rect = this.projectChipEl?.getBoundingClientRect();
+        menu.showAtPosition(
+            { x: rect?.left ?? 0, y: rect?.bottom ?? 0 },
+            resolveNodeDoc(this.projectChipEl) ?? undefined,
+        );
     }
 
     // ─── 右栏：文件树 + 预览 ─────────────────────────────────
