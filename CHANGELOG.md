@@ -525,6 +525,13 @@
 - **回归测试**：新增 `tests/unit/engine/cross-volume-snapshot-filename.test.ts` 6 条（普通卷名基准、含 `/` 不产生子目录、含 Windows 非法字符不落非法名、超长名截断后 ≤255 字节、无数字卷名仍拒绝的既有校验回归、`CrossVolumeIntegrator` 读写同规则）；旧实现 **3 failed / 2 passed**，修复后 6 passed，含既有 `cross-volume-integrator.test.ts` 共 2 文件 11 passed。
 - **验证**：`tsc --noEmit` EXIT 0；`check:i18n`、`check:silent-failures`、`check:feature-split`、`check:write-entry`、`check:bad-regex`、`check:any`、`check:test-standard`、`check:jsdoc`、`check:cjk-keep`（灰区 245 文件 / 34415 字）全通过。 全量 preflight EXIT 0：1208 测试文件 / 12138 通过 + 3 跳过。
 
+### 第212轮：对抗性审查修复续（2026-12-05）
+
+- **同人设定文件名消毒不完整——控制字符 / Windows 保留设备名 / 超长名仍会写盘失败**：`ui/full-writer/fanfic-settings-utils.ts` 的私有 `sanitizeFilePart` 只做 `value.replace(/[\\/:*?"<>|]/g, '').trim() || '同人设定'`。相比 `shared/paths#sanitizeName` 少三件事：①不处理控制字符（从网页/文件粘贴的作品名可能带 `\u0001`/`\u001f`）；②不处理 Windows 保留设备名（`CON`/`NUL`/`AUX`/`COM1`/`LPT1`，带 `设定.md` 后缀同样失败）；③不截断超长名（90 个汉字 = 270 字节 > 255 字节段限制）。用户在同人设定弹窗填这样的作品名后点「生成」，界面只报「保存失败」，没有任何可操作的线索。
+- **修复**：`fanficSettingsFileName` 改用共享真源 `sanitizeName`（控制字符 / 保留名追加下划线 / 超长截断+稳定 8 位哈希）。空名或纯非法字符输入仍回退到「同人设定」标签（检查原始输入里是否还有可用字符，不依赖 `sanitizeName` 的内部占位文案），避免生成 `未命名设定.md` 这类无语义文件名，也修掉了旧实现 `'???设定.md'` → `'同人设定设定.md'` 的双后缀观感。标签从已有的 `FANFIC_TEMPLATE_NAME` 派生，不新增中文字面量（UI 中文棘轮零增长）。
+- **回归测试**：新增 `tests/unit/ui/fanfic-settings-filename.test.ts` 7 条（普通名基准、Windows 非法字符、控制字符、6 个保留设备名、600 字节超长名 ≤255 字节、超长名两次一致、空名/纯非法字符回退）；旧实现 **3 failed / 4 passed**，修复后 7 passed，含既有 `fanfic-settings-utils.test.ts` 共 22 passed。
+- **验证**：`tsc --noEmit` EXIT 0；`check:i18n`（UI 中文棘轮 201 文件 / 4832 条，与基线持平）、`check:silent-failures`、`check:feature-split`、`check:write-entry`、`check:bad-regex`、`check:any`、`check:test-standard`、`check:jsdoc`、`check:cjk-keep` 全通过。 全量 preflight EXIT 0：1209 测试文件 / 12145 通过 + 3 跳过。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

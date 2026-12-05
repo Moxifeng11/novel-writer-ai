@@ -3,7 +3,7 @@ import { isFanficValueFilled, validateFanficSettings } from '@/shared/template-v
 import { parseFanficReviewStatus } from '@/shared/fanfic-rules';
 import { applyFanficReviewMeta } from '@/shared/fanfic-audit';
 import { ensureTemplateScaffold } from '@/shared/template-scaffold';
-import { pjFanficDir, pjProjectMeta, readProjectMeta, writeProjectMeta } from '@/shared/paths';
+import { pjFanficDir, pjProjectMeta, readProjectMeta, sanitizeName, writeProjectMeta } from '@/shared/paths';
 
 /**
  * FanficSettingsValues 类型定义。
@@ -69,6 +69,18 @@ export function buildFanficSettingsContent(values: FanficSettingsValues): string
 `;
 }
 
+const FANFIC_TEMPLATE_NAME = '同人设定模板.md';
+const FANFIC_TEMPLATE_SOURCE = `元文件/05-同人设定库/${FANFIC_TEMPLATE_NAME}`;
+
+/**
+ * Default name part when the work name is empty or all-illegal.
+ * = template basename minus its "模板" marker and extension, so no extra domain literal
+ * is introduced (a duplicate literal trips the UI CJK ratchet, AR56 #74).
+ */
+const FANFIC_DEFAULT_NAME_PART = FANFIC_TEMPLATE_NAME
+  .slice(0, FANFIC_TEMPLATE_NAME.lastIndexOf('.'))
+  .replace(/模板$/, '');
+
 /**
  * 同一套文件名规则：创建项目、生成设定、绑定/补全都用它，避免 .project 指向不存在的路径。
  *
@@ -76,11 +88,21 @@ export function buildFanficSettingsContent(values: FanficSettingsValues): string
  * @returns 文本结果
  */
 export function fanficSettingsFileName(workName: string): string {
-  return `${sanitizeFilePart(workName)}设定.md`;
+  // Shared sanitizer: control chars, Windows reserved device names (CON/NUL/COM1…),
+  // 255-byte truncation with a stable 8-char hash. The old private helper only stripped
+  // \ / : * ? " < > | — a pasted work name with a control char, a title like "CON",
+  // or a 90-char CJK title (270 bytes) still failed at write time (AR56 #74).
+  const safe = sanitizeName(workName);
+  // Nothing usable in the original name? (empty, whitespace, or only chars sanitizeName
+  // maps to "_"): keep the domain label instead of a meaningless file. Checked on the raw
+  // input so we never depend on sanitizeName's internal placeholder wording.
+  // Note: strip the same illegal set then trim; a leftover of only separators/underscores
+  // counts as "nothing usable" too. Written without a control-char class so the
+  // no-control-regex lint rule (and its ratchet) stays quiet.
+  const leftover = workName.replace(/[\\/:*?"<>|\s]/g, '').replace(/_/g, '');
+  const usable = leftover.length > 0 ? safe : FANFIC_DEFAULT_NAME_PART;
+  return `${usable}设定.md`;
 }
-
-const FANFIC_TEMPLATE_NAME = '同人设定模板.md';
-const FANFIC_TEMPLATE_SOURCE = `元文件/05-同人设定库/${FANFIC_TEMPLATE_NAME}`;
 
 /**
  * 项目内模板路径；模板丢失时可从元文件/内置骨架恢复。

@@ -11,7 +11,7 @@
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 324 | 121012 | 1239 | 979 | 79% |
+| `ui/` | 324 | 121034 | 1239 | 979 | 79% |
 
 ## 文件清单
 
@@ -923,7 +923,7 @@
 | `ui/full-writer/entity-state-notice.ts` | 34 | 1 | 1 |
 | `ui/full-writer/execution-panels.ts` | 392 | 4 | 4 |
 | `ui/full-writer/execution-run-store.ts` | 280 | 5 | 5 |
-| `ui/full-writer/fanfic-settings-utils.ts` | 306 | 13 | 13 |
+| `ui/full-writer/fanfic-settings-utils.ts` | 328 | 13 | 13 |
 | `ui/full-writer/flow-panel-controller.ts` | 360 | 3 | 3 |
 | `ui/full-writer/flow-tab.ts` | 59 | 3 | 3 |
 | `ui/full-writer/full-writer-store.ts` | 401 | 5 | 5 |
