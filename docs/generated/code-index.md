@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 155041 | 2039 | 1576 | 77% |
+| `engine/` | 379 | 155072 | 2039 | 1576 | 77% |
 | `services/` | 71 | 21497 | 305 | 210 | 69% |
 | `shared/` | 307 | 62594 | 2635 | 1994 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 121454 | 1244 | 983 | 79% |
+| `ui/` | 326 | 121460 | 1244 | 983 | 79% |
 
 ## 文件清单
 
@@ -164,7 +164,7 @@
 | `engine/cross-volume-snapshot-service.ts` | 196 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 3569 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 714 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 4066 | 14 | 14 |
+| `engine/deconstructors/character-deconstructor.ts` | 4077 | 14 | 14 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2052 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
 | `engine/deconstructors/foreshadow-deconstructor.ts` | 3996 | 17 | 17 |
@@ -403,7 +403,7 @@
 | `engine/style/style-vector-store-v2.ts` | 1088 | 6 | 1 |
 | `engine/style/v2-feature-section.ts` | 131 | 4 | 2 |
 | `engine/style/v2-quantitative-extractor.ts` | 171 | 2 | 2 |
-| `engine/suggestion-manager.ts` | 285 | 1 | 1 |
+| `engine/suggestion-manager.ts` | 305 | 1 | 1 |
 | `engine/synopsis-service.ts` | 222 | 3 | 1 |
 | `engine/template-service.ts` | 795 | 2 | 2 |
 | `engine/text-segmenter.ts` | 510 | 10 | 10 |
@@ -822,7 +822,7 @@
 | `ui/co-writing/chapter-match.ts` | 164 | 3 | 3 |
 | `ui/co-writing/chapter-nav.ts` | 156 | 6 | 3 |
 | `ui/co-writing/control-panel.ts` | 414 | 14 | 8 |
-| `ui/co-writing/dashboard-status.ts` | 148 | 6 | 5 |
+| `ui/co-writing/dashboard-status.ts` | 151 | 6 | 5 |
 | `ui/co-writing/editor-aux.ts` | 169 | 5 | 3 |
 | `ui/co-writing/editor-display.ts` | 128 | 10 | 6 |
 | `ui/co-writing/editor-shortcuts.ts` | 89 | 4 | 2 |
@@ -832,7 +832,7 @@
 | `ui/co-writing/kb-panel.ts` | 386 | 12 | 11 |
 | `ui/co-writing/kb-reference-card.ts` | 174 | 2 | 2 |
 | `ui/co-writing/kb-reference-config.ts` | 206 | 10 | 7 |
-| `ui/co-writing/layout-assembly.ts` | 493 | 22 | 13 |
+| `ui/co-writing/layout-assembly.ts` | 496 | 22 | 13 |
 | `ui/co-writing/markdown-highlight.ts` | 258 | 9 | 7 |
 | `ui/co-writing/markdown-shortcut.ts` | 99 | 2 | 1 |
 | `ui/co-writing/markdown-toolbar.ts` | 98 | 2 | 1 |

@@ -764,6 +764,14 @@ export class CharacterDeconstructor {
         const lastChar = name[name.length - 1];
         if (NAME_STOP_CHARS.has(lastChar)) return false;
 
+        // 虚词/代词开头的组合几乎不可能是人名（「他不知」「在省着气」）。
+        // 噪声词表只挡整词，挡不住这种「虚词 + 实词」拼出来的碎片（缺陷 95）。
+        if (/^[他她它我你您这那其许但而就也还都却并不没未很太更最又再才只在]/u.test(name)) return false;
+
+        // 结构助词/体标记出现在词中：是短语片段而非姓名（「哑着嗓子」「跑得很快」「笑了笑」）。
+        // 复姓/少数民族名不会含这些字，误杀风险可忽略。
+        if (/[着了的得地]/u.test(name)) return false;
+
         if (name.length === 2) {
             const firstChar = name[0];
             if (NAME_STOP_CHARS.has(firstChar)) return false;
@@ -892,7 +900,10 @@ export class CharacterDeconstructor {
             }
         }
 
-        const dialoguePattern = /([\u4e00-\u9fa5]{2,4})(说|道|喊|叫|问|答|笑|叹|怒道|冷笑|低语|喃喃|轻声|大声|心想|暗道|暗想|默念)/g;
+        // 对话归属句：`名字说/道/问……` 后面必须紧跟引号或冒号（说话内容），
+        // 否则会把「他不知**道**」「在省着气**说**」这类短语碎片当成角色名。
+        // 真实事故（缺陷 95）：一章正文识别出 20 个候选，16 个是「他不知/没有多/哑着嗓子」这类碎片。
+        const dialoguePattern = /([\u4e00-\u9fa5]{2,4})(?:说|道|喊|叫|问|答|笑|叹|怒道|冷笑|低语|喃喃|轻声|大声|心想|暗道|暗想|默念)[\s]*[：:“"「『]/g;
         let match;
         while ((match = dialoguePattern.exec(text)) !== null) {
             const name = match[1];

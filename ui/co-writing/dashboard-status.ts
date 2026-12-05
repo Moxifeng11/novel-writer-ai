@@ -113,6 +113,9 @@ export function renderStatusBar(host: StatusBarHost): void {
     if (existing) {
         existing.setText(line);
     } else {
+        // 首次写入：先清掉可能残留的裸文本节点，再建 span。
+        // 只更新 firstElementChild 会把旧文本留在原地，出现两句互相矛盾的状态（缺陷 94）。
+        host.statusBar.empty();
         host.statusBar.createSpan({ text: line });
     }
     host.wordCountDisplay?.setText(String(count));

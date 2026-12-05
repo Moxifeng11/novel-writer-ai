@@ -284,8 +284,11 @@ export function renderHeader(header: HTMLElement, options: HeaderAssemblyOptions
     const titleDiv = headerLeft.createDiv({ cls: 'nw-cowrite-title' });
     titleDiv.createSpan({ cls: 'nw-cowrite-title-icon', text: '\u{1F4DD}' });
     titleDiv.createSpan({ text: t('cowrite.layout.title') });
-    // 空态不再显示「加载中...」，改为准确的上下文状态（openChapter 成功后会由 refreshStatusBar 覆盖）
-    const statusBar = headerLeft.createDiv({ cls: 'nw-cowrite-status', text: '未绑定章节' });
+    // 状态栏初始保持为空：文本由 refreshStatusBar 写入。
+    // 旧实现在这里直接塞「未绑定章节」文本节点，而 renderStatusBar 只更新 firstElementChild
+    // （文本节点不是元素），于是首次刷新会在旁边追加真实路径，界面同时出现
+    // 「未绑定章节」和「📍 项目 · 卷 · 章」两句互相矛盾的话（缺陷 94）。
+    const statusBar = headerLeft.createDiv({ cls: 'nw-cowrite-status' });
     // E-02：章节流转放在状态栏外侧的独立槽位——
     // 状态栏每次刷新都会 empty() 重建文本，导航若在里面会被每键输入反复销毁。
     const chapterNavSlot = headerLeft.createDiv({ cls: 'nw-cowrite-chapter-nav-slot' });

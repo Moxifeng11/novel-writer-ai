@@ -132,6 +132,17 @@ export class SuggestionManager {
     addSuggestion(
         suggestion: Omit<AnalysisSuggestion, 'id' | 'createdAt' | 'status'> & { status?: SuggestionStatus }
     ): string {
+        // 同一角色/同一合并对重复识别时不应重复堆积：真实事故（缺陷 96）里
+        // 连续点两次「识别当前章节角色」，待审核从 64 条涨到 96 条，其中大半是同一批角色的副本。
+        // 判据：同 type + 同目标名，且仍有 pending 建议 → 跳过（保留原建议）。
+        const key = this.suggestionKey(suggestion);
+        if (key) {
+            for (const existing of this.suggestions.values()) {
+                if (existing.status !== 'pending') continue;
+                if (this.suggestionKey(existing) === key) return existing.id;
+            }
+        }
+
         const id = this.generateId();
         const newSuggestion: AnalysisSuggestion = {
             ...suggestion,
@@ -141,6 +152,15 @@ export class SuggestionManager {
         };
         this.suggestions.set(id, newSuggestion);
         return id;
+    }
+
+    /** 去重键：类型 + 目标名（合并建议用 source→target） */
+    private suggestionKey(
+        suggestion: Pick<AnalysisSuggestion, 'type'> & { payload?: { name?: string; characterName?: string; sourceName?: string; targetName?: string } },
+    ): string {
+        const p = suggestion.payload ?? {};
+        const name = p.name || p.characterName || (p.sourceName && p.targetName ? `${p.sourceName}→${p.targetName}` : '');
+        return name ? `${suggestion.type}::${name}` : '';
     }
 
     /**
