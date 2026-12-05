@@ -251,3 +251,44 @@ export function normalizeRegistry(raw: unknown): IdRegistry {
     }
     return { version: ID_REGISTRY_VERSION, counters, entries };
 }
+
+/** 登记表文件解析结果（ok=false 表示文件存在但不可信，读取方不得覆盖写） */
+export interface IdRegistryDocumentResult {
+    /** 是否可安全用于读写 */
+    ok: boolean;
+    /** 解析出的登记表（ok=false 时为空表） */
+    registry: IdRegistry;
+    /** 不可信原因（ok=false 时给出） */
+    reason?: string;
+}
+
+/**
+ * 严格解析登记表文件内容（写路径专用）。
+ *
+ * normalizeRegistry 为了兼容旧数据会静默丢弃非法条目；写路径不能接受这种
+ * 「半张表」——一次读取失败 + 空表覆盖会把全部已有 ID 映射永久抹掉，后续迁移
+ * 再从 0001 重新分配就会造成 ID 复用、卡片引用失效。因此结构性损坏在这里
+ * 一律判为不可信，由调用方中止写入并保留原文件。
+ *
+ * @param raw - JSON.parse 后的原始值
+ * @returns 解析结果
+ */
+export function parseRegistryDocument(raw: unknown): IdRegistryDocumentResult {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return { ok: false, registry: emptyRegistry(), reason: '登记表不是普通对象' };
+    }
+    const input = raw as Partial<IdRegistry>;
+    if (!Array.isArray(input.entries)) {
+        return { ok: false, registry: emptyRegistry(), reason: 'entries 不是数组' };
+    }
+    for (let index = 0; index < input.entries.length; index += 1) {
+        const entry = input.entries[index] as Partial<IdRegistryEntry> | null | undefined;
+        if (!entry || typeof entry !== 'object' || typeof entry.id !== 'string' || !parseId(entry.id)) {
+            return { ok: false, registry: emptyRegistry(), reason: `第 ${index + 1} 条登记的 ID 非法` };
+        }
+    }
+    if (input.counters !== undefined && (!input.counters || typeof input.counters !== 'object' || Array.isArray(input.counters))) {
+        return { ok: false, registry: emptyRegistry(), reason: 'counters 不是对象' };
+    }
+    return { ok: true, registry: normalizeRegistry(raw) };
+}

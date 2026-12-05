@@ -235,6 +235,11 @@
       "path": "engine/foreshadow-manager.ts",
       "reason": "伏笔管理器：中文字面量是伏笔库/追踪器表格的表头与状态词（「未揭示伏笔」「已埋设」「已回收」等）、生成文档正文与 auto-detect 提示句，属落盘/解析契约与模型输入，Notice 为既有告警；AR18 删除无调用方的私有解析器后 sink 占比跌破机检阈值，被机检从 sink-contract 降级为 cross-layer，实为数据类中文而非新增界面文案",
       "reclassifiedAs": "sink-contract"
+    },
+    {
+      "path": "shared/id-registry-model.ts",
+      "reason": "ID 登记表严格解析的失败原因（「entries 不是数组」「第 N 条登记的 ID 非法」等）：直接进入台账/知识库迁移的失败明细，Agent 工具与 UI 命令共用同一批字符串；写 {code,params} 会让两处各拼一遍且易漂移，故按共享诊断文案整体保留",
+      "reclassifiedAs": "cross-layer"
     }
   ],
   "triage": [

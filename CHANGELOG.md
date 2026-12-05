@@ -433,12 +433,21 @@
 - **读者互动数据文件读坏被当空集合，任意一次保存/删除静默覆盖全部互动点与选择记录**：`services/reader-interaction-store.ts` 旧实现把 `05-读者互动/interactions.json` 与 `responses/<章节>.json` 的「读不出 / JSON 解析失败 / 字段非数组」一律 catch 成空集合；`upsert` / `remove` 在写锁内先 `list()` 再「空集合 + 新数据」覆盖写，`recordResponse` 解析失败直接新建空记录文件写回。同步冲突或写入中断导致文件损坏后，作者在场景卡保存/删除互动点、读者提交任一选择，都会把原有互动点与全部章节的选择记录静默清空，且目录里没有任何留档；而「本来就没有互动」与「刚被清空」在界面上无法区分。
 - **读写语义分离**：新增 `readJsonFile()` 区分「不存在 / 读失败 / 解析失败」，新增 `loadPointsForWrite` / `loadResponsesForWrite` 与 `archiveCorrupt()`；`list()` / `listResponses()` 展示路径保持降级为空列表并 warn；`upsert` / `remove` / `recordResponse` 三个写入口统一走校验——解析失败先把原始内容留档为 `*.corrupt-<时间戳>.json` 再按空集合重建，文件存在但读不出或留档失败时抛错中止写入、原文件与后续写入都不动。弹窗保存/删除补失败提示（i18n `readerInteraction.saveFailed` / `readerInteraction.deleteFailed`，中英双语）。
 - **回归测试**：新增 `tests/unit/services/reader-interaction-store-corrupt.test.ts` 8 条（互动点/选择记录解析失败留档重建、读不出中止且原文保留、留档失败中止、展示降级不写盘、正常写入不产留档）与 `tests/unit/ui/reader-interaction-modal-write-failure.test.ts` 2 条（保存/删除失败 Notice、删除失败不误刷新）；旧存储实现 6 failed / 2 passed、旧弹窗 2 failed，修复后 4 文件 16 passed。
+
 ### 第200轮：对抗性审查修复续（2026-12-05）
 
 - **质量面板两个结果文件读坏被当空历史，一次自动写入静默覆盖整份记录**：`services/quality-panel-service.ts` 读 `04-项目总控/质量面板/校验历史.json`、`services/four-check-store.ts` 读 `四项校验.json` 时，把「读不出 / JSON 解析失败 / records 非数组 / chapters 非对象」一律 catch 成空集合；`record()` 随后「空历史 + 新记录」覆盖写。写入中断、同步冲突或文件被占用导致损坏后，下一次生成后校验或正文保存自动记录就会清掉最多 200 条校验历史或 500 章四项校验快照，原文件没有任何留档，界面也无法区分「本来没有」与「刚被清空」。
 - **读写语义分离**：两个 store 各新增结果类型（`JsonReadResult` / `FourCheckReadResult`）与 `readRecords` / `readStore`，区分「不存在 / 读失败 / 解析失败」；新增 `loadForWrite()` 与 `archiveCorrupt()`。`record()` 统一走 `loadForWrite()`——解析失败先把原文留档为 `校验历史.corrupt-<时间戳>.json` / `四项校验.corrupt-<时间戳>.json` 再按空集合重建；文件存在但读不出或留档失败时抛错中止写入、原文件保留。`view()` 展示路径保持降级为空并 warn，不阻断质量面板与仪表盘打开。
 - **回归测试**：新增 `tests/unit/services/quality-panel-corrupt.test.ts`、`tests/unit/services/four-check-store-corrupt.test.ts` 各 6 条（解析失败留档重建、读失败中止且原文不变、留档失败中止、字段形状不对按损坏、展示降级不写盘不留档、正常写入不产留档）；既有 `quality-panel.test.ts` 损坏用例改为断言留档。旧实现 4 文件 9 failed / 16 passed，修复后 25 passed。
 - **验证**：`tsc --noEmit` EXIT 0，`check:feature-split` 四族 0 未走通道。
+
+### 第201轮：对抗性审查修复续（2026-12-05）
+
+- **ID 登记表读坏/读不出被当空表，台账或知识库迁移一次分配就静默清空全部既有 ID**：`services/id-registry-service.ts#load` 旧实现把「读不出 / JSON 解析失败 / 结构不可信」一律 catch 成 `emptyRegistry()`；`ensureId` 随后在空表上 `allocate` 并 `save()` 整表覆盖，`renamePath` / `retireId` 也走同一读取。消费方只有 `main.ts:2034-2044#migrateKnowledge` 与 `main.ts:2046-2062#migrateLedger`（Agent 工具 `migrate_ledger_and_knowledge` 在 dryRun=false 时真正写盘；UI 命令只做 dryRun 预览）。同步冲突或写入中断导致 `04-项目总控/ID登记表.json` 损坏后，用户执行一次台账/知识库迁移，登记表被「空表 + 新分配条目」覆盖：原有 ID 映射全部丢失，新 ID 从 0001 重新分配，旧卡片文件名/ID 列/跨卷引用全部对不上，而迁移仍报完成。
+- **ID 登记表读取改为「损坏即中止写」**：`shared/id-registry-model.ts` 新增 `parseRegistryDocument(raw)` 严格解析（`entries` 必须为数组、每条 `id` 必须能解析、`counters` 若存在必须为对象，失败给出中文 `reason`），`normalizeRegistry` 保持对旧数据的宽容；`services/id-registry-service.ts` 新增私有 `read()` 区分「文件不存在（空表）/ 读失败 / JSON 解析失败 / 结构不可信」，`load()` 在不可信时抛 `[IdRegistry] ID 登记表损坏，已中止写入以免覆盖原表：<原因>`，`save()` 不再被调用、原文件保留；`validate()` 对损坏返回问题项而不是让空表继续校验。`ensureId` / `renamePath` / `retireId` 都经由 `load()`，写入口统一被保护。
+- **台账迁移 ID 分配与登记路径不闭环，分配失败仍用临时 ID 覆盖看板**：`services/ledger-migration-service.ts#migrate` 旧实现给每张卡（包括已有正式 ID 的卡）调用分配器，且分配时用临时 ID 拼路径；`shared/ledger-migration-model.ts#assignLedgerIds` 只消费临时 ID 卡片的 ids 顺序 → 混合看板（部分卡已有 ID）时 id 与卡片错位，登记表里存的永远是临时路径（`validate` 误报文件不存在、重迁移重复分配）。另外 ID 分配失败只进 `failures`，后续仍用临时 ID 渲染卡片并覆盖原看板。改法：`LedgerIdAllocator` 改为 `(type, pathFor) => Promise<string>`，只给 `EVT-TMP-*` / `FSH-TMP-*` 卡分配，并通过 `pathFor(nextId)` 记录最终卡片路径；任一次分配失败立即中止迁移（不写卡片、不覆盖看板，原文件与登记表保持原样），`main.ts#migrateLedger` 采用与知识库迁移一致的「先用 `EVT-0000`/`FSH-0000` 占号，再用 `renamePath` 改成正式路径」。
+- **回归测试**：新增 `tests/unit/services/id-registry-corrupt.test.ts` 8 条（JSON 损坏 / 读失败 / `entries` 非数组 / 条目 ID 非法 / `counters` 形状坏时 `load`、`ensureId` 均拒绝且原文件字节不变；`validate` 返回损坏问题；合法空表正常分配并落盘；严格解析器直测）与 `tests/unit/services/ledger-migration-id-registry.test.ts` 3 条（损坏登记表 → 迁移中止、两张看板与登记表不变、无卡片落盘；正常迁移 → 登记表路径等于卡片实际路径且重迁移不重复分配；混合看板 → 已有正式 ID 原样保留、临时卡按顺序分配）；旧实现 2 文件 10 failed / 1 passed，修复后 4 文件 28 passed。
+- **验证**：`tsc --noEmit` EXIT 0，`check:feature-split` 四族 0 未走通道，`check:cjk-keep` 灰区 245 文件 / 34449 字（严格解析的失败原因按共享诊断文案登记到 allowlist）。
 
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。

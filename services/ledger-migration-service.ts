@@ -25,8 +25,11 @@ export interface LedgerMigrationResult {
     failures: Array<{ path: string; reason: string }>;
 }
 
-/** ID 分配器 */
-export type LedgerIdAllocator = (type: 'timeline' | 'foreshadow', path: string) => Promise<string>;
+/** ID 分配器（pathFor 用最终 ID 生成卡片路径，让登记表保存真实路径） */
+export type LedgerIdAllocator = (
+    type: 'timeline' | 'foreshadow',
+    pathFor: (id: string) => string,
+) => Promise<string>;
 
 /** 事务写入通道（由插件侧注入 FileTxService） */
 export interface LedgerWriteTx {
@@ -109,13 +112,36 @@ export class LedgerMigrationService {
             return { dryRun: true, summary, cards: [], backups: [], failures: [] };
         }
 
+        // 只给还没有正式 ID 的卡片分配：已有 ID 的卡片在派生视图里原样保留。
+        // 若照旧全部调用分配，ids 序列会与 assignLedgerIds 只消费临时 ID 的顺序错位，
+        // 临时 ID 卡片会拿到前一张已有 ID 卡片的分配结果，登记表也会被无用条目污染。
         const timelineIds: string[] = [];
         for (const card of plan.timelineCards) {
-            timelineIds.push(await this.allocate('timeline', this.timelineCardPath(project, card)));
+            if (!card.id.startsWith('EVT-TMP-')) continue;
+            try {
+                timelineIds.push(await this.allocate('timeline', (nextId) => this.timelineCardPath(project, { ...card, id: nextId })));
+            } catch (error) {
+                failures.push({ path: this.timelineCardPath(project, card), reason: String(error) });
+                break;
+            }
         }
         const foreshadowIds: string[] = [];
-        for (const card of plan.foreshadowCards) {
-            foreshadowIds.push(await this.allocate('foreshadow', this.foreshadowCardPath(project, card)));
+        if (failures.length === 0) {
+            for (const card of plan.foreshadowCards) {
+                if (!card.id.startsWith('FSH-TMP-')) continue;
+                try {
+                    foreshadowIds.push(await this.allocate('foreshadow', (nextId) => this.foreshadowCardPath(project, { ...card, id: nextId })));
+                } catch (error) {
+                    failures.push({ path: this.foreshadowCardPath(project, card), reason: String(error) });
+                    break;
+                }
+            }
+        }
+        // ID 分配失败必须整单中止：继续渲染会把临时 ID 拼进卡片路径，
+        // 再用带临时 ID 的派生视图覆盖原看板（原看板虽有备份，但状态已不可用）。
+        if (failures.length > 0) {
+            log.warn('ID allocation failed; migration aborted without writing files:', failures);
+            return { dryRun: false, summary, cards: [], backups: [], failures };
         }
         const assigned = assignLedgerIds(plan, { timeline: timelineIds, foreshadow: foreshadowIds });
 

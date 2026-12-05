@@ -7,8 +7,8 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 379 | 154868 | 2038 | 1575 | 77% |
-| `services/` | 71 | 21073 | 305 | 210 | 69% |
-| `shared/` | 307 | 62463 | 2629 | 1990 | 76% |
+| `services/` | 71 | 21131 | 305 | 210 | 69% |
+| `shared/` | 307 | 62504 | 2631 | 1991 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 324 | 120899 | 1239 | 979 | 79% |
@@ -440,12 +440,12 @@
 | `services/genre-classifier.ts` | 856 | 2 | 2 |
 | `services/genre-preference-memory.ts` | 378 | 3 | 3 |
 | `services/goal-service.ts` | 73 | 1 | 1 |
-| `services/id-registry-service.ts` | 138 | 1 | 1 |
+| `services/id-registry-service.ts` | 170 | 1 | 1 |
 | `services/job-service.ts` | 364 | 9 | 1 |
 | `services/knowledge-base-manager.ts` | 1843 | 6 | 4 |
 | `services/knowledge-migration-service.ts` | 227 | 4 | 1 |
 | `services/knowledge-original-chunker.ts` | 135 | 4 | 4 |
-| `services/ledger-migration-service.ts` | 302 | 4 | 1 |
+| `services/ledger-migration-service.ts` | 328 | 4 | 1 |
 | `services/local-model-probe.ts` | 186 | 6 | 5 |
 | `services/manuscript-precheck-service.ts` | 58 | 2 | 1 |
 | `services/memory-graph-service.ts` | 260 | 2 | 2 |
@@ -605,7 +605,7 @@
 | `shared/human-feature-rubric.ts` | 180 | 7 | 6 |
 | `shared/human-similarity.ts` | 332 | 11 | 11 |
 | `shared/id-migration-model.ts` | 113 | 6 | 4 |
-| `shared/id-registry-model.ts` | 254 | 17 | 11 |
+| `shared/id-registry-model.ts` | 295 | 19 | 12 |
 | `shared/info-debt-board.ts` | 26 | 1 | 1 |
 | `shared/info-debt.ts` | 70 | 3 | 3 |
 | `shared/info-plan-fields.ts` | 167 | 3 | 3 |

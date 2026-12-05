@@ -2048,7 +2048,14 @@ export default class NovelWriterPlugin extends Plugin {
         const registry = new IdRegistryService(this.app, fileTx);
         const service = new LedgerMigrationService(
             this.app,
-            async (type, path) => registry.ensureId(project, type, path),
+            async (type, pathFor) => {
+                // 先用临时路径占号拿到 ID，再改成带正式 ID 的真实卡片路径：
+                // 否则登记表里永远存的是临时路径，validate 会误报文件不存在、重迁移会重复分配。
+                const provisional = pathFor(type === 'timeline' ? 'EVT-0000' : 'FSH-0000');
+                const id = await registry.ensureId(project, type, provisional);
+                await registry.renamePath(project, id, pathFor(id));
+                return id;
+            },
             fileTx,
         );
         return service.migrate(project, dryRun);

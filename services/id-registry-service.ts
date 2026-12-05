@@ -5,7 +5,6 @@
  */
 
 import { App, TFile } from 'obsidian';
-import { createLogger } from '@/shared/logger';
 import { pjIdRegistryFile } from '@/shared/paths';
 import type { FileTxService } from './file-tx';
 import {
@@ -13,16 +12,16 @@ import {
     emptyRegistry,
     findById,
     findByPath,
-    normalizeRegistry,
+    parseRegistryDocument,
     rename,
     retire,
     validateRegistry,
     type IdRegistry,
+    type IdRegistryDocumentResult,
     type IdRegistryEntry,
 } from '@/shared/id-registry-model';
 import type { EntityType } from '@/shared/project-index-model';
 
-const log = createLogger('IdRegistry');
 
 /**
  * ID 登记表服务。
@@ -35,20 +34,51 @@ export class IdRegistryService {
     constructor(private readonly app: App, private readonly fileTx: FileTxService) {}
 
     /**
-     * 读取登记表（不存在返回空表）。
+     * 读取登记表原始状态：区分「文件不存在」（空表）与「存在但读不出/内容不可信」。
+     *
+     * @param project - 项目路径
+     * @returns 读取结果
+     */
+    private async read(project: string): Promise<IdRegistryDocumentResult> {
+        const file = this.app.vault.getAbstractFileByPath(pjIdRegistryFile(project));
+        if (!(file instanceof TFile)) return { ok: true, registry: emptyRegistry() };
+        let text: string;
+        try {
+            text = await this.app.vault.read(file);
+        } catch (error) {
+            return {
+                ok: false,
+                registry: emptyRegistry(),
+                reason: `读取失败：${error instanceof Error ? error.message : String(error)}`,
+            };
+        }
+        try {
+            return parseRegistryDocument(JSON.parse(text));
+        } catch (error) {
+            return {
+                ok: false,
+                registry: emptyRegistry(),
+                reason: `JSON 解析失败：${error instanceof Error ? error.message : String(error)}`,
+            };
+        }
+    }
+
+    /**
+     * 读取登记表（损坏时抛错，绝不降级为空表）。
+     *
+     * 登记表是 ID 的唯一真源：读坏后按空表继续，ensureId() 的覆盖写会抹掉
+     * 全部既有 ID 映射，迁移还会从 0001 重新分配造成 ID 复用。因此这里直接
+     * 中止，让迁移把失败明细报给用户，原文件保持原样。
      *
      * @param project - 项目路径
      * @returns 登记表
      */
     async load(project: string): Promise<IdRegistry> {
-        const file = this.app.vault.getAbstractFileByPath(pjIdRegistryFile(project));
-        if (!(file instanceof TFile)) return emptyRegistry();
-        try {
-            return normalizeRegistry(JSON.parse(await this.app.vault.read(file)));
-        } catch (error) { // silent-ok: 登记表损坏按空表处理，迁移命令会重建
-            log.warn('ID 登记表解析失败，按空表处理:', error);
-            return emptyRegistry();
+        const result = await this.read(project);
+        if (!result.ok) {
+            throw new Error(`[IdRegistry] ID 登记表损坏，已中止写入以免覆盖原表：${result.reason ?? '未知原因'}`);
         }
+        return result.registry;
     }
 
     /**
@@ -116,7 +146,9 @@ export class IdRegistryService {
      * @returns 问题列表
      */
     async validate(project: string): Promise<string[]> {
-        const registry = await this.load(project);
+        const result = await this.read(project);
+        if (!result.ok) return [`ID 登记表损坏：${result.reason ?? '未知原因'}`];
+        const registry = result.registry;
         const problems = validateRegistry(registry);
         for (const entry of registry.entries) {
             if (entry.retired) continue;
