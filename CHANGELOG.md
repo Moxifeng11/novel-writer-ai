@@ -449,6 +449,13 @@
 - **回归测试**：新增 `tests/unit/services/id-registry-corrupt.test.ts` 8 条（JSON 损坏 / 读失败 / `entries` 非数组 / 条目 ID 非法 / `counters` 形状坏时 `load`、`ensureId` 均拒绝且原文件字节不变；`validate` 返回损坏问题；合法空表正常分配并落盘；严格解析器直测）与 `tests/unit/services/ledger-migration-id-registry.test.ts` 3 条（损坏登记表 → 迁移中止、两张看板与登记表不变、无卡片落盘；正常迁移 → 登记表路径等于卡片实际路径且重迁移不重复分配；混合看板 → 已有正式 ID 原样保留、临时卡按顺序分配）；旧实现 2 文件 10 failed / 1 passed，修复后 4 文件 28 passed。
 - **验证**：`tsc --noEmit` EXIT 0，`check:feature-split` 四族 0 未走通道，`check:cjk-keep` 灰区 245 文件 / 34449 字（严格解析的失败原因按共享诊断文案登记到 allowlist）。
 
+### 第202轮：对抗性审查修复续（2026-12-05）
+
+- **AI 用量账本读坏/读不出被当空账本，下一次 AI 调用就用 1 条新记录覆盖全部历史 token/费用数据**：`services/usage-ledger.ts#loadFromDisk` 旧实现把「文件读不出 / JSON 解析失败 / records 非数组」一律 catch 成空账本并标记已加载；`record()` 在每次 AI 请求结束后 `await load()` 再 push 一条新记录、`flushNow()` 用整表 `{version:1, records}` 覆盖写 `data/usage-ledger.json`。同步冲突或写入中断导致账本损坏后，用户下一次生成就触发覆盖：最多 500 条跨会话 token/费用记录永久丢失且无留档，打开「AI 用量」弹窗只看到这一条新记录（与「本来没记过」无法区分）。
+- **读写语义分离 + 写入口阻断**：新增 `LedgerReadResult` 与私有 `readLedgerFile()` 区分「文件不存在 / 读失败 / 解析失败 / 结构非法」；解析失败或结构非法时先 `archiveCorruptLedger()` 把原文留档为 `usage-ledger.json.corrupt-<时间戳>.json`（优先 rename，失败回退写入原文）再按空账本重建，留档失败则不重建并禁止写盘；文件读不出时保留内存记录但禁止写盘（`writeBlockedReason`），`flushNow()` 只 warn 一次并跳过写入，绝不整表覆盖；展示路径仍降级为空以不阻断弹窗与后台记账。
+- **回归测试**：新增 `tests/unit/services/usage-ledger-corrupt.test.ts` 7 条（截断 JSON 留档重建并继续记账、`records` 非数组按损坏处理、`records` 混入非对象条目留档、读失败记录只进内存且磁盘原文不变、读失败时清空不覆盖、留档双失败时禁止写盘且原文不变、正常账本追加不产留档）；旧实现 6 failed / 1 passed，修复后含既有 `usage-ledger.test.ts` 共 2 文件 24 passed。
+- **验证**：`tsc --noEmit` EXIT 0，`check:feature-split` 四族 0 未走通道。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

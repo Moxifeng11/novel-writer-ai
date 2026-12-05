@@ -111,6 +111,28 @@ function ledgerPath(): string {
 }
 const MAX_RECORDS = 500;
 
+/**
+ * 账本读取结果：区分「不存在 / 读失败 / 解析失败 / 正常」。
+ *
+ * 不能把损坏文件当空账本——随后 record() 的 flush 会整表覆盖写，
+ * 用「当前内存里的少量记录」覆盖掉历史 token/费用数据。
+ */
+type LedgerReadResult =
+    | { kind: 'missing' }
+    | { kind: 'read-failed'; reason: string }
+    | { kind: 'parse-failed'; raw: string; reason: string }
+    | { kind: 'ok'; records: UsageRecord[] };
+
+/**
+ * 提取错误消息（日志与留档原因用）。
+ *
+ * @param error - 捕获到的异常
+ * @returns 可读错误消息
+ */
+function describeError(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+}
+
 // ============================================================
 // 调用归因 scope（Obsidian 单线程：用栈保存嵌套作用域即可）
 // ============================================================
@@ -359,6 +381,15 @@ export class UsageLedger {
     /** flush 串行链：并发 write 同一路径会互相覆盖旧快照 */
     private flushChain: Promise<void> = Promise.resolve();
     private seq = 0;
+    /**
+     * 只读保护原因：读取失败或损坏且无法留档时置位，禁止整表覆盖写。
+     *
+     * 历史教训：旧实现把读取失败当空账本（loaded=true + records=[]），
+     * 下一次 AI 调用触发 flush 就用 1 条新记录覆盖了整个账本。
+     */
+    private writeBlockedReason: string | null = null;
+    /** 只读保护告警只打一次，避免每次 AI 调用都刷日志 */
+    private writeBlockedWarned = false;
 
     /**
      * @param app - Obsidian 应用实例（用于落盘；测试可传最小对象）
@@ -376,18 +407,89 @@ export class UsageLedger {
         try {
             const adapter = this.app!.vault.adapter;
             const path = ledgerPath();
-            if (await adapter.exists(path)) {
-                const raw = await adapter.read(path);
-                const parsed = JSON.parse(raw) as { records?: UsageRecord[] };
-                if (Array.isArray(parsed.records)) {
-                    this.records = parsed.records.slice(-MAX_RECORDS);
-                    this.seq = this.records.length;
+            const result = await this.readLedgerFile(adapter, path);
+            if (result.kind === 'ok') {
+                this.records = result.records.slice(-MAX_RECORDS);
+                this.seq = this.records.length;
+            } else if (result.kind === 'parse-failed') {
+                const archived = await this.archiveCorruptLedger(adapter, path, result.raw);
+                if (archived) {
+                    log.warn('用量账本损坏，已留档并重建:', result.reason);
+                } else {
+                    this.writeBlockedReason = result.reason;
+                    log.warn('用量账本损坏且无法留档，已禁止写入以免覆盖原账本:', result.reason);
                 }
+            } else if (result.kind === 'read-failed') {
+                this.writeBlockedReason = result.reason;
+                log.warn('用量账本读取失败，已禁止写入以免覆盖原账本:', result.reason);
             }
         } catch (error) {
-            log.warn('用量账本读取失败（忽略，按空账本继续）:', error);
+            this.writeBlockedReason = describeError(error);
+            log.warn('用量账本读取失败，已禁止写入以免覆盖原账本:', error);
         } finally {
             this.loaded = true;
+        }
+    }
+
+    /**
+     * 读取并校验账本文件，区分「不存在 / 读失败 / 解析失败 / 正常」。
+     *
+     * @param adapter - Obsidian 数据目录适配器
+     * @param path - 账本文件路径
+     * @returns 读取结果（解析失败时带原始文本，供调用方留档）
+     */
+    private async readLedgerFile(adapter: App['vault']['adapter'], path: string): Promise<LedgerReadResult> {
+        if (!(await adapter.exists(path))) return { kind: 'missing' };
+        let raw: string;
+        try {
+            raw = await adapter.read(path);
+        } catch (error) {
+            return { kind: 'read-failed', reason: describeError(error) };
+        }
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(raw);
+        } catch (error) {
+            return { kind: 'parse-failed', raw, reason: `JSON 解析失败：${describeError(error)}` };
+        }
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+            return { kind: 'parse-failed', raw, reason: '结构非法：账本不是普通对象' };
+        }
+        const records = (parsed as { records?: unknown }).records;
+        if (!Array.isArray(records) || records.some(entry => typeof entry !== 'object' || entry === null)) {
+            return { kind: 'parse-failed', raw, reason: '结构非法：records 不是记录数组' };
+        }
+        return { kind: 'ok', records: records as UsageRecord[] };
+    }
+
+    /**
+     * 把损坏的账本原文留档为同目录 `.corrupt-<时间戳>.json`。
+     *
+     * 优先 rename（原子、不占额外空间）；rename 失败时回退复制原文。
+     * 两者都失败返回 false，调用方据此停止写盘，保护原文件不被覆盖。
+     *
+     * @param adapter - Obsidian 数据目录适配器
+     * @param path - 账本文件路径
+     * @param raw - 损坏的原始文本
+     * @returns 是否成功留档
+     */
+    private async archiveCorruptLedger(adapter: App['vault']['adapter'], path: string, raw: string): Promise<boolean> {
+        const backupPath = `${path}.corrupt-${Date.now()}.json`;
+        try {
+            await adapter.rename(path, backupPath);
+            return true;
+        // silent-ok: 重命名失败回退复制留档；复制也失败时由调用方禁止写盘
+        } catch (error) {
+            log.warn('用量账本留档重命名失败，改为复制原文件:', error);
+        }
+        try {
+            // write-entry-allow: 损坏账本留档，JSON 位于插件数据目录，不在 vault 索引。
+            await adapter.write(backupPath, raw);
+            return true;
+        // silent-ok: 留档失败不吞记录，由调用方置只读保护阻断后续写盘
+        } catch (error) {
+            log.warn('用量账本留档复制失败:', error);
+            return false;
         }
     }
 
@@ -459,6 +561,13 @@ export class UsageLedger {
     }
 
     private async flushNow(): Promise<void> {
+        if (this.writeBlockedReason) {
+            if (!this.writeBlockedWarned) {
+                this.writeBlockedWarned = true;
+                log.warn('用量账本处于只读保护状态，已跳过写入以免覆盖原账本:', this.writeBlockedReason);
+            }
+            return;
+        }
         try {
             const adapter = this.app!.vault.adapter;
             const path = ledgerPath();

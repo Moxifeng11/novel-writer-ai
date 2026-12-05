@@ -7,7 +7,7 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 379 | 154868 | 2038 | 1575 | 77% |
-| `services/` | 71 | 21131 | 305 | 210 | 69% |
+| `services/` | 71 | 21240 | 305 | 210 | 69% |
 | `shared/` | 307 | 62504 | 2631 | 1991 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
@@ -480,7 +480,7 @@
 | `services/timeline-chain-service.ts` | 54 | 2 | 1 |
 | `services/unit-derived-service.ts` | 166 | 2 | 1 |
 | `services/update-checker.ts` | 610 | 9 | 2 |
-| `services/usage-ledger.ts` | 494 | 16 | 7 |
+| `services/usage-ledger.ts` | 603 | 16 | 7 |
 | `services/vector-rebuild-service.ts` | 141 | 8 | 8 |
 | `services/worker-manager.ts` | 576 | 1 | 1 |
 | `services/worker-protocol.ts` | 121 | 12 | 12 |
