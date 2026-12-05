@@ -97,6 +97,8 @@ export class PlanBookModal extends Modal {
      * 默认可能选中项目 A，生成后会写进 A 的分卷大纲。
      */
     private preferredProject?: string;
+    /** 全书规划的在途请求中止器：关闭/取消时真正中止 AI 调用（缺陷 89） */
+    private _planAbort: AbortController | null = null;
 
     constructor(app: App, plugin: NovelWriterPlugin, preferredProject?: string) {
         super(app);
@@ -364,6 +366,16 @@ ${worldviewResult.content}`;
         }
 
         const genNotice = progressHandle('plan-book-outline', t('planBook.phase1Planning'));
+        // 每次生成用新的中止器：上一次取消后不应影响这一次
+        this._planAbort = new AbortController();
+        // 长任务必须让用户能中止并看到已等待时长：旧实现只有一个静态「生成中」，
+        // 卡住时用户既不知道等了多久，也关不掉（缺陷 89）。
+        const planStartedAt = Date.now();
+        let lastPhaseMessage = t('planBook.phase1Planning');
+        const elapsedTimer = window.setInterval(() => {
+            const seconds = Math.floor((Date.now() - planStartedAt) / 1000);
+            genNotice.setMessage(t('planBook.generatingElapsed', { seconds, phase: lastPhaseMessage }));
+        }, 10_000);
 
         // 收集项目已有元素传入AI，让大纲规划基于已有世界观
         const existingWorldElements: WorldElements = {
@@ -398,17 +410,20 @@ ${worldviewResult.content}`;
                 storyContext,
             }, existingWorldElements, customPrompt, (phase: string, current: number, total: number) => {
                 if (phase === 'skeleton' || phase === 'blueprint') {
-                    genNotice.setMessage(t('planBook.phase1Planning'));
+                    lastPhaseMessage = t('planBook.phase1Planning');
                 } else if (phase === 'volume') {
-                    genNotice.setMessage(t('planBook.phase2Volume', { current, total }));
+                    lastPhaseMessage = t('planBook.phase2Volume', { current, total });
                 } else if (phase === 'validation') {
-                    genNotice.setMessage(t('planBook.phase3Verify'));
+                    lastPhaseMessage = t('planBook.phase3Verify');
                 } else if (phase === 'repair') {
-                    genNotice.setMessage(t('planBook.phase4Fix', { current, total }));
+                    lastPhaseMessage = t('planBook.phase4Fix', { current, total });
                 }
-            }, project);
+                genNotice.setMessage(lastPhaseMessage);
+            }, project, this._planAbort.signal);
 
+            window.clearInterval(elapsedTimer);
             genNotice.hide();
+            this._planAbort = null;
 
             if (result.error) {
                 showErrorNotice(result.error, { title: t('planBook.planFailed'), timeout: 12000 });
@@ -440,6 +455,8 @@ ${worldviewResult.content}`;
             this.close();
             new ChapterOutlineTreeModal(this.app, this.plugin, project).open();
         } catch (error) {
+            window.clearInterval(elapsedTimer);
+            this._planAbort = null;
             genNotice.hide();
             const errorMsg = (error as { message?: string }).message || t('planBook.genFailedGeneric');
             showErrorNotice(errorMsg, { title: t('planBook.planFailed'), timeout: 12000 });
@@ -732,6 +749,10 @@ ${worldviewResult.content}`;
      * onClose 方法。
      */
     onClose(): void {
+        // 关闭弹窗必须中止在途生成：旧实现不传 signal，用户关掉界面后请求继续跑、
+        // 继续计费，表现为「卡了十几分钟」（缺陷 89）。
+        this._planAbort?.abort();
+        this._planAbort = null;
         const { contentEl } = this;
         contentEl.empty();
     }

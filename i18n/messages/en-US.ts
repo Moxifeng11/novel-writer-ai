@@ -143,6 +143,7 @@ export const enUS: MessageTree = {
         worldviewWriteFailed: 'Failed to write worldview',
         volumeConflict: 'Volume structure conflict: {msg}',
         phase1Planning: '⏳ Phase 1: planning global structure...',
+        generatingElapsed: '{phase} ({seconds}s elapsed; close this dialog to cancel)',
         phase2Volume: '⏳ Phase 2: generating volume {current}/{total}...',
         phase3Verify: '⏳ Phase 3: verifying cross-volume coherence...',
         phase4Fix: '⏳ Phase 4: fixing round {current}/{total}...',

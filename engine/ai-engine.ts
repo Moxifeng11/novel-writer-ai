@@ -295,6 +295,7 @@ export class AIEngine {
      * @param customPrompt - 参数
      * @param onProgress - 参数
      * @param project - 目标项目（显式传入，禁止内部读活动项目）
+     * @param signal - 取消信号（关闭弹窗时中止在途生成）
      * @returns API 响应
      */
     async generateOutline(
@@ -304,8 +305,9 @@ export class AIEngine {
         customPrompt?: string,
         onProgress?: (phase: string, current: number, total: number) => void,
         project?: string,
+        signal?: AbortSignal,
     ): Promise<APIResponse> {
-        return this.outlineGen.generateOutline(worldview, settings, existingWorldElements, customPrompt, onProgress, project);
+        return this.outlineGen.generateOutline(worldview, settings, existingWorldElements, customPrompt, onProgress, project, signal);
     }
 
     /**

@@ -613,6 +613,16 @@
 - **回归测试**：新增 `tests/unit/ui/character-batch-generation.test.ts` 4 条（分批常量/逐批参数/失败诊断/原始输出留存）、`tests/unit/shared/model-timeout-sensenova.test.ts` 4 条（6.7/6.8 为 300s、未知模型走默认、已登记短超时不受影响）。
 - **运行时验证**：真实向导逐步执行——新建项目（题材校验生效）→ 世界观生成成功（9 模块，真实 AI，11,380 字）→ 设定库成功（8 模块）→ 文笔风格（需点「应用预设」再保存，保存后 748 字且向导标 ✅）→ 实体生成（分批文案「正在生成第 1/3 批」生效；受缺陷 88/89 影响未能产出人物）→ 全书规划（缺陷 89）。全程 `dev:errors` / `dev:console level=error` 无错误。
 
+### 第223轮：全书规划可取消（2026-12-06）
+
+- **（缺陷 89，P1）AI 全书规划卡在 Phase 1 且关不掉**：`ui/plan-book-modal.ts` 调 `aiEngine.generateOutline` 时不传取消信号，`engine/ai-outline-generator.ts` 的蓝图/逐卷/单卷所有 `callAI` 也没有 `signal`。真实点击「生成全书规划」后 571 秒仍停在 Phase 1，用户关掉弹窗后后台请求继续跑、继续计费，只能干等。
+- **修复**：
+  - `generateOutline` / `generateBlueprintWithQualityControl` / `generateGlobalBlueprint` / `generateVolumeWithQualityControl` / `callVolumeOutline` / `generateVolumeOutline` 全部接受并透传 `AbortSignal`，每个阶段开始前检查是否已取消；`ai-engine.generateOutline` 同步透传。
+  - `PlanBookModal` 每次生成创建新的 `AbortController`，`onClose` 立即 `abort()`；进度 Notice 每 10 秒刷新「已等待 N 秒；关闭弹窗可取消」，让用户能判断并中止。
+  - 修正文案前缀重复（`⏳ ⏳ Phase 1`）。
+- **回归测试**：新增 `tests/unit/engine/outline-cancel-signal.test.ts` 3 条（已中止 signal 不发起任何 AI 调用；生成中被中止后不再继续；`PlanBookModal` 关闭中止与 signal 透传接线）。
+- **运行时验证**：真实点击生成 → 10 秒后出现「已等待 N 秒；关闭弹窗可取消」→ 关闭弹窗 6 秒内出现「已取消生成（用户中止）」，后台不再继续；`dev:errors` / `dev:console level=error` 无错误。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

@@ -84,6 +84,7 @@ export class OutlineGenerator {
      * @param blueprint - 全局蓝图文本
      * @param previousSummaries - 前情摘要
      * @param chapterRange - 章节范围
+     * @param signal - 取消信号（用户关闭弹窗时中止在途生成）
      * @returns 卷纲文本
      */
     async generateVolumeOutline(
@@ -96,7 +97,8 @@ export class OutlineGenerator {
         existingElements?: { characters: string; factions: string; locations: string; items: string; foreshadows?: string; timelineEvents?: string },
         blueprint?: ValidatorBlueprint,
         previousSummaries?: string,
-        chapterRange?: [number, number]
+        chapterRange?: [number, number],
+        signal?: AbortSignal,
     ): Promise<APIResponse> {
         const systemPrompt = `你是小说结构师。基于全书的全局骨架，为第${volumeNumber}卷生成详细大纲。
 
@@ -260,7 +262,7 @@ ${previousSummaries}
             userPrompt += `\n\n【用户补充要求】\n${contextPrompt}`;
         }
 
-        return this.apiClient.callAI(systemPrompt, userPrompt, this.plugin.settings.flashModel, 0.6, this.plugin.settings.maxOutput);
+        return this.apiClient.callAI(systemPrompt, userPrompt, this.plugin.settings.flashModel, 0.6, this.plugin.settings.maxOutput, { signal });
     }
 
     /**
@@ -272,6 +274,7 @@ ${previousSummaries}
      * @param customPrompt - 自定义提示词
      * @param onProgress - 进度回调
      * @param project - 目标项目（只认显式传入，不用活动项目兜底）
+     * @param signal - 取消信号（用户关闭弹窗时中止在途生成）
      * @returns 大纲文本
      */
     async generateOutline(
@@ -281,7 +284,16 @@ ${previousSummaries}
         customPrompt?: string,
         onProgress?: (phase: string, current: number, total: number) => void,
         project?: string,
+        signal?: AbortSignal,
     ): Promise<APIResponse> {
+        // 用户点「取消」/关闭弹窗后必须真正停下：旧实现不传 signal，后台请求会继续跑、
+        // 继续计费，界面却已经关掉，表现为「卡了十几分钟」（缺陷 89）。
+        const cancelled = (): APIResponse | null => (
+            signal?.aborted ? { content: '', error: '已取消生成（用户中止）' } : null
+        );
+        const early = cancelled();
+        if (early) return early;
+
         // 设置归一化：volumes / wordsPerChapter / totalChapters 全部落入合法域，
         // 从根上排除除零、每卷 0 章、章号总数与规划值脱节等边界问题。
         const norm = normalizeOutlineSettings(settings);
@@ -323,8 +335,10 @@ ${previousSummaries}
             totalChapters,
             existingSnapshot,
             storyContext,
+            signal,
             onRetry: () => onProgress?.('blueprint', 0, volumes),
         });
+        if (signal?.aborted) return { content: '', error: '已取消生成（用户中止）' };
         const blueprint = blueprintOutcome.blueprint;
         const chapterRanges = blueprintOutcome.chapterRanges;
 
@@ -346,6 +360,7 @@ ${previousSummaries}
 
             onProgress?.('volume', v, volumes);
             log.info(`[小说工坊] 递进式大纲 - 生成第${v}卷...（${volChapterCount}章）`);
+            if (signal?.aborted) return { content: '', error: '已取消生成（用户中止）' };
 
             const previousSummariesText = new VolumeOutlineSummarizer().compress(summaries);
 
@@ -364,6 +379,7 @@ ${previousSummaries}
                     blueprint,
                     previousSummariesText,
                     storyContext,
+                    signal,
                     onRetry: () => onProgress?.('volume', v, volumes),
                 });
             } catch (e) {
@@ -527,6 +543,7 @@ ${previousSummaries}
         blueprint: ValidatorBlueprint;
         previousSummariesText: string;
         storyContext?: string;
+        signal?: AbortSignal;
         onRetry?: (attempt: number) => void;
     }): Promise<{ content: string; degraded: boolean }> {
         let bestContent = '';
@@ -534,6 +551,7 @@ ${previousSummaries}
         let bestGapCount = Number.MAX_SAFE_INTEGER;
 
         for (let attempt = 1; attempt <= OUTLINE_VOLUME_MAX_ATTEMPTS; attempt++) {
+            if (args.signal?.aborted) break;
             if (attempt > 1) args.onRetry?.(attempt);
 
             // 增量补全优先：若上一轮只是「缺章节」而字段/范围/表格均合规，
@@ -577,6 +595,7 @@ ${previousSummaries}
                     storyContext: args.storyContext,
                     attempt,
                     repairHint,
+                    signal: args.signal,
                 });
             } catch (e) {
                 log.warn(`[小说工坊] 第${args.volumeNumber}卷第${attempt}轮调用异常: ${e instanceof Error ? e.message : String(e)}`);
@@ -687,6 +706,7 @@ ${previousSummaries}
         storyContext?: string;
         attempt: number;
         repairHint: string;
+        signal?: AbortSignal;
     }): Promise<APIResponse> {
         const contextPrompt = [args.storyContext, args.customPrompt, args.repairHint]
             .filter(Boolean)
@@ -716,7 +736,8 @@ ${previousSummaries}
             args.existingElements,
             args.blueprint,
             args.previousSummariesText,
-            args.chapterRange
+            args.chapterRange,
+            args.signal,
         );
     }
 
@@ -1155,6 +1176,7 @@ ${args.existingElements.items || '无'}
         totalChapters: number;
         existingSnapshot?: CrossVolumeSnapshot;
         storyContext?: string;
+        signal?: AbortSignal;
         onRetry?: (attempt: number) => void;
     }): Promise<{ blueprint: ValidatorBlueprint; chapterRanges: Array<[number, number]>; degraded: boolean }> {
         let best: ValidatorBlueprint | undefined;
@@ -1175,6 +1197,7 @@ ${args.existingElements.items || '无'}
         const hasFactions = args.elements.factions.trim().length > 0;
 
         for (let attempt = 1; attempt <= OUTLINE_BLUEPRINT_MAX_ATTEMPTS; attempt++) {
+            if (args.signal?.aborted) break;
             if (attempt > 1) args.onRetry?.(attempt);
             const repairHint = attempt === 1 ? '' : buildBlueprintRepairHint(bestGaps, attempt);
 
@@ -1190,6 +1213,7 @@ ${args.existingElements.items || '无'}
                     repairHint,
                     elementContext,
                     args.storyContext,
+                    args.signal,
                 );
             } catch (e) {
                 failure = e instanceof Error ? e.message : String(e);
@@ -1249,6 +1273,7 @@ ${args.existingElements.items || '无'}
      * @param repairHint - 修复提示
      * @param elementContext - 要素上下文
      * @param storyContext - 故事结构与一句话故事（不参与 JSON 字段，只作为规划约束）
+     * @param signal - 取消信号（用户关闭弹窗时中止在途生成）
      * @returns 蓝图文本
      */
     async generateGlobalBlueprint(
@@ -1260,6 +1285,7 @@ ${args.existingElements.items || '无'}
         repairHint?: string,
         elementContext?: string,
         storyContext?: string,
+        signal?: AbortSignal,
     ): Promise<ValidatorBlueprint> {
         const model = this.plugin.settings.flashModel || this.plugin.settings.defaultModel;
 
@@ -1338,7 +1364,7 @@ ${charactersText || '（无）'}
         }
 
         try {
-            const result = await this.apiClient.callAI(systemPrompt, userPrompt, model, 0.3, this.plugin.settings.maxOutput);
+            const result = await this.apiClient.callAI(systemPrompt, userPrompt, model, 0.3, this.plugin.settings.maxOutput, { signal });
             if (result.error) {
                 throw new Error(`AI 调用失败 - ${result.error}`);
             }

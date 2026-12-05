@@ -146,6 +146,7 @@ export const zhCN: MessageTree = {
         worldviewWriteFailed: '世界观写入失败',
         volumeConflict: '卷结构冲突：{msg}',
         phase1Planning: '⏳ Phase 1: 正在规划全局结构...',
+        generatingElapsed: '{phase}（已等待 {seconds} 秒；关闭弹窗可取消）',
         phase2Volume: '⏳ Phase 2: 正在生成第{current}/{total}卷大纲...',
         phase3Verify: '⏳ Phase 3: 正在验证跨卷连贯性...',
         phase4Fix: '⏳ Phase 4: 正在修复第{current}/{total}轮...',
