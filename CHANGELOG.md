@@ -420,6 +420,14 @@
 - **两处点按入口补齐未保存标记**：移动成功后调用 `this.dirtyGuard.markDirty()`，与拖拽入口语义一致；边界移动（`moveArrayItem` 返回 false）提前 return 不标脏；不改保存时机与撤销栈。
 - **回归测试**：新增 `tests/unit/ui/outline-tree-move-dirty.test.ts` 4 条（章节/场景下移各标脏 1 次、边界移动不标脏），并在 `tests/unit/ui/mobile-reorder-contract.test.ts` 的 helper 补 dirtyGuard 替身；旧实现 2 failed / 2 passed，修复后 2 文件 9 passed。
 - **验证**：`tsc --noEmit` EXIT 0，`check:feature-split` 四族 0 未走通道。
+
+### 第198轮：对抗性审查修复续（2026-12-05）
+
+- **语料库索引读坏/读不出被当空库，任意一次写入静默覆盖整库且不留档**：`services/corpus-store.ts#listAll` 旧实现把「文件读不出 / JSON 解析失败 / entries 非数组」一律 catch 成空数组；`upsertMany` / `setDisabled` / `remove` 都先 `listAll()` 再「合并空数组 + 覆盖写」，`save()` 直接覆盖 `data/knowledge-corpus/index.json`。同步冲突或写入中断导致索引损坏后，知识库页签显示「语料库还是空的」，用户点「从拆解结果构建」只把新条目写进去，原有最多 5000 条语料永久丢失且无留档；启停按钮则表现为点了没反应。
+- **写入口改为「解析失败先留档、读不出即中止」**：`listAll()` 展示路径保持降级（不阻断视图，日志 warn）；新增 `readEntries()` 区分「不存在 / 读失败 / 解析失败」，新增 `loadForWrite()`：解析失败先把原始内容留档为 `index.corrupt-<时间戳>.json` 再按空库重建，留档失败或文件存在但读不出时抛错中止写入、原文件不动；三个写入口统一走它。知识库启停按钮补失败提示（i18n `knowledgebase.corpus.writeFailed`，中英双语，各 6858 条）。
+- **回归测试**：新增 `tests/unit/services/corpus-store-corrupt.test.ts` 6 条（解析失败留档重建、留档失败中止且原文保留、读不出中止且不凭空造空索引、entries 非数组按损坏处理、索引缺失正常写入、listAll 降级）；旧实现 4 failed / 2 passed，修复后 2 文件 10 passed。
+- **验证**：`tsc --noEmit` EXIT 0，`check:feature-split` 四族 0 未走通道。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

@@ -1,6 +1,6 @@
 # 专属语料库（knowledge-corpus）
 
-> 状态：stable（MVP 交付 2026-12-01；语义检索 + 人工编辑/合并 2026-12-01；列表并发防护 2026-12-02）　｜　最后更新：2026-12-02　｜　Owner：trae
+> 状态：stable（MVP 交付 2026-12-01；语义检索 + 人工编辑/合并 2026-12-01；列表并发防护 2026-12-02；损坏留档 2026-12-05）　｜　最后更新：2026-12-05　｜　Owner：trae
 
 ## 1. 定位
 
@@ -39,7 +39,9 @@
 
 ### 2.2 存储
 
-- `CorpusStore.listAll()` 每次回源文件，不做内存缓存；`listEnabled()` 过滤 `disabled`。
+- `CorpusStore.listAll()` 每次回源文件，不做内存缓存；`listEnabled()` 过滤 `disabled`。索引解析失败/读不出时只降级为空数组展示（知识库视图不报错、不阻断列表渲染），日志 warn 说明原因。
+- 写入口（`upsertMany` / `setDisabled` / `remove`）不走 `listAll()`，统一走 `loadForWrite()`：文件不存在 → 按空库写；解析失败 → 先把原始内容留档为 `index.corrupt-<时间戳>.json` 再重建；文件存在但读不出（占用/权限/同步冲突）→ 抛错中止写入，原文件与索引都不动。理由：一次「合并空数组 + 覆盖写」会静默洗掉最多 5000 条用户语料（AR42）。
+- 留档失败时同样中止写入（`archiveCorrupt` 返回 false → 抛出「已中止写入以免覆盖原文件」）：宁可本次写入失败，也不覆盖不可恢复的数据。知识库页签的启停按钮对中止给出提示，编辑/合并/构建入口沿用各自失败 Notice。
 - `upsertMany` 走 `withWriteLock('knowledge-corpus-state')`，按 `id` 合并，最多 5000 条，超出按 `createdAt` 保留最新。
 - `setDisabled` / `remove` 同样在写锁内读-改-写。
 - 语料库是全局共享，不按项目分文件；项目只通过 `genreIds` / `sourceBookIds` 影响检索排序。
@@ -75,6 +77,7 @@
 | C-04 | P2 | 语料条目无人工编辑/合并 | 知识库页签加编辑与多选合并 | done |
 | C-05 | P1 | 启动期孤儿向量清理会把 `canon:<项目>` 虚拟书向量当无主文件删掉，语料库原料隔夜消失 | 清理跳过 canon 书（文件名是哈希，需读内容判 bookId） | done |
 | C-06 | P2 | 协同写作「可用梗/桥段」只在布局创建时渲染一次，构建语料后切回知识库页签仍是空态 | 切回页签时重算命中 | done |
+| C-07 | P1 | 索引解析失败/读不出时被当成空库，任意一次语料写入都会用空数组覆盖整库，且原文件不留档 | 解析失败先留档再重建；读不出中止写入并提示 | done（AR42） |
 
 ## 4. 关键决策
 
@@ -87,6 +90,7 @@
 - 2026-12-01：合并保留最早条目的 id、其余删除。理由：id 变会让「停用状态/外部引用」失去锚点；以最早条目为基准也符合「合并进已有条目」的心智模型。
 - 2026-12-01：只有全部条目向量维度一致才保留质心。理由：不同嵌入模型的向量不可比较；混算出的质心会把检索带到错误方向，宁可退回关键词。
 - 2026-12-01：编辑只覆盖显式字段（标题/摘要/标签），不碰向量/来源。理由：人工判断的是文案，向量与来源属于拆解产物，编辑不应伪造归因。
+- 2026-12-05：语料索引损坏分两类处理——解析失败先留档再重建（可人工抢救），读不出直接中止写入。理由：「写坏了」还能抢救，「读不出来」时任何写入都是拿不可验证的空库去覆盖真数据；留档失败也一律中止（AR42）。
 
 ## 5. 验收记录
 
@@ -102,6 +106,7 @@
 | 2026-12-01 | 实机（dev vault） | 语料库人工编辑：「双线并行」→「双线并行（人工改）」落盘；勾选「玉佩裂纹」+ 该条合并 → 条目数 3 → 2，合并摘要保留两段原文、来源向量 2 条 | （该 spec 已于 2026-12-02 随 dev vault 机制下线）实机随访 22.8s；日志 `P0P3_CORPUS_EDIT {"id":"corpus-96249225","title":"双线并行（人工改）"}`、`P0P3_CORPUS_MERGE {"title":"玉佩裂纹","sourceVectors":2}`；截图 `D:/nw-dev-vault/_verify/p0p3-1796139205813/C2-corpus-edit-merge.png` |
 | 2026-12-01 | 实机（dev vault） | 知识库 → 语料库 → 从拆解结果构建：落盘 3 条（寒夜追逐 / 玉佩裂纹 / 双线并行）；停用「寒夜追逐」后回协同写作知识库页签，命中区只剩 `[scene-pattern] 双线并行`、`[hook] 玉佩裂纹` | （该 spec 已于 2026-12-02 随 dev vault 机制下线）实机随访 21.9s；截图 `D:/nw-dev-vault/_verify/p0p3-1796137244960/E-cowrite-corpus-hits.png`；日志 `P0P3_CORPUS_HITS ["[scene-pattern] 双线并行","[hook] 玉佩裂纹"]` |
 | 2026-12-02 | `npx vitest run tests/unit/ui/knowledge-base-corpus-race.test.ts` | 1 条通过：先切到 hook 的后发请求先返回，再返回的 all 请求结果被丢弃，列表只含新筛选条目 | vitest |
+| 2026-12-05 | `npx vitest run tests/unit/services/corpus-store-corrupt.test.ts tests/unit/services/corpus-store.test.ts` | 10 条通过（6 条损坏/读失败语义 + 4 条既有存储用例；旧实现 4 failed / 2 passed） | vitest（AR42） |
 
 ## 6. 测试清单
 
@@ -110,6 +115,7 @@
 - 注入：`tests/unit/engine/knowledge-injector-corpus-semantic.test.ts`（语义命中、嵌入不可用退化、双重不命中不注入）
 - 编辑/合并：`tests/unit/engine/corpus-merge.test.ts`（显式字段覆盖、并集、质心、停用语义）
 - 存储：`tests/unit/services/corpus-store.test.ts`（upsert 合并、停用、删除、落盘路径在插件数据目录）
+- 存储损坏语义：`tests/unit/services/corpus-store-corrupt.test.ts`（解析失败留档重建、留档失败中止、读不出中止、entries 非数组、索引缺失、listAll 降级）
 - UI 并发：`tests/unit/ui/knowledge-base-corpus-race.test.ts`（筛选/勾选并发时旧请求结果不追加到新列表）
 - 回归：`tests/unit/engine/knowledge-injector-original-dedup.test.ts`、`tests/unit/engine/co-writer-knowledge-parts.test.ts`
 - 实机：无向量样本空态 / 构建后有条目 / 停用后不注入 / 协同写作命中区 / 监控面板归因

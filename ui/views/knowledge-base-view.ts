@@ -2493,7 +2493,11 @@ export class KnowledgeBaseView extends ItemView {
             text: entry.disabled ? t('knowledgebase.corpus.enable') : t('knowledgebase.corpus.disable'),
         });
         toggle.addEventListener('click', () => {
-            void store.setDisabled(entry.id, !entry.disabled).then(() => this.renderCorpusList(list));
+            // 索引导出/占用导致读不出时 store 会抛错中止写入（AR42），这里必须给出提示，
+            // 否则失败只表现为「点了没反应」。
+            void store.setDisabled(entry.id, !entry.disabled)
+                .then(() => this.renderCorpusList(list))
+                .catch(() => { new Notice(t('knowledgebase.corpus.writeFailed'), 6000); });
         });
         card.createDiv({ cls: 'nw-kb-corpus-summary', text: entry.summary || t('knowledgebase.corpus.noSummary') });
         card.createDiv({

@@ -7,11 +7,11 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 379 | 154868 | 2038 | 1575 | 77% |
-| `services/` | 71 | 20716 | 305 | 210 | 69% |
+| `services/` | 71 | 20793 | 305 | 210 | 69% |
 | `shared/` | 307 | 62463 | 2629 | 1990 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 324 | 120889 | 1239 | 979 | 79% |
+| `ui/` | 324 | 120893 | 1239 | 979 | 79% |
 
 ## 文件清单
 
@@ -430,7 +430,7 @@
 | `services/constraint-block-service.ts` | 170 | 5 | 2 |
 | `services/context-metrics-service.ts` | 180 | 2 | 1 |
 | `services/context-session-service.ts` | 150 | 2 | 1 |
-| `services/corpus-store.ts` | 126 | 1 | 0 |
+| `services/corpus-store.ts` | 203 | 1 | 0 |
 | `services/cowrite-snapshot-service.ts` | 86 | 2 | 1 |
 | `services/execution-ledger.ts` | 325 | 10 | 7 |
 | `services/fanfic-knowledge-draft.ts` | 226 | 10 | 7 |
@@ -1101,7 +1101,7 @@
 | `ui/views/kb-task-panel.ts` | 305 | 25 | 20 |
 | `ui/views/kb-view-logic.ts` | 117 | 7 | 4 |
 | `ui/views/knowledge-base-modals.ts` | 1318 | 5 | 5 |
-| `ui/views/knowledge-base-view.ts` | 3516 | 13 | 13 |
+| `ui/views/knowledge-base-view.ts` | 3520 | 13 | 13 |
 | `ui/views/knowledge-capability.ts` | 116 | 3 | 1 |
 | `ui/views/knowledge-detail-state.ts` | 80 | 6 | 5 |
 | `ui/views/link-status.ts` | 130 | 2 | 1 |

@@ -3856,6 +3856,7 @@ export const enUS: MessageTree = {
             editTitle: "Edit corpus entry",
             editDone: "Corpus entry updated.",
             editFailed: "Failed to save corpus entry. Check the console log.",
+            writeFailed: "Failed to write the corpus (the index may be corrupted; see the console log).",
             fieldTitle: "Title",
             fieldSummary: "Summary",
             fieldTags: "Tags",

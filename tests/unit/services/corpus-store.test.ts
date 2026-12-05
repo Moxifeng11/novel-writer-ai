@@ -10,6 +10,9 @@ class MemoryAdapter {
         if (value === undefined) throw new Error('not found');
         return value;
     }
+    async exists(path: string): Promise<boolean> {
+        return this.files.has(path);
+    }
     async write(path: string, content: string): Promise<void> {
         this.files.set(path, content);
     }

@@ -3859,6 +3859,7 @@ export const zhCN: MessageTree = {
             editTitle: "编辑语料条目",
             editDone: "语料条目已更新。",
             editFailed: "保存语料编辑失败，请查看控制台日志。",
+            writeFailed: "语料库写入失败（索引可能损坏，详情见控制台日志）。",
             fieldTitle: "标题",
             fieldSummary: "摘要",
             fieldTags: "标签",
