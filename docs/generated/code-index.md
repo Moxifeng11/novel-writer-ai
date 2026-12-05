@@ -11,7 +11,7 @@
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 324 | 120929 | 1239 | 979 | 79% |
+| `ui/` | 324 | 120995 | 1239 | 979 | 79% |
 
 ## 文件清单
 
@@ -1024,7 +1024,7 @@
 | `ui/rewrite-suggestion-modal.ts` | 230 | 1 | 1 |
 | `ui/scene-confirm-modal.ts` | 565 | 6 | 3 |
 | `ui/services/agent-attachment-store.ts` | 173 | 10 | 6 |
-| `ui/services/agent-port.ts` | 1523 | 3 | 3 |
+| `ui/services/agent-port.ts` | 1589 | 3 | 3 |
 | `ui/services/agent-session-store.ts` | 248 | 5 | 5 |
 | `ui/services/agent-spill-store.ts` | 125 | 4 | 3 |
 | `ui/services/co-write-facade.ts` | 907 | 2 | 2 |

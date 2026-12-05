@@ -495,6 +495,13 @@
 - **回归测试**：新增 `tests/unit/services/scene-coverage-concurrency.test.ts` 4 条（并发两章两条都保留、并发五章五条都保留、并发写同一章不损坏、串行写入回归）；旧实现 **2 failed / 2 passed**（并发两章只剩第1章、并发五章只剩第1章），修复后 4 passed；含 AR49 损坏套件与既有 `scene-retrieval.test.ts` 共 3 文件 18 passed。
 - **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（UI 中文棘轮 201 文件 / 4832 条）；`check:cjk-keep` 灰区 245 文件 / 34419 字；`check:feature-split` 四族 0。 全量 preflight EXIT 0：1203 测试文件 / 12108 通过 + 3 跳过。
 
+### 第208轮：对抗性审查修复续（2026-12-05）
+
+- **Agent 创建向导的自由文本槽位解析端口从未实现，自然语言输入永远解析不了**：`engine/agent/agent-types.ts:309` 声明了 `GuideAgentPort.aiParse?`，`engine/agent/conversation-engine.ts#tryAiParse` 的设计是「自由文本优先走端口，失败再回退 chips/序号」，但 `ui/services/agent-port.ts#createAgentPort` 返回的对象里**从来没有 aiParse**——`if (!port?.aiParse) return false` 永远命中。用户在对话式建项目向导里输入「我要写都市修仙，300 万字，冷峻文风」时，只能靠 `matchSlotValue` 做子串/序号匹配，匹配不上就原地重问同一句，既没有提示也没有降级说明。
+- **修复**：`createAgentPort` 补上 `aiParse`——把「本次缺失的槽位名 + 用户原话」交给 `plugin.aiEngine.callAI`（temperature 0.1、maxTokens 400、`isWritingTask: false`），要求只回一个 JSON 对象；新增 `parseSlotJson()` 容忍 ```json 围栏与前后说明文字（取第一个 `{` 到最后一个 `}`）；结果按三重过滤收敛——只保留 `missing` 里声明的槽（模型多给的一律丢弃）、只接受非空字符串（对象/数字/布尔丢弃）、无有效槽时返回 null 让引擎回退 chips。未配置 AI 凭据时不发请求直接返回 null；任何异常都 catch 后返回 null，绝不打断向导。
+- **回归测试**：新增 `tests/unit/ui/agent-port-ai-parse.test.ts` 7 条（端口必须存在、纯 JSON 解析、```json 围栏解析、非 JSON/报错/空内容返回 null、只保留 missing 声明的槽、非字符串值丢弃、无凭据不发请求）；旧实现 **7 failed / 0 passed**（用 `git show HEAD` 换回旧文件实跑验证），修复后 7 passed；关联 agent 套件 4 文件 63 passed。
+- **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（UI 中文棘轮 201 文件 / 4832 条，低于基线；新增日志文案改英文）；`check:cjk-keep` 灰区 245 文件 / 34419 字；`check:feature-split` 四族 0。 全量 preflight EXIT 0：1204 测试文件 / 12115 通过 + 3 跳过。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

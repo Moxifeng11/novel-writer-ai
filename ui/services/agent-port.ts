@@ -8,7 +8,7 @@
 import { App, FileSystemAdapter, Notice, Platform, TFile, TFolder } from 'obsidian';
 import { listObsidianCommands } from '@/shared/obsidian-internal-bridge';
 import NovelWriterPlugin from '@/main';
-import type { AgentChapterSummary, AgentCommandRunRecord, AgentContext, AgentFileReadResult, AgentHealthSummary, AgentManuscriptCompileResult, AgentPrecheckSummary, AgentProjectStatus, AgentVaultSearchHit, AgentWriteOptions, GuideAgentPort } from '@/engine/agent/agent-types';
+import type { AgentChapterSummary, AgentCommandRunRecord, AgentContext, AgentSlots, AgentFileReadResult, AgentHealthSummary, AgentManuscriptCompileResult, AgentPrecheckSummary, AgentProjectStatus, AgentVaultSearchHit, AgentWriteOptions, GuideAgentPort } from '@/engine/agent/agent-types';
 import { checkChapterSources } from '@/services/manuscript-precheck-service';
 import { analyzeProjectHealth } from '@/services/project-health-service';
 import { collectModeManuscript } from '@/shared/mode-content';
@@ -271,6 +271,33 @@ function resolveAgentBodyIdentity(path: string): AgentBodyIdentity | null {
 }
 
 /**
+ * 从模型输出里取出槽位 JSON。
+ *
+ * 模型常见两种形态：纯 JSON，或 ```json 围栏包裹。解析失败返回 null，
+ * 由调用方回退到 chips 匹配（不是错误路径）。
+ *
+ * @param content - 模型输出
+ * @returns 解析后的对象；无法解析时 null
+ */
+function parseSlotJson(content: string): Record<string, unknown> | null {
+    let text = String(content || '').trim();
+    if (!text) return null;
+    const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fence) text = fence[1].trim();
+    // 模型可能前后带说明文字：取第一个 { 到最后一个 }
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start < 0 || end <= start) return null;
+    try {
+        const parsed: unknown = JSON.parse(text.slice(start, end + 1));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+        return parsed as Record<string, unknown>;
+    } catch {
+        return null;
+    }
+}
+
+/**
  * createAgentPort 函数。
  * @param app - Obsidian 应用实例
  * @param plugin - 插件实例
@@ -401,6 +428,45 @@ export function createAgentPort(app: App, plugin: NovelWriterPlugin, options?: A
             } catch (e) {
                 log.warn('[AgentPort] 打开创作流程失败:', e);
                 return false;
+            }
+        },
+        // Free-text slot parsing for the creation wizard (GuideAgentPort.aiParse).
+        // Before AR52 this port member was never implemented, so conversation-engine#tryAiParse
+        // always bailed out and natural-language answers could only match chips by substring.
+        aiParse: async (text: string, ctx: AgentContext, missing: string[]) => {
+            const raw = String(text || '').trim();
+            if (!raw || missing.length === 0) return null;
+            if (!plugin.hasAiCredentials) return null;
+            const systemPrompt = [
+                'You are a slot extractor for a novel-writing setup wizard.',
+                'Read the user text and fill ONLY the requested slots from it.',
+                'Slots: ' + missing.join(', ') + '.',
+                'Reply with a single JSON object mapping slot names to short string values.',
+                'Omit any slot the text does not clearly provide. Never invent values. No prose, no code fence.',
+            ].join('\n');
+            const userPrompt = [
+                'Requested slots: ' + missing.join(', '),
+                'User text: ' + raw,
+            ].join('\n');
+            try {
+                const result = await plugin.aiEngine.callAI(systemPrompt, userPrompt, undefined, 0.1, 400, { isWritingTask: false });
+                if (result?.error) return null;
+                const parsed = parseSlotJson(String(result?.content || ''));
+                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+                const wanted = new Set(missing);
+                const out: Partial<AgentSlots> = {};
+                for (const [key, value] of Object.entries(parsed)) {
+                    if (!wanted.has(key)) continue;
+                    if (typeof value !== 'string') continue;
+                    const trimmed = value.trim();
+                    if (!trimmed) continue;
+                    (out as Record<string, string>)[key] = trimmed;
+                }
+                return Object.keys(out).length > 0 ? out : null;
+            } catch (e) {
+                // Let the engine fall back to chips/ordinal matching; never break the wizard.
+                log.warn('[AgentPort] aiParse failed; falling back to chip matching:', e);
+                return null;
             }
         },
         openStorySettings: (project) => {
