@@ -81,12 +81,14 @@ describe('QualityPanelService', () => {
         expect(view.path).toContain('校验历史.json');
     });
 
-    it('历史文件损坏时按空处理并继续可写', async () => {
+    it('历史文件损坏时先留档再重建', async () => {
         const { service, vault } = make();
         vault._seedFile(`${PROJECT}/04-项目总控/质量面板/校验历史.json`, '{坏掉');
         await service.record(PROJECT, recordOf('第1章'));
         const view = await service.view(PROJECT);
         expect(view.total).toBe(1);
+        const files = (await vault.adapter.list(`${PROJECT}/04-项目总控/质量面板`)).files;
+        expect(files.some((path) => path.includes('.corrupt-'))).toBe(true);
     });
 });
 

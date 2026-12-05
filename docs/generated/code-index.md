@@ -7,7 +7,7 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 379 | 154868 | 2038 | 1575 | 77% |
-| `services/` | 71 | 20925 | 305 | 210 | 69% |
+| `services/` | 71 | 21073 | 305 | 210 | 69% |
 | `shared/` | 307 | 62463 | 2629 | 1990 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
@@ -436,7 +436,7 @@
 | `services/fanfic-knowledge-draft.ts` | 226 | 10 | 7 |
 | `services/file-tx.ts` | 308 | 2 | 1 |
 | `services/font-manager.ts` | 248 | 15 | 13 |
-| `services/four-check-store.ts` | 172 | 2 | 2 |
+| `services/four-check-store.ts` | 247 | 2 | 2 |
 | `services/genre-classifier.ts` | 856 | 2 | 2 |
 | `services/genre-preference-memory.ts` | 378 | 3 | 3 |
 | `services/goal-service.ts` | 73 | 1 | 1 |
@@ -462,7 +462,7 @@
 | `services/prompt-manager.ts` | 880 | 6 | 5 |
 | `services/prompt-templates-default.ts` | 441 | 1 | 1 |
 | `services/quality-history-store.ts` | 186 | 5 | 5 |
-| `services/quality-panel-service.ts` | 116 | 2 | 1 |
+| `services/quality-panel-service.ts` | 189 | 2 | 1 |
 | `services/reader-interaction-store.ts` | 278 | 1 | 0 |
 | `services/relation-graph-sync-service.ts` | 141 | 6 | 1 |
 | `services/rules-registry.ts` | 146 | 7 | 5 |

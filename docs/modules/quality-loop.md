@@ -1,6 +1,6 @@
 # 质量闭环 / 审稿
 
-> 状态：stable　｜　最后更新：2026-12-01　｜　Owner：trae
+> 状态：stable　｜　最后更新：2026-12-05　｜　Owner：trae
 
 ## 1. 定位
 
@@ -14,6 +14,7 @@
 - 相关数据字段/文件：
   - `<项目>/04-项目总控/质量面板/校验历史.json`（按条追加，保留 200 条）
   - `<项目>/04-项目总控/质量面板/四项校验.json`（按章覆盖，最多 500 章）
+  - 两个文件损坏时留档 `<原文件名>.corrupt-<时间戳>.json`（同目录，不在界面展示）
   - 另有 `<项目>/04-项目总控/质量历史.json`（面板 B/协同写作使用，本模块只读不写）
 
 ## 2. 现状（事实，不写愿望）
@@ -23,6 +24,7 @@
 - 四项校验：正文保存（步骤 7）自动记录；不经步骤 7 的写入路径可在面板「按磁盘正文重算」，口径复用 `analyzeBodyFormat` / `detectPerspectiveMix` / `detectHookCoverage`。
 - 章节号解析统一口径为 `shared/chapter-ref.ts#chapterNumber`（支持「第十二章」等中文数字）；本轮把生成后校验、仪表盘扫描都对齐到它。
 - 已知语义：质量闸门 `passed` 只看结构层 + 人物一致性高严重度；规则层（冲突/AI 词）降级为报告项，不再一票否决。
+- 持久化写入语义（2026-12-05）：`校验历史.json` / `四项校验.json` 的解析失败（JSON 坏、字段形状不对）先把原文留档为 `.corrupt-<时间戳>.json`，再按空集合重建；文件存在但读不出（占用/权限/同步冲突）或留档失败时抛错**中止写入**，原文件保留。读路径（`view()` / 仪表盘）仍降级为空面板并 warn，不阻断用户打开面板。
 
 ## 3. 问题清单
 
@@ -37,6 +39,7 @@
 | QL-07 | P2 | 仪表盘导出在评分未完成时写出 0 分假数据 | 导出前先确保当前范围已评分 | done |
 | QL-08 | P2 | 面板模型遇缺 `kinds`/`revisionRounds`/`checkedAt` 的脏记录会整份读取抛错 | 缺字段按 0 兜底 | done |
 | QL-09 | P2 | 定向修订确认框等待期间 busy 仍为空，可触发其它操作导致并发修订 | 弹确认前先占 busy，取消后复位 | done |
+| QL-10 | P1 | `校验历史.json` / `四项校验.json` 解析失败或读不出被 catch 成空集合，`record()` 随后「读空 + 覆盖写」：一次写入中断、同步冲突或文件占用就能静默清掉整份校验历史/全部章节四项校验快照，原文件不留档，界面无法区分「本来没有」与「刚被清空」 | 解析失败先留档再重建；读不出或留档失败中止写入并保留原文件；展示路径降级不报错 | done |
 
 ## 4. 关键决策
 
@@ -44,6 +47,7 @@
 - 2026-12-01：仪表盘并发用「刷新代次」而不是禁用下拉——切范围要即时响应，旧请求完成后静默丢弃比锁住 UI 更符合预期。
 - 2026-12-01：单章评分失败选择「跳过该章」而非整盘失败；质量面板是软视图，局部缺失比空白整页更好。
 - 2026-12-01：质量闭环只列有正文的章（与仪表盘一致），骨架章不参与校验，避免「对空章报通过」。
+- 2026-12-05：结果文件损坏按「先留档后重建」，与读者互动（AR43）、质量历史（corpus）同范式；读写语义分离——展示路径降级、写路径校验，避免「读成空 → 合并写回」把损坏放大成静默洗库。
 
 ## 5. 验收记录
 
@@ -53,12 +57,15 @@
 | 2026-12-01 | 类型检查 | 通过 | `npm run typecheck` |
 | 2026-12-01 | Lint | 0 error（156 warning 为既有基线） | `npm run lint` |
 | 2026-12-01 | 全量门禁 | 见本轮 preflight | `npm run preflight` |
+| 2026-12-05 | 损坏语义定向测试（4 文件） | 25 passed；旧实现 9 failed / 16 passed | `vitest run quality-panel / quality-panel-corrupt / four-check-store / four-check-store-corrupt` |
+| 2026-12-05 | 类型检查 | 通过 | `tsc --noEmit` |
 
 ## 6. 测试清单
 
 - 纯逻辑：`tests/unit/shared/quality-loop-model.test.ts`、`tests/unit/services/quality-panel.test.ts`（含脏记录兜底）、`tests/unit/services/post-generation-check.test.ts`（含中文数字章）
 - UI/DOM：`tests/unit/ui/quality-dashboard-modal.test.ts`（含中文数字章扫描）、`tests/unit/ui/quality-loop-four-check-trend-wiring.test.ts`
 - 回归：`tests/unit/engine/quality-gate.test.ts`、`tests/unit/services/four-check-store.test.ts`、`tests/unit/shared/chapter-four-checks-model.test.ts`、`tests/unit/shared/four-check-trend.test.ts`
+- 持久化损坏（AR44）：`tests/unit/services/quality-panel-corrupt.test.ts`、`tests/unit/services/four-check-store-corrupt.test.ts`（解析失败留档重建、读失败/留档失败中止且原文保留、字段形状不对按损坏、展示降级不写盘、正常写入不留档）
 - 实机（reload 后）：默认有项目/无项目、空历史、切章/切项目、运行校验、定向修订取消/确认、四项校验重算、仪表盘切范围与导出
 
 ## 7. 剩余 backlog（P2/P3）
@@ -72,3 +79,4 @@
 
 - 下一轮建议从 `engine/quality/quality-score-engine.ts` 与 `engine/quality/deviation-detector.ts` 入手（本模块最大、最未被审的两块）。
 - 已知坑：任何「章号」解析一律走 `shared/chapter-ref.ts`，不要再写 `parseInt(match(/\d+/))`；任何异步取数结果回写 UI 前先判代次/身份。
+- 已知坑：质量面板两个结果文件禁止在写入口直接 `load()` 后覆盖写，必须走 `loadForWrite()`（AR44）；新增同类 JSON 存储照 `services/corpus-store.ts` / `services/reader-interaction-store.ts` 的留档-中止范式。

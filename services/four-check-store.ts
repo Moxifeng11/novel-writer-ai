@@ -12,10 +12,14 @@
  *
  * 写入方：engine/step-runner.ts 正文保存后（与 QualityGate 同一时点）。
  * 读取方：质量面板（ui/quality-loop-modal.ts）展示「四项校验」软视图。
- * 所有写入失败只 warn，不影响正文生成 —— 与「不阻断流程」的定位一致。
+ *
+ * 写入语义（AR44）：展示路径（view）读失败仍降级为空；写入口（record）读到
+ * 损坏文件时先留档为 `四项校验.corrupt-<时间戳>.json` 再重建，文件存在但读不出
+ * 或留档失败时抛错中止写入，避免「读空 + 覆盖写」清空全部章节结果。写入失败
+ * 仍由调用方按「不影响正文」处理，与「不阻断流程」的定位一致。
  */
 
-import { App, TFile } from 'obsidian';
+import { App, TFile, normalizePath } from 'obsidian';
 import { createLogger } from '@/shared/logger';
 import { withWriteLock } from '@/shared/write-lock';
 import { isProjectDirectory } from '@/shared/project-catalog';
@@ -29,10 +33,30 @@ const STORE_VERSION = 1;
 /** 每章保留一份，章数上限（防止超长篇无限增长） */
 const MAX_CHAPTERS = 500;
 
+/** 结果目录（相对项目根） */
+const STORE_DIR = '04-项目总控/质量面板';
+
 /** 磁盘结构 */
 interface FourCheckStoreFile {
     version: number;
     chapters: Record<string, FourCheckReport>;
+}
+
+/** 空结果结构 */
+const emptyStore = (): FourCheckStoreFile => ({ version: STORE_VERSION, chapters: {} });
+
+/**
+ * JSON 读取结果。
+ *
+ * failed 表示文件存在但读不出/解析不了，写入口不得按空集合覆盖写：
+ * 一次「读空 + 覆盖写」就会静默清掉全部章节的四项校验结果。
+ */
+interface FourCheckReadResult {
+    store: FourCheckStoreFile;
+    failed: boolean;
+    reason?: 'read' | 'parse';
+    /** 解析失败时的原始内容，用于留档 */
+    raw?: string;
 }
 
 /**
@@ -58,7 +82,7 @@ export class FourCheckStore {
         }
         const path = this.storePath(normalized);
         return withWriteLock(path, async () => {
-            const store = await this.load(normalized);
+            const store = await this.loadForWrite(normalized);
             store.chapters[report.chapterName] = report;
             const keys = Object.keys(store.chapters);
             if (keys.length > MAX_CHAPTERS) {
@@ -92,21 +116,67 @@ export class FourCheckStore {
         return sorted;
     }
 
-    /** 读取磁盘结构（损坏/缺失时降级为空） */
+    /** 读结果文件（展示路径：损坏/读不出时降级为空，不写盘、不留档） */
     private async load(project: string): Promise<FourCheckStoreFile> {
-        const empty: FourCheckStoreFile = { version: STORE_VERSION, chapters: {} };
+        const result = await this.readStore(project);
+        if (result.failed) log.warn('Four-check results read failed; treating as empty:', result.reason);
+        return result.store;
+    }
+
+    /**
+     * 写入口读取：解析失败先留档再重建；读不出或留档失败时抛错中止写入。
+     */
+    private async loadForWrite(project: string): Promise<FourCheckStoreFile> {
+        const result = await this.readStore(project);
+        if (!result.failed) return result.store;
+        if (result.reason === 'parse' && typeof result.raw === 'string') {
+            if (await this.archiveCorrupt(result.raw, this.corruptPath(project))) return emptyStore();
+        }
+        throw new Error('[FourCheckStore] 四项校验结果读取失败，已中止写入以免覆盖原文件');
+    }
+
+    /** 读取结果文件，并区分「文件不存在」「读失败」「解析失败」三种情况。 */
+    private async readStore(project: string): Promise<FourCheckReadResult> {
         const path = this.storePath(project);
         const file = this.app.vault.getAbstractFileByPath(path);
-        if (!(file instanceof TFile)) return empty;
+        if (!(file instanceof TFile)) return { store: emptyStore(), failed: false };
+        let raw: string;
         try {
-            const parsed = JSON.parse(await this.app.vault.read(file)) as Partial<FourCheckStoreFile>;
-            const chapters = parsed && typeof parsed.chapters === 'object' && parsed.chapters
-                ? parsed.chapters
-                : {};
-            return { version: STORE_VERSION, chapters };
-        } catch (error) { // silent-ok: 结果文件损坏时按空处理并记 warn，下次写入自愈
-            log.warn('四项校验结果读取失败，按空处理：', error);
-            return empty;
+            raw = await this.app.vault.read(file);
+        } catch (error) {
+            log.warn('Four-check results read failed:', error);
+            return { store: emptyStore(), failed: true, reason: 'read' };
+        }
+        try {
+            const parsed = JSON.parse(raw) as Partial<FourCheckStoreFile>;
+            const chapters = parsed.chapters;
+            if (!chapters || typeof chapters !== 'object' || Array.isArray(chapters)) {
+                throw new Error('chapters 不是对象');
+            }
+            return { store: { version: STORE_VERSION, chapters }, failed: false };
+        } catch (error) {
+            log.warn('Four-check results parse failed; archiving before write:', error);
+            return { store: emptyStore(), failed: true, reason: 'parse', raw };
+        }
+    }
+
+    /**
+     * 把损坏内容留档为同目录 `四项校验.corrupt-<时间戳>.json`。
+     *
+     * @param raw 损坏文件的原始内容
+     * @param rel 留档文件的 vault 相对路径
+     * @returns 是否留档成功；返回 false 时调用方不得覆盖原文件
+     */
+    private async archiveCorrupt(raw: string, rel: string): Promise<boolean> {
+        const backupPath = normalizePath(rel);
+        try {
+            // write-entry-allow: 损坏留档是质量面板目录里的旁路文件，不走 Markdown 写入通道
+            await this.app.vault.adapter.write(backupPath, raw);
+            log.warn('Four-check results corrupt; archived to:', backupPath);
+            return true;
+        } catch (error) {
+            log.error('Four-check results archive failed; aborting write to avoid overwriting the original:', error);
+            return false;
         }
     }
 
@@ -123,7 +193,12 @@ export class FourCheckStore {
 
     /** 结果文件路径 */
     private storePath(project: string): string {
-        return `${project}/04-项目总控/质量面板/四项校验.json`;
+        return `${project}/${STORE_DIR}/四项校验.json`;
+    }
+
+    /** 损坏结果留档路径 */
+    private corruptPath(project: string): string {
+        return `${project}/${STORE_DIR}/四项校验.corrupt-${Date.now()}.json`;
     }
 }
 
