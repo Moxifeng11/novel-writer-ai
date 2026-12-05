@@ -180,7 +180,9 @@ function main() {
     if (args.ask != null) fields['待确认'] = args.ask;
     if (args.details != null) fields['详情'] = args.details;
 
-    const updated = text.replace(parsed.raw, renderBlock(fields));
+    // 用函数替换：renderBlock(fields) 里含 --delivered/--stage 等人工输入，若字段值带 $& / $1 / $`，
+    // 作为字符串替换参数会被 String.replace 当替换模式展开（$& 会复制整个旧快照块）。AR30 事故复现。
+    const updated = text.replace(parsed.raw, () => renderBlock(fields));
     fs.writeFileSync(args.file, updated, 'utf8');
     if (args.log) appendLog(args.from, fields, versionLine);
 

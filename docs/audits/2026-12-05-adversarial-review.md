@@ -1,6 +1,6 @@
-# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮 + AR13 第十三轮 + AR14 第十四轮 + AR15 第十五轮 + AR16 第十六轮 + AR17 第十七轮 + AR18 第十八轮 + AR19 第十九轮 + AR20 第二十轮 + AR21 第二十一轮 + AR22 第二十二轮 + AR23 第二十三轮 + AR24 第二十四轮 + AR25 第二十五轮 + AR26 第二十六轮 + AR27 第二十七轮 + AR28 第二十八轮 + AR29 第二十九轮）
+# 对抗性代码审查报告（2026-12-05，AR1 第一轮 + AR2 第二轮 + AR3 第三轮 + AR4 第四轮 + AR5 第五轮 + AR6 第六轮 + AR7 第七轮 + AR8 第八轮 + AR9 第九轮 + AR10 第十轮 + AR11 第十一轮 + AR12 第十二轮 + AR13 第十三轮 + AR14 第十四轮 + AR15 第十五轮 + AR16 第十六轮 + AR17 第十七轮 + AR18 第十八轮 + AR19 第十九轮 + AR20 第二十轮 + AR21 第二十一轮 + AR22 第二十二轮 + AR23 第二十三轮 + AR24 第二十四轮 + AR25 第二十五轮 + AR26 第二十六轮 + AR27 第二十七轮 + AR28 第二十八轮 + AR29 第二十九轮 + AR30 第三十轮）
 
-> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11` / `AR12` / `AR13` / `AR14` / `AR15` / `AR16` / `AR17` / `AR18` / `AR19` / `AR20` / `AR21` / `AR22` / `AR23` / `AR24` / `AR25` / `AR26` / `AR27` / `AR28` / `AR29`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
+> 任务：`DSH-20261205-AR1` / `AR2` / `AR3` / `AR4` / `AR5` / `AR6` / `AR7` / `AR10` / `AR11` / `AR12` / `AR13` / `AR14` / `AR15` / `AR16` / `AR17` / `AR18` / `AR19` / `AR20` / `AR21` / `AR22` / `AR23` / `AR24` / `AR25` / `AR26` / `AR27` / `AR28` / `AR29` / `AR30` / `AR30H`——多视角对抗性审查，只记录**已复现**的真实缺陷；每条缺陷必须给出可复现路径与用户可感影响，修复后补回归测试。
 > 用户要求（m01650）：不做大文件拆分（避免开发文档索引失效），转向代码对抗性审查，找真实 bug、验证完整使用路径影响、进一步完善代码。
 
 ## 审查方法
@@ -38,6 +38,8 @@
 | 取消 / 异步续体 × 生命周期 | 取消信号在引擎出口与控制器续体两处是否都生效、旧续体是否会写回新一轮或新目标单元、取消后状态提示与磁盘内容是否一致 | 第二十七轮（AR27）发现缺陷 36：取消后已流出的半截正文被当完整结果写回，迟到续体覆盖新一轮/新单元 |
 | 结算产物 × 失败可见性 | 结算成功后结算表/快照/总览的写入失败是否有用户可见通道、批量入口是否把警告带回汇总、只写日志是否等于用户无感 | 第二十八轮（AR28）发现缺陷 37：步骤流与批量入口只写 console 日志，用户看到「章节结算完成」却缺产物 |
 | 选区定位 × 文本替换 | 「替换用户选中的内容」是否按位置而不是按文本首次出现、同一段文本重复出现时落点是否正确、替换串里的 `$&` 是否被当成替换模式 | 第二十九轮（AR29）发现缺陷 38：选中段落润色按首次出现替换，重复段落改错位置且 `$&` 被展开 |
+| 质量告警 × 消费方 | 引擎产出的 warnings 是否真有界面消费方、校验结果是否只取 errors、提示缺失是否等于「已完成」 | 第三十轮（AR30）发现缺陷 39：场景展开的 warnings 全链路无消费方，缺对话骨架/名场面/状态变化仍提示完成 |
+| 替换串安全 × 工具脚本 | 是否把人工输入/用户文本直接当 `String.replace` 的替换参数（`$&` / `$1` / `` $` `` 会被展开）、脚本产物本身是否有回归 | 第三十轮（AR30H）发现缺陷 40：`handoff.mjs` 的 `--delivered` 含 `$&` 时复制整块快照，把 HANDOFF 撑到 14 行并拦下 `check:automation` |
 
 ## 已确认并修复的缺陷
 
@@ -378,8 +380,28 @@
 - **修复**：`shared/text-patch.ts` 新增 `applyTextPatchAt(content, oldText, newText, offset)`（按字符偏移替换已知片段：偏移处文本不一致即拒绝，与 `applyTextPatch` 的「唯一匹配」语义互补，替换一律用 slice 不做模式展开）；`ui/polish-editor.ts` 新增 `getSelectionStartOffset(editorDiv)`（以 Range 从编辑区起点到选区起点统计 `toString().length`，与 `extractPlainTextFromEditor` 的纯文本坐标一致），✨AI 润色按钮计算偏移并作为 `PolishAIPolishModal` 构造参数传入；`applyResult()` 优先按偏移替换，偏移失效（选区被改/坐标对不上）才退回首次出现，且兜底替换改为函数式返回值（`$&` 按字面写入）。
 - **回归测试**：新增 `tests/unit/ui/polish-editor-selection-replace.test.ts` 6 条（重复文本按偏移只改选中处、`$&` 字面写入、偏移缺失/不匹配退回首次出现、全文模式、`PolishEditor` 接线断言）与 `tests/unit/shared/text-patch.test.ts` +8 条（偏移替换/越界/不一致/删除/`$&` 字面/无变更/空原文）；旧实现 11 failed（弹窗 3 failed / 3 passed、text-patch 8 failed / 10 passed），修复后 2 文件 24 passed。
 
+### 39（P1）场景展开的质量告警没有消费方——缺对话骨架/名场面/状态变化时不提示，正文照样生成
+
+- **位置**：`engine/scene-expander.ts#validateSceneExpansion`（:366-459）返回 `{ valid, errors, warnings }`；`engine/step-specials.ts#runSceneExpandStep`（:234-237）只用 `errors`，`validation.warnings` 被丢弃；`engine/step-validator.ts#validateSceneExpandWrapper`（:533-544）在 `valid` 时直接返回 `{ valid: true, missing: [], score: 92, level: 'complete' }`，无效时 `makeResult(found, total, result.errors)`——`warnings` 从不进入 `missing`/`level`。全仓再无第三个消费方。
+- **复现**：工作台对一章点「🎬 Scene展开」，让生成结果里某个场景缺 `dialogue_beats`（或整章无名场面、某场景 `entry_state === exit_state`）→ 校验只报 `errors`（为空）→ 步骤照常落盘、标记完成并提示「🎬 Scene展开完成」；执行日志与状态区都看不到建议。旧场景卡模板没有 `dialogue_beats` 字段，真实 AI 输出常缺该字段，属常规触发。
+- **完整使用路径**：`ui/full-writer-view.ts` → `engine/step-runner.ts#executeCurrentStep` → `engine/step-specials.ts#runSceneExpandStep`（生成 → `validateSceneExpansion` → `saveStepResult` → `host.showSuccess`）→ 正文步骤用 `ui/full-writer/template-vars-builder.ts:1209` 的 `dialogueSkeleton` 拼对话骨架（CHANGELOG v4.25 实测：少于 4 条对话骨架时正文对话占比几乎必然下降，模型只执行清单不执行比例指令）。`ui/full-writer/step-render-controller.ts` 的 `stepMissing` 只在手动保存时提示，AI 运行路径不经过它。
+- **影响**：用户看到「场景展开完成」，实际拿到的是缺对话骨架/缺名场面/场景没有状态变化的场景卡；后续正文按缺失的骨架生成，对话密度、名场面标记与转场逻辑一起降级，且用户不知道需要「重新生成或补填」再继续。与用户点名的失败模式「变量赋值了但没有消费方，测试只测纯函数所以全绿」同型。
+- **修复**：`engine/step-specials.ts#runSceneExpandStep` 保存成功后读取 `validation.warnings`：非空时 `host.showNotice(t('fullwriter.sr.sceneExpandWarnings', { count, detail }), NOTICE_WARNING)`（只展示前 3 条并注明还有更多，完整列表写 `log.warn`），为空时保持原 `showSuccess`；**不改变完成语义**——warnings 不并入 `missing`/`level`（会把常见旧格式场景判 partial，移动正文完成阈值）。文案走 i18n：引擎层只保留 key（该文件被 `scripts/audit-cjk.mjs` 判为 cross-layer 灰区，新增中文字面量会推高 greyChars），`i18n/messages/zh-CN.ts` / `en-US.ts` 各新增 `fullwriter.sr.sceneExpandWarnings`（占位符一致）。
+- **回归测试**：`tests/unit/engine/step-runner-specials.test.ts` +2 条（质量告警时 `showNotice` 收到「4 项建议」及前 3 条内容、`showSuccess` 未被调用、步骤仍完成并落盘；无告警时不额外打扰）；旧实现 1 failed / 10 passed，修复后关联 i18n 目录 22 文件 152 条通过。
+
+### 40（P2）交接脚本把字段值当替换模式——`$&` 会复制整块快照并撑爆 check:automation
+
+- **位置**：`scripts/handoff.mjs:183` 旧实现 `const updated = text.replace(parsed.raw, renderBlock(fields));`——`parsed.raw` 是正则匹配（安全），但第二个参数 `renderBlock(fields)` 是含 `--stage` / `--delivered` / `--doing` 等人工输入字段值的字符串，被 `String.replace` 当成替换模式串。
+- **复现**：`node scripts/handoff.mjs --from dsh --delivered '润色结果里的 $& 不再被展开'` → PROJECT-RULES.md 的 HANDOFF 块中 `$&` 展开成整个旧快照块，START/END 标记各出现 2 次、字段行变 14 行 → `npm run check:automation` 报 `HANDOFF 快照超过 10 行（实际 14 行）`，下一轮 `npm run preflight` 因此 EXIT 1。真实事故：AR29 收尾的 `--delivered` 含 `$&`（描述缺陷 38 的修复），损坏在下一次 preflight 才暴露。
+- **完整使用路径**：每轮收工 `node scripts/handoff.mjs --from <me> --stage … --delivered …` → 更新 vault 根 `PROJECT-RULES.md` 的 HANDOFF 快照 → 下一轮开工各方只读该快照、`npm run preflight` 里的 `check:automation` 校验行数/版本/信箱。交付摘要里出现代码片段（`$&`、`$1`、`` $` ``）是正常内容，脚本却把它当替换模式。
+- **影响**：快照块被复制成两套互相矛盾的记录，下一个接手的 Agent 读到错误阶段/提交；损坏发生在收尾步骤、不经过任何代码测试，只能在下一轮 preflight 暴露（本轮实际发生，且 AR29 当轮 preflight 已通过，说明事故在提交之后）。
+- **修复**：`scripts/handoff.mjs:183` 改为函数式替换 `const updated = text.replace(parsed.raw, () => renderBlock(fields));`（字段值恒按字面写入，注释写明原因）；同时用同样的函数式替换把已被撑坏的 `PROJECT-RULES.md` 快照块（首 START 到末 END）整体重写为正确的 10 行 AR29 快照。
+- **回归测试**：新增 `tests/unit/scripts/handoff.test.ts` 2 条（起真实子进程 + mkdtemp 临时 PROJECT-RULES.md，afterEach 清理）：字段值含 `$&` / `$1` / `$` 时按字面写入、START/END 各 1 次、字段行 10 行；普通字段更新仍保留其余字段。旧实现 1 failed / 1 passed，修复后 2 passed；`node scripts/handoff.mjs --check` 与 `npm run check:automation` EXIT 0（HANDOFF 10 行）。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 
+- **第三十轮（AR30）复核**：`validateSceneExpansion` 的 `errors` 是结构性问题（无法解析出场景），继续按 critical 提示；`warnings` 是质量建议，因此只做非阻断提示，未并入 `validateSceneExpandWrapper` 的 `missing`/`level`（避免把旧格式场景判 partial 从而移动正文完成阈值）；`engine/step-specials.ts` 在 `scripts/audit-cjk.mjs` 中属 cross-layer 灰区，本轮用 `t()` + i18n 资源（与 `engine/step-runner.ts` 既有用法一致），未使用 `shared/ui-message.ts` 的 `uiMessage('code','中文兜底')` 形态（第二种实参会被记作 keyed，仍不满足 structured 分类的 literals>=5 且 keyed 占比>=0.5）；`engine/step-runner.ts#specialHost()` 逐项委托 callbacks，无 showWarning 缺口的旁路。
+- **第三十轮（AR30H）工具链复核**：`scripts/handoff.mjs` 内 `.replace(` 调用点在修复后只剩 1 处（快照块本身），且已改为函数式替换；`tests/unit/scripts/handoff.test.ts` 用真实子进程而不是 mock 文件系统，避免「替换逻辑正确但调用参数错」的纯函数盲区。
 - **第二十九轮（AR29）复核**：`ui/rewrite-suggestion-modal.ts:222` 与 `ui/expand-text-modal.ts:207-216` 均按位置/选区身份应用改写，无同类落点问题；`ui/command-ui-executor.ts` 的段落扩写（:1008-1042）也用 `getSelection` 身份比对 + `replaceRange`；`engine/prompts/template-utils.ts#fillTemplate` 与 `shared/frontmatter.ts:237`、`shared/session-path-rewrite.ts:58-59` 早已用函数式替换防 `$&` 展开，本轮只补润色这条文本替换链。同族扫描到的「变量作 String.replace 第二参」位置（`shared/opening-explore.ts:210`、`engine/step-modal-controller.ts:145`、`engine/scene-expander.ts:183-210`、`engine/emotion-planner.ts:184-196`、`engine/template-service.ts:550`、`ui/existing-entity-manager.ts:535`）与选中位置无关，需按各自输入来源单独评估，本轮不扩范围。
 - **第二十八轮（AR28）复核**：`engine/settlement/settlement-coordinator.ts#writeSettlementArtifacts` 本身已把每项写入失败收进 `warnings` 并提供 `settlementArtifactNotice` 格式化入口，`engine/settlement-service.ts`、结算弹窗与 Agent `settle_chapter` 均已正确展示，问题只在步骤流与批量两个消费方只写日志；`engine/chapter-state-snapshot-service.ts#writeChapterStateSnapshot` 在 app 缺索引能力时返回 null 属既有 silent-ok 降级（不算失败），不另做提示；批量流水线未写结算表是与单章入口的既有产物差异，不在本轮扩范围。
 - **第二十七轮（AR27）复核**：`engine/ai-api-stream.ts` 的取消契约是「正常结束 + `{ content: '', error: 'aborted' }`」，本身一致，缺陷在 `generateUnitText` 只在收到下一块时才检查 signal；`UnitWriterController#cancelActiveGeneration` 与 `switchUnit` 之外，`ui/full-writer-view.ts#cancelActiveRun` 是唯一取消入口，无第二套取消链；`finish()` 只做状态与字数收尾、不落盘，故只需在引擎出口与控制器续体两处补守卫。
@@ -402,7 +424,7 @@
 ## 未完成 / 下一轮候选
 
 - `validateBodyGeneration` 的字数用 `pureText.length`（含标点与空白），与 UI/平台口径（`shared/word-count.ts`）不同——历史行为，改动会移动完成门禁阈值，需单独评估。
-- 第二十一轮（AR21）已完成结算失败语义审查（缺陷 26–28）；第二十二轮（AR22）已完成 frontmatter 边界/文本编码审查（缺陷 29、30）；第二十三轮（AR23）已完成实体卡 body/仓储写回审查（缺陷 31、32）；第二十四轮（AR24）已完成笔记级迁移失败语义审查（缺陷 33）；第二十五轮（AR25）已完成导出链与文面体检枚举口径审查（缺陷 34），导出引擎构建器（mimetype 顺序 / ZIP 偏移 / CRC / 元数据）本身复核无问题；第二十六轮（AR26）已完成台账/知识库迁移的 Agent 消费链失败语义审查（缺陷 35）。第二十七轮（AR27）已完成单元写作取消/异步续体生命周期审查（缺陷 36）：取消语义在引擎出口与控制器续体两处都失效，已收口。第二十八轮（AR28）已完成结算产物失败可见性审查（缺陷 37）：结算主数据成功但产物写入失败时步骤流/批量入口只写日志，已补用户可见警告并接入批量汇总。第二十九轮（AR29）已完成「按选中位置替换」审查（缺陷 38）：润色应用按首次出现替换且 `$&` 被展开，已改为按选区偏移替换并保留偏移失效兜底。剩余候选：其他「变量作为 String.replace 替换串」调用点（前端提示词/规则注入等）、旧数据迁移其它入口、UI 弹窗关闭竞态与 LF-only 解析残余。
+- 第二十一轮（AR21）已完成结算失败语义审查（缺陷 26–28）；第二十二轮（AR22）已完成 frontmatter 边界/文本编码审查（缺陷 29、30）；第二十三轮（AR23）已完成实体卡 body/仓储写回审查（缺陷 31、32）；第二十四轮（AR24）已完成笔记级迁移失败语义审查（缺陷 33）；第二十五轮（AR25）已完成导出链与文面体检枚举口径审查（缺陷 34），导出引擎构建器（mimetype 顺序 / ZIP 偏移 / CRC / 元数据）本身复核无问题；第二十六轮（AR26）已完成台账/知识库迁移的 Agent 消费链失败语义审查（缺陷 35）。第二十七轮（AR27）已完成单元写作取消/异步续体生命周期审查（缺陷 36）：取消语义在引擎出口与控制器续体两处都失效，已收口。第二十八轮（AR28）已完成结算产物失败可见性审查（缺陷 37）：结算主数据成功但产物写入失败时步骤流/批量入口只写日志，已补用户可见警告并接入批量汇总。第二十九轮（AR29）已完成「按选中位置替换」审查（缺陷 38）：润色应用按首次出现替换且 `$&` 被展开，已改为按选区偏移替换并保留偏移失效兜底。剩余候选：其他「变量作为 String.replace 替换串」调用点（前端提示词/规则注入等）、旧数据迁移其它入口、UI 弹窗关闭竞态与 LF-only 解析残余。第三十轮（AR30）已完成「引擎质量告警 × 界面消费方」审查（缺陷 39）：场景展开的 warnings 全链路丢弃，已接入 i18n 非阻断提示；剩余候选：其它引擎产出但无消费方的 warnings/建议字段、LLM 输出校验告警（如改写建议/扩写）的丢弃点、LF-only 解析残余。第三十轮（AR30）同时修复工具链缺陷 40（`handoff.mjs` 替换串展开），交接脚本现已按字面写入字段值并补了子进程回归。
 - 第二十二轮（AR22）遗留候选：`parseFmList` 对无引号 `[甲, 乙]` flow array 的 JSON 失败回退会保留方括号（插件自身写带引号 JSON，手工/迁移数据才会触发，需单独评估）。
 - 第二轮（AR2）已全仓扫描 `new RegExp(\`...${project}...\`)` 形态，除缺陷 4 的 4 处外未再发现把**项目路径**直接拼进正则的写路径；`engine/deconstructors/character-deconstructor.ts` 把角色名直接拼正则的 2 处已在第三轮（AR3）验证：名字来自 `extractNameCandidates`，只产纯 CJK 2-4 字，不含正则元字符，判定安全。
 - 大文件拆分按用户 m01650 决定**不做**（避免开发文档索引失效）。
@@ -418,6 +440,8 @@
 - 第二十七轮（AR27）定向测试：新增 `mode-unit-writer-abort.test.ts` 4 条与 `unit-writer-controller-abort.test.ts` 2 条共 6 条通过（旧实现引擎 3 failed / 1 passed、控制器 2 failed，修复后 3 文件 31 passed）；`tsc --noEmit` EXIT 0。
 - 第二十八轮（AR28）定向测试：`step-runner-settlement.test.ts` +1 与 `batch-pipeline-runner.test.ts` +2 共 3 条通过（旧实现 3 failed / 26 passed，修复后 2 文件 29 passed）；`tsc --noEmit` EXIT 0；`check:i18n` 通过（zh/en 各 6844 条）。
 - 第二十九轮（AR29）定向测试：新增 `polish-editor-selection-replace.test.ts` 6 条与 `text-patch.test.ts` +8 条共 14 条通过（旧实现 11 failed / 13 passed，修复后 2 文件 24 passed，关联润色套件 5 文件 39 passed）；`tsc --noEmit` EXIT 0；`check:i18n` 通过（zh/en 各 6844 条，新日志文案用英文避免中文棘轮增长）。
+- 第三十轮（AR30）定向测试：`step-runner-specials.test.ts` +2 条通过（旧实现 1 failed / 10 passed），关联 i18n 目录 22 文件 152 条通过；`tsc --noEmit` EXIT 0；`check:cjk-keep` 灰区 34190 字持平、`check:i18n` 通过（zh/en 各 6845 条）。
+- 第三十轮（AR30H）定向测试：新增 `tests/unit/scripts/handoff.test.ts` 2 条通过（旧实现 1 failed / 1 passed，修复后 2 passed）；`node scripts/handoff.mjs --check` 与 `npm run check:automation` EXIT 0（HANDOFF 10 行），被撑坏的快照块已重写为 10 行。
 - `node node_modules/typescript/bin/tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
-- 全量 `npm run preflight` EXIT 0：**1172 个测试文件 / 11926 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，第十三轮 +1 文件 / +6 条，第十四轮 +1 文件 / +6 条，第十五轮 +1 文件 / +4 条，第十六轮 +1 文件 / +6 条，第十七轮 +1 文件 / +7 条，第十八轮 +1 文件 / +4 条，第十九轮 +1 文件 / +7 条，第二十轮 +1 文件 / +9 条，第二十一轮 +1 文件 / +11 条，第二十二轮 +1 文件 / +8 条，第二十三轮 +1 文件 / +5 条，第二十四轮 +1 文件 / +6 条，第二十五轮 +1 文件 / +7 条，第二十六轮 +4 条（未新增测试文件），第二十七轮 +2 文件 / +6 条，第二十八轮 +3 条（未新增测试文件），第二十九轮 +1 文件 / +14 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
+- 全量 `npm run preflight` EXIT 0：**1173 个测试文件 / 11930 条用例通过 + 3 跳过**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，第十三轮 +1 文件 / +6 条，第十四轮 +1 文件 / +6 条，第十五轮 +1 文件 / +4 条，第十六轮 +1 文件 / +6 条，第十七轮 +1 文件 / +7 条，第十八轮 +1 文件 / +4 条，第十九轮 +1 文件 / +7 条，第二十轮 +1 文件 / +9 条，第二十一轮 +1 文件 / +11 条，第二十二轮 +1 文件 / +8 条，第二十三轮 +1 文件 / +5 条，第二十四轮 +1 文件 / +6 条，第二十五轮 +1 文件 / +7 条，第二十六轮 +4 条（未新增测试文件），第二十七轮 +2 文件 / +6 条，第二十八轮 +3 条（未新增测试文件），第二十九轮 +1 文件 / +14 条，第三十轮 +1 文件 / +4 条（AR30 场景展开告警 +2、AR30H 交接脚本 +1 文件 / +2），全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 306 处）、`check:feature-split` 四族 0 未走通道。
 

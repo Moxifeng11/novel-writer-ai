@@ -343,6 +343,14 @@
 - **按选区字符偏移替换**：`shared/text-patch.ts` 新增 `applyTextPatchAt(content, oldText, newText, offset)`（偏移处文本不一致即拒绝，slice 拼接不做模式展开，与 `applyTextPatch` 的唯一匹配语义互补）；`ui/polish-editor.ts` 新增 `getSelectionStartOffset(editorDiv)`，用 Range 从编辑区起点到选区起点统计 `toString().length`（与 `extractPlainTextFromEditor` 的纯文本坐标一致），✨AI 润色按钮计算偏移传入弹窗；`applyResult()` 优先按偏移替换，偏移失效（选区被改/坐标对不上）才退回首次出现，且兜底替换改为函数式返回值让 `$&` 按字面写入。
 - **回归测试**：新增 `tests/unit/ui/polish-editor-selection-replace.test.ts` 6 条（偏移只改选中处、`$&` 字面写入、偏移缺失/不匹配退回首次出现、全文模式、接线断言）与 `tests/unit/shared/text-patch.test.ts` +8 条（偏移替换/越界/不一致/删除/`$&` 字面/无变更/空原文）；旧实现 11 failed / 13 passed，修复后 2 文件 24 passed（关联润色套件 5 文件 39 passed）。
 
+### 第186轮：对抗性审查修复续（2026-12-05）
+
+- **场景展开的质量告警全链路丢弃**：`engine/scene-expander.ts#validateSceneExpansion` 会产出「缺 key_scene / dialogue_beats 为 0 或不足 4 条 / entry_state 与 exit_state 相同 / 末场景缺 cliffhanger / 场景卡缺字段」等用户可直接操作的建议，但两个唯一消费方都只取 `errors`——`engine/step-specials.ts:234` 只在 `!valid` 时报错，`engine/step-validator.ts#validateSceneExpandWrapper` 的 `warnings` 不进入 `missing/level`；步骤仍落盘、标记完成并弹「🎬 Scene展开完成」。缺对话骨架时正文 `dialogueSkeleton`（取自 dialogue_beats）为空，对话密度下降且用户无感，与「死变量」同型。
+- **建议接入用户可见提示（不改变完成语义）**：`engine/step-specials.ts#runSceneExpandStep` 在保存成功后若 `validation.warnings.length > 0`，则 `host.showNotice(t('fullwriter.sr.sceneExpandWarnings', { count, detail }), NOTICE_WARNING)`（展示前 3 条，完整内容写 `log.warn`），否则维持原成功提示；warnings 不并入 `missing`/`level`，完成判定与下游失效逻辑不变。`engine/step-specials.ts` 属 audit-cjk 灰区，引擎层只保留 i18n key，文案落在 `i18n/messages/{zh-CN,en-US}.ts`（各 +1 键，6845 条/语言）。
+- **回归测试**：`tests/unit/engine/step-runner-specials.test.ts` +2 条（4 条 warnings 时 `showNotice` 含「4 项建议」与前 3 条、不再调 `showSuccess`、步骤仍标记完成；无 warnings 时维持原成功提示）；旧实现 1 failed / 10 passed，修复后关联 i18n 目录 22 文件 152 条通过；`check:cjk-keep` 灰区 243 文件 / 34190 字（与基线持平），`check:i18n`（zh/en 各 6845 条、UI 中文棘轮 201 文件 / 4842 条）通过。
+- **交接脚本把字段值当替换模式，`$&` 会复制整块快照**：`scripts/handoff.mjs` 更新 HANDOFF 快照时用 `text.replace(parsed.raw, renderBlock(fields))`，而替换串里包含 `--stage` / `--delivered` 等人工输入字段值。字段里出现 `$&` 时会被 `String.replace` 当成替换模式展开成整个旧快照块——PROJECT-RULES.md 的 HANDOFF 块出现两套 START/END、膨胀到 14 行，`check:automation` 直接拦（真实事故：AR29 交接时 `--delivered` 写了 `$&`，本轮首跑 preflight 才暴露）。修法改为函数式替换 `text.replace(parsed.raw, () => renderBlock(fields))`，并手工把被撑坏的快照块重写回 10 行。
+- **回归测试**：新增 `tests/unit/scripts/handoff.test.ts` 2 条（真实子进程 + 临时 PROJECT-RULES.md：字段值含 `$&` / `$1` / `$` 时按字面写入、START/END 各 1 次、字段行 10 行；普通字段更新仍保留其余字段）；旧实现 1 failed / 1 passed，修复后 2 passed；`node scripts/handoff.mjs --check` 与 `npm run check:automation` EXIT 0（HANDOFF 10 行）。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

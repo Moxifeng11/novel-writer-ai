@@ -273,4 +273,44 @@ describe('StepRunner.executeCurrentStep — sceneExpand 特例', () => {
         expect(h.ctx.stepCompleted.has('sceneExpand')).toBe(false);
         expect(h.callbacks.showError).toHaveBeenCalledWith(expect.stringContaining('保存失败'));
     });
+
+    it('质量告警必须提示给用户，不能被丢弃（AR30）', async () => {
+        const h = makeHarness({ stepIndex: 6 });
+        specialMocks.validateSceneExpansion.mockReturnValueOnce({
+            valid: true,
+            errors: [],
+            warnings: [
+                '场景1: 缺少 dialogue_beats 对话骨架（正文对话密度依赖它，请补 6–10 条；当前 0 条）',
+                '场景1: 缺少 key_scene 字段（建议标记名场面）',
+                '场景3(最后一个场景): 缺少 cliffhanger 结尾钩子',
+                '场景4: entry_state 与 exit_state 相同，场景没有发生状态变化',
+            ],
+        });
+
+        await h.runner.executeCurrentStep(h.ctx as never);
+
+        // 告警直接进 Notice（UI 层按 i18n 渲染），不能被静默丢弃
+        expect(h.callbacks.showNotice).toHaveBeenCalledWith(
+            expect.stringContaining('4 项建议'),
+            expect.anything(),
+        );
+        const notice = String(h.callbacks.showNotice.mock.calls[0][0]);
+        expect(notice).toContain('dialogue_beats');
+        expect(notice).toContain('key_scene');
+        // 只展示前 3 条，完整清单进日志，避免 Notice 过长
+        expect(notice).not.toContain('entry_state 与 exit_state 相同');
+        // 告警版提示已包含「完成」，不再重复成功提示
+        expect(h.callbacks.showSuccess).not.toHaveBeenCalled();
+        expect(h.ctx.stepCompleted.has('sceneExpand')).toBe(true);
+        expect(h.saveStepResult).toHaveBeenCalled();
+    });
+
+    it('无告警时保持原成功提示，不额外打扰（AR30 回归）', async () => {
+        const h = makeHarness({ stepIndex: 6 });
+
+        await h.runner.executeCurrentStep(h.ctx as never);
+
+        expect(h.callbacks.showNotice).not.toHaveBeenCalled();
+        expect(h.callbacks.showSuccess).toHaveBeenCalledWith(expect.stringContaining('Scene展开完成'));
+    });
 });

@@ -10,7 +10,8 @@ import type { AIEngine } from './ai-engine';
 import { generateEmotionPlan, validateEmotionPlan } from './emotion-planner';
 import { resolveStepPrompt } from './prompt-resolver';
 import { generateSceneExpansion, validateSceneExpansion } from './scene-expander';
-import { NOTICE_CRITICAL } from '@/shared/thresholds';
+import { NOTICE_CRITICAL, NOTICE_WARNING } from '@/shared/thresholds';
+import { t } from '@/i18n';
 import { createLogger } from '@/shared/logger';
 import type { StepRunCtx } from './step-definitions';
 import { ensureProtagonistMemoryShards } from './memory/memory-shard-writer';
@@ -262,7 +263,20 @@ export async function runSceneExpandStep(
                 log.warn('[StepRunner] onStepComplete 回调异常:', e);
             }
         }
-        host.showSuccess('🎬 Scene展开完成');
+        // AR30：validateSceneExpansion 的 warnings 是用户可直接操作的质量建议（缺对话骨架、
+        // 缺名场面、场景无状态变化…），此前只报 errors、warnings 被丢弃；这里必须可见。
+        // 文案走 i18n（引擎层只保留 key，中英资源在 i18n/messages），灰区中文字面量不增加。
+        const warnings = validation.warnings;
+        if (warnings.length > 0) {
+            const detail = warnings.slice(0, 3).join('；') + (warnings.length > 3 ? '…' : '');
+            host.showNotice(
+                t('fullwriter.sr.sceneExpandWarnings', { count: warnings.length, detail }),
+                NOTICE_WARNING,
+            );
+            log.warn('[StepRunner] sceneExpand warnings:', warnings.join(' | '));
+        } else {
+            host.showSuccess('🎬 Scene展开完成');
+        }
     } else {
         log.warn('[StepRunner] sceneExpand 文件写入失败，stepCompleted 未标记');
         host.showError('❌ Scene展开保存失败，请重试');

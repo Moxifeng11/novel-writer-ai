@@ -5260,6 +5260,7 @@ export const zhCN: MessageTree = {
             sceneEditorBtn2: '🎬 场景编辑器',
             sceneSaveSkipped: '保存未执行：内容为空、未解析到场景或内容未变更，原文件保持不变',
             sceneSavedBelowStandard: 'Scene展开 已保存，但未达到完成标准，缺少：{fields}',
+            sceneExpandWarnings: '🎬 Scene展开完成，但有 {count} 项建议：{detail}（可重新生成或手动补填后再继续正文）',
             sceneSavedOk: 'Scene展开 已保存',
             editBtn2: '编辑',
         },

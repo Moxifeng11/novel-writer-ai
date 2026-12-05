@@ -5257,6 +5257,7 @@ export const enUS: MessageTree = {
             sceneEditorBtn2: '🎬 Scene editor',
             sceneSaveSkipped: 'Save skipped: content empty, no scenes parsed, or unchanged; the original file is untouched',
             sceneSavedBelowStandard: 'Scene expansion saved but below the completion standard, missing: {fields}',
+            sceneExpandWarnings: 'Scene expansion completed with {count} suggestion(s): {detail} (regenerate or fill in before writing the body)',
             sceneSavedOk: 'Scene expansion saved',
             editBtn2: 'Edit',
         },
