@@ -156,6 +156,66 @@ export function entityNameKeyForDir(dir: string): '姓名' | '名称' {
 }
 
 /**
+ * 读取实体卡 frontmatter 里的实体名称。
+ *
+ * 这是「实体名提取」的唯一真源，供正文落盘（涉及人物/地点/势力/物品功法）、
+ * 修正稿回写、润色编辑器高亮、实体状态同步等所有需要「卡 → 名称」的链路复用。
+ *
+ * - 边界识别复用 shared/frontmatter 的正则：外部编辑器另存的 CRLF / BOM 卡不再整卡丢失
+ * - 值清洗：去掉 YAML 行内注释与包裹引号（saveEntities 补姓名用 JSON.stringify，会写成 `姓名: "林昭"`，
+ *   旧提取器把引号一起当名字，正文 includes 恒 false）
+ * - 人物卡优先「姓名」，兼容仓储序列化同时写的 `name`；其余实体优先「名称」
+ *
+ * @param content - 实体卡原文
+ * @param nameKey - 该实体类型的名称键（见 entityNameKeyForDir）
+ * @returns 实体名称；无 frontmatter / 无名称字段 / 值为空时返回空串
+ */
+export function readEntityName(content: string, nameKey: '姓名' | '名称'): string {
+    const match = content.match(FRONTMATTER_BLOCK_PATTERN);
+    if (!match) return '';
+    const inner = match[1] ?? '';
+    const aliases = nameKey === '姓名' ? ['姓名', 'name', '名称'] : ['名称', 'name', '姓名'];
+    for (const alias of aliases) {
+        // 键名后必须紧跟冒号：`姓名备注: xxx` 不能被当成 `姓名`
+        const lineMatch = inner.match(new RegExp(`^${alias}[ \\t]*[:：][ \\t]*(.*)$`, 'm'));
+        if (!lineMatch) continue;
+        const name = cleanYamlScalarName(lineMatch[1]);
+        if (name) return name;
+    }
+    return '';
+}
+
+/**
+ * 清洗 frontmatter 标量值：去包裹引号 / 「」、反转义、剥未加引号时的行尾注释。
+ *
+ * 顺序很重要：YAML 里引号内的 `#` 是普通字符（`姓名: "林 #1"`），
+ * 必须先识别包裹再去注释；反过来会把值截成 `"林` 并丢掉闭合引号。
+ */
+function cleanYamlScalarName(raw: string): string {
+    const value = String(raw ?? '').trim();
+    if (value.length >= 2) {
+        const first = value[0];
+        const last = value[value.length - 1];
+        if (first === '"' && last === '"') {
+            try {
+                return String(JSON.parse(value)).trim();
+            } catch {
+                return value.slice(1, -1).trim();
+            }
+        }
+        if (first === "'" && last === "'") {
+            return value.slice(1, -1).replace(/''/g, "'").trim();
+        }
+        // 旧实现兼容「」包裹（AI 生成的设定文里常见）；只剥一层成对括号
+        if (first === '「' && last === '」') {
+            return value.slice(1, -1).trim();
+        }
+    }
+    // 未加引号：YAML 行内注释从「空白 + #」开始
+    return value.replace(/\s+#.*$/, '').trim();
+}
+
+/**
  * 改写实体卡 frontmatter 里的名称字段（保留文件其余内容与行尾风格）
  *
  * - 边界识别复用 shared/frontmatter 的正则（容忍 BOM / CRLF / 闭合行尾随空格）

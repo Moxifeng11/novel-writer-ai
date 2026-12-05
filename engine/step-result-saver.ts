@@ -59,6 +59,7 @@ import { serializeDistillState, type DistillState } from '@/shared/distill-state
 import { withWriteLock } from '@/shared/write-lock';
 import { parseChapterNumberFromName, parseVolumeNumberFromText } from '@/shared/mode-content';
 import { entityDir } from '@/shared/entity-reader';
+import { entityNameKeyForDir, readEntityName } from '@/shared/entity-persistence';
 import { findBodyFileByChapterNum } from './chapter-utils';
 import { listFolderFiles } from '@/shared/vault-tree';
 import { FileSystemPort, FrontmatterPort, VaultMetaPort, ObsidianFileSystem, ObsidianFrontmatter, ObsidianVaultMeta, writeVaultText } from '@/shared/file-system-port';
@@ -1055,11 +1056,11 @@ export class StepResultSaver {
                 for (const f of mdFiles) {
                     try {
                         const fc = await this.getFS().read(f.path);
-                        const fmMatch = fc.match(/^---\n([\s\S]*?)\n---/);
-                        if (fmMatch) {
-                            const nameMatch = fmMatch[1].match(/^(?:名称|姓名):\s*(.+)$/m);
-                            if (nameMatch) result[key].push(nameMatch[1].trim());
-                        }
+                        // 走 shared/entity-persistence 的名称真源（容忍 BOM/CRLF、去包裹引号）：
+                        // 旧实现只认 LF，且把 saveEntities 写出的 `姓名: "林昭"` 的引号一起当名字，
+                        // 导致正文 includes 恒 false、涉及人物被写空。
+                        const name = readEntityName(fc, entityNameKeyForDir(dir));
+                        if (name) result[key].push(name);
                     } catch (e) {
                         log.warn('[StepResultSaver] 实体文件读取失败:', e);
                     }

@@ -116,3 +116,34 @@ describe('ExistingEntityManagerModal · 改名冲突（AR31）', () => {
         expect(renameFile).not.toHaveBeenCalled();
     });
 });
+
+describe('ExistingEntityManagerModal · 名称读取容忍 BOM/CRLF（AR47 缺陷 63 同族）', () => {
+    function extractYamlName(modal: ExistingEntityManagerModal, content: string): string {
+        const target = modal as unknown as { _extractYamlName(content: string): string };
+        return target._extractYamlName(content);
+    }
+    function guessName(modal: ExistingEntityManagerModal, content: string): string {
+        const target = modal as unknown as { _guessNameFromContent(content: string): string };
+        return target._guessNameFromContent(content);
+    }
+
+    it('CRLF 人物卡能读到 姓名（旧实现返回空，列表回退成文件名）', () => {
+        const card = ['---', '姓名: 林渊', '当前状态: 正常', '---', '', '# 林渊'].join('\r\n');
+        expect(extractYamlName(makeModal(), card)).toBe('林渊');
+    });
+
+    it('BOM + CRLF 人物卡能读到 姓名', () => {
+        const card = `\uFEFF---\r\n姓名: 林渊\r\n---\r\n\r\n# 林渊\r\n`;
+        expect(extractYamlName(makeModal(), card)).toBe('林渊');
+    });
+
+    it('带包裹引号的姓名不连引号返回（与 saveEntities 写法一致）', () => {
+        const card = ['---', '姓名: "林渊"', '---', '', '# 林渊'].join('\n');
+        expect(extractYamlName(makeModal(), card)).toBe('林渊');
+    });
+
+    it('CRLF 卡猜名不再回退到文件名（改名默认值取到真实姓名）', () => {
+        const card = ['---', '姓名: 林渊', '---', '', '# 林渊'].join('\r\n');
+        expect(guessName(makeModal(), card)).toBe('林渊');
+    });
+});

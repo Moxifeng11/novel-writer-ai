@@ -456,8 +456,16 @@
 - **回归测试**：新增 `tests/unit/services/usage-ledger-corrupt.test.ts` 7 条（截断 JSON 留档重建并继续记账、`records` 非数组按损坏处理、`records` 混入非对象条目留档、读失败记录只进内存且磁盘原文不变、读失败时清空不覆盖、留档双失败时禁止写盘且原文不变、正常账本追加不产留档）；旧实现 6 failed / 1 passed，修复后含既有 `usage-ledger.test.ts` 共 2 文件 24 passed。
 - **验证**：`tsc --noEmit` EXIT 0，`check:feature-split` 四族 0 未走通道。
 
+### 第203轮：对抗性审查修复续（2026-12-05）
+
+- **写作配置的 frontmatter 边界只认 LF，外部编辑器另存后整份用户画像是默认值**：`engine/writing-profile.ts#parseProfile` 用 `/^---\n([\s\S]*?)\n---/` 匹配，`写作配置.md` 却是用户可见、可被记事本/其他编辑器另存的普通 Markdown（Windows 默认 CRLF，记事本另存还会带 BOM）。匹配失败时 `parseProfile` 返回 null，`load()` 按「解析失败」静默降级为 `getEmptyProfile()`：`style.primaryStyle` / `perspective` / `rhythm.pace` / `chapterTargetWords` / `techniques.*` / `customRules` / `fingerprint.injectionStrength` 全部回到默认，正文生成、情绪规划、场景展开、协同写作四条知识注入链继续照常运行，但注入的是默认文风，界面无任何提示；下一次 `save()` 还会把默认画像整份写回、原配置仅留一个 `.bak-` 存档。
+- **边界改走共享真源**：`parseProfile` 改用 `shared/frontmatter#extractFrontmatterBlock`（`FRONTMATTER_BLOCK_PATTERN`，容忍 BOM / CRLF / 闭合行尾随空格），与 AR33 向导检查、AR31 实体改名同一口径；不再自己维护第二套 frontmatter 边界。
+- **实体名提取同样只认 LF，且把 `saveEntities` 写出的引号连名字一起返回**：`engine/step-result-saver.ts#extractEntityNames` 在「正文生成落盘」与「修正稿回写正文」两条活路径上生成 `涉及人物/地点/势力/物品功法` 清单，旧实现用 LF-only 正则逐卡取名。CRLF/BOM 实体卡整卡读不到名字 → 清单不完整，而 `BodyWriter.mergeFrontmatterRaw` 是「整键替换」：全部卡都读不到时正文 frontmatter 被写成 `涉及人物: []`，覆盖上次结算/生成写入的正确值；下游 compact 上下文的角色过滤与实体状态同步都按这个字段保留在场角色，被漏掉的角色完整设定从后续提示词消失。此外 `shared/entity-persistence#normalizeEntityContent` 补姓名用 `JSON.stringify(name)`（写成 `姓名: "林昭"`），旧提取器把引号一起当名字，`正文.includes('"林昭"')` 恒 false——新建实体卡即使 LF 也永远匹配不上。
+- **新增名称读取真源 `shared/entity-persistence#readEntityName`**：边界复用 `FRONTMATTER_BLOCK_PATTERN`，值清洗去 YAML 行内注释与包裹引号（双引号按 JSON 反转义、单引号按 YAML `''` 反转义），人物卡优先「姓名」并兼容 `name`/`名称`，其余实体优先「名称」。`engine/step-result-saver.ts#extractEntityNames`、`ui/existing-entity-manager.ts#_extractYamlName` 两处收敛到该真源；实体管理弹窗的 `_extractH1` / `_guessNameFromContent` 的 frontmatter 剥离也改走 `extractFrontmatterBlock`（旧 LF-only 正则在 BOM 卡上剥不掉 frontmatter，H1 与猜名同样取不到）。
+- **回归测试**：新增 `tests/unit/engine/writing-profile-crlf-bom.test.ts` 6 条（LF 基准、CRLF、BOM、BOM+CRLF 四种编码均解析出用户画像；CRLF 解析成功不得标记 `loadFailed` 以免保存时多写 `.bak`；`updateField` 局部更新不丢其余配置）与 `tests/unit/engine/step-result-saver-entity-names.test.ts` 12 条（LF/CRLF/BOM/BOM+CRLF 卡取名、带引号姓名去引号、LF+CRLF+BOM 混排不丢卡、引号内 `#` 不当注释、未加引号剥行尾注释、「」包裹去外层括号、单引号 `''` 反转义、键名前缀不误匹配（`姓名备注:`）、键名后带空格可识别）；`tests/unit/ui/existing-entity-manager-rename.test.ts` 追加 4 条（CRLF/BOM 取名、去引号、猜名不回退文件名）。旧实现：写作配置 5 failed / 1 passed、实体名提取 5 failed / 1 passed、实体管理 1 failed / 9 passed；修复后 4 文件 28 passed。
+- **验证**：`tsc --noEmit` EXIT 0；`check:feature-split` 四族 0 未走通道；`check:engines` 未超基线；`check:cjk-keep` 灰区 245 文件 / 34445 字（新增注释与日志走既有中英文口径，未新增未声明中文）；`check:i18n` 通过（UI 中文棘轮 201 文件 / 4833 条，未新增界面文案）。
+
 ### 验证
-- 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。
 - AI 链路：当前主 vault 的 API Key 为 `aes256v2` 锁定态且无人值守环境没有会话口令，真实内容生成未执行；

@@ -1,5 +1,6 @@
 import { App, parseYaml, stringifyYaml } from 'obsidian';
 import { FileSystemPort, ObsidianFileSystem } from '@/shared/file-system-port';
+import { extractFrontmatterBlock } from '@/shared/frontmatter';
 import { createLogger } from '@/shared/logger';
 
 
@@ -434,13 +435,18 @@ export class WritingProfileManager {
      * 解析配置；结构非法返回 null（v4.27，P1-10）。
      * 旧实现把解析失败也返回空配置，调用方无法区分「文件不存在」与「文件坏了」，
      * 于是 save 会用默认值覆盖用户配置。
+     *
+     * 边界识别走 `shared/frontmatter#extractFrontmatterBlock`：`写作配置.md` 是用户可见的
+     * Markdown，外部编辑器保存后是 CRLF（Windows 默认），记事本另存还会带 BOM。旧实现用
+     * LF-only 正则，两种情况都匹配不到 frontmatter，于是 load() 静默返回默认画像，
+     * 文风/节奏/技法/自定义规则整段落空且无提示。
      */
     private parseProfile(content: string): WritingProfile | null {
-        const fmMatch = content.match(/^---\n([\s\S]*?)\n---/);
-        if (!fmMatch) return null;
+        const block = extractFrontmatterBlock(content);
+        if (!block) return null;
 
         try {
-            const fmData: unknown = parseYaml(fmMatch[1]);
+            const fmData: unknown = parseYaml(block.inner);
             if (!isRecord(fmData)) return null;
             return this.normalizeProfile(fmData);
         } catch {

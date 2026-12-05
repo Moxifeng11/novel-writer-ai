@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 154868 | 2038 | 1575 | 77% |
+| `engine/` | 379 | 154875 | 2038 | 1575 | 77% |
 | `services/` | 71 | 21240 | 305 | 210 | 69% |
-| `shared/` | 307 | 62504 | 2631 | 1991 | 76% |
+| `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 324 | 120899 | 1239 | 979 | 79% |
@@ -372,7 +372,7 @@
 | `engine/step-definitions.ts` | 313 | 13 | 11 |
 | `engine/step-modal-controller.ts` | 687 | 2 | 2 |
 | `engine/step-prompt-assembly.ts` | 335 | 5 | 4 |
-| `engine/step-result-saver.ts` | 1129 | 5 | 4 |
+| `engine/step-result-saver.ts` | 1130 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
 | `engine/step-runner.ts` | 2827 | 2 | 1 |
@@ -415,7 +415,7 @@
 | `engine/vector-enhancer.ts` | 931 | 5 | 5 |
 | `engine/volume-outline-summarizer.ts` | 272 | 2 | 2 |
 | `engine/world-state-snapshot.ts` | 199 | 6 | 6 |
-| `engine/writing-profile.ts` | 567 | 8 | 8 |
+| `engine/writing-profile.ts` | 573 | 8 | 8 |
 | `engine/writing-quality-engine.ts` | 1383 | 14 | 13 |
 | `engine/zhuque-detector.ts` | 259 | 5 | 2 |
 | `services/api-connectivity-service.ts` | 454 | 9 | 9 |
@@ -567,7 +567,7 @@
 | `shared/entity-integrity.ts` | 79 | 4 | 4 |
 | `shared/entity-links.ts` | 128 | 9 | 9 |
 | `shared/entity-models.ts` | 790 | 34 | 24 |
-| `shared/entity-persistence.ts` | 391 | 13 | 12 |
+| `shared/entity-persistence.ts` | 451 | 14 | 13 |
 | `shared/entity-placeholder.ts` | 30 | 1 | 1 |
 | `shared/entity-reader.ts` | 101 | 8 | 6 |
 | `shared/entity-recheck-gate.ts` | 82 | 1 | 1 |

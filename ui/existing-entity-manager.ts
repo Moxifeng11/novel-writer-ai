@@ -6,7 +6,8 @@ import { OperationConfirmModal } from './components/progress';
 import { isImeComposing } from '@/shared/keyboard';
 import { setSanitizedHtml } from '@/ui/rendering/safe-html';
 import { trashVaultEntry } from '@/shared/file-removal';
-import { entityNameKeyForDir, updateEntityNameField } from '@/shared/entity-persistence';
+import { entityNameKeyForDir, readEntityName, updateEntityNameField } from '@/shared/entity-persistence';
+import { extractFrontmatterBlock } from '@/shared/frontmatter';
 
 
 const log = createLogger('ExistingEntityManager');
@@ -112,15 +113,14 @@ export class ExistingEntityManagerModal extends Modal {
     }
 
     private _extractYamlName(content: string): string {
-        const yamlMatch = content.match(/^---\s*\n([\s\S]*?)\n---/);
-        if (!yamlMatch) return '';
-        const yaml = yamlMatch[1];
-        const m = yaml.match(/^(?:名称|姓名)\s*[:：]\s*["'「」]?([^\n"'「」]+?)["'「」\s]*$/m);
-        return m ? m[1].trim() : '';
+        // 走 shared/entity-persistence 的名称真源：旧实现 LF-only，BOM 卡读不到姓名，
+        // 列表回退成文件名、改名默认值取错（AR47）。
+        return readEntityName(content, entityNameKeyForDir(this.folderName));
     }
 
     private _extractH1(content: string): string {
-        const body = content.replace(/^---\s*\n[\s\S]*?\n---\s*\n?/, '');
+        // 边界走共享真源：旧 LF-only 正则在 BOM 卡上剥不掉 frontmatter，H1 取不到。
+        const body = extractFrontmatterBlock(content)?.body ?? content;
         const m = body.match(/^#\s+(.+?)\s*$/m);
         return m ? m[1].trim() : '';
     }
@@ -130,7 +130,7 @@ export class ExistingEntityManagerModal extends Modal {
         if (yamlName && !/^未命名/.test(yamlName)) return yamlName;
         const h1 = this._extractH1(content);
         if (h1 && !/^未命名/.test(h1)) return h1;
-        const body = content.replace(/^---\s*\n[\s\S]*?\n---\s*\n?/, '').trim();
+        const body = (extractFrontmatterBlock(content)?.body ?? content).trim();
         const firstLine = body.split('\n').find(l => l.trim().length > 0) || '';
         const cleaned = firstLine.replace(/^[#\-*\s>]+/, '').trim();
         if (cleaned && cleaned.length <= 30 && !/^未命名/.test(cleaned)) return cleaned;
