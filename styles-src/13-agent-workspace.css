@@ -914,6 +914,14 @@
     background: var(--background-modifier-hover);
 }
 
+.nw-model-picker-provider:focus-visible,
+.nw-model-picker-back:focus-visible,
+.nw-model-picker-row:focus-visible,
+.nw-model-picker-manage:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: -2px;
+}
+
 .nw-model-picker-row.is-active {
     color: var(--interactive-accent);
 }

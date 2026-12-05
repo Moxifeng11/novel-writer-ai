@@ -6804,6 +6804,7 @@ export const zhCN: MessageTree = {
         },
         model: {
             chipTip: "选择 API 供应商与模型（两级菜单）；滑杆调节思考强度",
+            pickerAria: "选择 API 供应商与模型",
         },
         composer: {
             attachTip: "添加图片（PNG/JPEG/WebP/GIF）",

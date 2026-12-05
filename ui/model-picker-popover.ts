@@ -9,6 +9,7 @@
  * 点击外部关闭。选模型复用 model-quick-switcher 的 applyModelChoice。
  */
 import { Notice } from 'obsidian';
+import { t } from '@/i18n';
 import { resolveNodeDoc } from '@/shared/dom-window';
 import type NovelWriterPlugin from '@/main';
 import { ManageProvidersModal } from './manage-providers-modal';
@@ -35,6 +36,27 @@ interface PickerProvider {
 const POPOVER_CLASS = 'nw-model-picker';
 
 /**
+ * 让非 button 的可点击项可被键盘操作：role=button + tabindex + Enter/Space。
+ *
+ * 弹层用 div 承载选项便于 flex 排版，但不能因此丢失键盘可达性；
+ * 与 ui/co-writing/model-picker-modal.ts 的既有做法保持一致。
+ *
+ * @param el - 承载点击行为的元素
+ * @param onActivate - 点击 / Enter / Space 触发的动作
+ */
+function makeActivatable(el: HTMLElement, onActivate: () => void): void {
+    el.setAttr('role', 'button');
+    el.setAttr('tabindex', '0');
+    el.addEventListener('click', onActivate);
+    el.addEventListener('keydown', (ev: KeyboardEvent) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            onActivate();
+        }
+    });
+}
+
+/**
  * openModelPickerPopover 函数。
  * @param anchor - 锚点
  * @param plugin - 插件实例
@@ -52,23 +74,26 @@ export function openModelPickerPopover(
     const doc = resolveNodeDoc(anchor) ?? document;
     const win = doc.defaultView ?? window;
     const root = doc.body.createDiv({ cls: POPOVER_CLASS });
+    root.setAttr('role', 'dialog');
+    root.setAttr('aria-label', t('agentWorkbench.model.pickerAria'));
     let pane: 'root' | 'providers' = 'root';
     let closed = false;
 
-    const close = (): void => {
+    const close = (restoreFocus = true): void => {
         if (closed) return;
         closed = true;
         root.remove();
         activeClosers.delete(close);
         doc.removeEventListener('mousedown', onOutside, true);
         doc.removeEventListener('keydown', onKeydown, true);
+        if (restoreFocus && typeof anchor.focus === 'function') anchor.focus();
     };
     activeClosers.add(close);
 
     const onOutside = (event: MouseEvent): void => {
         const target = event.target as Node;
         if (root.contains(target) || anchor.contains(target)) return;
-        close();
+        close(false);
     };
 
     const onKeydown = (event: KeyboardEvent): void => {
@@ -94,6 +119,10 @@ export function openModelPickerPopover(
             root.style.top = `${top}px`;
             root.style.left = `${left}px`;
             root.removeClass('nw-hidden-visibility');
+            // 打开 / 切换面板后把焦点移入第一项，键盘用户无需再用鼠标点
+            root.querySelector<HTMLElement>(
+                '.nw-model-picker-provider, .nw-model-picker-back, .nw-model-picker-row, .nw-model-picker-manage',
+            )?.focus();
         });
     };
 
@@ -210,7 +239,7 @@ function renderRootPane(
     header.createSpan({ cls: 'nw-model-picker-tag', text: sourceTag });
     header.createSpan({ cls: 'nw-model-picker-chevron', text: '›' });
     header.setAttr('title', '点击切换 API 供应商');
-    header.addEventListener('click', () => actions.onDrillProviders());
+    makeActivatable(header, () => actions.onDrillProviders());
 
     // 模型分组
     root.createDiv({ cls: 'nw-model-picker-section', text: '模型' });
@@ -222,7 +251,7 @@ function renderRootPane(
         const row = root.createDiv({ cls: 'nw-model-picker-row' + (model === settings.defaultModel ? ' is-active' : '') });
         row.createSpan({ cls: 'nw-model-picker-row-label', text: model });
         if (model === settings.defaultModel) row.createSpan({ cls: 'nw-model-picker-check', text: '✓' });
-        row.addEventListener('click', () => { void actions.onPickModel(model); });
+        makeActivatable(row, () => { void actions.onPickModel(model); });
     }
 
     // 思考强度分组
@@ -263,7 +292,7 @@ function renderProviderPane(
     const back = root.createDiv({ cls: 'nw-model-picker-back' });
     back.createSpan({ cls: 'nw-model-picker-back-arrow', text: '‹' });
     back.createSpan({ text: 'API 供应商' });
-    back.addEventListener('click', () => actions.onBack());
+    makeActivatable(back, () => actions.onBack());
 
     for (const provider of providers) {
         const isActive = provider.endpoint === plugin.settings.apiEndpoint;
@@ -275,12 +304,12 @@ function renderProviderPane(
         row.createSpan({ cls: 'nw-model-picker-tag', text: provider.sourceType === 'local' ? '本地' : 'API' });
         if (isActive) row.createSpan({ cls: 'nw-model-picker-check', text: '✓' });
         row.setAttr('title', `${provider.name} · ${provider.models.length} 个模型`);
-        row.addEventListener('click', () => { void actions.onPick(provider); });
+        makeActivatable(row, () => { void actions.onPick(provider); });
     }
 
     const manage = root.createDiv({ cls: 'nw-model-picker-manage' });
     manage.createSpan({ text: '⚙️ 管理模型' });
-    manage.addEventListener('click', () => actions.onManage());
+    makeActivatable(manage, () => actions.onManage());
 }
 
 /**

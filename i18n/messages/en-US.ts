@@ -6801,6 +6801,7 @@ export const enUS: MessageTree = {
         },
         model: {
             chipTip: "Pick the API provider and model (two-level menu); use the slider for thinking intensity",
+            pickerAria: "Choose API provider and model",
         },
         composer: {
             attachTip: "Add images (PNG/JPEG/WebP/GIF)",

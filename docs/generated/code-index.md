@@ -11,7 +11,7 @@
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 324 | 121056 | 1239 | 979 | 79% |
+| `ui/` | 324 | 121085 | 1239 | 979 | 79% |
 
 ## 文件清单
 
@@ -983,7 +983,7 @@
 | `ui/mode-document-modal.ts` | 220 | 2 | 2 |
 | `ui/model-editor-modal.ts` | 150 | 2 | 1 |
 | `ui/model-picker-modal.ts` | 290 | 4 | 4 |
-| `ui/model-picker-popover.ts` | 298 | 4 | 3 |
+| `ui/model-picker-popover.ts` | 327 | 4 | 3 |
 | `ui/model-quick-switcher.ts` | 321 | 13 | 12 |
 | `ui/monitor-panel-a.ts` | 190 | 2 | 2 |
 | `ui/monitor-panel-b.ts` | 1910 | 2 | 2 |

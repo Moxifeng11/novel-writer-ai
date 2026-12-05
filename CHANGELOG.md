@@ -553,6 +553,13 @@
 - **回归测试**：新增 `tests/unit/engine/chapter-utils-migrate-crlf.test.ts` 6 条（LF 基准、CRLF/BOM/BOM+CRLF 三种编码的新文件名带标题、CRLF 文件的 tags 优先于关键词兜底、无 frontmatter 旧文件仍可迁移）；旧实现 **4 failed / 2 passed**，修复后 6 passed，含既有 `chapter-utils.test.ts` 共 28 passed。
 - **验证**：`tsc --noEmit` EXIT 0；`check:i18n`（201 文件 / 4832 条）、`check:silent-failures`、`check:feature-split`、`check:write-entry`、`check:bad-regex`、`check:any`、`check:test-standard`、`check:jsdoc`、`check:cjk-keep` 全通过。 全量 preflight EXIT 0：1212 测试文件 / 12166 通过 + 3 跳过。
 
+### 第216轮：可访问性修复（2026-12-06）
+
+- **工作台模型选择弹层对键盘/读屏完全不可用，键盘用户无法切换模型**：`ui/model-picker-popover.ts` 的供应商头、模型行、返回、供应商行、管理模型入口全部是 `createDiv` + `addEventListener('click')`，没有 `role` / `tabindex`，也没有 Enter/Space 处理；弹层根无 dialog 语义，打开后焦点不进入、关闭后不回触发器。纯键盘用户 Tab 不到任何选项、Enter/Space 无反应；读屏器读不到可选项。对照同项目 `ui/co-writing/model-picker-modal.ts` 早已用 `role="button"` + `tabindex="0"` + Enter/Space，弹层属遗漏。
+- **修复**：抽出模块内 `makeActivatable(el, onActivate)`（role=button + tabindex=0 + click + Enter/Space），接到五处可点击项；根容器补 `role="dialog"` 与 `aria-label`（走 i18n `agentWorkbench.model.pickerAria`）；定位回调恢复可见后把焦点移入首项；关闭（Escape / 选中）把焦点还给触发器，点外部关闭不回焦以免抢走用户点击目标；样式补 `:focus-visible` 描边。
+- **回归测试**：新增 `tests/unit/ui/model-picker-popover.test.ts` 4 条（dialog 语义 + 选项可聚焦 + 焦点进入首项、模型行 Enter 等价点击、供应商头 Enter 切面板、Escape 关闭回焦）；旧实现 **4 failed / 0 passed**（`git show HEAD` 换回旧文件实跑验证），修复后 4 passed。
+- **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（zh/en 各 6865 条）；`check:cjk-keep` 灰区 245 文件 / 34415 字持平；`check:styles` 通过；`check:view-tests` 基线收紧至 57。全量 preflight EXIT 0：1213 测试文件 / 12170 通过 + 3 跳过。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-05T05:13:30.997Z",
+  "updatedAt": "2026-12-05T16:21:14.576Z",
   "threshold": 200,
-  "note": "AR32 上下文注入器补回归测试，收紧基线",
+  "note": "已补测试，收紧基线",
   "files": [
     "ui/add-fanfic-setting-modal.ts",
     "ui/agent-workbench-view.ts",
@@ -41,7 +41,6 @@
     "ui/knowledge-monitor-modal.ts",
     "ui/manage-providers-modal.ts",
     "ui/mode-document-modal.ts",
-    "ui/model-picker-popover.ts",
     "ui/novel-analysis-modal.ts",
     "ui/novel-tags-modal.ts",
     "ui/onboarding-modal.ts",
@@ -101,7 +100,6 @@
     "ui/knowledge-monitor-modal.ts": 513,
     "ui/manage-providers-modal.ts": 647,
     "ui/mode-document-modal.ts": 220,
-    "ui/model-picker-popover.ts": 298,
     "ui/novel-analysis-modal.ts": 279,
     "ui/novel-tags-modal.ts": 282,
     "ui/onboarding-modal.ts": 318,
