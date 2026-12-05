@@ -337,6 +337,12 @@
 - **警告透传到两个消费方**：步骤流在写产物后把 `settlementArtifactNotice` 经 `callbacks.showNotice(…, NOTICE_WARNING)` 送到执行日志（复用既有文案，不新增引擎层界面文案）；批量 `settle` 改为返回警告数组，`BatchChapterResult` 新增可选 `warnings` 并由 `runChapter` 回传；批量弹窗汇总逐章列出警告、改用警告提示，汇总文案走新增 i18n `fullwriter.bp.artifactWarningLine` / `artifactIncomplete`（中英双语）。
 - **回归测试**：`tests/unit/engine/step-runner-settlement.test.ts` +1（结算表写入失败 → `showNotice` 含「结算表写入失败」与 `EACCES`，旧实现 0 次调用）；`tests/unit/ui/batch-pipeline-runner.test.ts` +2（叙事总览写入失败时 `settle` 返回含失败原因的 warnings、全部成功返回空数组）；旧实现 3 failed / 26 passed，修复后 2 文件 29 passed。
 
+### 第185轮：对抗性审查修复续（2026-12-05）
+
+- **「选中段落润色」按首次出现替换，重复段落改错位置**：`ui/polish-editor.ts#PolishAIPolishModal.applyResult` 旧实现用 `this.fullText.replace(this.selectedText, this.resultText)` 把润色结果替换回全文，而选区只取 `window.getSelection()?.toString()` 不携带它在全文中的位置——同一句在正文出现两次时，用户选中第二处润色，实际改的是第一处；界面仍提示「已应用」并自动保存落盘。替换串还直接作为 `String.replace` 的模式串，润色结果里含 `$&` / `$1` 时会被展开成选区原文，写入内容被篡改。
+- **按选区字符偏移替换**：`shared/text-patch.ts` 新增 `applyTextPatchAt(content, oldText, newText, offset)`（偏移处文本不一致即拒绝，slice 拼接不做模式展开，与 `applyTextPatch` 的唯一匹配语义互补）；`ui/polish-editor.ts` 新增 `getSelectionStartOffset(editorDiv)`，用 Range 从编辑区起点到选区起点统计 `toString().length`（与 `extractPlainTextFromEditor` 的纯文本坐标一致），✨AI 润色按钮计算偏移传入弹窗；`applyResult()` 优先按偏移替换，偏移失效（选区被改/坐标对不上）才退回首次出现，且兜底替换改为函数式返回值让 `$&` 按字面写入。
+- **回归测试**：新增 `tests/unit/ui/polish-editor-selection-replace.test.ts` 6 条（偏移只改选中处、`$&` 字面写入、偏移缺失/不匹配退回首次出现、全文模式、接线断言）与 `tests/unit/shared/text-patch.test.ts` +8 条（偏移替换/越界/不一致/删除/`$&` 字面/无变更/空原文）；旧实现 11 failed / 13 passed，修复后 2 文件 24 passed（关联润色套件 5 文件 39 passed）。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。

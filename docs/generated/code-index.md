@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 379 | 154666 | 2035 | 1573 | 77% |
 | `services/` | 71 | 20709 | 305 | 210 | 69% |
-| `shared/` | 306 | 62288 | 2621 | 1985 | 76% |
+| `shared/` | 306 | 62323 | 2622 | 1986 | 76% |
 | `core/` | 7 | 3551 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 323 | 120661 | 1235 | 975 | 79% |
+| `ui/` | 323 | 120711 | 1235 | 975 | 79% |
 
 ## 文件清单
 
@@ -749,7 +749,7 @@
 | `shared/task-model.ts` | 421 | 20 | 19 |
 | `shared/template-scaffold.ts` | 140 | 3 | 3 |
 | `shared/template-validator.ts` | 941 | 26 | 23 |
-| `shared/text-patch.ts` | 62 | 3 | 2 |
+| `shared/text-patch.ts` | 97 | 4 | 3 |
 | `shared/text-utils.ts` | 64 | 5 | 5 |
 | `shared/theme-colors.ts` | 450 | 25 | 18 |
 | `shared/theme-gallery.ts` | 205 | 12 | 11 |
@@ -1000,7 +1000,7 @@
 | `ui/planning/outline-bridge.ts` | 128 | 5 | 3 |
 | `ui/plot-canvas-modal.ts` | 365 | 2 | 2 |
 | `ui/plot-canvas-parser.ts` | 93 | 4 | 2 |
-| `ui/polish-editor.ts` | 1016 | 5 | 5 |
+| `ui/polish-editor.ts` | 1066 | 5 | 5 |
 | `ui/pre-research-modal.ts` | 738 | 2 | 2 |
 | `ui/project-health-modal.ts` | 313 | 1 | 1 |
 | `ui/project-side-panel-view.ts` | 559 | 5 | 5 |

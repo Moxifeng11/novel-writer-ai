@@ -24,6 +24,7 @@ import { createDetachedElement, resolveNodeWindow } from '@/shared/dom-window';
 import { escapeHtml as escapeHtmlText } from '@/utils/helpers';
 import { t } from '@/i18n';
 import { STEP_KEYS } from '@/shared/step-keys';
+import { applyTextPatchAt } from '@/shared/text-patch';
 
 /**
  * HTML 实体转义（兼容旧导出；实现统一在 utils/helpers，覆盖 & < > " '）。
@@ -131,6 +132,35 @@ export function extractPlainTextFromEditor(
     });
     // 获取纯文本
     return clone.innerText || clone.textContent || '';
+}
+
+/**
+ * 计算当前选区在编辑区纯文本中的起始字符偏移。
+ *
+ * 选中文本可能在同一章正文里出现多次，`String.replace` 只能命中第一处；
+ * 「选中段落润色」必须按用户实际选中的那一处替换，因此需要选区全文偏移。
+ * 偏移按 DOM 文本顺序累计，与 extractPlainTextFromEditor 的坐标一致。
+ *
+ * @param editorDiv - 编辑区元素
+ * @param win - 选区所属窗口，默认全局 window
+ * @returns 起始字符偏移；无选区/选区不在编辑区内/无法计算时为 -1
+ */
+function getSelectionStartOffset(editorDiv: HTMLElement, win: Window = window): number {
+    const selection = win.getSelection();
+    if (!selection || selection.rangeCount === 0) return -1;
+    const range = selection.getRangeAt(0);
+    if (!editorDiv.contains(range.startContainer)) return -1;
+    const doc = editorDiv.ownerDocument || win.document;
+    if (!doc || typeof doc.createRange !== 'function') return -1;
+    try {
+        const before = doc.createRange();
+        before.selectNodeContents(editorDiv);
+        before.setEnd(range.startContainer, range.startOffset);
+        return before.toString().length;
+    } catch (e) {
+        log.warn('[novel-writer] Failed to compute selection offset:', e);
+        return -1;
+    }
 }
 
 // ============================================================
@@ -354,6 +384,8 @@ export class PolishEditor {
             try {
                 const fullText = extractPlainTextFromEditor(editorDiv, entityMap);
                 const selection = window.getSelection()?.toString() || '';
+                // 同一段文本可能在正文里重复出现：记录选区偏移，应用时只改用户选中的那一处（AR29）
+                const selectionStart = selection ? getSelectionStartOffset(editorDiv) : -1;
                 new PolishAIPolishModal(
                     this.plugin.app,
                     this.plugin,
@@ -372,6 +404,7 @@ export class PolishEditor {
                     },
                     // D6: 指纹风格必须跟随当前章节所属项目，不能由弹窗再猜 activeFile
                     project,
+                    selectionStart,
                 ).open();
             } catch (e) {
                 log.error('[小说工坊] AI润色按钮点击失败:', e);
@@ -688,6 +721,8 @@ export class PolishAIPolishModal extends Modal {
     private applyFingerprint: boolean = true;
 
     private onApply: (polishedText: string) => void;
+    /** 选区在 fullText 中的起始字符偏移（-1 表示未知）；用于把润色结果写回用户实际选中的那一处 */
+    private selectionStart: number;
 
     constructor(
         app: App,
@@ -698,6 +733,8 @@ export class PolishAIPolishModal extends Modal {
         // D6: 项目由调用方显式传入（当前章节所属项目）。协同/工作台视图没有 activeFile，
         // 在这里回落到 getActiveProject() 会把别的书的指纹套到本章正文上。
         projectPath: string,
+        /** 选区在 fullText 中的起始字符偏移；-1 表示未知（退回首次出现替换） */
+        selectionStart: number = -1,
     ) {
         super(app);
         this.plugin = plugin;
@@ -705,6 +742,7 @@ export class PolishAIPolishModal extends Modal {
         this.selectedText = selectedText;
         this.onApply = onApply;
         this.projectPath = projectPath;
+        this.selectionStart = selectionStart;
     }
 
     /**
@@ -1000,12 +1038,24 @@ ${targetText}
     private applyResult(): void {
         let finalText: string;
         if (this.polishScope === '选中段落润色' && this.selectedText) {
-            // 将选中段落替换为润色结果，保留全文其余部分
-            finalText = this.fullText.replace(this.selectedText, this.resultText);
-            if (finalText === this.fullText) {
-                // 替换未命中（如选中文本在编辑器中被实体 span 包裹），回退为直接拼接
-                log.warn('[小说工坊] 选中段落替换未命中，回退为追加润色结果');
-                finalText = this.fullText + '\n\n' + this.resultText;
+            // 同一段文本可能在正文里出现多次：优先按选区偏移替换，只改用户选中的那一处。
+            // 偏移不可用（弹窗打开后选区被改/坐标对不上）时才退回首次出现替换。
+            const atOffset = applyTextPatchAt(
+                this.fullText,
+                this.selectedText,
+                this.resultText,
+                this.selectionStart,
+            );
+            if (atOffset.changed) {
+                finalText = atOffset.content;
+            } else {
+                // 函数式替换串：润色结果里的 `$&`/`$1` 不能被 String.replace 当替换模式展开
+                finalText = this.fullText.replace(this.selectedText, () => this.resultText);
+                if (finalText === this.fullText) {
+                    // 替换未命中（选区文本已被改动），回退为直接拼接
+                    log.warn('[小说工坊] 选中段落替换未命中，回退为追加润色结果');
+                    finalText = this.fullText + '\n\n' + this.resultText;
+                }
             }
         } else {
             finalText = this.resultText;
