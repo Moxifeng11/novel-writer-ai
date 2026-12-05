@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 155011 | 2039 | 1576 | 77% |
+| `engine/` | 379 | 155024 | 2039 | 1576 | 77% |
 | `services/` | 71 | 21497 | 305 | 210 | 69% |
 | `shared/` | 307 | 62594 | 2635 | 1994 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
@@ -78,7 +78,7 @@
 | `engine/ai-engine.ts` | 473 | 4 | 2 |
 | `engine/ai-entity-generator.ts` | 227 | 1 | 1 |
 | `engine/ai-lexicon.ts` | 97 | 3 | 3 |
-| `engine/ai-outline-generator.ts` | 1416 | 1 | 1 |
+| `engine/ai-outline-generator.ts` | 1429 | 1 | 1 |
 | `engine/ai-scene-expander.ts` | 286 | 2 | 2 |
 | `engine/ai-scene-generator.ts` | 302 | 2 | 2 |
 | `engine/ai-types.ts` | 93 | 6 | 6 |

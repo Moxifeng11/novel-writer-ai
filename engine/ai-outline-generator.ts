@@ -54,6 +54,15 @@ const OUTLINE_MAX_REPAIR_ROUNDS = 2;
 const OUTLINE_REPAIR_DRAFT_SLICE = 6000;
 /** 蓝图质量控制的最大轮数（含首轮）：字段不完整/章号范围不合法时带缺陷清单重新生成 */
 const OUTLINE_BLUEPRINT_MAX_ATTEMPTS = 3;
+/**
+ * 蓝图请求的输出预算上限。
+ *
+ * 蓝图只是结构化 JSON（转折点/伏笔/势力/角色/章号范围），正常 1–2k token 就够。
+ * 旧实现沿用全局 maxOutput（用户可配到 131072），实测让 SenseNova flash 类模型
+ * 单次请求排队到 300 秒仍未返回（缺陷 90）。给一个够用且保守的上限，
+ * 既不影响契约完整性，也避免把「生成预算」误当成「吞吐量」。
+ */
+const OUTLINE_BLUEPRINT_MAX_OUTPUT_TOKENS = 4096;
 /** 章节缺失时「只补缺失区间」的增量补全最大轮数（避免整卷重写造成的成倍耗时） */
 const OUTLINE_CHAPTER_COMPLETION_MAX_ROUNDS = 2;
 
@@ -1364,7 +1373,11 @@ ${charactersText || '（无）'}
         }
 
         try {
-            const result = await this.apiClient.callAI(systemPrompt, userPrompt, model, 0.3, this.plugin.settings.maxOutput, { signal });
+            const result = await this.apiClient.callAI(
+                systemPrompt, userPrompt, model, 0.3,
+                Math.min(this.plugin.settings.maxOutput || OUTLINE_BLUEPRINT_MAX_OUTPUT_TOKENS, OUTLINE_BLUEPRINT_MAX_OUTPUT_TOKENS),
+                { signal },
+            );
             if (result.error) {
                 throw new Error(`AI 调用失败 - ${result.error}`);
             }

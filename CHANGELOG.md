@@ -613,6 +613,13 @@
 - **回归测试**：新增 `tests/unit/ui/character-batch-generation.test.ts` 4 条（分批常量/逐批参数/失败诊断/原始输出留存）、`tests/unit/shared/model-timeout-sensenova.test.ts` 4 条（6.7/6.8 为 300s、未知模型走默认、已登记短超时不受影响）。
 - **运行时验证**：真实向导逐步执行——新建项目（题材校验生效）→ 世界观生成成功（9 模块，真实 AI，11,380 字）→ 设定库成功（8 模块）→ 文笔风格（需点「应用预设」再保存，保存后 748 字且向导标 ✅）→ 实体生成（分批文案「正在生成第 1/3 批」生效；受缺陷 88/89 影响未能产出人物）→ 全书规划（缺陷 89）。全程 `dev:errors` / `dev:console level=error` 无错误。
 
+### 第224轮：蓝图输出预算上限（2026-12-06）
+
+- **（缺陷 90，P1）蓝图请求沿用全局 maxOutput，导致全书规划单次请求 300 秒仍不返回**：`engine/ai-outline-generator.ts#generateGlobalBlueprint` 用 `this.plugin.settings.maxOutput`（用户可配到 131072）作为蓝图 JSON 的输出预算。实测 SenseNova flash 类模型在「长提示词 + 巨大输出预算」下 300 秒超时；而简单请求仅 1.5 秒、2k 提示词 + JSON 输出 51 秒，说明是预算放大导致的服务端排队。
+- **修复**：新增 `OUTLINE_BLUEPRINT_MAX_OUTPUT_TOKENS = 4096`，蓝图请求取 `Math.min(用户配置, 4096)`；蓝图只是结构化 JSON，4096 足够，不放大用户配置。
+- **回归测试**：新增 `tests/unit/engine/outline-blueprint-budget.test.ts` 2 条（131072 → 4096；小于上限保持用户值）。
+- **运行时验证与上游限制**：修复后再次真实调用，上游返回 `HTTP 400 matched user group has no available model instance`（供应商侧模型实例不可用，与代码无关）；本次实测期间该供应商多次出现长时间无响应，故后续「批量建章 / 章节写作 / 结算 / 导出」未能实跑，如实记录待供应商恢复后继续。
+
 ### 第223轮：全书规划可取消（2026-12-06）
 
 - **（缺陷 89，P1）AI 全书规划卡在 Phase 1 且关不掉**：`ui/plan-book-modal.ts` 调 `aiEngine.generateOutline` 时不传取消信号，`engine/ai-outline-generator.ts` 的蓝图/逐卷/单卷所有 `callAI` 也没有 `signal`。真实点击「生成全书规划」后 571 秒仍停在 Phase 1，用户关掉弹窗后后台请求继续跑、继续计费，只能干等。
