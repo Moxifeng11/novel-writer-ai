@@ -172,9 +172,7 @@ export class MemoryGraphView extends ItemView {
             else this.render();
         });
         const rescan = toolbar.createEl('button', { cls: 'nw-btn nw-btn-secondary', text: '重新扫描' });
-        rescan.addEventListener('click', () => {
-            void this.reload().then(() => new Notice('✅ 已重新扫描设定卡片'));
-        });
+        rescan.addEventListener('click', () => { void this.rescan(); });
 
         if (this.showHistory) this.renderHistoryPanel(container);
 
@@ -272,13 +270,29 @@ export class MemoryGraphView extends ItemView {
         if (!this.service) return;
         const seq = ++this.loadSeq;
         const project = this.project;
-        const restored = await this.service.restoreHistory(project, snapshotId);
+        let restored: MemoryGraph | null;
+        try {
+            restored = await this.service.restoreHistory(project, snapshotId);
+        } catch (error) {
+            // Restore goes through save(); since AR48 it throws on corrupt/archive failure, so
+            // the rejection must be surfaced instead of becoming an unhandled rejection.
+            new Notice(t('memoryGraphView.restoreFailed', { error: error instanceof Error ? error.message : String(error) }));
+            log.error('Failed to restore memory graph snapshot:', error);
+            return;
+        }
         if (seq !== this.loadSeq || project !== this.project) return;
         if (!restored) {
             new Notice('❌ 找不到该快照');
             return;
         }
-        const history = await this.service.listHistory(project, 20);
+        let history: typeof this.history;
+        try {
+            history = await this.service.listHistory(project, 20);
+        } catch (error) {
+            new Notice(t('memoryGraphView.restoreFailed', { error: error instanceof Error ? error.message : String(error) }));
+            log.error('Failed to refresh memory graph history:', error);
+            return;
+        }
         if (seq !== this.loadSeq || project !== this.project) return;
         this.graph = restored;
         this.history = history;
@@ -307,6 +321,22 @@ export class MemoryGraphView extends ItemView {
     }
 
     /** 保存并重渲染 */
+    /**
+     * 重建卡片索引（工具栏「重新扫描」）。
+     *
+     * 失败必须让用户看见：旧实现是 `reload().then(() => Notice(成功))`，
+     * 一旦 load → index.ensure → save 写盘失败就既无成功提示也无失败提示（AR50）。
+     */
+    private async rescan(): Promise<void> {
+        try {
+            await this.reload();
+            new Notice(t('memoryGraphView.rescanDone'));
+        } catch (error) {
+            new Notice(t('memoryGraphView.rescanFailed', { error: error instanceof Error ? error.message : String(error) }));
+            log.error('Failed to rescan setting cards:', error);
+        }
+    }
+
     private async persist(next: MemoryGraph): Promise<void> {
         if (!this.service) return;
         try {

@@ -480,6 +480,14 @@
 - **回归测试**：新增 `tests/unit/services/scene-coverage-corrupt.test.ts` 9 条（正常基准、截断 JSON 留档重建、chapters 非对象留档、顶层非对象留档、读不出中止且原文不变、留档失败中止、readCoverage 降级不抛错、首次使用不产留档、调用点降级语义）；旧实现 5 failed / 3 passed，修复后该文件 9 passed，含既有 `scene-retrieval.test.ts` 共 2 文件 14 passed。
 - **验证**：`tsc --noEmit` EXIT 0；`check:feature-split` 四族 0 未走通道；`check:cjk-keep` 灰区 245 文件 / 34419 字；`check:i18n` 通过（zh/en 各 6861 条）。；全量 preflight EXIT 0：1201 测试文件 / 12099 通过 + 3 跳过。
 
+### 第206轮：对抗性审查修复续（2026-12-05）
+
+- **设定实体图「恢复快照」失败无任何反馈——Promise 拒绝无人处理**：`ui/views/memory-graph-view.ts#restoreSnapshot` 直接 `await service.restoreHistory()` 且无 try/catch。AR48 起 `MemoryGraphService.save()` 在「设定图损坏 + 读不出/留档失败」时会抛错（防止覆盖可抢救数据），于是用户在「历史」面板点「恢复」后：Promise 拒绝变成未处理拒绝，界面既不提示失败、列表也不刷新，用户以为点击无响应，实际恢复已失败。`listHistory()` 的刷新同样未守卫。
+- **「重新扫描」失败被吞成静默**：工具栏按钮是 `void this.reload().then(() => new Notice('✅ 已重新扫描设定卡片'))`。`reload()` → `ProjectIndexService.ensure()` → `save(index)` 写盘失败（磁盘满/占用/权限）时 Promise 拒绝，`.then` 不执行，既无成功提示也无失败提示。
+- **修复**：新增 `rescan()` 私有方法（工具栏改为调用它），`reload()` 失败时提示 `memoryGraphView.rescanFailed`、成功提示 `memoryGraphView.rescanDone`；`restoreSnapshot()` 对 `restoreHistory()` 与 `listHistory()` 分别 try/catch，失败提示 `memoryGraphView.restoreFailed`（含错误原因）并保留原图不刷新。三条文案均走 i18n（中英双语各 6864 条）。
+- **回归测试**：新增 `tests/unit/ui/memory-graph-view-failure.test.ts` 5 条（恢复失败有提示且不泄漏拒绝、恢复成功仍提示且不误报失败、刷新历史失败有提示、重新扫描失败有提示、重新扫描成功有提示）；旧实现 4 failed / 1 passed，修复后 5 passed（含既有 `memory-graph-view.test.ts` 共 2 文件 10 passed）。测试用 `vi.mock('obsidian')` 捕获 Notice：视图在模块加载时绑定 Notice，改 `globalThis.Notice` 无效。
+- **验证**：`tsc --noEmit` EXIT 0；`check:i18n` 通过（UI 中文棘轮 201 文件 / 4832 条，低于基线 4964）；`check:cjk-keep` 灰区 245 文件 / 34419 字；`check:feature-split` 四族 0。 全量 preflight EXIT 0：1202 测试文件 / 12104 通过 + 3 跳过。
+
 ### 验证
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
 - 生产冒烟：Obsidian 实际加载 4.98.0，加载期与运行期均 0 条插件错误；`--no-ai` 4 步通过、1 步跳过。

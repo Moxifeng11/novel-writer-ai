@@ -7716,6 +7716,11 @@ export const enUS: MessageTree = {
         memoryGraph: 'Entity graph',
         sidePanel: 'Novel Workshop · Project overview',
     },
+    memoryGraphView: {
+        rescanDone: '✅ Setting cards rescanned',
+        rescanFailed: '❌ Failed to rescan setting cards: {error}',
+        restoreFailed: '❌ Failed to restore snapshot: {error}',
+    },
     tts: {
         title: '🎧 Listen & proofread',
         play: 'Play',

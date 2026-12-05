@@ -7719,6 +7719,11 @@ export const zhCN: MessageTree = {
         memoryGraph: '设定实体图',
         sidePanel: '小说工坊 · 项目速览',
     },
+    memoryGraphView: {
+        rescanDone: '✅ 已重新扫描设定卡片',
+        rescanFailed: '❌ 重新扫描设定卡片失败：{error}',
+        restoreFailed: '❌ 恢复快照失败：{error}',
+    },
     tts: {
         title: '🎧 听校',
         play: '播放',

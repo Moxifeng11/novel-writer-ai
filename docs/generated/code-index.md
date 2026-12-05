@@ -11,7 +11,7 @@
 | `shared/` | 307 | 62564 | 2632 | 1992 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 324 | 120899 | 1239 | 979 | 79% |
+| `ui/` | 324 | 120929 | 1239 | 979 | 79% |
 
 ## 文件清单
 
@@ -1105,7 +1105,7 @@
 | `ui/views/knowledge-capability.ts` | 116 | 3 | 1 |
 | `ui/views/knowledge-detail-state.ts` | 80 | 6 | 5 |
 | `ui/views/link-status.ts` | 130 | 2 | 1 |
-| `ui/views/memory-graph-view.ts` | 321 | 3 | 2 |
+| `ui/views/memory-graph-view.ts` | 351 | 3 | 2 |
 | `ui/views/planning-canvas-view.ts` | 1025 | 4 | 3 |
 | `ui/views/writing-fingerprint-view.ts` | 2035 | 3 | 3 |
 | `ui/volume-intro-modal.ts` | 448 | 1 | 1 |
