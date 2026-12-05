@@ -461,6 +461,13 @@ export async function generateUnitText(
         effectiveUser = recovered.user;
     }
     const temperature = temperatureFor(action);
+    // AR27：取消后底层流式接口按契约正常结束（返回 error:'aborted' 而非抛错），
+    // 必须自己抛 AbortError；否则已流出的部分正文会被当成完整结果写成成果。
+    const abortedError = (): Error => {
+        const error = new Error('aborted');
+        error.name = 'AbortError';
+        return error;
+    };
     const callOptions = { isWritingTask: true, signal: options.signal };
     // 正文与协议行分离：只有用户开了 structuredChangeLines 才解析，且只产出
     // 「待确认清单」，绝不直接改数据表。
@@ -486,6 +493,7 @@ export async function generateUnitText(
                 accumulated += chunk;
                 options.onDelta(chunk);
             }
+            if (options.signal?.aborted) throw abortedError();
             if (accumulated.trim()) return finish(accumulated);
         } catch (e) {
             if ((e as { name?: string })?.name === 'AbortError') throw e;
@@ -493,8 +501,13 @@ export async function generateUnitText(
         }
     }
 
+    if (options.signal?.aborted) throw abortedError();
     const response = await ai.callAI(system, effectiveUser, options.model, temperature, options.maxTokens, callOptions);
-    if (response.error) throw new Error(response.error);
+    if (response.error) {
+        // 取消引发的一次性调用错误也归为 AbortError，控制器据此走「已取消」而非「失败」。
+        if (options.signal?.aborted && response.error === 'aborted') throw abortedError();
+        throw new Error(response.error);
+    }
     const content = (response.content || '').trim();
     if (!content) throw new Error('模型返回为空，请重试或更换模型');
     options.onDelta?.(content);

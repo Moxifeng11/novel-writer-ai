@@ -93,6 +93,8 @@ export class UnitWriterController {
     private saving: Promise<void> | null = null;
     private pendingSaveOptions: { markWritten?: boolean; title?: string } = {};
     private running = false;
+    /** 生成轮次；取消/新一轮生成后旧续体据此停止回写（AR27） */
+    private runSeq = 0;
     private abortController: AbortController | null = null;
     private pendingRewrite: RewriteSelection | null = null;
     /** 本次生成解析出的协议行，保存时另写待确认清单 */
@@ -667,7 +669,10 @@ export class UnitWriterController {
 
         this.running = true;
         this.pendingProtocolLines = [];
-        this.abortController = new AbortController();
+        const runSeq = ++this.runSeq;
+        const controller = new AbortController();
+        const signal = controller.signal;
+        this.abortController = controller;
         this.renderToolbar();
         this.setAiStatus(action === 'rewrite' ? t('fullwriter.uw.aiRewriting') : t('fullwriter.uw.aiWriting'));
         let streamed = '';
@@ -679,7 +684,9 @@ export class UnitWriterController {
             if (flushTimer !== null) return;
             flushTimer = window.setTimeout(() => {
                 flushTimer = null;
-                if (action === 'rewrite' || !this.editorEl) return;
+                // 取消/切单元/已被新一轮生成接管后，旧定时器不得再改写编辑器（AR27）
+                if (action === 'rewrite' || !this.editorEl
+                    || this.runSeq !== runSeq || this.ctx !== ctx || signal.aborted) return;
                 this.editorEl.value = buffer;
                 this.editorEl.scrollTop = this.editorEl.scrollHeight;
                 this.updateHeaderMeta();
@@ -691,7 +698,7 @@ export class UnitWriterController {
             maxTokens: this.deps.plugin.settings.maxOutput,
             compressionMode: this.deps.plugin.settings.contextCompressionMode ?? 'extractive',
             selection: selection?.originalText,
-            signal: this.abortController.signal,
+            signal,
             structuredChangeLines: this.deps.plugin.settings.structuredChangeLines === true,
             onProtocolLines: (lines) => {
                 this.pendingProtocolLines = lines;
@@ -728,6 +735,8 @@ export class UnitWriterController {
             } finally {
                 exitUsage();
             }
+            // 取消/切单元/已被新一轮生成接管时，迟到的结果不得写进编辑器或落盘（AR27）
+            if (signal.aborted || this.runSeq !== runSeq || this.ctx !== ctx) return;
 
             if (action === 'rewrite' && selection) {
                 const current = this.getBody();
@@ -763,6 +772,8 @@ export class UnitWriterController {
             await this.flushSave();
             this.renderToolbar();
         } catch (e) {
+            // 旧续体不得回写已切换的单元，也不得覆盖新一轮生成（AR27）
+            if (this.runSeq !== runSeq || this.ctx !== ctx || !this.editorEl) return;
             const name = (e as { name?: string })?.name;
             this.editorEl.value = originalBody;
             this.pushHistorySnapshot(true);
@@ -779,8 +790,11 @@ export class UnitWriterController {
             }
         } finally {
             if (flushTimer !== null) window.clearTimeout(flushTimer);
-            this.running = false;
-            this.abortController = null;
+            // 被取消或新一轮生成接管时，旧续体不得清掉新一轮的运行状态（AR27）
+            if (this.abortController === controller) {
+                this.running = false;
+                this.abortController = null;
+            }
             this.renderToolbar();
         }
     }

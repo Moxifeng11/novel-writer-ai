@@ -325,6 +325,12 @@
 - **失败明细透传到 Agent 工具**：端口聚合台账/知识库两侧 `failures` 并按 `part` 标注来源、以「无失败」作为 `ok`、回报实际写入卡片数；工具在失败时返回 `ok: false` + 前 5 项「台账/知识库 + 路径 + 原因」+「迁移未全部完成，请修复后重试」，成功时追加「实际写入卡片：台账 N 张 / 知识库 M 张」；dryRun 预览文案不变。
 - **回归测试**：`synopsis-maint-agent.test.ts` +2（部分失败/整批回滚不报迁移完成、成功时报实际写入卡片数）、`agent-port-status.test.ts` +2（两端成功、任一失败按来源标注）；旧实现 4 failed / 25 passed，修复后 2 文件 29 passed。
 
+### 第183轮：对抗性审查修复续（2026-12-05）
+
+- **单元 AI 生成取消后，已流出的部分正文被当成完整结果写回**：`engine/mode-unit-writer.ts#generateUnitText` 的流式循环只在收到下一个 chunk 时检查 `options.signal?.aborted`，而 `engine/ai-api-stream.ts#callAIAsyncIterator` 在用户取消时按契约正常结束并返回 `{ content: '', error: 'aborted' }` 而不是抛错——循环结束后 `if (accumulated.trim()) return finish(accumulated)` 把半截正文当完整结果返回；还没收到任何 chunk 时则回退一次性 `ai.callAI(...)`，取消被转成 name 为 `Error` 的普通失败而不是 `AbortError`。控制器 `ui/full-writer/unit-writer-controller.ts#runAI` 的 flushStream 定时器、成功回写、catch、finally 都没有轮次/目标守卫：取消或切单元后，旧生成续体仍会恢复原文、覆盖新一轮生成或新单元编辑器并 `flushSave()` 落盘，状态提示却是「已完成并保存」。
+- **取消语义在引擎出口与控制器续体两层收口**：引擎新增 `abortedError()`（`name = 'AbortError'`），流式循环结束后与一次性调用前各补 abort 判定，`response.error === 'aborted'` 且 signal 已 abort 时抛 `AbortError`；控制器新增 `runSeq` 轮次号与 `AbortController` 身份快照，flushStream / 成功回写 / catch / finally 全部按 `runSeq + ctx + signal` 守卫，只有当前轮次的 `finally` 才能清 `running` 状态。
+- **回归测试**：新增 `tests/unit/engine/mode-unit-writer-abort.test.ts` 4 条（流式半截后取消抛 AbortError、零产出取消不回退一次性调用、非取消流异常仍回退、one-shot 返回 aborted 抛 AbortError）与 `tests/unit/ui/unit-writer-controller-abort.test.ts` 2 条（取消后立刻重新生成时旧续体不恢复原文/不落盘、切单元后迟到结果不写新单元）；旧实现引擎 3 failed / 1 passed、控制器 2 failed，修复后 3 文件 31 passed。
+
 ### 验证
 - 自动门禁：`npm run preflight:release` 全绿（typecheck / lint / 全量测试 / 覆盖率棘轮 / 门禁 / 构建 / bundle / release notes）。
   测试 **1101 个文件 / 11277 条用例**（11274 通过 + 3 跳过），ui 行覆盖率 28.01%、ui/views 42.85%，均不低于基线。
