@@ -89,8 +89,54 @@ export const CHARACTER_DISPLAY_KEYS = [
     '功法/技能树', '所属势力', '性别', '外貌特征', '当前目标',
 ] as const;
 
-/** 人物文件排除关键词 */
+/** 人物文件排除关键词（模板文件，不参与人物卡识别） */
 export const CHARACTER_FILE_EXCLUDE = '人物模板';
+
+/**
+ * 人物目录下的**派生产物**文件名（含扩展名）。
+ *
+ * 缺陷 115：`出场记录.md` 与人物卡同目录（结算引擎按章追加），
+ * 但人物卡扫描只排除了 `人物模板` 这一个关键词，
+ * 于是 `gatherCharacterCores` 会把「角色出场记录」当成一个人物卡，
+ * 从它里面提取「灵魂层」——污染上下文、让 AI 看到一个名叫「出场记录」的角色。
+ *
+ * 这些文件都是程序自动生成的聚合产物，**永远不是实体卡**。
+ */
+export const CHARACTER_DIR_DERIVED_FILES = [
+    '出场记录.md',
+    '人物模板.md',
+] as const;
+
+/** 派生产物文件名（不含扩展名）判定用的小写集合 */
+const CHARACTER_DIR_DERIVED_NAMES = new Set(
+    CHARACTER_DIR_DERIVED_FILES.map(name => name.replace(/\.md$/i, '').toLowerCase()),
+);
+
+/**
+ * 判断人物目录下的某个文件是否**不是**实体卡（模板 / 派生产物）。
+ *
+ * 三条判据（命中任一即排除）：
+ * 1. 文件名命中 {@link CHARACTER_FILE_EXCLUDE}（旧口径，保持兼容）；
+ * 2. 文件名（去扩展名）在 {@link CHARACTER_DIR_DERIVED_FILES} 里；
+ * 3. 文件名以 `出场记录` / `人物模板` 开头（容忍 `出场记录-备份.md` 这类变体）。
+ *
+ * @param fileName - 文件名（可含 `.md`，也可只传 basename）
+ * @returns 是否应排除
+ * @example
+ * ```ts
+ * isCharacterDirNonCard('出场记录.md');  // true
+ * isCharacterDirNonCard('人物模板.md');  // true
+ * isCharacterDirNonCard('沈默.md');      // false
+ * ```
+ */
+export function isCharacterDirNonCard(fileName: string): boolean {
+    const raw = String(fileName || '').trim();
+    if (!raw) return true;
+    if (raw.includes(CHARACTER_FILE_EXCLUDE)) return true;
+    const base = raw.replace(/\.md$/i, '').toLowerCase();
+    if (CHARACTER_DIR_DERIVED_NAMES.has(base)) return true;
+    return /^(出场记录|人物模板)/.test(base);
+}
 
 // ============================================================
 // 三、大纲摘要完整性检查（Outline Integrity）

@@ -270,11 +270,43 @@ export function setFrontmatterArray(content: string, key: string, values: string
     if (!fm) return content;
     if (!key.trim() || /[\r\n:]/.test(key)) return content;
 
+    // 缺陷 116（写侧防御）：调用方可能传进「已经是 YAML 数组字面量」的字符串
+    // （如 `['["人物","nw/实体/人物"]']`），旧实现直接 JSON.stringify 会再包一层，
+    // 反复写入累积成 `[[[[人物, nw/实体/人物]]]]`。这里递归展平 + 去 YAML 残留字符，
+    // 保证落盘的永远是扁平字符串数组。
+    const flatten = (input: unknown): string[] => {
+        const out: string[] = [];
+        const walk = (value: unknown): void => {
+            if (value === null || value === undefined) return;
+            if (Array.isArray(value)) { for (const item of value) walk(item); return; }
+            if (typeof value === 'object') return;
+            let text = String(value).trim();
+            if (!text) return;
+            // 缺陷 116：先尝试按 JSON 数组解析（`["人物", "nw/实体/人物"]` 这类 YAML 残留）
+            if (/^\[[\s\S]*\]$/.test(text)) {
+                try {
+                    const parsed = JSON.parse(text);
+                    if (Array.isArray(parsed)) { walk(parsed); return; }
+                } catch { /* silent-ok: 非严格 JSON，走下面的逗号切分 */ }
+            }
+            // 剥掉外层方括号与首尾引号后再按逗号切
+            text = text.replace(/^\[|\]$/g, '').trim();
+            if (!text) return;
+            for (const part of text.split(',')) {
+                const tag = part.trim().replace(/^["']|["']$/g, '').trim();
+                if (tag) out.push(tag);
+            }
+        };
+        walk(input);
+        return Array.from(new Set(out));
+    };
+    const safeValues = flatten(values);
+
     const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const keyLine = new RegExp(`^${escaped}[ \\t]*:`);
     const eol = fm[0].includes('\r\n') ? '\r\n' : '\n';
     const lines = fm[1].split(/\r?\n/);
-    const newLine = `${key}: ${JSON.stringify(values)}`;
+    const newLine = `${key}: ${JSON.stringify(safeValues)}`;
     const out: string[] = [];
     let replaced = false;
     let skipping = false;

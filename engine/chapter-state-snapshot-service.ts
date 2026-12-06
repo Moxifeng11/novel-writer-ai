@@ -17,6 +17,7 @@ import {
 } from './world-state-snapshot';
 import { parsePromiseLedger } from './promise-ledger';
 import { createLogger } from '@/shared/logger';
+import { isCharacterDirNonCard } from '@/shared/format-constants';
 
 const log = createLogger('ChapterStateSnapshot');
 
@@ -56,6 +57,8 @@ function readInvolvedChars(app: App, project: string, chapterNum: number): strin
 
 function readCharacterStates(app: App, project: string): CharacterWorldState[] {
     return listFolderFiles<TFile>(app.vault, entityDir(project, 'characters'), { recursive: true })
+        // 缺陷 115：出场记录/模板是派生产物，不是人物卡，不能进世界状态快照
+        .filter(file => !isCharacterDirNonCard(file.name))
         .map(file => {
             const fm = app.metadataCache.getFileCache(file)?.frontmatter || {};
             const name = String(fm['姓名'] || fm['name'] || file.basename || '').trim();

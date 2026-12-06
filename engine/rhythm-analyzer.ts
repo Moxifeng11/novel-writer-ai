@@ -26,8 +26,12 @@ export class RhythmAnalyzer {
              return this.getEmptyAnalysis();
          }
          
-         // 将文本按段落分割
-         const paragraphs = text.split(/\n{2,}/).filter(p => p.trim().length > 0);
+         // 缺陷 118：旧实现只按「空行」分段（`\n{2,}`），但中文小说正文的实际格式是
+         // **单换行 + 全角空格缩进**（`　　`），空行极少。实测第 1 章 5,191 字正文
+         // 按空行只切出 2 段（12 字 + 5,178 字），而真实段落是 43 段：
+         // 一段 5,178 字的"段落"算出的句长/密度/pace 全部失真，
+         // 这就是「节奏分析与正文页差距很大」的根因。
+         const paragraphs = this.splitParagraphs(text);
          const segments: RhythmSegment[] = [];
          
          let pos = 0;
@@ -58,6 +62,37 @@ export class RhythmAnalyzer {
      /**
       * 分析单个段落
       */
+     /**
+      * 把正文切成"视觉段落"（缺陷 118）。
+      *
+      * 中文小说正文有三种常见写法，必须都支持，否则"段落"粒度失真、
+      * 节奏指标（句长/密度/pace）全部算错：
+      *   1. **单换行 + 全角缩进**（默认写作规则）：每行一段，以 `　　` 开头；
+      *   2. **空行分隔**（Markdown 习惯）：`\n{2,}`；
+      *   3. **两者混用**（模型输出常见）。
+      *
+      * 判据：先按空行切"块"；块内若有多行，再按换行切成行段。
+      * 这样 43 段正文不会再被压成 2 段。
+      *
+      * @param text - 正文
+      * @returns 段落数组（已去空、已 trim）
+      * @example
+      * ```ts
+      * splitParagraphs('　　第一段\n　　第二段');  // ['第一段', '第二段']
+      * ```
+      */
+     private splitParagraphs(text: string): string[] {
+         const out: string[] = [];
+         for (const block of String(text || '').split(/\n{2,}/)) {
+             const lines = block.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+             for (const line of lines) {
+                 // 行内可能还有多个句子，但仍作为一个视觉段落处理
+                 if (line.length > 0) out.push(line);
+             }
+         }
+         return out;
+     }
+
      private analyzeParagraph(text: string, pos: number): RhythmSegment {
          // 基于规则快速分析
          const type = this.detectType(text);

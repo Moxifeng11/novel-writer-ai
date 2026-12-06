@@ -148,16 +148,49 @@ export class Frontmatter {
 
     /**
      * 以字符串数组形式获取 tags 字段
-     * @returns 结果数组
+     *
+     * 缺陷 116：真实项目里出现过 `tags: [[[[人物, nw/实体/人物]]]]`（四层嵌套），
+     * 原因是某条写入路径把「已经是字符串的 tags」又当作数组元素包了一层，
+     * 反复写入后层层累积。这类坏值会让 `getTags()` 返回嵌套数组，
+     * 所有依赖标签的扫描（实体归类、看板生成、wiki-link 迁移）全部失效。
+     *
+     * 这里做**读侧自愈**：递归展平任意深度的嵌套数组、按逗号切分字符串、
+     * 丢掉方括号与引号等 YAML 残留字符，保证调用方永远拿到扁平字符串数组。
+     *
+     * @returns 结果数组（已去重、已去空）
      */
     getTags(): string[] {
-        const tags = this.data['tags'];
-        if (!tags) return [];
-        if (Array.isArray(tags)) return tags.filter(Boolean);
-        if (typeof tags === 'string') {
-            return tags.split(',').map(t => t.trim()).filter(Boolean);
-        }
-        return [];
+        const raw = this.data['tags'];
+        if (!raw) return [];
+        const flat: string[] = [];
+        const pushValue = (value: unknown): void => {
+            if (value === null || value === undefined) return;
+            if (Array.isArray(value)) {
+                for (const item of value) pushValue(item);
+                return;
+            }
+            if (typeof value === 'object') return;
+            let text = String(value).trim();
+            if (!text) return;
+            // 字符串可能是 YAML 数组字面量：`["人物", "nw/实体/人物"]`
+            if (/^\[[\s\S]*\]$/.test(text)) {
+                try {
+                    const parsed = JSON.parse(text);
+                    if (Array.isArray(parsed)) { pushValue(parsed); return; }
+                } catch (e) { // silent-ok: 非严格 JSON 时回退到逗号切分
+                    void e;
+                }
+            }
+            text = text.replace(/^\[|\]$/g, '').trim();
+            if (!text) return;
+            for (const part of text.split(',')) {
+                const tag = part.trim().replace(/^["']|["']$/g, '').trim();
+                if (tag) flat.push(tag);
+            }
+        };
+        pushValue(raw);
+        // 去重但保留首次出现顺序
+        return Array.from(new Set(flat));
     }
 
     /**

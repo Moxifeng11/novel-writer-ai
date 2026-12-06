@@ -16,6 +16,7 @@ import type { App } from 'obsidian';
 import { TFile } from 'obsidian';
 import { listFolderFiles } from '@/shared/vault-tree';
 import { entityDir } from '@/shared/entity-reader';
+import { isCharacterDirNonCard } from '@/shared/format-constants';
 import {
     pjBodyDir,
     pjControlDir,
@@ -93,7 +94,8 @@ export async function generateCrossVolumeSnapshot(
     let allChars = '';
     let characterCount = 0;
     for (const file of listFolderFiles<TFile>(app.vault, entityDir(project, 'characters'), { recursive: false })) {
-        if (file.name === '人物模板.md') continue;
+        // 缺陷 115：出场记录/模板是派生产物，不是人物卡
+        if (isCharacterDirNonCard(file.name)) continue;
         try {
             const content = await app.vault.read(file);
             // frontmatter 解析走共享真源：兼容 BOM / CRLF（Windows 外部编辑器保存的人物卡）

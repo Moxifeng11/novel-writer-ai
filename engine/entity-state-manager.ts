@@ -18,6 +18,7 @@ import type { Character, CharacterProps } from './repository/domain/aggregates/c
 import type { EngineRegistry } from './engine-registry';
 import { createLogger } from '@/shared/logger';
 import { setFrontmatterArray, setFrontmatterValue } from '@/shared/frontmatter';
+import { isCharacterDirNonCard } from '@/shared/format-constants';
 
 
 const log = createLogger('EntityStateManager');
@@ -527,6 +528,8 @@ ${bodyContent.slice(0, 6000)}
         const folderPath = entityDir(project, 'characters');
         const files = this.getVaultMeta().getFiles().filter(f =>
             f.path.startsWith(folderPath) && f instanceof TFile
+            // 缺陷 115：出场记录/模板不是实体卡，不能进人名候选
+            && !isCharacterDirNonCard(f.name)
         );
 
         const names: string[] = [];

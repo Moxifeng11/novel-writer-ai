@@ -7,7 +7,7 @@ import { extractVolumeFromPath, readMergedVolumeOutline } from '@/utils/helpers'
 import { compressWorldContext } from './context-compressor';
 import { parseFrontmatter as parseFm, parseMarkdownContent as parseMdContent } from '@/shared/frontmatter';
 import { FactionFrontmatter, LocationFrontmatter, ItemFrontmatter, Notifier, NOOP_NOTIFIER } from '@/shared/types';
-import { CHARACTER_DISPLAY_KEYS, CHARACTER_FILE_EXCLUDE, WRITING_RULE_TITLES, TIMELINE_TABLE_HEADER, FORESHADOW_SECTION_UNREVEALED, FORESHADOW_SECTION_REVEALED, FORESHADOW_SECTION_ABANDONED, chapterOutlineSection } from '@/shared/format-constants';
+import { CHARACTER_DISPLAY_KEYS, CHARACTER_FILE_EXCLUDE, isCharacterDirNonCard, WRITING_RULE_TITLES, TIMELINE_TABLE_HEADER, FORESHADOW_SECTION_UNREVEALED, FORESHADOW_SECTION_REVEALED, FORESHADOW_SECTION_ABANDONED, chapterOutlineSection } from '@/shared/format-constants';
 import { detectTimelineStrategy, loadFanficRules, parseCanonTimelineTable, parseFanTimelineTable, FanficRules, TimelineRow } from '@/shared/template-validator';
 import { getWorldviewPath, getSettingLibPath, getWritingStylePath, getLegacyWritingStylePath, readProjectMeta, pjForeshadowDB, pjTimelineBoard, pjMemoryShardsDir, pjFanficFile, pjBodyFile, pjStepDir, pjWritingRulesTemplate, pjChapterStateSnapshot, pjChapterStateSnapshotDir, pjFactStoreFile, isInOutlineDir, matchProjectFromPath, SUBDIR_WORLD_ARCH, SUBDIR_OUTLINE_ROOT, SUBDIR_BODY_ROOT, SUBDIR_STEP_ROOT, pjBodyDir } from '@/shared/paths';
 import { TIMELINE_SLICE, CONTEXT_LONG_SLICE, NOTICE_CRITICAL } from '@/shared/thresholds';
@@ -1027,7 +1027,8 @@ export class ContextManager {
             try {
                 const chars = await repo.findAll();
                 const characters = chars
-                    .filter(c => !c.id.includes(CHARACTER_FILE_EXCLUDE))
+                    // 缺陷 115：派生产物（出场记录/模板）不是实体卡
+                    .filter(c => !isCharacterDirNonCard(c.id))
                     .map(c => this.characterToFrontmatter(c));
                 const loadTime = Date.now() - startTime;
                 this.recordPerf(true, loadTime);
@@ -1040,7 +1041,7 @@ export class ContextManager {
 
         const characters: CharacterData[] = [];
         const folderPath = entityDir(project, 'characters');
-        const files = this.getFilesInFolder(folderPath).filter(f => !f.name.includes(CHARACTER_FILE_EXCLUDE));
+        const files = this.getFilesInFolder(folderPath).filter(f => !isCharacterDirNonCard(f.name));
         const cache = this.getEntityCache();
         const existingPaths = new Set(files.map(f => f.path));
 
@@ -1099,7 +1100,8 @@ export class ContextManager {
         const folderPath = entityDir(project, 'characters');
 
         for (const file of this.getFilesInFolder(folderPath)) {
-            if (!file.name.includes(CHARACTER_FILE_EXCLUDE)) {
+            // 缺陷 115：出场记录/模板不是实体卡，不能从这里提取「灵魂层」
+            if (!isCharacterDirNonCard(file.name)) {
                 try {
                     const content = await this.app.vault.cachedRead(file);
                     const name = file.name.replace(/\.md$/, '');

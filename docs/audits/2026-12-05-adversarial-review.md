@@ -1156,6 +1156,38 @@ AR74 的分批大纲只显示「第 N/M 批 + 已等待秒数」。本轮补上�
   即：**「无法解析结构化输出」不再出现，修订真正产出了可用稿件**。
 - **同轮排除**：验证过程中一度以为「修订 17ms 返回、正文未变」是缺陷，排查后确认是**我的探针传错了参数**（`sm.chapDir` / `sm.chapterName` 在 `ChapterStateManager` 上为 undefined，正确来源是视图实例 `v.chapDir` / `v.chapterName`）。传对参数后修订正常执行。另：`ms: 169` 那次是「修订稿写入待确认区」的耗时，不是 AI 调用耗时——AI 调用在 `ms: 253391`（4.2 分钟）那次完成。
 
+## 第一阶段：P0 结构性缺陷（AR76，2026-12-06）
+
+用户实测反馈：「缓存图谱/规划画布用途不明、设定实体图没完善、实体提取把出场记录当人物卡、设定卡与正文设定没统一、质控报告没用在修订上、结算润色交互难用、节奏分析与正文差距大、风格指南算法待想」。诊断后确认 4 个 P0 缺陷并全部修复。
+
+### 115（P0，已修）`出场记录.md` 被当成人物卡，污染灵魂层与角色名册
+
+- **位置**：`shared/format-constants.ts`（`CHARACTER_FILE_EXCLUDE = '人物模板'`）+ 6 个扫描人物目录的入口。
+- **复现**：`01-世界架构/人物/` 下同时存在 `出场记录.md`（结算按章追加的聚合表）与人物卡。旧口径只排除关键词「人物模板」，于是 `gatherCharacterCores` 把「角色出场记录」当成一个人物，尝试提取「欲望/恐惧/执念/创伤」灵魂层；`gatherCharacterState`、跨卷快照、蒸馏回流、角色名册也都会把它读进去。后果：上下文出现一个名叫「出场记录」的假角色。
+- **修复**：新增 `CHARACTER_DIR_DERIVED_FILES` + `isCharacterDirNonCard()`（三条判据：旧关键词 / 派生文件名清单 / `出场记录|人物模板` 前缀），并替换 6 个入口的过滤条件：`context-manager`（3 处）、`chapter-state-snapshot-service`、`entity-state-manager`、`distill-backflow-service`（3 处）、`cross-volume-snapshot-service`、`distill-run-service`。
+- **回归测试**：`tests/unit/shared/ar76-character-dir-derived.test.ts` 13 条。
+
+### 116（P0，已修）实体卡 `tags` 四层嵌套 `[[[[人物, nw/实体/人物]]]]`
+
+- **复现**：`沈默.md` 的 frontmatter 是 `tags: [[[[人物, nw/实体/人物]]]]`，而结算模板写的是 `tags: [人物, nw/实体/人物]` —— 某条写入路径把「已经是 YAML 数组字面量的字符串」再当数组元素包了一层，反复写入层层累积。后果：`getTags()` 返回嵌套数组，所有依赖标签的扫描（实体归类/看板/wiki-link 迁移/关系同步）全部失效。
+- **修复（读写两侧）**：
+  - 读侧 `Frontmatter#getTags()` 递归展平：嵌套数组 / JSON 数组字面量 / 逗号分隔串一律还原成扁平去重数组；
+  - 写侧 `setFrontmatterArray()` 归一化输入（同样先试 `JSON.parse`，再剥方括号与引号后逗号切分），落盘的永远是扁平字符串数组。
+- **回归测试**：`tests/unit/shared/ar76-tags-nesting.test.ts` 10 条。
+
+### 117（P0，已修）设定实体图关系永远为空：`syncRelationGraph` 只在手动维护里
+
+- **复现**：`01-世界架构/关系状态.md` 有 1 对关系（沈默↔阿福，5 维数值 + 历史），但设定实体图读的 `04-项目总控/设定图/关系.json` 是 `edges: []`。`syncRelationGraph` 只有「高级维护」弹窗两个按钮会调用，结算完成不触发。
+- **修复**：结算产物落盘后自动 `syncRelationGraph(project, false)`；失败只 `log.warn`，不阻断结算（关系同步是派生增强）。
+- **回归测试**：`tests/unit/engine/ar76-settlement-relation-sync.test.ts` 4 条（含「同步必须在产物写入之后」的顺序断言）。
+
+### 118（P0，已修）节奏分析按空行分段，真实章节被压成 1–2 段
+
+- **复现**（第 1 章真实正文 5,191 字）：旧算法 `text.split(/\n{2,}/)` 只切出 **2 段**（12 字 + 5,178 字）；真实段落是 **43 段**。一段 5,178 字的"段落"算出的 `avgSentenceLen` / `density` / `pace` 全部失真——这是「节奏分析与正文页差距很大」的根因，不是显示位置问题。
+- **修复**：新增 `splitParagraphs()`：先按空行切块、块内再按换行切行段，同时支持「单换行+全角缩进」（中文小说默认格式）、「空行分隔」（Markdown 习惯）与两者混用；`analyze()` 改用它。
+- **实测对比**：旧算法 2 段/最长 5,178 字 → 新算法 43 段/最长 223 字/平均 118 字，与正文页观感一致。
+- **回归测试**：`tests/unit/engine/ar76-rhythm-segmentation.test.ts` 8 条。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 - **第七十五轮（AR75）模块巡检（真实点击，判定正常）**：
   - **记忆图谱（`novel-writer-memory-graph`）**：视图真实渲染——4 个 SVG、6 个人物节点（阿福 / 裴无咎 / 沈默 等），节点带真实剧情描述（「浑身是血护沈默突围，以命断后，临终托灯」），高度 1016px。

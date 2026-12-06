@@ -26,6 +26,7 @@ import { applyDistillBackflow } from '@/engine/distill-apply-service';
 import { runDistillBatch, type DistillBatchPorts } from '@/engine/distill-batch-service';
 import { StepResultSaver } from '@/engine/step-result-saver';
 import { pjWorldview, distillRecordPathForBody } from '@/shared/paths';
+import { isCharacterDirNonCard } from '@/shared/format-constants';
 import { entityDir } from '@/shared/entity-reader';
 import { createLogger } from '@/shared/logger';
 import type NovelWriterPlugin from '@/main';
@@ -193,7 +194,7 @@ export async function runDistill(
     try {
         const files = await fs.listFiles(entityDir(project, 'characters'));
         characterRoster = files
-            .filter(file => file.name.endsWith('.md'))
+            .filter(file => file.name.endsWith('.md') && !isCharacterDirNonCard(file.name))
             .slice(0, 20)
             .map(file => file.name.replace(/\.md$/, ''))
             .join('、');

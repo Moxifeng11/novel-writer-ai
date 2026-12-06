@@ -26,6 +26,7 @@ import {
     serializeSceneVisitLedger,
 } from '@/shared/scene-visits';
 import { findProtagonistName } from '@/shared/protagonist';
+import { isCharacterDirNonCard } from '@/shared/format-constants';
 import type { DistillProtocolResult } from '@/shared/distill-protocol';
 import { withWriteLocks } from '@/shared/write-lock';
 import { appendEventToContent } from './ledger/ledger-write';
@@ -161,7 +162,8 @@ async function resolveCharacterTargetPaths(
 ): Promise<string[]> {
     if (names.size === 0) return [];
     try {
-        const files = await fs.listFiles(entityDir(project, 'characters'));
+        const files = (await fs.listFiles(entityDir(project, 'characters')))
+            .filter((file) => file.name.endsWith('.md') && !isCharacterDirNonCard(file.name));
         const paths: string[] = [];
         for (const file of files) {
             if (!file.name.endsWith('.md')) continue;
@@ -181,7 +183,8 @@ async function resolveCharacterTargetPaths(
 /** 自动识别主角名 */
 async function detectProtagonistName(fs: FileSystemPort, project: string): Promise<string> {
     try {
-        const files = await fs.listFiles(entityDir(project, 'characters'));
+        const files = (await fs.listFiles(entityDir(project, 'characters')))
+            .filter((file) => file.name.endsWith('.md') && !isCharacterDirNonCard(file.name));
         const characters: Array<Record<string, unknown>> = [];
         for (const file of files) {
             if (!file.name.endsWith('.md')) continue;

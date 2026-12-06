@@ -2538,6 +2538,16 @@ ${userPrompt}`),
             // 此前只写日志，用户以为章节已完整结算（AR28）。
             const artifactNotice = settlementArtifactNotice(artifactReport);
             if (artifactNotice) this.callbacks.showNotice(artifactNotice, NOTICE_WARNING);
+
+            // 缺陷 117：结算刚写入了「关系状态.md」，但设定实体图读的是另一个
+            // `04-项目总控/设定图/关系.json` —— 旧实现只有用户手动去「高级维护」
+            // 点「同步关系设定图」才会派生，导致实体图长期 edges: []（实测真实项目）。
+            // 这里在结算产物落盘后自动同步一次，失败只告警不阻断结算。
+            try {
+                await this.plugin.syncRelationGraph(project, false);
+            } catch (e) {
+                log.warn('[StepRunner] 结算后自动同步关系设定图失败（不影响结算结果）:', e);
+            }
         }
     }
 

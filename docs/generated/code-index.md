@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 155532 | 2044 | 1581 | 77% |
+| `engine/` | 379 | 155624 | 2044 | 1581 | 77% |
 | `services/` | 71 | 21497 | 305 | 210 | 69% |
-| `shared/` | 307 | 62605 | 2635 | 1994 | 76% |
+| `shared/` | 307 | 62683 | 2637 | 1996 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 121695 | 1244 | 983 | 79% |
@@ -97,7 +97,7 @@
 | `engine/chapter-brief.ts` | 343 | 9 | 6 |
 | `engine/chapter-context-builder.ts` | 143 | 3 | 3 |
 | `engine/chapter-snapshot-builder.ts` | 146 | 2 | 1 |
-| `engine/chapter-state-snapshot-service.ts` | 176 | 2 | 2 |
+| `engine/chapter-state-snapshot-service.ts` | 179 | 2 | 2 |
 | `engine/chapter-utils.ts` | 512 | 21 | 19 |
 | `engine/character-arc.ts` | 141 | 9 | 9 |
 | `engine/character-consistency-checker.ts` | 520 | 3 | 3 |
@@ -141,7 +141,7 @@
 | `engine/consistency/risk-targeting.ts` | 222 | 9 | 6 |
 | `engine/content-safety-checker.ts` | 123 | 5 | 5 |
 | `engine/context-compressor.ts` | 342 | 2 | 2 |
-| `engine/context-manager.ts` | 2655 | 3 | 3 |
+| `engine/context-manager.ts` | 2657 | 3 | 3 |
 | `engine/context-readiness.ts` | 239 | 3 | 3 |
 | `engine/context/association-resolver.ts` | 286 | 6 | 2 |
 | `engine/context/context-diff-detector.ts` | 405 | 5 | 4 |
@@ -161,7 +161,7 @@
 | `engine/craft-constraints.ts` | 84 | 5 | 5 |
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 638 | 16 | 14 |
-| `engine/cross-volume-snapshot-service.ts` | 196 | 3 | 1 |
+| `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 3569 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 714 | 3 | 3 |
 | `engine/deconstructors/character-deconstructor.ts` | 4077 | 14 | 14 |
@@ -177,9 +177,9 @@
 | `engine/distill-apply-service.ts` | 274 | 2 | 1 |
 | `engine/distill-auto.ts` | 99 | 4 | 1 |
 | `engine/distill-backflow-plan.ts` | 238 | 8 | 1 |
-| `engine/distill-backflow-service.ts` | 413 | 3 | 1 |
+| `engine/distill-backflow-service.ts` | 416 | 3 | 1 |
 | `engine/distill-batch-service.ts` | 126 | 3 | 1 |
-| `engine/distill-run-service.ts` | 266 | 7 | 3 |
+| `engine/distill-run-service.ts` | 267 | 7 | 3 |
 | `engine/embedding/doubao-provider.ts` | 50 | 2 | 2 |
 | `engine/embedding/embedding-fingerprint.ts` | 129 | 7 | 7 |
 | `engine/embedding/embedding-provider.ts` | 13 | 1 | 1 |
@@ -199,7 +199,7 @@
 | `engine/entity-graph.ts` | 199 | 6 | 6 |
 | `engine/entity-link-migrator.ts` | 172 | 5 | 5 |
 | `engine/entity-scorer.ts` | 197 | 6 | 5 |
-| `engine/entity-state-manager.ts` | 553 | 5 | 4 |
+| `engine/entity-state-manager.ts` | 556 | 5 | 4 |
 | `engine/export/docx-builder.ts` | 232 | 1 | 1 |
 | `engine/export/epub-builder.ts` | 420 | 7 | 7 |
 | `engine/export/manuscript-compiler.ts` | 288 | 12 | 12 |
@@ -336,7 +336,7 @@
 | `engine/repository/domain/validators/index.ts` | 7 | 1 | 0 |
 | `engine/repository/domain/value-objects/chapter-status.ts` | 175 | 2 | 1 |
 | `engine/repository/domain/value-objects/entity-status.ts` | 133 | 2 | 1 |
-| `engine/repository/domain/value-objects/frontmatter.ts` | 187 | 1 | 1 |
+| `engine/repository/domain/value-objects/frontmatter.ts` | 220 | 1 | 1 |
 | `engine/repository/domain/value-objects/index.ts` | 15 | 3 | 0 |
 | `engine/repository/domain/value-objects/word-count.ts` | 142 | 2 | 2 |
 | `engine/repository/faction-repository.ts` | 107 | 1 | 1 |
@@ -350,7 +350,7 @@
 | `engine/revision/revision-guard.ts` | 198 | 7 | 6 |
 | `engine/revision/revision-prompts.ts` | 99 | 2 | 2 |
 | `engine/revision/revision-types.ts` | 68 | 7 | 7 |
-| `engine/rhythm-analyzer.ts` | 246 | 1 | 1 |
+| `engine/rhythm-analyzer.ts` | 281 | 1 | 1 |
 | `engine/scene-body-generator.ts` | 227 | 5 | 3 |
 | `engine/scene-expander.ts` | 460 | 11 | 7 |
 | `engine/scene-generation-loop.ts` | 256 | 7 | 4 |
@@ -375,7 +375,7 @@
 | `engine/step-result-saver.ts` | 1144 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 173 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
-| `engine/step-runner.ts` | 2883 | 2 | 1 |
+| `engine/step-runner.ts` | 2893 | 2 | 1 |
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 286 | 5 | 4 |
@@ -592,10 +592,10 @@
 | `shared/foreshadow-plan-table.ts` | 114 | 3 | 2 |
 | `shared/foreshadow-status.ts` | 61 | 3 | 2 |
 | `shared/foreshadow-table.ts` | 189 | 2 | 1 |
-| `shared/format-constants.ts` | 524 | 67 | 15 |
+| `shared/format-constants.ts` | 570 | 69 | 17 |
 | `shared/free-write.ts` | 13 | 2 | 0 |
 | `shared/frontmatter-schema.ts` | 487 | 15 | 10 |
-| `shared/frontmatter.ts` | 300 | 12 | 10 |
+| `shared/frontmatter.ts` | 332 | 12 | 10 |
 | `shared/ghost-trigger.ts` | 26 | 1 | 1 |
 | `shared/github-repo.ts` | 81 | 11 | 11 |
 | `shared/goal-model.ts` | 177 | 12 | 7 |
