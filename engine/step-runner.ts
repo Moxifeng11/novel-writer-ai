@@ -2160,8 +2160,22 @@ ${userPrompt}`),
                                 ctx.stepCompleted,
                                 extractCharacterNames(ctx.vars.allChars),
                             );
-                        } catch (e) { // silent-ok: 自动修订失败不影响质控结果
-                            log.warn('[StepRunner] 自动定向修订失败（不影响质量控制结果）:', e); // silent-ok: 自动修订失败不影响质控结果
+                        } catch (e) {
+                            // 缺陷 107：旧实现用 silent-ok 只写日志。真实事故：质量控制完成后自动定向修订
+                            // 因「无法解析结构化输出」失败，界面只闪过一行 warning，用户以为正文已被修订，
+                            // 实际原稿一字未改，后续分析/结算又基于未修订正文。这里必须显式告知。
+                            const reason = e instanceof Error ? e.message : String(e);
+                            this.callbacks.showNotice(
+                                `⚠️ 自动定向修订未生效（正文保持原样，未做任何改动）：${reason}。`
+                                + '可在质量控制页手动点「定向修订」重试，或直接继续分析/结算（不影响流程推进）',
+                                NOTICE_WARNING,
+                            );
+                            this.reportFailure({
+                                stepKey,
+                                stepLabel: currentStep.label,
+                                message: `自动定向修订未生效：${reason}`,
+                                kind: 'validation',
+                            });
                         }
                     }
                 } else {
