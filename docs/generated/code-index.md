@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 155531 | 2044 | 1581 | 77% |
+| `engine/` | 379 | 155532 | 2044 | 1581 | 77% |
 | `services/` | 71 | 21497 | 305 | 210 | 69% |
 | `shared/` | 307 | 62605 | 2635 | 1994 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
@@ -224,7 +224,7 @@
 | `engine/harness/creative-frameworks.ts` | 201 | 6 | 6 |
 | `engine/harness/creative-randomizer.ts` | 155 | 4 | 4 |
 | `engine/harness/domain-profile.ts` | 56 | 3 | 2 |
-| `engine/harness/long-novel-tasks.ts` | 408 | 7 | 7 |
+| `engine/harness/long-novel-tasks.ts` | 409 | 7 | 7 |
 | `engine/harness/rule-engine.ts` | 186 | 8 | 8 |
 | `engine/harness/single-call-runner.ts` | 222 | 7 | 7 |
 | `engine/harness/structured-output.ts` | 118 | 6 | 6 |
