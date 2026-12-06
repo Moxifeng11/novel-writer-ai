@@ -223,8 +223,39 @@ describe('ChapterOrchestrator — 上下文门禁与结算引导（AR75 缺陷 1
         expect(h.deps.showWarning).toHaveBeenCalledWith(expect.stringContaining('重新生成正文'), expect.anything());
     });
 
-    it('分析报告无可应用指令且正文未结算：显式提示未结算及补救路径', async () => {
+    it('规划补齐失败时：提示里带上该模块的具体缺失小节（缺陷 113）', async () => {
         const h = makeHarness();
+        // 规划全部缺失，且 outline 的校验明细是「结尾钩子」
+        h.state.stepCompleted = new Set(['context']);
+        h.state.stepMissing = { outline: ['结尾钩子'] };
+        // 合并规划只补上 infoPlan，outline 依旧不完整
+        h.stepRunner.executePlanningCombined.mockImplementation(async () => {
+            h.state.stepCompleted.add('infoPlan');
+            h.state.stepCompleted.add('plotDistill');
+            h.state.stepCompleted.add('emotionPlan');
+            h.state.stepCompleted.add('sceneExpand');
+            return { success: true };
+        });
+        // 补齐缺失模块的那一次也不让 outline 过
+        h.stepRunner.executeStepsSequential.mockImplementation(async (keys: string[]) => {
+            for (const key of keys) {
+                if (key === 'outline') continue;
+                h.state.stepCompleted.add(key);
+            }
+        });
+        const orchestrator = new ChapterOrchestrator(h.deps);
+
+        const result = await orchestrator.run({ mode: 'recommended' });
+
+        expect(result.status).toBe('failed');
+        expect(result.failedStep).toBe('outline');
+        expect(h.deps.showError).toHaveBeenCalledWith(
+            expect.stringContaining('结尾钩子'),
+            expect.anything(),
+        );
+    });
+
+    it('分析报告无可应用指令且正文未结算：显式提示未结算及补救路径', async () => {        const h = makeHarness();
         h.state.stepCompleted = completed([...PLANNING, 'bodyGeneration']);
         h.state.stepResults.bodyGeneration = '---\nstatus: written\n---\n# 第1章\n';
         h.deps.showWarning = vi.fn();
