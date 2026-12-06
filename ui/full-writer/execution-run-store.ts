@@ -155,16 +155,20 @@ export class ExecutionRunStore {
      */
     recordFailure(failure: StepFailure): void {
         this.failures.set(failure.stepKey, failure);
+        // 缺陷 110：`pending` 是「等你采用/弃用待确认正文」，不是错误。
+        // 旧实现一律写 error 级 step-error，同一条消息先以 warning 出现
+        // （StepRunner 的 showNotice）再以 error 重复一次，读起来像出错。
+        const pending = failure.kind === 'pending';
         this.addEvent({
             type: 'step-error',
-            level: 'error',
+            level: pending ? 'warning' : 'error',
             message: failure.message,
             stepKey: failure.stepKey,
             stepLabel: failure.stepLabel,
             detail: failure.suggestion,
         });
         this.addLog({
-            level: 'error',
+            level: pending ? 'warning' : 'error',
             scope: 'step',
             message: failure.message,
             stepKey: failure.stepKey,

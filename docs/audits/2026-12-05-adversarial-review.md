@@ -1074,6 +1074,26 @@ AR74 的分批大纲只显示「第 N/M 批 + 已等待秒数」。本轮补上�
 - **回归测试**：`tests/unit/ui/ar75-one-click-gate.test.ts` 4 条（标志声明 / 放行条件 / 置位与 finally 复位 / 手动路径仍确认）。
 - **运行时验证**：第 2 章点「一键完成（剩余 4 步）」→ 直接进入「⏳ 生成全章规划（合并模式）」，`document.querySelectorAll('.modal-container .modal')` **为 0**（此前会立刻出现「开始」确认框），流程连续推进无人工确认。
 
+### 110（P1，已修）待确认正文被当成「生成失败」，整条链中断且提示误导
+
+- **位置**：`engine/step-runner.ts`（待确认分支只 `reportFailure`）、`ui/full-writer/chapter-orchestrator.ts`（`!stepCompleted` → 必做步骤直接抛 `belowStandard`）、`ui/full-writer/execution-run-store.ts`（`recordFailure` 一律写 error 级）、`ui/full-writer-view.ts`（运行结束一律写「章节生成中断」）。
+- **复现**（真实 Obsidian，长篇第 2 章）：点「一键完成」→ 正文 8,517 字生成后进入 `.pending/` 待确认区（正文确认开关的防覆盖保护，**设计正确**）→ 界面显示：「⏳ 正文生成 已进入待确认区：…」+ ❌「章节生成中断：bodyGeneration 未达到完成标准」+ ⚠️「流程已停止在「✍️ 正文生成」」，`bodyGeneration` 停在 `partial`，后续质控/分析/结算全部不执行。
+- **影响**：
+  1. **文案把「等你确认」说成「质量不达标」**——用户会去重跑生成，结果再次进入待确认区，重复计费；
+  2. 同一条消息先以 warning、再以 error 出现两次（`StepRunner.showNotice` + `recordFailure` 的 `step-error`），读起来像出错；
+  3. 后续所有步骤被中断，而正确动作只是「去待确认区采用/弃用」。
+- **根因**：编排器只判断 `stepCompleted.has(stepKey)`，无法区分「生成失败」与「生成成功但等你确认」；`StepFailure.kind` 里其实已有 `pending` 类型，但下游三处都没利用。
+- **修复**：
+  - `StepRunCtx` 新增 `pendingConfirmSteps`，StepRunner 在待确认分支登记步骤键（每轮运行由编排器重建集合，避免上一轮残留误判）；
+  - 编排器识别到该集合时**先于** `belowStandard` 分支，提示「已生成并进入「待确认正文」区，流程已暂停：请在「待确认正文」里采用或弃用该稿…这不是生成失败，重复生成只会再次进入待确认区」；
+  - `recordFailure` 对 `kind: 'pending'` 降为 **warning** 级（不再重复报 error）；
+  - 运行结束分支对 `kind === 'pending'` 写「等待你采用或弃用（不是失败）」，不再写「章节生成中断」。
+- **回归测试**：`tests/unit/engine/ar75-pending-body-not-failure.test.ts` 6 条（含「待确认分支必须在 belowStandard 之前」「pending 降级为 warning」两条顺序/级别断言）。
+- **运行时验证**：
+  1. 第 2 章一键完成 → 进入待确认后提示变为「bodyGeneration 已生成并进入「待确认正文」区，流程已暂停…这不是生成失败」，失败卡 `kind: pending`；
+  2. 打开「⏳ 待确认正文」→ 列出第 1 章（5,184 字）与第 2 章（8,720 字）→ 选中第 2 章点「采用」→ 正文落盘 `status: written`、`word_count: 8707`，`.pending/` 只剩第 1 章；
+  3. 重开第 2 章 → `bodyGeneration: complete`、`stepCompleted` 含该项 —— **用户路径闭环：待确认 → 采用 → 步骤完成 → 可继续质控/分析/结算**。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 - **第七十五轮（AR75）模块巡检（真实点击，判定正常）**：
   - **记忆图谱（`novel-writer-memory-graph`）**：视图真实渲染——4 个 SVG、6 个人物节点（阿福 / 裴无咎 / 沈默 等），节点带真实剧情描述（「浑身是血护沈默突围，以命断后，临终托灯」），高度 1016px。

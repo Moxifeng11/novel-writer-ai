@@ -2230,6 +2230,9 @@ ${userPrompt}`),
                     // 不标记步骤完成，避免导航/结算把未采用的新稿当成正文。
                     const message = `⏳ ${currentStep.label} 已进入待确认区：${pendingPath}`;
                     log.info(`[StepRunner] ${stepKey} 已进入待确认区，正文未修改: ${pendingPath}`);
+                    // 缺陷 110：把「待用户确认」与「生成失败」分开上报，
+                    // 编排器据此暂停流程而不是抛「未达到完成标准」。
+                    ctx.pendingConfirmSteps?.add(stepKey);
                     this.reportFailure({
                         stepKey,
                         stepLabel,

@@ -5471,6 +5471,8 @@ export const enUS: MessageTree = {
             contextNotReady: 'Required context inputs are missing: {missing}. Stopped to avoid generating on incomplete context. Fill in character cards via "Generate Characters"/"Entity Manager" (or complete the outline/setting library), click "Reload", then retry; if this chapter body already exists, regenerate it after filling in the missing inputs so character voices and soul layers take effect',
             contextMissingFallback: 'required inputs are not ready',
             bodyWithoutCharacters: 'This chapter body references no characters (the "involved characters" frontmatter field is empty), which suggests it was written before character cards existed. Regenerate the body first, then run quality review and settlement; otherwise character voices and soul layers will not take effect and the prose will feel more AI-like',
+            awaitingConfirm: '{step} was generated into the "pending body" area and the pipeline is paused: accept or discard that draft in "Pending Bodies", then continue with quality review and settlement. This is not a generation failure — regenerating will just create another pending draft',
+            awaitingConfirmNotice: '{step} was generated and is waiting for you to accept or discard it in "Pending Bodies" (not a failure). After accepting, you can continue with quality review and settlement',
             settlementSkipped: 'This chapter is not settled: the analysis report has no applicable directives (UPDATE_*/NEW_*/RELATION etc.). Use "Chapter Settlement" for light settlement, or regenerate the analysis report first',
             mergedPlanning: 'Merged full-chapter planning (1 AI call)...',
             fillPlanning: 'Filling in {key} (1 AI call)...',

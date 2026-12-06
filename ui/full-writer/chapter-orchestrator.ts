@@ -281,6 +281,9 @@ export class ChapterOrchestrator {
 
         const state = this.deps.state;
         const ctx = this.deps.makeCtx();
+        // 缺陷 110：每轮运行重建「待确认步骤」集合，避免上一轮的 pending 状态残留
+        // 让本轮把正常的「未完成」误判成「等确认」。
+        ctx.pendingConfirmSteps = new Set<string>();
         // 步骤优先用步骤级 controller；没有步骤时回退 run 级（上下文加载等）
         ctx.getAbortController = () => this.stepAbortController ?? this.abortController;
         const tabContent = this.deps.getTabContent();
@@ -559,6 +562,14 @@ export class ChapterOrchestrator {
         }
         await this.deps.render(tabContent);
         if (!this.deps.state.stepCompleted.has(stepKey)) {
+            // 缺陷 110：正文进了待确认区（`.pending/`）就是在等用户采用/弃用，
+            // 不是生成质量不达标。必须停下来并说清下一步，不能报「未达到完成标准」
+            // ——那句文案会让用户去重跑生成（重复计费），而正确动作是去待确认区采用。
+            if (ctx.pendingConfirmSteps?.has(stepKey)) {
+                const message = t('fullwriter.co.awaitingConfirm', { step: stepKey });
+                this.deps.showWarning?.(message, 12000) ?? this.deps.showNotice(message, 12000);
+                throw new Error(message);
+            }
             // v4.25 流程缺陷修复：只有「必须步骤」（正文）不完整才中止一键成文。
             // 实测 QC 少一个小节就把整条链打断，正文/结算全不落盘——
             // 可选步骤（质量控制/分析报告）保存 partial 内容后应继续，让结算与修订闭环照常走。

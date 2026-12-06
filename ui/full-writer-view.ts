@@ -568,7 +568,17 @@ export class FullWriterView extends ItemView {
             }) as Awaited<ReturnType<ChapterOrchestrator['run']>>;
             if (result.status === 'failed') {
                 const failedStep = result.failedStep ? this.executionStore.getFailure(result.failedStep) : undefined;
-                if (!failedStep) {
+                if (failedStep?.kind === 'pending') {
+                    // 缺陷 110：待确认正文不是「中断」——正文已生成，只是在等用户采用/弃用。
+                    // 旧实现统一写「章节生成中断：…」，把正常的人工确认环节说成失败。
+                    this.executionStore.addEvent({
+                        type: 'run-notice',
+                        level: 'warning',
+                        message: t('fullwriter.co.awaitingConfirmNotice', { step: failedStep.stepLabel }),
+                        stepKey: result.failedStep,
+                        detail: failedStep.detail,
+                    });
+                } else if (!failedStep) {
                     this.executionStore.addEvent({
                         type: 'run-error',
                         level: 'error',

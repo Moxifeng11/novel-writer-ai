@@ -5474,6 +5474,8 @@ export const zhCN: MessageTree = {
             contextNotReady: '上下文缺少必做输入：{missing}。已停止执行，避免在残缺上下文上生成正文。请先在「生成人物」或「实体管理」补齐人物卡（大纲/设定库缺失时补对应文件），再点「重新加载」后重试；若本章正文已生成，补齐后建议重新生成正文，人设与灵魂层才会生效',
             contextMissingFallback: '必做输入未就绪',
             bodyWithoutCharacters: '本章正文生成时未关联任何人物（frontmatter「涉及人物」为空），结合上下文看多半是在人物卡补齐之前写的。建议先重新生成正文，再做质量审查与结算，否则人设与灵魂层不会生效、AI 味会偏重',
+            awaitingConfirm: '{step} 已生成并进入「待确认正文」区，流程已暂停：请在「待确认正文」里采用或弃用该稿，再继续质量审查与结算。这不是生成失败，重复生成只会再次进入待确认区',
+            awaitingConfirmNotice: '{step} 已生成，正在等待你在「待确认正文」中采用或弃用（不是失败）。采用后可继续质量审查与结算',
             settlementSkipped: '本章未结算：分析报告没有可应用指令（UPDATE_*/NEW_*/RELATION 等）。可点「💾 章节结算」执行轻结算，或重跑「📊 分析报告」后再结算',
             mergedPlanning: '合并生成全章规划（1 次 AI）...',
             fillPlanning: '补生成 {key}（1 次 AI）...',

@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 155334 | 2041 | 1578 | 77% |
+| `engine/` | 379 | 155348 | 2041 | 1578 | 77% |
 | `services/` | 71 | 21497 | 305 | 210 | 69% |
 | `shared/` | 307 | 62605 | 2635 | 1994 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 121652 | 1244 | 983 | 79% |
+| `ui/` | 326 | 121677 | 1244 | 983 | 79% |
 
 ## 文件清单
 
@@ -369,13 +369,13 @@
 | `engine/settlement/settlement-journal.ts` | 363 | 6 | 6 |
 | `engine/settlement/settlement-table-writer.ts` | 79 | 3 | 2 |
 | `engine/settlement/settlement-types.ts` | 46 | 2 | 1 |
-| `engine/step-definitions.ts` | 313 | 13 | 11 |
+| `engine/step-definitions.ts` | 324 | 13 | 11 |
 | `engine/step-modal-controller.ts` | 687 | 2 | 2 |
 | `engine/step-prompt-assembly.ts` | 335 | 5 | 4 |
 | `engine/step-result-saver.ts` | 1130 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
-| `engine/step-runner.ts` | 2878 | 2 | 1 |
+| `engine/step-runner.ts` | 2881 | 2 | 1 |
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 286 | 5 | 4 |
@@ -912,11 +912,11 @@
 | `ui/fingerprint-library-modal.ts` | 319 | 1 | 1 |
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
-| `ui/full-writer-view.ts` | 3158 | 2 | 2 |
+| `ui/full-writer-view.ts` | 3168 | 2 | 2 |
 | `ui/full-writer/batch-pipeline-runner.ts` | 535 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 28 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |
-| `ui/full-writer/chapter-orchestrator.ts` | 615 | 10 | 9 |
+| `ui/full-writer/chapter-orchestrator.ts` | 626 | 10 | 9 |
 | `ui/full-writer/checkup-bar-controller.ts` | 407 | 3 | 3 |
 | `ui/full-writer/context-loader-controller.ts` | 275 | 2 | 2 |
 | `ui/full-writer/cover-picker-controller.ts` | 160 | 1 | 1 |
@@ -924,7 +924,7 @@
 | `ui/full-writer/entity-state-controller.ts` | 141 | 2 | 2 |
 | `ui/full-writer/entity-state-notice.ts` | 34 | 1 | 1 |
 | `ui/full-writer/execution-panels.ts` | 392 | 4 | 4 |
-| `ui/full-writer/execution-run-store.ts` | 280 | 5 | 5 |
+| `ui/full-writer/execution-run-store.ts` | 284 | 5 | 5 |
 | `ui/full-writer/fanfic-settings-utils.ts` | 328 | 13 | 13 |
 | `ui/full-writer/flow-panel-controller.ts` | 360 | 3 | 3 |
 | `ui/full-writer/flow-tab.ts` | 59 | 3 | 3 |
