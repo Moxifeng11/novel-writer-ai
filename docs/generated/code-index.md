@@ -8,7 +8,7 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 380 | 156154 | 2052 | 1586 | 77% |
 | `services/` | 71 | 21497 | 305 | 210 | 69% |
-| `shared/` | 307 | 62743 | 2638 | 1997 | 76% |
+| `shared/` | 307 | 62750 | 2638 | 1997 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 121919 | 1246 | 984 | 79% |
@@ -667,7 +667,7 @@
 | `shared/private-host.ts` | 61 | 1 | 1 |
 | `shared/progress-emitter.ts` | 551 | 5 | 1 |
 | `shared/project-catalog.ts` | 194 | 7 | 7 |
-| `shared/project-index-model.ts` | 547 | 22 | 13 |
+| `shared/project-index-model.ts` | 554 | 22 | 13 |
 | `shared/project-mode.ts` | 86 | 5 | 5 |
 | `shared/project-name.ts` | 126 | 6 | 6 |
 | `shared/project-root.ts` | 48 | 2 | 2 |

@@ -314,6 +314,13 @@ export function inferIndexKind(path: string): IndexKind {
     const file = segments[segments.length - 1] || '';
     const dirs = segments.slice(0, -1).join('/');
 
+    // 缺陷 119（其二）：派生视图 / 模板也要排除在 kind 之外。
+    // 只改 typeFromPath 是不够的——`cardTypeOf()` 在 entry.type 为 other 时会
+    // 回退到 `KIND_TO_TYPE[entry.kind]`，而 kind 由本函数按路径片段推断：
+    // `01-世界架构/人物/出场记录.md` 会因「人物」目录被判成 character，
+    // 于是即便 type 已是 other，设定实体图里仍会多出一张「出场记录」人物卡。
+    if (isDerivedOrTemplateFile(normalized, file.replace(/\.md$/, ''))) return 'other';
+
     if (dirs.includes('步骤结果')) return 'artifact';
     if (dirs.includes('正文') || (dirs.includes('剧本') && !dirs.includes('大纲'))) return 'chapter';
     if (dirs.includes('大纲') || dirs.includes('分卷') || file.includes('大纲')) return 'outline';

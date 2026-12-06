@@ -1306,6 +1306,57 @@ AR74 的分批大纲只显示「第 N/M 批 + 已等待秒数」。本轮补上�
 - `check-engines`：`markChapterWritten` 新增的 store 实例曾使 `PlanningStore` 超限（5 > 4）；改为 `canvas-link.ts` 内按 App 缓存的 `getPlanningStore()` 后回到基线，**没有放宽白名单**。
 - `check:styles`：`styles-src/39-polish-editor.css` 新增 `.nw-pe-style-count` / `.nw-pe-style-example` / `.nw-pe-style-quote`，产物 33,747 行一致。
 
+### AR76 第二/三阶段运行时验证（真实 Obsidian 1.15.1 / 插件 4.98.0 / build 2b0bdef6 + inferIndexKind 补丁）
+
+**关键发现：只修 `typeFromPath()` 不够。** 真实 UI 复测发现设定实体图里「出场记录」仍在，
+排查链条如下（这是修复落在半条路上的典型）：
+
+1. `extractIndexFields()` 用 `typeFromPath()` 算 `entry.type` → 修好后为 `other` ✅
+2. 但 `inferIndexKind()` 仍按路径片段算 `entry.kind`：`01-世界架构/人物/出场记录.md`
+   因「人物」目录被判成 `character` ❌
+3. `cardTypeOf()` 的分支是 `if (entry.type) return ENTITY_TO_CARD[entry.type] ?? null;`
+   —— `type` 为 `'other'` 时确实返回 null，但索引里若 `type` 为空/旧值，回退
+   `KIND_TO_TYPE[entry.kind]` 就会把 `character` 拉回来
+4. 更重要的是：**任何依赖 `kind` 的消费方**（`entriesOfKind()`、类别统计、看板）
+   都会把派生文件算进实体类别——这是独立于设定实体图的真实缺口
+
+**补丁**：`inferIndexKind()` 首行加同一 `isDerivedOrTemplateFile()` 判据。
+同时把旧断言 `世界观总览.md → setting` 改为 `other`（该文件是插件生成的派生看板，
+旧断言把「派生文件混进实体索引」锁成了预期行为）。
+
+#### 真实 UI 证据
+
+`npm run build` → `obsidian command id=app:reload`（`plugin:reload` 不足，旧闭包不替换）→：
+
+- **缺陷 119**：索引条目 `出场记录: other/other`、`世界观模板: other/other`、
+  `文笔风格模板: other/other`、`沈默: character/character`、`阿福: character/character`。
+  设定实体图分组从 **人物（6）/ 设定（3）** 变为 **人物（5）/ 地点（4）/ 势力（1）/ 物品（3）/ 设定（1）**
+  ——「出场记录」与两个模板都消失；剩下 1 条设定是 `01-世界架构/文笔风格.md`（真实文件，归类正确）。
+- **缺陷 120**：`selectedId` 打开即非 null（自动选中，修复前为 null）；
+  选中沈默后详情区出现 1 个 `.nw-memory-edge-link` 按钮，`title="点击跳到对方实体"`，
+  标签「基本信任 → 阿福」；点击后 `selectedId` 从 `.../沈默.md` 变为 `.../阿福.md`。
+  图内真实边 1 条（沈默→阿福，`label: 基本信任`）。
+- **缺陷 121**：三个连线按钮 `title` 实测为
+  「时序关系：本事件之后发生目标事件。先点本按钮，再点目标事件节点。用于排因果顺序，自动布局会按它排列。」/
+  「前置依赖：本事件必须依赖目标事件先成立。…」/「层级归属：把本事件放进目标「阶段」节点（阶段是容器，不是章节）。…」；
+  完整走一遍连线：进入模式提示「时序连线：现在点击「后发生」的事件节点」→
+  成功后 Notice「✅ 已建立时序（之后发生）关系：第1章 · 灰烬中睁眼 → 第3章 · 沈默藏身青石镇，追兵封锁镇口搜捕」。
+  验证后已 undo 回滚（边数 7 → 6）。
+- **缺陷 122/123**：`getStyleGuideView()` 运行时存在；当前项目 `totalPatterns: 0`（修复前无采样路径，
+  符合预期）。用真实 `PolishEditor.renderStylePanel()` 渲染样例数据，输出为：
+  「学习来源：协同写作接受建议后的手改、润色编辑器采用稿、AI 消痕改写接受稿、迭代精修接受稿。…
+  已学 5 条，形成倾向 2 条（偏好 1 · 避免 1）✅ 偏好风格 - 喜用短句 确认 3 次 范例：他抬手。风从袖口灌进来。
+  ❌ 避免风格 - 避免形容词堆砌 确认 2 次 范例：沉重的、无边的黑暗」。
+  空状态与「还有 4 条样本强度不足，继续修改会自动累积」两个分支也都实测命中。
+- **缺陷 124**：浮层实测 `role="dialog"` / `aria-modal="true"` / 面板 `tabindex="-1"`、
+  ✕ 按钮 `aria-label="关闭"`；创建后 `document.activeElement` 即面板（`focusedIsPanel: true`）；
+  派发 Escape 后浮层从 DOM 移除；点 ✕ 关闭后焦点回到打开前的触发按钮
+  （`activeHasProbe === "focus-return"`）。
+- **限制记录**：首次在**未激活**的 full-writer 视图上测浮层时，`panel.focus()` 与
+  `btn.focus()` 均无效、按钮 `getBoundingClientRect()` 为 0×0 —— 原因是宿主容器
+  `display:none`（视图未激活），**不是代码缺陷**；`setActiveLeaf` 激活视图后同一代码全部通过。
+- `dev:errors`: **No errors captured**；`dev:console level=error`: 无输出。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 - **第七十五轮（AR75）模块巡检（真实点击，判定正常）**：
   - **记忆图谱（`novel-writer-memory-graph`）**：视图真实渲染——4 个 SVG、6 个人物节点（阿福 / 裴无咎 / 沈默 等），节点带真实剧情描述（「浑身是血护沈默突围，以命断后，临终托灯」），高度 1016px。
