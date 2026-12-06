@@ -122,6 +122,25 @@ export async function generateModeDoc(
         persist?: boolean;
         /** 已有内容（persist:false 时由调用方传入，用于让 AI 在原文基础上改写） */
         existingText?: string;
+        /**
+         * 取消信号。弹窗关闭时由 UI 中止在途生成——旧实现不透传 signal，
+         * 用户关掉弹窗后请求继续跑到超时（最多 300s）且继续计费（缺陷 100）。
+         */
+        signal?: AbortSignal;
+        /**
+         * 分批大纲进度回调（透传给 `generateModeDocument`）。
+         *
+         * 目标单元数超过单批上限时（如 90 集剧本），生成按批推进；
+         * UI 用它显示「第 N/M 批（第 a–b 集）」而不是一句静态「生成中…」。
+         */
+        onBatch?: (batch: number, totalBatches: number, startUnit: number, endUnit: number) => void;
+        /**
+         * 分批中间结果回调（透传给 `generateModeDocument`）。
+         *
+         * 每批完成后带回「已累积全文」，UI 立即写进编辑区：
+         * 后续批次失败或超时时，用户不会丢掉已完成的部分。
+         */
+        onProgress?: (accumulated: string, batch: number, totalBatches: number) => void;
     } = {},
 ): Promise<ModeDocOutcome> {
     const { app, plugin } = deps;
@@ -184,6 +203,9 @@ export async function generateModeDoc(
                 maxTokens: Math.min(plugin.settings.maxOutput || MODE_DOC_MAX_OUTPUT_TOKENS, MODE_DOC_MAX_OUTPUT_TOKENS),
                 instruction: String(options.instruction || '').trim(),
                 existingText,
+                signal: options.signal,
+                onBatch: options.onBatch,
+                onProgress: options.onProgress,
                 injectionDeps: {
                     vectorStore: plugin.engineRegistry.getOrNull(ENGINE_NAMES.KNOWLEDGE_VECTOR_STORE),
                     fingerprintLibrary: StyleFingerprintLibrary.get(app, project),

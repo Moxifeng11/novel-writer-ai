@@ -27,6 +27,20 @@ export interface ModeDocumentGenerateOptions {
     injectionDeps?: ModeInjectionDeps;
     signal?: AbortSignal;
     onDelta?: (chunk: string) => void;
+    /**
+     * 分批生成进度回调（仅大纲类且目标单元数超过单批上限时触发）。
+     *
+     * 参数依次为：当前批序号(1-based)、总批数、本批起始单元、本批结束单元。
+     * UI 用它把「生成中…」变成可判断的「第 3/8 批（第 25–36 集）」。
+     */
+    onBatch?: (batch: number, totalBatches: number, startUnit: number, endUnit: number) => void;
+    /**
+     * 分批进度回调（携带已累积文本）。
+     *
+     * 每批完成后触发一次，参数为「到此为止拼好的全文」。UI 用它把已完成批次
+     * 立即写进编辑区：即使后面某批失败/超时，用户也保留已生成的部分（缺陷 101）。
+     */
+    onProgress?: (accumulated: string, batch: number, totalBatches: number) => void;
     /** 上下文溢出策略；默认 extractive */
     compressionMode?: ContextCompressionMode;
 }
@@ -122,7 +136,44 @@ export function buildModeDocumentPrompt(
 }
 
 /**
+ * 单次请求最多生成的单元数。
+ *
+ * 真实事故（缺陷 101）：剧本项目目标 90 集，分集大纲一次请求「生成约 90 个集的可执行大纲」，
+ * sensenova-6.8-flash-lite 跑到 301 秒超时，编辑区仍是空骨架——大目标集数下永远生成不出来。
+ *
+ * 实测调参：12 集/批在 flash-lite 上单批仍要 80–100 秒（8 批合计 10 分钟以上），
+ * 收敛到 6 集/批，单批回到 40–60 秒量级，批间可取消、已生成批次不丢。
+ */
+const OUTLINE_UNITS_PER_BATCH = 6;
+
+/** 分批大纲的一批范围（1-based，含两端）。 */
+interface OutlineBatchRange {
+    start: number;
+    end: number;
+}
+
+/**
+ * 把目标单元数切成批次。
+ *
+ * @param total - 目标单元总数
+ * @param perBatch - 每批上限
+ * @returns 批次范围数组；total <= 0 时返回空数组
+ */
+export function planOutlineBatches(total: number, perBatch = OUTLINE_UNITS_PER_BATCH): OutlineBatchRange[] {
+    if (total <= 0) return [];
+    const size = Math.max(1, perBatch);
+    const batches: OutlineBatchRange[] = [];
+    for (let start = 1; start <= total; start += size) {
+        batches.push({ start, end: Math.min(start + size - 1, total) });
+    }
+    return batches;
+}
+
+/**
  * 生成模式文档。
+ *
+ * 大纲类（`kind === 'outline'`）且目标单元数超过单批上限时自动分批：
+ * 每批一次请求、批间检查取消、最终按顺序拼接。
  *
  * @param app - Obsidian 应用实例
  * @param ai - AI 端口
@@ -161,6 +212,46 @@ export async function generateModeDocument(
         });
         effectiveUser = recovered.user;
     }
+
+    const targetUnits = runtime.meta.mode === mode ? runtime.meta.targetUnits : 0;
+    const batches = kind === 'outline' ? planOutlineBatches(targetUnits) : [];
+    // 分批只在体量确实过大时启用：单批能装下就保持原来的「一次生成整份」
+    if (batches.length > 1) {
+        const unit = modeUnitLabel(mode);
+        const parts: string[] = [];
+        for (let i = 0; i < batches.length; i++) {
+            // 批间检查取消：用户关窗后不再发下一批（缺陷 100/101）
+            if (options.signal?.aborted) {
+                throw new Error('已取消生成');
+            }
+            const range = batches[i];
+            options.onBatch?.(i + 1, batches.length, range.start, range.end);
+            const batchGoal = `【目标】只生成第 ${range.start}–${range.end} 个${unit}的大纲，共 ${range.end - range.start + 1} 个${unit}。`
+                + `每行格式：第N${unit}：场景 + 冲突 + 结尾钩子。不要写其他${unit}，不要复述前文。`;
+            const batchUser = [effectiveUser.replace(/【目标】[^\n]*/g, '').trim(), batchGoal].filter(Boolean).join('\n\n');
+            const result = await ai.callAI(
+                system,
+                batchUser,
+                options.model,
+                0.7,
+                options.maxTokens,
+                { isWritingTask: true, signal: options.signal },
+            );
+            if (result.error) throw new Error(result.error);
+            const text = String(result.content || '').trim()
+                .replace(/^```(?:markdown)?\s*/i, '')
+                .replace(/```\s*$/, '')
+                .trim();
+            // 单批为空只记录跳过，不丢掉前面已生成的批次
+            if (text) parts.push(text);
+            if (parts.length > 0) {
+                options.onProgress?.(parts.join('\n\n'), i + 1, batches.length);
+            }
+        }
+        if (parts.length === 0) throw new Error('模型返回为空，请重试或换一个模型');
+        return parts.join('\n\n');
+    }
+
     const result = await ai.callAI(
         system,
         effectiveUser,

@@ -46,6 +46,10 @@ function docDescriptionKey(kind: ModeDocumentKind): string {
 export class ModeDocumentModal extends Modal {
     /** 未保存修改的关闭确认（审计 A-5） */
     private dirtyGuard = new ModalDirtyGuard();
+    /** 在途生成的中止器：关闭弹窗即中止（缺陷 100） */
+    private _genAbort: AbortController | null = null;
+    /** 分批大纲当前批信息：非分批生成时为 null（缺陷 101） */
+    private _lastBatch: { batch: number; total: number; start: number; end: number } | null = null;
 
     constructor(
         app: App,
@@ -164,6 +168,26 @@ export class ModeDocumentModal extends Modal {
         }
         button.disabled = true;
         button.setText(t('modeDoc.generating'));
+        // 每次生成用新中止器：上一次取消不应污染这一次（缺陷 100）
+        this._genAbort?.abort();
+        this._genAbort = new AbortController();
+        this._lastBatch = null;
+        const startedAt = Date.now();
+        // 长生成必须让用户看到已等待时长：旧实现只有一个静态「生成中…」，
+        // 100 秒时用户无法判断是卡死还是仍在跑（缺陷 100）。
+        const elapsedTimer = window.setInterval(() => {
+            const seconds = Math.floor((Date.now() - startedAt) / 1000);
+            // 分批大纲时把批进度一起显示，用户能判断进度而不是只看一句「生成中…」
+            button.setText(this._lastBatch
+                ? t('modeDoc.generatingBatchElapsed', {
+                    batch: this._lastBatch.batch,
+                    total: this._lastBatch.total,
+                    start: this._lastBatch.start,
+                    end: this._lastBatch.end,
+                    seconds,
+                })
+                : t('modeDoc.generatingElapsed', { seconds }));
+        }, 10_000);
         try {
             // 归因到用量账本：本次 AI 调用记在 document / doc:<kind> 名下
             const exitUsage = pushUsageScope({ source: 'document', project: this.project, stepKey: `doc:${this.kind}` });
@@ -179,6 +203,18 @@ export class ModeDocumentModal extends Modal {
                         instruction: instruction.trim(),
                         existingText: existing,
                         persist: false,
+                        signal: this._genAbort?.signal,
+                        onBatch: (batch, total, start, end) => {
+                            this._lastBatch = { batch, total, start, end };
+                            button.setText(t('modeDoc.generatingBatch', {
+                                batch, total, start, end,
+                            }));
+                        },
+                        // 每批完成就把累积结果写进编辑区：后面某批失败也不会丢掉已完成部分
+                        onProgress: (accumulated, batch, total) => {
+                            textarea.value = accumulated;
+                            showSuccessNotice(t('modeDoc.batchDoneNotice', { batch, total }), { timeout: 4000 });
+                        },
                     },
                 );
                 if (!result.ok) {
@@ -194,8 +230,14 @@ export class ModeDocumentModal extends Modal {
                 exitUsage();
             }
         } catch (e) {
-            showErrorNotice(e instanceof Error ? e.message : String(e), { title: t('modeDoc.generateFailedTitle'), timeout: 8000 });
+            // 用户关窗导致的中止不算失败，不弹错误提示
+            if (!this._genAbort?.signal.aborted) {
+                showErrorNotice(e instanceof Error ? e.message : String(e), { title: t('modeDoc.generateFailedTitle'), timeout: 8000 });
+            }
         } finally {
+            window.clearInterval(elapsedTimer);
+            this._genAbort = null;
+            this._lastBatch = null;
             button.disabled = false;
             button.setText(t('modeDoc.generate'));
         }
@@ -218,6 +260,10 @@ export class ModeDocumentModal extends Modal {
      * onClose 方法。
      */
     onClose(): void {
+        // 关闭弹窗必须中止在途生成：旧实现不传 signal，用户关掉界面后请求继续跑到
+        // 300s 超时并继续计费（缺陷 100）。
+        this._genAbort?.abort();
+        this._genAbort = null;
         this.contentEl.empty();
     }
 }
