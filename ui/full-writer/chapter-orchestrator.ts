@@ -379,7 +379,17 @@ export class ChapterOrchestrator {
             // 规划必须 5 步齐全才进入正文；缺任何一步都停在这里，避免正文基于残缺规划生成
             const missingPlanning = CHAPTER_PLANNING_KEYS.filter(k => !state.stepCompleted.has(k));
             if (missingPlanning.length > 0) {
-                this.deps.showError(t('fullwriter.co.planningIncomplete', { missing: missingPlanning.join('、') }), 8000);
+                // 缺陷 113：只说「缺少 outline」用户不知道该补什么。把每个缺失模块
+                // 自己的缺失小节一起带出来（stepMissing 由 StepRunner 的校验结果写入）。
+                const detail = missingPlanning
+                    .map(key => {
+                        const fields = (state.stepMissing?.[key] || []).filter(Boolean);
+                        return fields.length > 0
+                            ? t('fullwriter.co.planningMissingField', { module: key, fields: fields.join('/') })
+                            : key;
+                    })
+                    .join('、');
+                this.deps.showError(t('fullwriter.co.planningIncomplete', { missing: detail }), 12000);
                 return this.finish('failed', aiCalls, missingPlanning[0]);
             }
 
@@ -577,8 +587,13 @@ export class ChapterOrchestrator {
             if (stepDef?.required) {
                 throw new Error(t('fullwriter.bp.belowStandard', { step: stepKey }));
             }
+            // 缺陷 113：可选步骤未达标时把具体缺失小节带给用户（旧文案只有「部分小节缺失」）
+            const stepFields = (this.deps.state.stepMissing?.[stepKey] || []).filter(Boolean);
             const warn = this.deps.showWarning ?? this.deps.showError;
-            warn(t('fullwriter.co.savedBelowStandard', { step: stepKey }), 8000);
+            warn(t('fullwriter.co.savedBelowStandard', {
+                step: stepKey,
+                fields: stepFields.length > 0 ? stepFields.join('、') : t('fullwriter.co.fieldsUnknown'),
+            }), 10000);
         }
     }
 

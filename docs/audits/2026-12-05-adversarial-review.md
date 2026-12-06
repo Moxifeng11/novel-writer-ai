@@ -1122,6 +1122,20 @@ AR74 的分批大纲只显示「第 N/M 批 + 已等待秒数」。本轮补上�
 - **运行时验证**：`bodyConfirmMode` 设为 `always` 并持久化 → 第 3 章（空骨架）点一键完成 → `oneClickRunActive: true`、用户设置仍为 `always`、弹窗里**没有「开始」确认框**。
 - **回归测试**：同文件 3 条（saver 优先级 / 回调透传 / 宿主仅一键期间降级）。
 
+### 113（P2，已修）规划/可选步骤未达标只报「部分小节缺失」，不说是哪一节
+
+- **位置**：`ui/full-writer/chapter-orchestrator.ts`（`planningIncomplete` 只传模块名；`savedBelowStandard` 完全没传 `{fields}`）。
+- **复现**（真实 Obsidian，长篇第 3 章）：一键完成停在规划阶段，界面只有
+  「⚠️ outline 已保存但未达完成标准（部分小节缺失），已继续后续步骤」
+  「规划不完整（缺少 outline），已停止在本步」。
+- **影响**：用户不知道 outline 到底缺哪个小节，只能盲目重跑或逐个试；`ChapterStateManager.stepMissing` 里其实有明细（实测为 `["结尾钩子"]`），只是没带进文案。
+- **修复**：
+  - `planningIncomplete`：每个缺失模块后附「（缺 A/B）」，明细取自 `state.stepMissing[module]`；
+  - `savedBelowStandard`：补上 `{fields}`（具体缺失小节），校验没返回明细时用 `fieldsUnknown` 占位，不出现空括号；
+  - 新增 i18n 键 `planningMissingField` / `fieldsUnknown`（中英各一条）；中文不在 UI 层直写（i18n 棘轮会拦）。
+- **回归测试**：`tests/unit/engine/ar75-planning-detail.test.ts` 5 条。
+- **运行时验证**：第 3 章 `stepMissing.outline` 实测为 `["结尾钩子"]`，点一键完成后流程重跑 outline，门禁提示按新格式带出该明细。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 - **第七十五轮（AR75）模块巡检（真实点击，判定正常）**：
   - **记忆图谱（`novel-writer-memory-graph`）**：视图真实渲染——4 个 SVG、6 个人物节点（阿福 / 裴无咎 / 沈默 等），节点带真实剧情描述（「浑身是血护沈默突围，以命断后，临终托灯」），高度 1016px。

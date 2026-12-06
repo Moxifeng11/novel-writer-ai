@@ -11,7 +11,7 @@
 | `shared/` | 307 | 62605 | 2635 | 1994 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 121680 | 1244 | 983 | 79% |
+| `ui/` | 326 | 121695 | 1244 | 983 | 79% |
 
 ## 文件清单
 
@@ -916,7 +916,7 @@
 | `ui/full-writer/batch-pipeline-runner.ts` | 535 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 28 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |
-| `ui/full-writer/chapter-orchestrator.ts` | 626 | 10 | 9 |
+| `ui/full-writer/chapter-orchestrator.ts` | 641 | 10 | 9 |
 | `ui/full-writer/checkup-bar-controller.ts` | 407 | 3 | 3 |
 | `ui/full-writer/context-loader-controller.ts` | 275 | 2 | 2 |
 | `ui/full-writer/cover-picker-controller.ts` | 160 | 1 | 1 |
