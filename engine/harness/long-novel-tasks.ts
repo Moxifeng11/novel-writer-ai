@@ -12,6 +12,58 @@ import type { AIEngine } from '@/engine/ai-engine';
 import type { CreationMode } from '@/shared/creation-mode';
 
 /**
+ * 从被截断/未闭合的 JSON 里抢救 `"body": "..."` 字符串（缺陷 114）。
+ *
+ * 真实事故：定向修订要求模型把**完整正文**塞进 JSON 的 `body` 字段，但
+ * `maxTokens: 8192` 装不下「正文 + JSON 转义 + dimensions」——5,177 字的正文
+ * 转义后已接近上限，`finish_reason=length` 一到 JSON 就断在中途，
+ * `parseJsonObject` 直接返回 null，界面只报「结构化输出校验失败：无法解析结构化输出」，
+ * 修订完全没生效。实测第 1 章就撞在这上面。
+ *
+ * 抢救策略：定位 `"body"` 键后的字符串起始引号，逐字符扫描到未转义结束引号
+ * 或文本末尾（截断场景），把已产出的部分还原出来。还原后仍要过
+ * `validateRevision` 的长度门槛，够长才接受——不降低校验标准。
+ *
+ * @param raw - 模型原始输出
+ * @param key - 要抢救的字段名（body / rewritten / polished）
+ * @returns 抢救出的正文；无法定位时返回空串
+ * @example
+ * ```ts
+ * rescueJsonStringField('{"dimensions":[],"body":"第一段\\n第二段', 'body'); // '第一段\n第二段'
+ * ```
+ */
+export function rescueJsonStringField(raw: string, key: string): string {
+    const text = String(raw || '');
+    const keyPattern = new RegExp(`"${key}"\\s*:\\s*"`, 'g');
+    const keyMatch = keyPattern.exec(text);
+    if (!keyMatch) return '';
+    let out = '';
+    let escaped = false;
+    for (let i = keyMatch.index + keyMatch[0].length; i < text.length; i++) {
+        const ch = text[i];
+        if (escaped) {
+            // 还原 JSON 转义：\n \t \" \\ \uXXXX（\u 交给下面的分支整体处理）
+            if (ch === 'n') out += '\n';
+            else if (ch === 't') out += '\t';
+            else if (ch === 'r') out += '\r';
+            else if (ch === 'u') {
+                const hex = text.slice(i + 1, i + 5);
+                if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+                    out += String.fromCharCode(parseInt(hex, 16));
+                    i += 4;
+                }
+            } else out += ch;
+            escaped = false;
+            continue;
+        }
+        if (ch === '\\') { escaped = true; continue; }
+        if (ch === '"') break;   // 正常结束
+        out += ch;
+    }
+    return out;
+}
+
+/**
  * DeaiSingleCallResult 类型定义。
  */
 export interface DeaiSingleCallResult {
@@ -45,7 +97,18 @@ const deaiContract: OutputContract<DeaiSingleCallResult> = {
         { key: 'rewritten', type: 'string', required: true, description: '完整重写后的正文' },
         { key: 'selfCheck', type: 'string', required: false, description: '自检结论' },
     ],
-    parse: raw => parseJsonObject<DeaiSingleCallResult>(raw),
+    // 缺陷 114：与 revision 同一风险（完整正文塞 JSON + 输出上限）。
+    parse: raw => {
+        const parsed = parseJsonObject<DeaiSingleCallResult>(raw);
+        if (parsed && typeof parsed.rewritten === 'string' && parsed.rewritten.trim()) return parsed;
+        const rescued = rescueJsonStringField(raw, 'rewritten');
+        if (!rescued.trim()) return null;
+        return {
+            issues: Array.isArray(parsed?.issues) ? parsed.issues : [],
+            rewritten: rescued,
+            selfCheck: typeof parsed?.selfCheck === 'string' ? parsed.selfCheck : '',
+        };
+    },
     describe: () => '',
 };
 
@@ -57,7 +120,18 @@ const refineContract: OutputContract<RefineSingleCallResult> = {
         { key: 'polished', type: 'string', required: true, description: '精修后的完整正文' },
         { key: 'selfCheck', type: 'string', required: false, description: '自检总结' },
     ],
-    parse: raw => parseJsonObject<RefineSingleCallResult>(raw),
+    // 缺陷 114：同上，截断时抢救 polished 字段。
+    parse: raw => {
+        const parsed = parseJsonObject<RefineSingleCallResult>(raw);
+        if (parsed && typeof parsed.polished === 'string' && parsed.polished.trim()) return parsed;
+        const rescued = rescueJsonStringField(raw, 'polished');
+        if (!rescued.trim()) return null;
+        return {
+            issues: Array.isArray(parsed?.issues) ? parsed.issues : [],
+            polished: rescued,
+            selfCheck: typeof parsed?.selfCheck === 'string' ? parsed.selfCheck : '',
+        };
+    },
     describe: () => '',
 };
 
@@ -75,7 +149,19 @@ const revisionContract: OutputContract<RevisionSingleCallResult> = {
         },
         { key: 'body', type: 'string', required: true, description: '修订后的完整正文' },
     ],
-    parse: raw => parseJsonObject<RevisionSingleCallResult>(raw),
+    // 缺陷 114：完整正文塞进 JSON 时极易在 maxTokens 处截断，
+    // 纯 JSON.parse 会直接判失败。截断时从原始输出抢救 body 字段，
+    // 仍由 validateRevision 的长度门槛把关（不降低标准）。
+    parse: raw => {
+        const parsed = parseJsonObject<RevisionSingleCallResult>(raw);
+        if (parsed && typeof parsed.body === 'string' && parsed.body.trim()) return parsed;
+        const rescued = rescueJsonStringField(raw, 'body');
+        if (!rescued.trim()) return null;
+        return {
+            dimensions: Array.isArray(parsed?.dimensions) ? parsed.dimensions : [],
+            body: rescued,
+        };
+    },
     describe: () => '',
 };
 
@@ -193,7 +279,7 @@ ${describeContract(deaiContract)}`;
             ai: this.ai,
             systemPrompt,
             userPrompt,
-            maxTokens: 8192,
+            maxTokens: revisionOutputBudget(bodyText),
             temperature: 0.75,
             contract: {
                 parse: deaiContract.parse,
@@ -248,7 +334,7 @@ ${describeContract(refineContract)}`;
             ai: this.ai,
             systemPrompt,
             userPrompt,
-            maxTokens: 8192,
+            maxTokens: revisionOutputBudget(bodyText),
             temperature: 0.7,
             contract: {
                 parse: refineContract.parse,
@@ -290,7 +376,11 @@ ${describeContract(revisionContract)}`;
             ai: this.ai,
             systemPrompt,
             userPrompt,
-            maxTokens: 8192,
+            // 缺陷 114：修订要回吐**完整正文**，固定 8192 必然在长章上截断
+            // （5,177 字正文 ≈ 8,000 token，加 JSON 转义与 dimensions 就超了）。
+            // 按正文长度给预算：1.6 token/字 覆盖中文 + JSON 转义开销，再留 2048 余量，
+            // 下限 8192（短章不多要），上限 32768（避免无节制放大拖慢请求）。
+            maxTokens: revisionOutputBudget(bodyText),
             temperature: 0.4,
             contract: {
                 parse: revisionContract.parse,
@@ -299,4 +389,20 @@ ${describeContract(revisionContract)}`;
             signal: options?.signal,
         });
     }
+}
+
+/**
+ * 修订类任务的输出预算：按待回吐正文的长度推算（缺陷 114）。
+ *
+ * @param bodyText - 待修订正文
+ * @returns 输出 token 预算（8192–32768）
+ * @example
+ * ```ts
+ * revisionOutputBudget('五'.repeat(5000)); // 10048
+ * ```
+ */
+export function revisionOutputBudget(bodyText: string): number {
+    const chars = String(bodyText || '').replace(/\s/g, '').length;
+    const estimated = Math.ceil(chars * 1.6) + 2048;
+    return Math.max(8192, Math.min(32768, estimated));
 }

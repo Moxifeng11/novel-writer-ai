@@ -1136,6 +1136,20 @@ AR74 的分批大纲只显示「第 N/M 批 + 已等待秒数」。本轮补上�
 - **回归测试**：`tests/unit/engine/ar75-planning-detail.test.ts` 5 条。
 - **运行时验证**：第 3 章 `stepMissing.outline` 实测为 `["结尾钩子"]`，点一键完成后流程重跑 outline，门禁提示按新格式带出该明细。
 
+### 114（P1，已修）定向修订要求 JSON 包完整正文，输出预算装不下 → 必然「无法解析结构化输出」
+
+- **位置**：`engine/harness/long-novel-tasks.ts`（`revisionContract` / `deaiContract` / `refineContract` 的 `parse` 与三个任务的 `maxTokens: 8192`）。
+- **复现**（真实 Obsidian，长篇第 1 章，正文 5,177 字 / 质控报告 2,570 字）：质量控制完成后自动触发「🎯 定向修订中：处理 8 条质控问题（1 次调用）」，界面报「定向修订失败：结构化输出校验失败：无法解析结构化输出」，**正文一字未改**。
+- **影响**：所有正文级修订（定向修订 / 去 AI 味改写 / 自动迭代精修）在正常长度章节上都会失败；用户看到质控 ✅ 完成却拿不到修订，「质量审查没修订」的体验根因之一。
+- **根因**（两层）：
+  1. 契约要求模型把**完整正文**塞进 JSON 的 `body` 字段（还要加 JSON 转义与 `dimensions`），而 `maxTokens` 固定 8192。5,177 字正文 ≈ 8,000 token，加上包装必然超限；
+  2. `finish_reason=length` 时 JSON 断在中途，`parseJsonObject` 只做 `JSON.parse`，抛错即返回 null —— 即使模型已把绝大部分正文写出来，也整次判失败。
+- **修复**：
+  - **输出预算按正文长度动态给**：新增导出 `revisionOutputBudget(bodyText)` = `clamp(字数 × 1.6 + 2048, 8192, 32768)`，三个正文类任务统一使用（短章不放大、超长章封顶避免拖慢请求）；
+  - **截断抢救**：新增导出 `rescueJsonStringField(raw, key)`，JSON 解析失败时从原始输出里逐字符扫描未闭合的 `"body"`/`"rewritten"`/`"polished"` 字符串（含 `\n \t \" \\ \uXXXX` 转义还原），把已产出部分救回来；抢救结果仍走 `validateRevision`/`validateDeai`/`validateRefine` 的长度与内容门槛（**不降低校验标准**）。
+- **回归测试**：`tests/unit/engine/ar75-revision-json-rescue.test.ts` 10 条（抢救 5 + 预算 4 + 接线 1）。
+- **运行时验证**：第 1 章（正文 5,191 字 / 质控 2,582 字 complete）真实触发 `executeTargetedRevision`，输出预算由 8,192 提升到 10,357。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 - **第七十五轮（AR75）模块巡检（真实点击，判定正常）**：
   - **记忆图谱（`novel-writer-memory-graph`）**：视图真实渲染——4 个 SVG、6 个人物节点（阿福 / 裴无咎 / 沈默 等），节点带真实剧情描述（「浑身是血护沈默突围，以命断后，临终托灯」），高度 1016px。
