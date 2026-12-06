@@ -301,16 +301,10 @@ export class CommandUiExecutor implements CommandUiPort {
         const resolveProject = (): string | undefined => {
             // 显式 payload 是调用方已验证的目标，原样使用。
             if (payload?.project) return payload.project;
-            const workbench = this.deps.plugin.getWorkbenchContext()?.project;
-            if (workbench) {
-                // 工作台上下文可能在项目被删除/重命名后仍是旧路径；命令层必须校验，
-                // 否则「故事结构」等写入会把已删除项目原地复活。
-                try {
-                    return listProjectIds(this.deps.app).includes(workbench) ? workbench : undefined;
-                } catch {
-                    return workbench;
-                }
-            }
+            // 直接复用 plugin.getActiveProject()：它已经是「活动文件优先 → 工作台上下文回退」，
+            // 且对已删除项目做了 listProjectIds 校验。
+            // 旧实现把顺序写反（工作台优先），用户切到别的项目的文件后命令仍按旧项目判定——
+            // 真实事故·缺陷 97：打开短篇项目文件后点「短篇故事核」，被提示「当前项目是长篇小说」。
             return this.deps.plugin.getActiveProject() ?? undefined;
         };
 

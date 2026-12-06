@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 155072 | 2039 | 1576 | 77% |
+| `engine/` | 379 | 155115 | 2040 | 1577 | 77% |
 | `services/` | 71 | 21497 | 305 | 210 | 69% |
 | `shared/` | 307 | 62594 | 2635 | 1994 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 121460 | 1244 | 983 | 79% |
+| `ui/` | 326 | 121458 | 1244 | 983 | 79% |
 
 ## 文件清单
 
@@ -258,7 +258,7 @@
 | `engine/memory/chapter-digest.ts` | 407 | 9 | 7 |
 | `engine/memory/memory-shard-writer.ts` | 144 | 5 | 5 |
 | `engine/meta-backup-service.ts` | 193 | 4 | 2 |
-| `engine/mode-doc-service.ts` | 169 | 3 | 1 |
+| `engine/mode-doc-service.ts` | 212 | 4 | 2 |
 | `engine/mode-document-writer.ts` | 177 | 5 | 2 |
 | `engine/mode-injection.ts` | 117 | 3 | 1 |
 | `engine/mode-runtime.ts` | 189 | 6 | 5 |
@@ -855,7 +855,7 @@
 | `ui/co-writing/text-diff.ts` | 135 | 5 | 2 |
 | `ui/co-writing/word-goal.ts` | 116 | 5 | 3 |
 | `ui/co-writing/writing-advice.ts` | 185 | 3 | 3 |
-| `ui/command-ui-executor.ts` | 1095 | 2 | 2 |
+| `ui/command-ui-executor.ts` | 1089 | 2 | 2 |
 | `ui/components/activatable.ts` | 31 | 1 | 1 |
 | `ui/components/ai-detection-report.ts` | 110 | 2 | 1 |
 | `ui/components/analysis-report-panel.ts` | 266 | 1 | 1 |
@@ -982,7 +982,7 @@
 | `ui/memory-preview.ts` | 158 | 2 | 1 |
 | `ui/metrics-format.ts` | 103 | 6 | 4 |
 | `ui/mini-settings-modal.ts` | 190 | 1 | 0 |
-| `ui/mode-document-modal.ts` | 220 | 2 | 2 |
+| `ui/mode-document-modal.ts` | 224 | 2 | 2 |
 | `ui/model-editor-modal.ts` | 150 | 2 | 1 |
 | `ui/model-picker-modal.ts` | 290 | 4 | 4 |
 | `ui/model-picker-popover.ts` | 307 | 4 | 3 |

@@ -1796,6 +1796,8 @@ export const enUS: MessageTree = {
         savedNotice: "Saved",
         readFailedTitle: "Failed to read document",
         generateFailedTitle: "AI generation failed",
+        engineNotReady: "The AI engine is still initializing (the plugin may have just been enabled or reloaded). Please retry in a few seconds.",
+        generateFailedFallback: "Generation failed",
         saveFailedTitle: "Save failed",
     },
     versionModal: {

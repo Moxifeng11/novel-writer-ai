@@ -34,6 +34,35 @@ import type NovelWriterPlugin from '@/main';
 
 const log = createLogger('ModeDocService');
 
+/**
+ * 模式文档（故事核 / 分节大纲 / 场景圣经 / 剧本大纲 / 分镜）的输出预算上限。
+ *
+ * 这类文档是结构化短文本（几百到两千字），正常 2-4k token 足够。
+ * 旧实现直接沿用 `settings.maxOutput`（用户可配到 131072），慢模型在巨大输出预算下
+ * 单次请求会拖到 300 秒超时——真实事故：短篇故事核点「生成」等 5 分钟只等到超时。
+ */
+const MODE_DOC_MAX_OUTPUT_TOKENS = 8192;
+
+/**
+ * 错误码：AI 引擎尚未完成懒加载注册（插件刚启用/重载时的瞬时状态）。
+ *
+ * 引擎层不写界面文案，由 UI 用 `t('modeDoc.engineNotReady')` 翻译。
+ */
+export const MODE_DOC_ERROR_ENGINE_NOT_READY = 'engine-not-ready';
+
+/**
+ * 取 AI 引擎，失败时抛出可识别的错误。
+ *
+ * `plugin.aiEngine` 是 registry getter，插件刚启用/重载、引擎尚未注册时会抛
+ * 「引擎 "aiEngine" 未注册」；把取值收口到一处，调用方才能把它转成可操作提示。
+ *
+ * @param plugin - 插件实例
+ * @returns AI 引擎
+ */
+function getAiEngine(plugin: NovelWriterPlugin) {
+    return plugin.aiEngine;
+}
+
 /** 文档类型 → 要求的创作模式 */
 const KIND_REQUIRES_MODE: Record<ModeDocumentKind, CreationMode> = {
     storyCore: 'short',
@@ -130,15 +159,29 @@ export async function generateModeDoc(
     }
 
     try {
+        // aiEngine 是 registry 的 getter：插件刚启用/刚重载、引擎尚未完成注册时会抛
+        // 「引擎 "aiEngine" 未注册」。旧实现把原始异常直接抛给 UI，用户只能看到一句英文引擎名
+        // （真实事故·缺陷 99）。引擎层只返回稳定错误码，文案由 UI 层用 t() 组装（分层规矩）。
+        let ai: ReturnType<typeof getAiEngine> | null = null;
+        try {
+            ai = getAiEngine(plugin);
+        } catch (e) {
+            log.warn('[ModeDocService] aiEngine not ready:', e);
+            return {
+                ok: false,
+                path,
+                error: MODE_DOC_ERROR_ENGINE_NOT_READY,
+            };
+        }
         const text = await generateModeDocument(
             app,
-            plugin.aiEngine,
+            ai,
             project,
             mode,
             kind,
             {
                 model: plugin.settings.proModel || plugin.settings.defaultModel || '',
-                maxTokens: plugin.settings.maxOutput || 4096,
+                maxTokens: Math.min(plugin.settings.maxOutput || MODE_DOC_MAX_OUTPUT_TOKENS, MODE_DOC_MAX_OUTPUT_TOKENS),
                 instruction: String(options.instruction || '').trim(),
                 existingText,
                 injectionDeps: {

@@ -10,7 +10,7 @@ import { creationModeDisplayName, type CreationMode } from '@/shared/creation-mo
 import { modeDocPath, modeDocStarter } from '@/shared/mode-content';
 import { resolveProjectMode } from '@/shared/project-mode';
 import { writeVaultText } from '@/shared/file-system-port';
-import { generateModeDoc } from '@/engine/mode-doc-service';
+import { generateModeDoc, MODE_DOC_ERROR_ENGINE_NOT_READY } from '@/engine/mode-doc-service';
 import { pushUsageScope } from '@/services/usage-ledger';
 import { t } from '@/i18n';
 import { OperationConfirmModal } from './components/progress';
@@ -182,7 +182,11 @@ export class ModeDocumentModal extends Modal {
                     },
                 );
                 if (!result.ok) {
-                    throw new Error(result.error || 'generate failed');
+                    // 引擎层只给稳定错误码，界面文案在这里用 t() 组装（分层规矩）。
+                    const message = result.error === MODE_DOC_ERROR_ENGINE_NOT_READY
+                        ? t('modeDoc.engineNotReady')
+                        : (result.error || t('modeDoc.generateFailedFallback'));
+                    throw new Error(message);
                 }
                 textarea.value = result.text ?? '';
                 showSuccessNotice(t('modeDoc.generatedNotice'), { timeout: 5000 });

@@ -1799,6 +1799,8 @@ export const zhCN: MessageTree = {
         savedNotice: '已保存',
         readFailedTitle: '读取文档失败',
         generateFailedTitle: 'AI 生成失败',
+        engineNotReady: 'AI 引擎尚未初始化完成（插件可能刚启用或正在重载），请稍等几秒后重试。',
+        generateFailedFallback: '生成失败',
         saveFailedTitle: '保存失败',
     },
     versionModal: {
