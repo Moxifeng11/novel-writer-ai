@@ -1052,7 +1052,21 @@ AR74 的分批大纲只显示「第 N/M 批 + 已等待秒数」。本轮补上�
 - **回归测试**：`tests/unit/engine/ar75-auto-revision-visible.test.ts` 4 条。
 - **同轮实测确认**：质量控制在新预算（8192）下真实产出 2,570 字报告并标 complete，证明缺陷 106 的收敛生效；定向修订的「结构化输出解析失败」属模型输出格式问题，已通过上述可见化提示交给用户决策（是否换模型或手动重试）。
 
+### 108（P1，已修）真实成功的结算被判「内容不足」，章节结算永远显示未完成
+
+- **位置**：`engine/step-validator.ts`（`STEP_VALIDATORS` 缺 `settlement` 项）+ `ui/states/chapter-state-manager.ts`（恢复时按文件内容校验）。
+- **复现**（真实 Obsidian，长篇第 1 章）：完整跑通质量控制 → 分析报告 → 结算，界面明确显示 **「章节结算完成（新创 17 项，更新 2 项）」**，正文 frontmatter 已写 **`status: settled`**，`04-项目总控` 也落了新产物；但工作台状态是 **`settlement: partial`**、缺失项 **「内容不足」**，且 `stepCompleted` 里**没有 `settlement`**。
+- **影响**：结算真实成功却被判未完成，用户会反复重跑结算（重复写入风险）、或误以为结算功能坏了；「章节结算」这项永远打不上 ✅。
+- **根因**：结算步骤没有登记专用校验器，落到 `validateStepResult` 的通用文本分支——要求纯内容 **> 500 字**才算 complete。而结算表是**表格型产物**：本章只有 3 个新建人物、0 个人物/伏笔状态更新时全文仅 **486 字符**（含 frontmatter 约 600），于是被篇幅门槛判成「内容不足」。结算的完成判据本应是「结算动作是否完成」，不是篇幅。
+- **修复**：新增 `validateSettlement` 并注册到 `STEP_VALIDATORS.settlement`：以 frontmatter **`结算状态: completed`** 为权威判据，`settlement_mode`（full/light）与产物段落（结算摘要/实体变更/新建元素/更新状态）作补充；明确 `pending/failed/aborted` 仍判未完成（不假绿）。同时**直接构造 level**（不经过 `makeResult` 的 score≥85 门槛——三项全中按权重只有 80，会让真实成功永远判不到 complete）。
+- **回归测试**：`tests/unit/engine/ar75-settlement-validator.test.ts` 4 条；engine 目录「校验」相关 32 文件 64 条通过。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
+- **第七十五轮（AR75）模块巡检（真实点击，判定正常）**：
+  - **记忆图谱（`novel-writer-memory-graph`）**：视图真实渲染——4 个 SVG、6 个人物节点（阿福 / 裴无咎 / 沈默 等），节点带真实剧情描述（「浑身是血护沈默突围，以命断后，临终托灯」），高度 1016px。
+  - **规划画布（`novel-writer-planning-canvas`）**：首次 `app:reload` 后打开时是**空白**（`containerEl.children=0`、`contentEl` 不存在、构造器是 Obsidian 的延迟视图 `DeferredView`），一度判为缺陷；detach 该 leaf 后用 `plugin.openPlanningCanvas()` 重开 → 正常渲染，`contentEl.textContent` 达 **36,039 字符**、高度 1016px。**结论：Obsidian 在 `app:reload` 后对部分自定义视图会先返回未实例化的延迟视图，不是插件缺陷**；验证自定义视图必须等实例化（检查 `view.contentEl` 是否存在）或重开一次。
+  - **多格式导出**：填作者后导出 DOCX → 成功落盘 `导出文件/长篇小说_归墟执灯录-全稿-2026-12-06.docx`（结合 AR74 已验证的 EPUB 371,945 字节，EPUB/DOCX 两条二进制路径均正常）。验证后已删除测试产物。
+
 - **第七十四轮（AR74）模块巡检（真实点击，判定正常）**：
   - **TTS 朗读**：`novel-writer-tts-read-chapter` → `speechSynthesis.speaking=true`、6 个语音可用、`.nw-tts-bar` 完整渲染（含 head/title/progress/controls/prev 等子节点）；`novel-writer-tts-stop` → `speaking=false`、播放条移除。链路正常。
   - **知识库 / 写作指纹库**：两者都是**侧栏视图**，`app.workspace.iterateAllLeaves()` 只遍历主工作区、**遍历不到侧栏 leaf**，一度误判为「命令返回 true 但视图没打开」。改用 `app.workspace.getLeavesOfType(type)` 后确认：知识库 `novel-writer-knowledge-base`=1、指纹库 `novel-writer-writing-fingerprint`=1，均正常打开且重复调用会复用同一 leaf（不会无限新建）。**教训：验证侧栏视图必须用 `getLeavesOfType`，不能用 `iterateAllLeaves` 的视图类型列表判断。**

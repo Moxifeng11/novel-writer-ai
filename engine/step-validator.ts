@@ -624,6 +624,74 @@ function validateAuditStep(content: string): StepValidationResult {
 }
 
 /**
+ * 结算表校验（缺陷 108）。
+ *
+ * 真实事故：第 1 章结算真实成功（正文 frontmatter `status: settled`、
+ * 结算表 `结算状态: completed` / `settlement_mode: full`、通知「新创 17 项，更新 2 项」），
+ * 但工作台把「章节结算」显示成 `◐ 部分完成`、缺失项写「内容不足」，`stepCompleted` 里
+ * 也没有 `settlement`。
+ *
+ * 根因：结算没有登记专用校验器，走了「通用文本」分支——要求纯内容 > 500 字才算完成。
+ * 而结算表是**表格型产物**：本章只有 3 个新建人物、0 个人物/伏笔状态更新时，
+ * 全文也就 400–600 字，于是真实的成功结算被判成内容不足。
+ *
+ * 结算的完成判据应是「结算动作是否完成」，不是篇幅：
+ * `结算状态: completed` 为权威，`settlement_mode` 与产物段落仅作补充。
+ *
+ * @param content - 结算表内容（含 frontmatter）
+ * @returns StepValidationResult 实例
+ */
+function validateSettlement(content: string): StepValidationResult {
+    const text = String(content || '');
+    const statusLine = text.match(/^结算状态\s*[:：]\s*(\S+)/m)?.[1]?.trim() ?? '';
+    const completedStatus = /^(completed|done|完成|已结算|settled)$/i.test(statusLine);
+    const hasMode = /^settlement_mode\s*[:：]\s*(full|light)\b/m.test(text);
+    const hasSummary = /##\s*结算摘要|##\s*实体变更记录|##\s*新建元素|##\s*更新状态/.test(text);
+
+    // 调用方（ChapterStateManager）通常传入**已剥离 frontmatter 的正文**，
+    // 此时上面三项都读不到。回退到正文内的等价证据：
+    // 结算表正文含「更新状态 / 新建元素」段落，且写了具体计数或表头即视为已产出。
+    const bodySettledEvidence = hasSummary
+        && /[-*]\s*(人物状态更新|伏笔状态更新|新建(人物|地点|势力|物品))\s*[:：]\s*\d/.test(text);
+
+    // 明确的失败/未完成态：如实判 partial，不因「有内容」而假绿
+    if (/^(pending|failed|aborted)$/i.test(statusLine) && !completedStatus) {
+        return makeResult(1, 3, ['结算状态未完成'], 0);
+    }
+
+    // 没有 frontmatter 但有正文结算证据：按「动作已完成」判 complete
+    if (!statusLine && bodySettledEvidence) {
+        return { valid: true, missing: [], score: 100, level: 'complete' };
+    }
+
+    const required = [
+        { key: '结算状态', found: completedStatus },
+        { key: '结算模式', found: hasMode },
+        { key: '结算产物', found: hasSummary },
+    ];
+    const missing: string[] = [];
+    let found = 0;
+    for (const r of required) {
+        if (r.found) found++;
+        else missing.push(r.key);
+    }
+    // 直接构造结果：结算的完成判据是「三项明确条件是否齐备」，
+    // 不该被 makeResult 的加权分阈值（complete 需 score≥85）卡住——
+    // 三项全中按权重只算 80，会让真实成功的结算永远判不到 complete。
+    const level: StepLevel = found === required.length
+        ? 'complete'
+        : found > 0
+            ? 'partial'
+            : 'empty';
+    return {
+        valid: level === 'complete',
+        missing,
+        score: Math.round((found / required.length) * 100),
+        level,
+    };
+}
+
+/**
  * v6.0: 三合一质量控制校验（写作技法检查 + 连贯性审查 + 质量评估）
  * 必填：三大板块标题 / 修改建议汇总 / 检查项结论
  * v6.1: 从标题存在校验升级为内容实质校验
@@ -736,6 +804,7 @@ const STEP_VALIDATORS: Record<string, StepValidator> = {
     finalFix: validateFixStep,
     qualityControl: validateQualityControlMerged,
     analysisReport: validateAuditStep,
+    settlement: validateSettlement,
 };
 
 /**
