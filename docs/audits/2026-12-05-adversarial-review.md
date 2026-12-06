@@ -1205,6 +1205,107 @@ AR74 的分批大纲只显示「第 N/M 批 + 已等待秒数」。本轮补上�
   **限制**：润色编辑器没有独立命令入口（挂在编辑器工具栏，需选中文本触发），本次未在 UI 上点「节奏」面板复验；
   分段算法本身已用真实章节数据验证。
 
+## 第二阶段：设定实体图 / 规划画布 / 设定-正文一致性（AR76，2026-12-06）
+
+用户第二轮反馈：「设定实体图存在大面积空白」「规划画布功能按钮效果不清楚、连线之后有什么作用无法理解」「设定卡的数据和正文的设定要统一」。截图证据：实体图「人物(6)」里含「出场记录」，「设定(3)」里含「世界观模板」「文笔风格模板」。诊断后确认 3 个缺陷 121 项，并补两条自动维护链路。
+
+### 119（P1，已修）派生视图与模板文件混进设定实体图，导致大面积空白与假实体
+
+- **位置**：`shared/project-index-model.ts#typeFromPath()`。
+- **复现**：实体图按 `typeFromPath()` 给每份 `.md` 归类，旧实现只认路径前缀，于是 `04-项目总控/时间线看板.md`、`伏笔库.md`、`承诺账本.md`、`叙事总览.md`、`信息债看板.md`、`关系状态.md`、`角色弧线.md`、`世界观总览.md`、`设定库.md`、`出场记录.md`、`分析报告指令.md`、`AI写作指令库.md` 以及 `00-系统模板/` 下的模板全部被算成「实体卡」。后果有两层：①统计口径虚高（「人物(6)」比真实人物多）；②这些文件没有关系、也没有实体字段，在图上只能渲染成孤立空节点，这正是用户看到的「大面积空白」。
+- **修复**：新增 `DERIVED_VIEW_NAMES`（12 个派生视图精确名）、`DERIVED_NAME_KEYWORDS`（`模板` / `看板` / `账本` / `总览` / `指令库` / `出场记录`）、`DERIVED_PATH_SEGMENTS`（`00-系统模板` / `.pending` / `_versions` / `.看板` / `设定图`）三组判据，统一封装为 `isDerivedOrTemplateFile(path, basename)`，`typeFromPath()` 首行调用，命中即返回 `'other'`（不进实体图分类统计，也不丢文件本身）。
+- **边界**：判据只看「是不是派生/模板」，不改任何派生文件的生成与读取路径；`other` 仍会出现在文件索引里，只是不作为实体卡参与图与分类计数。
+
+### 120（P2，已修）设定实体图右侧详情区默认空白、关系不可点击
+
+- **位置**：`ui/views/memory-graph-view.ts` + `styles-src/16-writing-stats-pet.css`。
+- **复现**：打开实体图后右侧详情面板是空的——`selectedId` 初始为 `null`，必须先在左侧列表点一张卡才有内容。用户第一眼看到的就是「图有节点、右边一片空白」，与「设定实体图没完善」的直观感受一致。另一个问题是关系行只是纯文本，看到「沈默 → 阿福」却没法跳到对方卡片。
+- **修复**：
+  - 没有选中项时自动选中搜索结果的第一张卡，详情面板一进来就有内容；
+  - 新增空状态块 `.nw-memory-empty`：无卡片时区分「项目还没有实体卡」与「搜索无结果」两种文案（`emptyNoCards` / `emptyHint` + `emptyTitle`）；
+  - 关系行改为真实 `<button class="nw-memory-edge-link">`，点击即把 `selectedId` 切到对端卡片并重渲染，`title` 说明「跳转到该实体」——关系从「只能看」变成「可导航」。
+
+### 121（P2，已修）规划画布连线按钮无说明、连完没有任何反馈
+
+- **位置**：`ui/views/planning-canvas-view.ts`。
+- **复现**：画布上三个连线按钮（`next` / `requires` / `归入阶段`）只有图标和短标签，没有任何 `title` 或说明；点完只画一条线，不提示连了什么、这条线代表什么。用户原话「连线之后有什么作用也无法理解它的作用域」正是此处。
+- **修复**：
+  - 三个按钮补 `title`（`planningCanvas.nextTitle` / `requiresTitle` / `parentTitle`），说明各自语义：`next` = 剧情先后顺序、`requires` = 前置依赖（未满足则本事件不成立）、`归入阶段` = 层级包含（把事件挂到阶段节点下）；
+  - 连线成功弹 `Notice`，带具体首尾标题（`connectDone` / `attachDone`），让用户确认「A → B 已连上」；
+  - 连线前置校验失败也走 `nextNotice` / `requiresNotice` / `parentNotice`，不再静默失败；
+  - 新增私有 `nodeTitle(id)` 统一取标题（节点标题为空时回退到 id），保证提示永远有可读名称。
+
+### 新增：正文落盘后自动回写规划画布 `chapterRefs`
+
+- **问题**：`PlanningNode.status === 'written'` 的语义要求带 `chapterRefs`（版本证据），但旧实现只能靠用户手动画布上点。正文写完后画布仍停在 `selected`，规划进度与正文进度脱节。
+- **实现**：`ui/planning/canvas-link.ts` 新增 `markChapterWritten(app, project, chapterNum, chapterId?)`——按 `chapterNum` 精确匹配节点，补 `chapterRefs: [{ chapterId, revision }]`（`revision` 取现有最大值 +1，同章重写可追溯；同 `chapterId` 已存在则不重复追加）并把状态推到 `written`；找不到对应节点返回 `{updated: 0, reason: 'no-node-for-chapter'}`，**不新建节点**（reason 是稳定 code，界面文案由 UI 侧 `t('cowrite.planningSkip.<code>')` 求值——ui/planning/ 属界面层，不能返回中文硬编码）。
+- **接线**：`engine` 层不能 import `ui/`（架构门禁），因此通过 `StepRunnerCallbacks.markPlanningChapterWritten` 回调注入，宿主在 `ui/full-writer-view.ts` 里绑定到 `markChapterWritten`；`step-runner.ts` 在正文步骤判定 `complete` 后调用，`updated > 0` 时发一条 info 事件，失败只 `log.warn` 不阻断。
+- **回归测试**：见下方 16 条一致性测试文件中的回调相关断言（`markPlanningChapterWritten` 未注入时跳过、抛错不阻断正文完成）。
+
+### 新增：设定卡 ↔ 正文一致性门禁
+
+- **问题**：用户指出「第一章质量控制报告和分析报告根本没用在正文修订上，直接进入结算」，并且「人物卡写苏夜是主角，正文里主角叫沈默」。旧实现里质控/分析报告的产物只是落盘文本，没有任何程序化校验把设定卡和正文对齐。
+- **实现**：新建 `engine/setting-consistency.ts`（纯函数、无 UI 依赖、无中文文案）：
+  - `collectDeclaredProtagonists(characters)`：从人物卡 frontmatter 里按角色字段判定主角声明（复用 `shared/protagonist.ts#roleIndicatesProtagonist`，不再自写「主角/主人公」子串匹配）；
+  - `countMentions(bodyText, name)`：统计正文出现次数；
+  - `checkSettingConsistency({ characters, bodyText })`：返回 `ConsistencyIssue[]`，`code` 为 `protagonist-missing`（声明的主角完全没出现）/ `protagonist-partial`（部分主角缺席）/ `no-protagonist-declared`（没有任何主角声明，medium），带 `severity`、英文诊断 `message` 与 `params`；
+  - `hasBlockingConsistencyIssue(issues)`：`high` 级是否阻塞的判据。
+- **接线**：`engine/character-consistency-service.ts` 新增 `loadProjectCharacterFrontmatter()` 读项目人物卡；`step-runner.ts` 在正文步骤 `complete` 之后跑一次校验，问题按 `reportFailure({kind:'validation', missing:['consistency:<code>']})` 上报 + 发事件；整段包在 try/catch 里，校验自身失败只 warn（不能因为一致性检查反而写不出正文）。
+- **UI 翻译**：`ui/full-writer/execution-panels.ts` 把 `missing` 里的 `consistency:<code>` 还原成 `t('consistency.<code>')`，用户看到的是中文说明而不是错误码；`i18n` 中英双语同步新增 `consistency` 命名空间。
+- **真实数据验证**：在「归墟执灯录」上跑——人物卡声明 苏夜 = 主角，第 1 章正文 苏夜 出现 **0** 次、沈默 出现 **23** 次，校验正确产出 `protagonist-missing`（high）。这正是用户报告的那处设定与正文不一致。
+
+### AR76 第二阶段回归测试
+
+`tests/unit/engine/ar76-setting-consistency.test.ts` 16 条：主角全缺 / 部分缺 / 无声明 / 多主角 / 角色字段各写法（`角色`/`身份`/`role`）/ 派生文件不参与 / 空正文 / 阻塞判据 / 回调未注入 / 回调抛错不阻断。全量 `1247` 文件 `12,365` 通过（`3` skipped），`EXIT=0`。
+
+## 第三阶段：风格指南学习来源 + 结算浮层键盘语义（AR76，2026-12-06）
+
+用户第三轮反馈：「结算程序中的 ai 润色交互模式当前使用鼠标点击和键盘不好搞，交互模式需要革新」「风格指南按钮也需要好好思考一下算法怎么写」。诊断后确认 2 个缺陷并修复。
+
+### 122（P2，已修）风格指南永远为空：全仓只有一条采样路径
+
+- **位置**：`engine/style-learner.ts` + 各「接受 AI 结果」的调用点。
+- **复现**：`learnFromEdit()` 全仓只有一个调用方——`co-writer-engine#learnFromInteraction`，且只在「协同写作接受建议后又手改」这一条路径触发。而用户真实使用里更常见的是：润色编辑器点「应用」、消痕改写点「接受改写」、迭代精修点「接受最终版」、逐轮选择点「使用此版本」——这四条都**没有**任何采样。于是「风格指南」按钮在绝大多数项目里点开永远是「暂无风格学习数据」，用户无从判断它到底学到了什么、要怎么积累。
+- **修复（三件事，缺一不可）**：
+  1. **新增采样入口** `StyleLearner#learnFromAcceptedDraft(before, after, context)`：把「AI 给出的版本」与「用户最终采用的版本」逐行对比，差异即用户的风格选择；稿子短于 120 字直接跳过（太短提不出可复用特征），用户原样接受时也跳过（没有改法可提取）。
+  2. **接上四条真实路径**：
+     - `ui/polish-editor.ts#applyResult()` 应用润色结果后异步采样（`polish-editor`）；
+     - `engine/step-modal-controller.ts` 接受消痕改写后（`deai-rewrite`）；
+     - 接受迭代精修最终版后（`iterative-refine`）；
+     - 逐轮选择「使用此版本」时（`round-select`）。
+     全部 `void` 调用 + try/catch，采样失败只记日志，绝不影响「正文已落盘」这一事实。
+  3. **修复归并键**：旧实现用 `this.patterns.get(pattern.id)` 判断已有模式，而 `id` 是 `style-${Date.now()}-${随机}` —— **永远命中不了**。同一种「喜用短句」被确认 5 次会有 5 条独立条目，全都以 0.5 强度参与注入，同一句话在提示词里重复 5 遍。现改为按「特征文本」归并（`findPatternByText` + `normalizePatternText` 忽略引号/列表符号/标点差异），确认次数累加到同一条。
+- **次数控制**：单次采样最多分析 3 处差异（`MAX_LEARNED_CHANGES_PER_CALL`），避免一次「全文重写」触发几十次 AI 调用。
+- **回归测试**：`tests/unit/engine/ar76-style-learning.test.ts` 10 条（新入口产出 / 短稿跳过 / 原样接受跳过 / 重复归并 / 带装饰符归并 / 3 处上限 / 空指南 / 注入与面板一致 / 范例上限）。
+
+### 123（P2，已修）风格指南面板只有纯文本，看不出「学了多少、凭什么」
+
+- **复现**：面板把 `getStyleGuide()` 产出的 Markdown 文本按 `【`/`偏好风格：`/`- ` 前缀硬拆成 div。它只能显示「已形成的倾向」，看不到：已学了多少条、每条被确认了几次、还在积累的样本有多少、这些偏好是从哪来的。用户点开只看到两三行字或一句「暂无数据」，所以「风格指南按钮算法要怎么写」这个问题在人机双方都无解。
+- **修复**：
+  - `StyleLearner#getStyleGuideView()` 返回结构化数据（`totalPatterns` / `positive` / `negative` / `hasEnoughEvidence`），**与 `getStyleGuide()` 共用同一个 `splitPatternsByPreference()`**——面板数字与实际注入提示词的内容永远一致（同一阈值 0.3、同一排序、同一截断上限 10/5 条）。
+  - 面板重写：顶部固定显示「学习来源」（协同手改 / 润色采用 / 消痕接受 / 精修接受），其次显示统计「已学 N 条，形成倾向 M 条」，每条带确认次数与一句范例；空状态区分「一条都没学到」与「学了但强度不足，继续修改会累积」。
+  - 新增 i18n 键 `styleHowLearned` / `styleStats` / `stylePending` / `styleFrequency` / `styleExample`（中英同步）。
+
+### 124（P2，已修）结算浮层键盘不可用：Esc 关不掉、焦点留在背后
+
+- **位置**：`engine/step-modal-controller.ts#createStepOverlay()`。
+- **复现**：消痕改写、迭代精修、逐轮选择三个浮层共用这个工厂，它只创建两个裸 `div`：没有 `role="dialog"` / `aria-modal`，没有 Esc 处理，打开后焦点仍停在背后的页签上。键盘用户要够着「✕」得先 Tab 穿过整页控件；读屏器把整个浮层当普通文本块朗读；关闭后焦点落回 `body`，上下文丢失。这正是用户说的「结算程序中的 AI 润色交互模式用鼠标点击和键盘不好搞」。
+- **修复**：
+  - 浮层容器补 `role="dialog"` + `aria-modal="true"` + `tabindex="-1"`，面板同样可聚焦；
+  - 打开即 `panel.focus()`（`queueMicrotask` 里，避免同步渲染期抢焦点）；
+  - `keydown` 监听在浮层自身，只在焦点在浮层内时响应 Esc（不劫持整页 Esc），并 `stopPropagation` 防止外层快捷键再处理一次；
+  - 关闭统一走 `closeOverlay()`：移除浮层 + 焦点还给打开前的元素（`isConnected` 校验，元素已被重渲染移除时不动）；
+  - 「✕」补 `aria-label`（走 `uiMessage('engineMsg.stepOverlay.close')`，engine 层不直接引 `t()`）。
+- **回归测试**：`tests/unit/engine/ar76-step-overlay-keyboard.test.ts` 6 条（dialog 语义 / aria-label / Esc 关闭且阻止冒泡 / 非 Esc 不关闭 / 关闭回焦 / 重复创建不叠层）。
+
+### AR76 第三阶段验证
+
+- `npx tsc --noEmit` EXIT 0。
+- 全量测试：**1249 文件 / 12,381 通过 / 3 skipped，EXIT=0**（新增 16 条：风格学习 10 + 浮层键盘 6）。
+- `check:cjk-keep`：灰区 246 个文件 / 34,545 字，与基线持平（新增文案全部走 i18n，engine 层用 `uiMessage`）。
+- `check-engines`：`markChapterWritten` 新增的 store 实例曾使 `PlanningStore` 超限（5 > 4）；改为 `canvas-link.ts` 内按 App 缓存的 `getPlanningStore()` 后回到基线，**没有放宽白名单**。
+- `check:styles`：`styles-src/39-polish-editor.css` 新增 `.nw-pe-style-count` / `.nw-pe-style-example` / `.nw-pe-style-quote`，产物 33,747 行一致。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 - **第七十五轮（AR75）模块巡检（真实点击，判定正常）**：
   - **记忆图谱（`novel-writer-memory-graph`）**：视图真实渲染——4 个 SVG、6 个人物节点（阿福 / 裴无咎 / 沈默 等），节点带真实剧情描述（「浑身是血护沈默突围，以命断后，临终托灯」），高度 1016px。

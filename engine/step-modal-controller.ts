@@ -338,6 +338,7 @@ export class StepModalController {
                 this.deps.callbacks.showSuccess('已接受改写版本，后续步骤已重置');
                 overlay.remove();
                 await renderInContainer(tabContent);
+                void this.recordStyleSampleForChapter(chapDir, bodyText, finalText, 'deai-rewrite');
             } catch (e) {
                 log.error('[StepModalController] 接受消痕改写失败:', e);
                 this.deps.callbacks.showNotice('❌ 接受消痕改写失败：' + (e instanceof Error ? e.message : String(e)), NOTICE_ERROR);
@@ -353,7 +354,44 @@ export class StepModalController {
     }
 
     /**
-     * 创建浮层覆盖（不替换工作台内容）
+     * 记录一次风格学习样本（AR76 第三阶段）。
+     *
+     * 「接受消痕改写 / 接受迭代精修 / 逐轮选择」都是用户对正文的最终裁决，
+     * 是最直接的风格证据。旧实现只有协同写作会采样，风格指南因此长期为空。
+     *
+     * 边界：采样本是增强，任何失败只记日志，绝不影响「正文已落盘」的事实。
+     *
+     * @param chapDir - 章节目录（用于推导项目）
+     * @param before - AI 给出的版本
+     * @param after - 用户最终采用的版本
+     * @param source - 来源标识（写入调试日志与偏好上下文）
+     */
+    private async recordStyleSampleForChapter(
+        chapDir: string | undefined,
+        before: string,
+        after: string,
+        source: string,
+    ): Promise<void> {
+        try {
+            const project = projectIdFromPath(chapDir || '');
+            if (!project) return;
+            const learner = await this.deps.getPlugin().engineRegistry.getStyleLearner(project);
+            await learner.learnFromAcceptedDraft(before, after, source);
+        } catch (e) {
+            log.warn('[StepModalController] style sample recording failed (body already saved):', e);
+        }
+    }
+
+    /**
+     * 创建浮层覆盖（不替换工作台内容）。
+     *
+     * AR76 第三阶段：补齐键盘与读屏语义。此前浮层只是两个 div：
+     * 没有 `role="dialog"`、Esc 关不掉、打开后焦点仍留在背后的页签上，
+     * 键盘用户必须先 Tab 穿过整页才够得着「✕」。现在：
+     *  - 容器标 `role="dialog"` + `aria-modal="true"`；
+     *  - 打开即把焦点移到面板（`tabindex="-1"`），关闭后回焦触发元素；
+     *  - Esc 与遮罩点击、✕ 走同一条关闭路径。
+     *
      * @param tabContent - 页签内容
       * @returns HTMLElement } 实例
      */
@@ -365,20 +403,49 @@ export class StepModalController {
         const existing = workspace.querySelector('.novel-writer-fw-step-overlay');
         if (existing) existing.remove();
 
+        // 记录打开前的焦点，关闭时还回去（否则焦点会落回 body，读屏失去上下文）
+        const previousFocus = workspace.ownerDocument?.activeElement as HTMLElement | null;
+
         const overlay = workspace.createDiv({ cls: 'novel-writer-fw-step-overlay' });
+        overlay.setAttr('role', 'dialog');
+        overlay.setAttr('aria-modal', 'true');
+        overlay.setAttr('tabindex', '-1');
         overlay.createDiv({ cls: 'novel-writer-fw-step-overlay-backdrop' });
         const panel = overlay.createDiv({ cls: 'novel-writer-fw-step-overlay-panel' });
+        panel.setAttr('tabindex', '-1');
+
+        const closeOverlay = (): void => {
+            overlay.remove();
+            // 触发元素可能已被重渲染移除：只有仍在文档里才回焦
+            if (previousFocus && previousFocus.isConnected) previousFocus.focus();
+        };
 
         const closeBtn = panel.createEl('button', {
             text: '✕',
             cls: 'novel-writer-fw-step-overlay-close',
+            attr: {
+                'aria-label': resolveUiMessage(uiMessage('engineMsg.stepOverlay.close', 'Close')),
+            },
         });
-        closeBtn.addEventListener('click', () => { overlay.remove(); });
+        closeBtn.addEventListener('click', () => { closeOverlay(); });
 
         const backdrop = overlay.querySelector('.novel-writer-fw-step-overlay-backdrop') as HTMLElement;
         if (backdrop) {
-            backdrop.addEventListener('click', () => { overlay.remove(); });
+            backdrop.addEventListener('click', () => { closeOverlay(); });
         }
+
+        // Esc 关闭：监听在浮层自身，只在焦点在浮层内时生效（不会劫持整页 Esc）
+        overlay.addEventListener('keydown', (ev: KeyboardEvent) => {
+            if (ev.key !== 'Escape') return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            closeOverlay();
+        });
+
+        // 打开即聚焦面板：读屏会朗读 dialog，键盘 Tab 也从浮层内部开始
+        queueMicrotask(() => {
+            if (overlay.isConnected) panel.focus();
+        });
 
         return { overlay, panel };
     }
@@ -602,6 +669,7 @@ export class StepModalController {
                 this.deps.callbacks.showSuccess('已接受精修版本，后续步骤已重置');
                 overlay.remove();
                 await renderInContainer(tabContent);
+                void this.recordStyleSampleForChapter(chapDir, bodyText, finalBody, 'iterative-refine');
             } catch (e) {
                 log.error('[StepModalController] 接受精修失败:', e);
                 this.deps.callbacks.showNotice('❌ 接受精修失败：' + (e instanceof Error ? e.message : String(e)), NOTICE_ERROR);

@@ -6,7 +6,7 @@
  */
 
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, TFile } from 'obsidian';
-import { t } from '@/i18n';
+import { t, hasMessage } from '@/i18n';
 import { isDirtySaveState, saveStateLabel, type SaveState } from './co-writing/save-state';
 import { SUBDIR_STEP_ROOT, pjBodyFile } from '@/shared/paths';
 import { getChaptersForProject, getProjectMeta } from '@/ui/project-utils';
@@ -1379,7 +1379,10 @@ export class CoWritingView extends ItemView {
       if (result.added) {
         showSuccessNotice(t('cowrite.planningCanvasRegistered', { title }), { timeout: 2500 });
       } else {
-        showWarningNotice(result.reason || t('cowrite.planningSkipped'), { timeout: 2500 });
+        // canvas-link 只返回稳定 code（UI 文案必须走 i18n）；未知 code 回退到通用提示
+        const skipKey = result.reason ? `cowrite.planningSkip.${result.reason}` : '';
+        const skipText = skipKey && hasMessage(skipKey) ? t(skipKey, {}) : t('cowrite.planningSkipped');
+        showWarningNotice(skipText, { timeout: 2500 });
       }
     } catch (error) {
       log.warn('[CoWritingView] 登记规划画布失败:', error);

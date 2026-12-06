@@ -177,6 +177,12 @@ export class MemoryGraphView extends ItemView {
         if (this.showHistory) this.renderHistoryPanel(container);
 
         const body = container.createDiv({ cls: 'nw-memory-body' });
+        // 缺陷 120：旧实现没选中卡片时右栏整片空白（用户实测「大面积空白」）。
+        // 打开视图默认选中第一张卡，让用户立刻看到「实体详情 + 关系」长什么样。
+        if (!this.selectedId) {        // 打开视图默认选中第一张卡
+            const first = searchCards(this.cards, this.query, 1)[0];
+            if (first) this.selectedId = first.id;
+        }
         this.renderCardList(body.createDiv({ cls: 'nw-memory-cards' }));
         this.renderDetail(body.createDiv({ cls: 'nw-memory-detail' }));
     }
@@ -209,7 +215,19 @@ export class MemoryGraphView extends ItemView {
     private renderDetail(container: HTMLElement): void {
         const card = this.cards.find(item => item.id === this.selectedId);
         if (!card || !this.graph) {
-            container.createEl('p', { cls: 'nw-memory-hint', text: '选中左侧实体后，可查看并编辑它的关系。' });
+            // 缺陷 120：空态要说清「这里能做什么」+ 引导点左侧，而不是一句干巴巴的说明
+            const empty = container.createDiv({ cls: 'nw-memory-empty' });
+            empty.createEl('h4', { text: t('memoryGraphView.emptyTitle') });
+            empty.createEl('p', {
+                cls: 'nw-memory-hint',
+                text: t('memoryGraphView.emptyHint'),
+            });
+            if (this.cards.length === 0) {
+                empty.createEl('p', {
+                    cls: 'nw-memory-hint',
+                    text: t('memoryGraphView.emptyNoCards'),
+                });
+            }
             return;
         }
         container.createEl('h4', { text: `${card.name} · ${MEMORY_TYPE_LABELS[card.type]}` });
@@ -219,7 +237,15 @@ export class MemoryGraphView extends ItemView {
         container.createDiv({ cls: 'nw-memory-group-title', text: `关系（${edges.length}）` });
         for (const edge of edges) {
             const row = container.createDiv({ cls: 'nw-memory-edge' });
-            row.createSpan({ text: describeEdge(edge, this.cards, card.id) });
+            // 缺陷 120：关系行可点击跳到对方实体——用户此前不知道「连线有什么作用」，
+            // 现在点一下就能顺着关系在实体之间走，关系即导航。
+            const otherId = edge.from === card.id ? edge.to : edge.from;
+            const labelBtn = row.createEl('button', { cls: 'nw-memory-edge-link', text: describeEdge(edge, this.cards, card.id) });
+            labelBtn.setAttr('title', t('memoryGraphView.edgeJumpTitle'));
+            labelBtn.addEventListener('click', () => {
+                this.selectedId = otherId;
+                this.render();
+            });
             const del = row.createEl('button', { cls: 'nw-btn nw-btn-secondary', text: '删除' });
             del.addEventListener('click', () => void this.deleteEdge(edge.id));
         }

@@ -92,6 +92,25 @@ export interface StepRunnerCallbacks {
      */
     getBodyConfirmModeOverride?(): 'off' | 'overwrite' | 'always' | null;
 
+    /**
+     * 正文落盘后回写规划画布（AR76 第二阶段）。
+     *
+     * engine 层不能 import ui/（架构门禁），画布读写实现在 `ui/planning/canvas-link.ts`，
+     * 由宿主注入。返回被标记「已落文」的节点数；未注入时跳过。
+     *
+     * @param project - 项目
+     * @param chapterNum - 章节号
+     * @param chapterName - 章节名
+     * @returns 回写结果
+     * @example
+     * markPlanningChapterWritten: (p, n, name) => markChapterWritten(app, p, n, name),
+     */
+    markPlanningChapterWritten?(
+        project: string,
+        chapterNum: number,
+        chapterName: string,
+    ): Promise<{ updated: number; reason?: string }>;
+
     showNotice(message: string, duration?: number): void;
     /**
      * 显示成功通知

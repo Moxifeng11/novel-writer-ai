@@ -16,6 +16,7 @@ import { AdaptiveDebounceManager } from '@/shared/adaptive-debounce-manager';
 import NovelWriterPlugin from '@/main';
 import { RhythmAnalyzer } from '@/engine/rhythm-analyzer';
 import '@/engine/style-learner';
+import type { StyleGuideView, StylePattern } from '@/engine/style-learner';
 import type { RhythmAnalysis } from '@/shared/co-writer-types';
 import { StyleFingerprintLibrary, StyleFingerprint } from '@/engine/style-fingerprint-library';
 import { getStyleIntensityEngine } from '@/engine/style/style-intensity-engine';
@@ -444,8 +445,7 @@ export class PolishEditor {
         styleBtn.onclick = async () => {
             try {
                 const learner = await this.plugin.engineRegistry.getStyleLearner(project);
-                const guide = learner.getStyleGuide();
-                this.renderStylePanel(area, guide);
+                this.renderStylePanel(area, learner.getStyleGuideView());
             } catch (e) {
                 log.error('[小说工坊] 风格指南获取失败:', e);
                 new Notice(t('polishEditor.noticeStyleError', { msg: e instanceof Error ? e.message : String(e) }));
@@ -558,8 +558,8 @@ export class PolishEditor {
         }
     }
 
-    /** 渲染风格指南面板 */
-    private renderStylePanel(area: HTMLElement, guide: string): void {
+    /** 渲染风格指南面板（AR76 第三阶段：结构化展示 + 说明学习来源） */
+    private renderStylePanel(area: HTMLElement, view: StyleGuideView): void {
         // 移除旧面板
         area.querySelectorAll('.nw-style-panel').forEach(el => el.remove());
 
@@ -571,31 +571,57 @@ export class PolishEditor {
         const closeBtn = header.createEl('button', { text: '✕', cls: 'nw-btn nw-pe-close-btn' });
         closeBtn.onclick = () => panel.remove();
 
-        if (!guide || guide.trim().length === 0) {
+        // 学习来源说明：用户点了按钮却看到空面板时，必须知道「要做什么才会有内容」
+        panel.createEl('p', {
+            text: t('polishEditor.styleHowLearned'),
+            cls: 'nw-pe-hint nw-pe-hint--tight',
+        });
+
+        if (!view.hasEnoughEvidence) {
+            const pending = view.totalPatterns;
             panel.createEl('p', {
-                text: t('polishEditor.styleEmpty'),
-                cls: 'nw-pe-empty-text'
+                text: pending > 0
+                    ? t('polishEditor.stylePending', { count: pending })
+                    : t('polishEditor.styleEmpty'),
+                cls: 'nw-pe-empty-text',
             });
             return;
         }
 
-        // 解析并展示风格指南
-        const lines = guide.split('\n');
-        const contentDiv = panel.createDiv({ cls: 'nw-pe-style-content' });
+        const strong = view.positive.length + view.negative.length;
+        panel.createEl('p', {
+            text: t('polishEditor.styleStats', {
+                total: view.totalPatterns,
+                strong,
+                positive: view.positive.length,
+                negative: view.negative.length,
+            }),
+            cls: 'nw-pe-hint nw-pe-hint--tight',
+        });
 
-        for (const line of lines) {
-            if (line.startsWith('【')) {
-                contentDiv.createDiv({ text: line, cls: 'nw-pe-style-heading' });
-            } else if (line.startsWith('偏好风格：')) {
-                contentDiv.createDiv({ text: t('polishEditor.stylePref'), cls: 'nw-pe-style-pref' });
-            } else if (line.startsWith('避免风格：')) {
-                contentDiv.createDiv({ text: t('polishEditor.styleAvoid'), cls: 'nw-pe-style-avoid' });
-            } else if (line.startsWith('- ')) {
-                contentDiv.createDiv({ text: line, cls: 'nw-pe-style-item' });
-            } else if (line.trim()) {
-                contentDiv.createDiv({ text: line, cls: 'nw-pe-style-line' });
+        const renderGroup = (title: string, items: StylePattern[], tone: 'pref' | 'avoid'): void => {
+            if (items.length === 0) return;
+            const section = panel.createDiv({ cls: 'nw-pe-block' });
+            section.createDiv({ text: title, cls: `nw-pe-style-${tone}` });
+            for (const item of items) {
+                const row = section.createDiv({ cls: 'nw-pe-style-item' });
+                row.createSpan({ text: `- ${item.pattern}` });
+                row.createSpan({
+                    text: t('polishEditor.styleFrequency', { count: item.frequency }),
+                    cls: 'nw-pe-style-count',
+                });
+                const example = String(item.examples[item.examples.length - 1] || '').trim();
+                if (example) {
+                    const exampleEl = row.createDiv({ cls: 'nw-pe-style-example' });
+                    exampleEl.createSpan({ text: `${t('polishEditor.styleExample')}：` });
+                    const quote = exampleEl.createSpan({ text: example.slice(0, 80) + (example.length > 80 ? '…' : '') });
+                    quote.addClass('nw-pe-style-quote');
+                }
             }
-        }
+        };
+
+        renderGroup(t('polishEditor.stylePref'), view.positive, 'pref');
+        renderGroup(t('polishEditor.styleAvoid'), view.negative, 'avoid');
     }
 }
 
@@ -1061,5 +1087,26 @@ ${targetText}
             finalText = this.resultText;
         }
         this.onApply(finalText);
+
+        // AR76 第三阶段：把「润色前 → 用户最终采用」作为风格样本。
+        // 这是最常见的路径（用户点 AI 润色 → 看一眼 → 点应用），
+        // 旧实现完全没有采样，风格指南因此长期为空。
+        // 采样本应在应用后异步进行，失败只记日志，绝不影响正文已改写的事实。
+        void this.recordStyleSample(finalText);
+    }
+
+    /**
+     * 记录一次风格学习样本（原稿 → 采用稿）。
+     *
+     * @param finalText - 用户最终采用的正文
+     */
+    private async recordStyleSample(finalText: string): Promise<void> {
+        if (!this.projectPath) return;
+        try {
+            const learner = await this.plugin.engineRegistry.getStyleLearner(this.projectPath);
+            await learner.learnFromAcceptedDraft(this.fullText, finalText, 'polish-editor');
+        } catch (e) {
+            log.warn('[PolishEditor] 风格样本记录失败（不影响正文）:', e);
+        }
     }
 }

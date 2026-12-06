@@ -1,12 +1,12 @@
 {
   "program": "全系统业务板块优化专项",
   "rev": "v5-plan-1",
-  "updatedAt": "2026-12-02",
+  "updatedAt": "2026-12-06",
   "baseline": {
     "version": "4.98.0",
     "tests": {
-      "files": 1115,
-      "cases": 11338
+      "files": 1249,
+      "cases": 12384
     },
     "e2e": 0,
     "e2eNote": "E2E 通过总数 42（2026-11-09 实测）：full-journey 1 + mode-journey 3（短篇/剧本闭环）+ button-states 4 + view-lifecycle 3 + lifecycle 2 + obsidian-electron 26 + review-fixes 3（右栏折叠展开 + 两个 Modal 连续开关）；perf-smoke 1 条单独执行不计入；real-ai 需 E2E_REAL_AI=1 且消耗 API 额度不默认跑；2026-12-01 第155轮复跑 dev-vault-placeholder 3 条串行通过（并行会争用同一 data.json）",
@@ -19,7 +19,7 @@
       "check:write-entry"
     ],
     "localCommitsAhead": 0,
-    "localCommitsAheadNote": "2026-11-28 三轮纠错 + 两项收敛：CLI 实测运行期缺陷 ×5 /「写了没接上」×5 / 拆解并发计数不守恒 ×3 / 第六节五项收敛（死代码·双路径·端点判定·模板单一来源·expectedRhythm）/ 生命周期内存 ×7；功能增强：Rev186 关联索引接入活路径、千万字全本拆解改造（15 万截断只护非分段路径、LLM 输入抽样上界）；新增零成本探针 check:func(8)+check:decon(6)。测试基线 1039 文件 / 10780 用例。",
+    "localCommitsAheadNote": "2026-11-28 三轮纠错 + 两项收敛：CLI 实测运行期缺陷 ×5 /「写了没接上」×5 / 拆解并发计数不守恒 ×3 / 第六节五项收敛（死代码·双路径·端点判定·模板单一来源·expectedRhythm）/ 生命周期内存 ×7；功能增强：Rev186 关联索引接入活路径、千万字全本拆解改造（15 万截断只护非分段路径、LLM 输入抽样上界）；新增零成本探针 check:func(8)+check:decon(6)。测试基线 1039 文件 / 10780 用例。 AR76（2026-12-06）：三阶段缺陷 115-124 修复后实测 1249 文件 / 12384 用例。",
     "ahead": 0
   },
   "groups": [
@@ -572,7 +572,10 @@
         "impl": "Trae",
         "accept": "用户"
       },
-      "dependsOn": ["G1", "G6"],
+      "dependsOn": [
+        "G1",
+        "G6"
+      ],
       "notes": "本轮只做 MVP：场景卡审计不阻断阶段、语料库先关键词检索、读者互动只读预览并本地记录选择。",
       "tasks": [
         {

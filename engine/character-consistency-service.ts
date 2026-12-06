@@ -52,6 +52,35 @@ export function loadProjectCharacterInfos(app: App, project: string): CharacterI
 }
 
 /**
+ * 读取项目人物卡的原始 frontmatter（含 `身份` 字段），供设定-正文一致性检查使用。
+ *
+ * 与 `loadProjectCharacterInfos` 的区别：后者只取写作需要的四个描述字段，
+ * 丢掉了 `身份`——而「谁是主角」只有这个字段能回答（AR76 第二阶段）。
+ *
+ * @param app - Obsidian 应用
+ * @param project - 项目
+ * @returns frontmatter 列表（每项含 姓名 / 身份 等原始键）
+ * @example
+ * ```ts
+ * const cards = loadProjectCharacterFrontmatter(app, '长篇小说/某书');
+ * // [{ 姓名: '苏夜', 身份: '主角', ... }]
+ * ```
+ */
+export function loadProjectCharacterFrontmatter(
+    app: App,
+    project: string,
+): Array<Record<string, unknown>> {
+    const out: Array<Record<string, unknown>> = [];
+    for (const file of listEntityFiles(app, project, 'characters')) {
+        const fm = (app.metadataCache.getFileCache(file)?.frontmatter ?? {}) as Record<string, unknown>;
+        const name = String(fm['姓名'] ?? fm['name'] ?? file.basename).trim();
+        if (!name) continue;
+        out.push({ ...fm, 姓名: name });
+    }
+    return out;
+}
+
+/**
  * 对整章正文跑人物一致性检查。
  *
  * @param app - Obsidian 应用

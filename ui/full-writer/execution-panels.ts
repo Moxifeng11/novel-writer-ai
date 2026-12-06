@@ -193,7 +193,14 @@ export function renderStepFailureCard(
 
     const reasonRow = card.createDiv({ cls: 'nw-exec-failure-row' });
     reasonRow.createSpan({ text: t('fullwriter.ep.reason'), cls: 'nw-exec-failure-label' });
-    reasonRow.createSpan({ text: failure.message, cls: 'nw-exec-failure-value nw-exec-failure-reason' });
+    // 分层规矩：engine 只给稳定错误码（consistency:<code>），中文在这里翻译。
+    const consistencyCode = failure.missing
+        .map(item => item.startsWith('consistency:') ? item.slice('consistency:'.length) : '')
+        .find(Boolean);
+    const reasonText = consistencyCode
+        ? t(`consistency.${consistencyCode}` as never)
+        : failure.message;
+    reasonRow.createSpan({ text: reasonText, cls: 'nw-exec-failure-value nw-exec-failure-reason' });
 
     if (failure.missing.length > 0) {
         const missingRow = card.createDiv({ cls: 'nw-exec-failure-row' });

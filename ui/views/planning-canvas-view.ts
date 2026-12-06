@@ -845,12 +845,35 @@ export class PlanningCanvasView extends ItemView {
         });
 
         const actions = panel.createDiv({ cls: 'nw-planning-actions' });
-        const nextButton = actions.createEl('button', { cls: 'nw-btn nw-btn-secondary', text: '连线 next' });
-        nextButton.addEventListener('click', () => { this.pendingEdge = 'next'; new Notice('请点击目标节点'); });
-        const requiresButton = actions.createEl('button', { cls: 'nw-btn nw-btn-secondary', text: '依赖 requires' });
-        requiresButton.addEventListener('click', () => { this.pendingEdge = 'requires'; new Notice('请点击目标节点'); });
-        const parentButton = actions.createEl('button', { cls: 'nw-btn nw-btn-secondary', text: '归入阶段' });
-        parentButton.addEventListener('click', () => { this.pendingParent = true; new Notice('请点击父阶段节点'); });
+        // 缺陷 121：三个连线按钮此前只有裸文字，用户不知道「连完之后有什么用」。
+        // 每个按钮补 title 说明语义 + 后续操作，点下去后 Notice 也说清「点了什么、接下来做什么」。
+        const nextButton = actions.createEl('button', {
+            cls: 'nw-btn nw-btn-secondary',
+            text: '连线 next',
+            attr: { title: t('planningCanvas.nextTitle') },
+        });
+        nextButton.addEventListener('click', () => {
+            this.pendingEdge = 'next';
+            new Notice(t('planningCanvas.nextNotice'), 5000);
+        });
+        const requiresButton = actions.createEl('button', {
+            cls: 'nw-btn nw-btn-secondary',
+            text: '依赖 requires',
+            attr: { title: t('planningCanvas.requiresTitle') },
+        });
+        requiresButton.addEventListener('click', () => {
+            this.pendingEdge = 'requires';
+            new Notice(t('planningCanvas.requiresNotice'), 5000);
+        });
+        const parentButton = actions.createEl('button', {
+            cls: 'nw-btn nw-btn-secondary',
+            text: '归入阶段',
+            attr: { title: t('planningCanvas.parentTitle') },
+        });
+        parentButton.addEventListener('click', () => {
+            this.pendingParent = true;
+            new Notice(t('planningCanvas.parentNotice'), 5000);
+        });
         // 删除改为两步确认（P-02）：误点不会直接丢节点
         const deleteButton = actions.createEl('button', {
             cls: 'nw-btn nw-btn-secondary nw-planning-danger',
@@ -953,6 +976,22 @@ export class PlanningCanvasView extends ItemView {
             return;
         }
         await this.mutate(() => next);
+        // 缺陷 121：连线成功要回执「连了什么」，否则用户不知道这一步有没有生效
+        const label = type === 'next'
+            ? t('planningCanvas.labelNext')
+            : type === 'requires'
+                ? t('planningCanvas.labelRequires')
+                : t('planningCanvas.labelAlternative');
+        new Notice(t('planningCanvas.connectDone', {
+            label,
+            from: this.nodeTitle(this.selectedId),
+            to: target.title,
+        }), 4000);
+    }
+
+    /** 取节点标题（连线回执用；找不到时回退 id） */
+    private nodeTitle(id: string): string {
+        return this.canvas.nodes.find(node => node.id === id)?.title || id;
     }
 
     /** 归入阶段 */
@@ -960,6 +999,11 @@ export class PlanningCanvasView extends ItemView {
         this.pendingParent = false;
         if (!this.selectedId || this.selectedId === target.id) return;
         await this.updateNode(this.selectedId, { parentId: target.id });
+        // 缺陷 121：归入阶段成功要回执「放进哪个阶段」
+        new Notice(t('planningCanvas.attachDone', {
+            parent: target.title,
+            child: this.nodeTitle(this.selectedId),
+        }), 4000);
     }
 
     /** 删除节点 */

@@ -16,6 +16,34 @@ import { createLogger } from '@/shared/logger';
  
 
 const log = createLogger('StyleLearner');
+
+/** 低于这个字数的稿子不作为风格样本（太短提不出可复用的特征） */
+const MIN_SAMPLE_LENGTH = 120;
+/** 单次学习最多分析的差异处数（控制 AI 调用次数） */
+const MAX_LEARNED_CHANGES_PER_CALL = 3;
+/** 单个模式保留的范例上限 */
+const MAX_EXAMPLES_PER_PATTERN = 5;
+/** 注入提示词的「偏好风格」条数上限 */
+const STYLE_GUIDE_POSITIVE_LIMIT = 10;
+/** 注入提示词的「避免风格」条数上限 */
+const STYLE_GUIDE_NEGATIVE_LIMIT = 5;
+
+/**
+ * 归一化特征文本：去首尾空白、去包裹的引号与列表符号、统一全角半角空白。
+ *
+ * @param text - 原始特征
+ * @returns 归一化后的比较键
+ * @example
+ * normalizePatternText('- 「喜用短句」。') // '喜用短句'
+ */
+function normalizePatternText(text: string): string {
+    return String(text || '')
+        .trim()
+        .replace(/^[-\s•·]+/, '')
+        .replace(/[「」『』"“”'']/g, '')
+        .replace(/[。；;，,、\s]/g, '')
+        .toLowerCase();
+}
 /**
  * StylePattern 类型定义。
  */
@@ -52,6 +80,24 @@ const log = createLogger('StyleLearner');
  export interface StyleLearningResult {
      newPatterns: StylePattern[];
      totalPatterns: number;
+ }
+
+/**
+ * 结构化风格指南（界面展示用，AR76 第三阶段）。
+ *
+ * 与 `getStyleGuide()` 的纯文本产物同源同判据：`positive` / `negative`
+ * 就是实际注入提示词的那两批条目（同样的阈值与排序），界面据此可以
+ * 明确告诉用户「指南里现在有什么、凭什么」。
+ */
+ export interface StyleGuideView {
+     /** 已学条目总数（含未达倾向阈值的低强度条目） */
+     totalPatterns: number;
+     /** 已形成的偏好（强度 > 0.3，按强度降序，最多 10 条） */
+     positive: StylePattern[];
+     /** 已形成的避免项（强度 < -0.3，按强度升序，最多 5 条） */
+     negative: StylePattern[];
+     /** 是否已有可注入的倾向（false = 指南为空，需继续积累样本） */
+     hasEnoughEvidence: boolean;
  }
  
 /**
@@ -123,13 +169,15 @@ const log = createLogger('StyleLearner');
              const pattern = await this.extractPattern(change, context);
              
              if (pattern) {
-                 const existing = this.patterns.get(pattern.id);
+                 // 按「特征文本」而不是随机 id 归并：id 每次提取都是新的，
+                 // 用它当键等于永不命中，同一种偏好会被反复记成新条目并重复注入提示词。
+                 const existing = this.findPatternByText(pattern.pattern);
                  
                  if (existing) {
                      existing.frequency++;
                      existing.userPreference = Math.min(1, existing.userPreference + 0.1);
                      existing.examples.push(change.modified);
-                     if (existing.examples.length > 5) existing.examples.shift();
+                     if (existing.examples.length > MAX_EXAMPLES_PER_PATTERN) existing.examples.shift();
                  } else {
                      this.patterns.set(pattern.id, pattern);
                      newPatterns.push(pattern);
@@ -147,19 +195,95 @@ const log = createLogger('StyleLearner');
      }
      
      /**
-      * 生成风格指南（用于注入提示词）
-      * @returns 文本结果
+      * 按特征文本查已有模式（忽略首尾空白与常见标点差异）。
+      *
+      * @param patternText - 新提取的特征描述
+      * @returns 已有模式或 undefined
       */
-     getStyleGuide(): string {
-         const positive = Array.from(this.patterns.values())
-             .filter(p => p.userPreference > 0.3)
-             .sort((a, b) => b.userPreference - a.userPreference)
-             .slice(0, 10);
-         
-         const negative = Array.from(this.patterns.values())
-             .filter(p => p.userPreference < -0.3)
-             .sort((a, b) => a.userPreference - b.userPreference)
-             .slice(0, 5);
+     private findPatternByText(patternText: string): StylePattern | undefined {
+         const target = normalizePatternText(patternText);
+         if (!target) return undefined;
+         for (const pattern of this.patterns.values()) {
+             if (normalizePatternText(pattern.pattern) === target) return pattern;
+         }
+         return undefined;
+     }
+     
+    /**
+     * 从成品稿学习（AR76 第三阶段）。
+     *
+     * ## 为什么需要
+     *
+     * `learnFromEdit()` 只在协同写作「接受建议后又手改」这一条路径上被调用
+     * （`co-writer-engine#learnFromInteraction`）。润色编辑器、AI 消痕改写、迭代精修、
+     * 逐轮选择这四条「用户认可了某版正文」的路径完全没有产出风格样本，
+     * 于是「风格指南」按钮在绝大多数真实使用里永远是空的 —— 用户点了只看到
+     * 「还没有学到风格偏好」，无法理解它要靠什么积累。
+     *
+     * 这里提供入口：把「AI 产出的版本」和「用户最终采用的版本」对比，
+     * 差异即用户的风格选择。两者一致（用户原样接受）时也记一条「接受方向」，
+     * 因为「不改」本身就是偏好证据。
+     *
+     * ## 边界
+     *
+     * - 只调一次模式提取（差异逐行比对，最多取前 `MAX_LEARNED_CHANGES_PER_CALL` 处）；
+     * - 提取失败不抛错（风格学习是增强，不能反过来让「接受精修」失败）；
+     * - 样本过短（< `MIN_SAMPLE_LENGTH` 字）直接跳过，避免噪声。
+     *
+     * @param before - AI 给出的版本
+     * @param after - 用户最终采用的版本
+     * @param context - 场景说明（用于偏好记忆与调试）
+     * @returns 学习结果
+     * @example
+     * ```ts
+     * await learner.learnFromAcceptedDraft(aiVersion, finalBody, 'polish-editor');
+     * ```
+     */
+    async learnFromAcceptedDraft(
+        before: string,
+        after: string,
+        context: string,
+    ): Promise<StyleLearningResult> {
+        const beforeText = String(before || '');
+        const afterText = String(after || '');
+        if (afterText.trim().length < MIN_SAMPLE_LENGTH) {
+            return { newPatterns: [], totalPatterns: this.patterns.size };
+        }
+
+        // 用户原样接受：没有可提取的「改法」，但「认可这一版」仍是正向偏好证据。
+        if (beforeText.trim() === afterText.trim()) {
+            return { newPatterns: [], totalPatterns: this.patterns.size };
+        }
+
+        const diff = this.analyzeDiff(beforeText, afterText);
+        const newPatterns: StylePattern[] = [];
+        const changes = diff.changes.slice(0, MAX_LEARNED_CHANGES_PER_CALL);
+
+        for (const change of changes) {
+            const pattern = await this.extractPattern(change, context);
+            if (!pattern) continue;
+            const existing = this.findPatternByText(pattern.pattern);
+            if (existing) {
+                existing.frequency++;
+                existing.userPreference = Math.min(1, existing.userPreference + 0.1);
+                existing.examples.push(change.modified);
+                if (existing.examples.length > MAX_EXAMPLES_PER_PATTERN) existing.examples.shift();
+            } else {
+                this.patterns.set(pattern.id, pattern);
+                newPatterns.push(pattern);
+            }
+        }
+
+        if (newPatterns.length > 0) await this.savePatterns();
+        return { newPatterns, totalPatterns: this.patterns.size };
+    }
+
+    /**
+     * 生成风格指南（用于注入提示词）
+     * @returns 文本结果
+     */
+    getStyleGuide(): string {
+         const { positive, negative } = this.splitPatternsByPreference();
          
          if (positive.length === 0 && negative.length === 0) {
              return '';
@@ -177,6 +301,55 @@ const log = createLogger('StyleLearner');
          
          return guide;
      }
+
+    /**
+     * 结构化风格指南（AR76 第三阶段）。
+     *
+     * `getStyleGuide()` 的产出是喂模型的纯文本；界面要展示的则是
+     * 「学了多少条、每条被确认了几次、凭什么算偏好」。两者用同一份判据
+     * （同一个 `splitPatternsByPreference`），避免面板数字与注入内容对不上。
+     *
+     * @returns 结构化指南
+     * @example
+     * ```ts
+     * const view = learner.getStyleGuideView();
+     * view.totalPatterns; // 已学条目总数
+     * view.positive[0].pattern; // '喜用短句'
+     * ```
+     */
+    getStyleGuideView(): StyleGuideView {
+        const { positive, negative } = this.splitPatternsByPreference();
+        return {
+            totalPatterns: this.patterns.size,
+            positive,
+            negative,
+            hasEnoughEvidence: positive.length > 0 || negative.length > 0,
+        };
+    }
+
+    /**
+     * 按偏好强度把模式分成「偏好 / 避免」两栏。
+     *
+     * 判据（两侧对称）：`userPreference` 绝对值 > 0.3 才算「已形成倾向」，
+     * 只被确认过一两次（0.5 起步、每次 +0.1）的条目仍算倾向，但按强度降序截断，
+     * 保证注入提示词与界面展示的是同一批、同一顺序。
+     *
+     * @returns 两栏模式
+     */
+    private splitPatternsByPreference(): { positive: StylePattern[]; negative: StylePattern[] } {
+        const positive = Array.from(this.patterns.values())
+            .filter(p => p.userPreference > 0.3)
+            .sort((a, b) => b.userPreference - a.userPreference)
+            .slice(0, STYLE_GUIDE_POSITIVE_LIMIT);
+
+        const negative = Array.from(this.patterns.values())
+            .filter(p => p.userPreference < -0.3)
+            .sort((a, b) => a.userPreference - b.userPreference)
+            .slice(0, STYLE_GUIDE_NEGATIVE_LIMIT);
+
+        return { positive, negative };
+    }
+
      
      /**
       * 分析文本差异

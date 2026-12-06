@@ -567,6 +567,38 @@
   font-size: 13px;
 }
 
+/* 缺陷 120：关系行可点击跳到对方实体（关系即导航） */
+.nw-memory-edge-link {
+  flex: 1;
+  text-align: left;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 2px 0;
+  color: var(--text-accent);
+  cursor: pointer;
+  font-size: 13px;
+  height: auto;
+}
+
+.nw-memory-edge-link:hover {
+  text-decoration: underline;
+}
+
+/* 缺陷 120：未选中实体时的空态引导块 */
+.nw-memory-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 4px;
+}
+
+.nw-memory-empty h4 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-normal);
+}
+
 .nw-memory-form {
   display: flex;
   gap: 8px;

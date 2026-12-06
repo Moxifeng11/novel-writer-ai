@@ -94,7 +94,8 @@ import {
 import { parseInfoPlanFields } from '@/shared/info-plan-fields';
 import { FourCheckStore } from '@/services/four-check-store';
 import { buildGateBeatsFromVars, buildGateSnapshotFromVars } from './quality/gate-snapshot';
-import { runProjectCharacterConsistency, writeConsistencyReport } from './character-consistency-service';
+import { runProjectCharacterConsistency, writeConsistencyReport, loadProjectCharacterFrontmatter } from './character-consistency-service';
+import { checkSettingConsistency } from './setting-consistency';
 import { createStepFailure, type StepFailureKind } from '@/shared/execution-events';
 import { validateStepResult } from './step-validator';
 import { promptVariantOf } from './prompts/prompt-registry';
@@ -2050,6 +2051,54 @@ ${userPrompt}`),
                 // v4.25：正文保存后跑三层质量验收（第一/二层零 AI）。此前 QualityGate
                 // 注册后全仓零调用；结果只进时间线与登记表，不阻断流程。
                 if (stepKey === STEP_KEYS.BODY_GENERATION && verdict.level === 'complete') {
+                    // 设定-正文一致性门禁（AR76 第二阶段）：真实事故是人物卡写「苏夜·主角」，
+                    // 正文却通篇写「沈默」（19 处 vs 0 处），质控报告已标 ❌ 但结算照样跑完。
+                    // 这里在正文落盘后立刻用「人物卡声明的主角名 vs 正文实际出现」做确定性检查，
+                    // 不一致就上报失败卡（不阻断落盘，但用户与编排器都能看到）。
+                    try {
+                        const cards = loadProjectCharacterFrontmatter(this.app, ctx.project);
+                        const consistencyIssues = checkSettingConsistency({
+                            characters: cards,
+                            bodyText: finalContent,
+                        });
+                        for (const issue of consistencyIssues) {
+                            // engine 层不持有界面文案：用稳定错误码 + 参数上报，
+                            // 宿主（UI）按 code 翻译成中文提示。
+                            this.reportFailure({
+                                stepKey,
+                                stepLabel: currentStep.label,
+                                message: issue.message,
+                                kind: 'validation',
+                                retryable: false,
+                                missing: [`consistency:${issue.code}`],
+                            });
+                            this.emitEvent(
+                                'step',
+                                issue.severity === 'high' ? 'warning' : 'info',
+                                issue.message,
+                                stepKey,
+                                currentStep.label,
+                            );
+                        }
+                    } catch (e) { // silent-ok: 一致性检查是增强项，自身失败不影响正文
+                        log.warn('[StepRunner] setting/body consistency check failed (non-blocking):', e);
+                    }
+                    // 规划画布回写（AR76 第二阶段）：正文落盘后把该章节点标「已落文」。
+                    // engine 不能 import ui/（架构门禁），由宿主通过回调注入。
+                    try {
+                        const marks = await this.callbacks.markPlanningChapterWritten?.(ctx.project, ctx.chapterNum, ctx.chapterName);
+                        if (marks && marks.updated > 0) {
+                            this.emitEvent(
+                                'step',
+                                'info',
+                                `planning canvas: ${marks.updated} node(s) marked written`,
+                                stepKey,
+                                currentStep.label,
+                            );
+                        }
+                    } catch (e) { // silent-ok: 画布回写是增强项，失败不影响正文
+                        log.warn('[StepRunner] planning canvas write-back failed (non-blocking):', e);
+                    }
                     try {
                         const gate = new QualityGate();
                         const beats = buildGateBeatsFromVars(ctx.vars);

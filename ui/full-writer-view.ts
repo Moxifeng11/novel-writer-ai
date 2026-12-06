@@ -103,6 +103,7 @@ import { ensureTemplateScaffold } from '@/shared/template-scaffold';
 
 import { withWriteLock } from '@/shared/write-lock';
 import { STEP_KEYS } from '@/shared/step-keys';
+import { markChapterWritten } from './planning/canvas-link';
 const log = createLogger('FullWriterView');
 /**
  * 视图类型常量。
@@ -763,6 +764,9 @@ export class FullWriterView extends ItemView {
             // 缺陷 112：一键完成期间把正文确认降级为 overwrite（只保护已有实稿），
             // 用户仍保留 always 设置；运行结束自动恢复。
             getBodyConfirmModeOverride: () => (this.oneClickRunActive ? 'overwrite' : null),
+            // AR76 第二阶段：正文落盘后回写规划画布（engine 不能 import ui/，由宿主注入）
+            markPlanningChapterWritten: (project: string, chapterNum: number, chapterName: string) =>
+                markChapterWritten(this.app, project, chapterNum, chapterName),
         };
 
         this.stepRunner = new StepRunner(this.app, plugin, stepRunnerCallbacks);

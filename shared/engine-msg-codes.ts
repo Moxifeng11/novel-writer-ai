@@ -154,6 +154,7 @@ export const ENGINE_MSG_CODES = [
     'engineMsg.stepName.qualityControl',
     'engineMsg.stepName.sceneExpand',
     'engineMsg.stepName.settlement',
+    'engineMsg.stepOverlay.close',
 ] as const;
 
 /** 合法的 engineMsg.* 资源键 */

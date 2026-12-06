@@ -36,7 +36,37 @@ export type IndexKind =
     | 'other';
 
 /** 派生视图文件名（由插件生成，不作为要素条目） */
-const DERIVED_VIEW_NAMES = ['时间线看板', '伏笔库', '承诺账本', '叙事总览', '信息债看板', '关系状态', '角色弧线', '世界观总览', '设定库'];
+/**
+ * 派生视图 / 模板文件名（不含 `.md`）：这些不是实体卡，归类为 `other`。
+ *
+ * 缺陷 119：名单原先只有 9 项，漏了 `出场记录`（结算聚合表）、
+ * `世界观模板` / `文笔风格模板` / `人物模板` / `设定库模板`（脚手架模板）。
+ * 结果是设定实体图把「出场记录」显示成第 6 个人物、把两个模板显示成 2 张设定卡
+ * （用户实测截图：人物(6) 里含「出场记录」，设定(3) 里含「世界观模板」「文笔风格模板」）。
+ *
+ * 判定同时看**文件名关键词**与**路径片段**（模板目录 / `.pending` / `_versions`），
+ * 不再依赖一张容易漏项的硬编码名单。
+ */
+const DERIVED_VIEW_NAMES = [
+    // 看板 / 聚合产物
+    '时间线看板', '伏笔库', '承诺账本', '叙事总览', '信息债看板',
+    '关系状态', '角色弧线', '世界观总览', '设定库',
+    // 结算与索引派生物（缺陷 119 补齐）
+    '出场记录', '分析报告指令', 'AI写作指令库',
+] as const;
+
+/**
+ * 文件名含这些词即视为模板/派生产物（缺陷 119）。
+ *
+ * 覆盖 `世界观模板.md` / `文笔风格模板.md` / `人物模板.md` / `设定库模板.md`
+ * 这类脚手架文件——它们在 `00-系统模板` 与各实体目录里都可能出现。
+ */
+const DERIVED_NAME_KEYWORDS = ['模板', '看板', '账本', '总览', '指令库', '出场记录'] as const;
+
+/**
+ * 路径片段黑名单：出现在这些目录下的文件永不进入实体索引。
+ */
+const DERIVED_PATH_SEGMENTS = ['00-系统模板', '.pending', '_versions', '.看板', '设定图'] as const;
 
 /** 要素类型（来自 frontmatter.type，缺失时由路径推断） */
 export type EntityType =
@@ -217,8 +247,10 @@ export function typeFromDeclared(declared: string): EntityType | null {
  * @returns 类型
  */
 export function typeFromPath(path: string, tags: readonly string[] = []): EntityType {
-    const basename = String(path || '').replace(/\\/g, '/').split('/').pop()?.replace(/\.md$/, '') ?? '';
-    if (DERIVED_VIEW_NAMES.includes(basename)) return 'other';
+    const normalized = String(path || '').replace(/\\/g, '/');
+    const basename = normalized.split('/').pop()?.replace(/\.md$/, '') ?? '';
+    // 缺陷 119：模板 / 派生视图 / 受控目录下的文件都不是实体卡
+    if (isDerivedOrTemplateFile(normalized, basename)) return 'other';
     for (const tag of tags) {
         if (tag.startsWith('nw/实体/人物')) return 'character';
         if (tag.startsWith('nw/实体/地点')) return 'location';
@@ -241,6 +273,33 @@ export function typeFromPath(path: string, tags: readonly string[] = []): Entity
     if (kind === 'outline') return 'outline';
     if (kind === 'setting') return 'setting';
     return 'other';
+}
+
+/**
+ * 判断某文件是否属于「模板 / 派生视图 / 受控目录」，不应进入实体索引（缺陷 119）。
+ *
+ * 三条判据（命中任一即排除）：
+ * 1. 文件名精确命中 {@link DERIVED_VIEW_NAMES}；
+ * 2. 文件名含 {@link DERIVED_NAME_KEYWORDS} 中任一关键词（模板/看板/账本/总览/指令库/出场记录）；
+ * 3. 路径含 {@link DERIVED_PATH_SEGMENTS} 中任一片段（系统模板目录 / 待确认区 / 版本库 / 看板目录 / 设定图）。
+ *
+ * @param path - vault 相对路径
+ * @param basename - 文件名（不含扩展名）
+ * @returns 是否应排除
+ * @example
+ * ```ts
+ * isDerivedOrTemplateFile('长篇小说/某书/01-世界架构/人物/出场记录.md', '出场记录'); // true
+ * isDerivedOrTemplateFile('长篇小说/某书/00-系统模板/世界观模板.md', '世界观模板'); // true
+ * isDerivedOrTemplateFile('长篇小说/某书/01-世界架构/人物/沈默.md', '沈默');         // false
+ * ```
+ */
+export function isDerivedOrTemplateFile(path: string, basename: string): boolean {
+    const name = String(basename || '').trim();
+    const normalized = String(path || '').replace(/\\/g, '/');
+    if ((DERIVED_VIEW_NAMES as readonly string[]).includes(name)) return true;
+    if (DERIVED_NAME_KEYWORDS.some((keyword) => name.includes(keyword))) return true;
+    const segments = normalized.split('/');
+    return DERIVED_PATH_SEGMENTS.some((segment) => segments.includes(segment));
 }
 
 /**
