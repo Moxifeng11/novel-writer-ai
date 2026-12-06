@@ -11,7 +11,7 @@
 | `shared/` | 307 | 62605 | 2635 | 1994 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 121627 | 1244 | 983 | 79% |
+| `ui/` | 326 | 121652 | 1244 | 983 | 79% |
 
 ## 文件清单
 
@@ -912,7 +912,7 @@
 | `ui/fingerprint-library-modal.ts` | 319 | 1 | 1 |
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
-| `ui/full-writer-view.ts` | 3133 | 2 | 2 |
+| `ui/full-writer-view.ts` | 3158 | 2 | 2 |
 | `ui/full-writer/batch-pipeline-runner.ts` | 535 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 28 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |

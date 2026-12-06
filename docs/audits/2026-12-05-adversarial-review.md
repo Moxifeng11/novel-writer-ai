@@ -1061,6 +1061,19 @@ AR74 的分批大纲只显示「第 N/M 批 + 已等待秒数」。本轮补上�
 - **修复**：新增 `validateSettlement` 并注册到 `STEP_VALIDATORS.settlement`：以 frontmatter **`结算状态: completed`** 为权威判据，`settlement_mode`（full/light）与产物段落（结算摘要/实体变更/新建元素/更新状态）作补充；明确 `pending/failed/aborted` 仍判未完成（不假绿）。同时**直接构造 level**（不经过 `makeResult` 的 score≥85 门槛——三项全中按权重只有 80，会让真实成功永远判不到 complete）。
 - **回归测试**：`tests/unit/engine/ar75-settlement-validator.test.ts` 4 条；engine 目录「校验」相关 32 文件 64 条通过。
 
+### 109（P2，已修）「一键完成本章」中途逐步骤弹确认框，与「一键」语义矛盾
+
+- **位置**：`ui/full-writer-view.ts`（`confirmStepGate` 接线）、`shared/step-gate.ts`（`stepGateMode` 默认 `costly`）。
+- **复现**（真实 Obsidian，长篇第 1 章）：点「🚀 一键完成本章」后，流程在 `bodyGeneration`、`qualityControl`、`analysisReport` 三个高成本步骤**各弹一次**「即将执行：…确认后开始」，实测需手动点 2–3 次。
+- **影响**：
+  1. 与「一键完成」的语义直接矛盾；
+  2. 更隐蔽的后果——用户中途离开，流程就静默停在确认框上。实测「分析报告」曾卡 319 秒，**实际是在等「开始」确认框**，我一度误判为模型很慢；
+  3. 每次确认都要重新聚焦窗口，长流程里反复打断。
+- **根因**：`stepGateMode` 的默认值 `costly` 是为「手动单步执行防误触」设计的，但「一键完成」与手动单步共用同一条 `executeCurrentStepInner` 门禁路径，没有区分「用户已表达整体执行意图」这一上下文。
+- **修复**：宿主新增 `oneClickRunActive` 标志——`runChapterOneClick` 在 `orchestrator.run()` 前置位（`try/finally` 保证异常与取消也复位），`confirmStepGate` 在标志为真时直接 `Promise.resolve(true)`。手动单步/重试路径不受影响，仍按用户设置弹确认。
+- **回归测试**：`tests/unit/ui/ar75-one-click-gate.test.ts` 4 条（标志声明 / 放行条件 / 置位与 finally 复位 / 手动路径仍确认）。
+- **运行时验证**：第 2 章点「一键完成（剩余 4 步）」→ 直接进入「⏳ 生成全章规划（合并模式）」，`document.querySelectorAll('.modal-container .modal')` **为 0**（此前会立刻出现「开始」确认框），流程连续推进无人工确认。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 - **第七十五轮（AR75）模块巡检（真实点击，判定正常）**：
   - **记忆图谱（`novel-writer-memory-graph`）**：视图真实渲染——4 个 SVG、6 个人物节点（阿福 / 裴无咎 / 沈默 等），节点带真实剧情描述（「浑身是血护沈默突围，以命断后，临终托灯」），高度 1016px。

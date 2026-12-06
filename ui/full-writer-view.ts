@@ -169,6 +169,19 @@ export class FullWriterView extends ItemView {
     private unitWriterController!: UnitWriterController;
     private interventionController: InterventionController;
     private chapterOrchestrator: ChapterOrchestrator | null = null;
+    /**
+     * 「一键完成本章」运行期间自动放行步骤门禁（缺陷 109）。
+     *
+     * 真实事故：用户点「🚀 一键完成本章」后，流程在正文、质量控制、分析报告
+     * 三个高成本步骤各弹一次「即将执行…确认后开始」，实测需手动点 2–3 次确认，
+     * 与「一键」语义直接矛盾；用户中途离开就停在那里（实测分析报告卡 319 秒
+     * 实际是在等「开始」确认框，一度被误判为模型很慢）。
+     *
+     * 取舍：`stepGateMode` 的安全网是为「手动单步执行」防误触设计的——
+     * 用户主动点「一键完成」已经是明确的执行意图，重复确认只剩噪音。
+     * 手动单步/重试路径不受影响，仍按用户设置确认。
+     */
+    private oneClickRunActive = false;
     private chapterRunStrip: HTMLElement | null = null;
     /** 当前一键任务把章节进度同步给任务中心 */
     private activeJobProgress: ((p: { current: number; total: number; message: string }) => void) | null = null;
@@ -522,7 +535,15 @@ export class FullWriterView extends ItemView {
             run: async (ctx) => {
                 this.activeJobProgress = p => ctx.update({ current: p.current, total: p.total, label: p.message });
                 ctx.update({ current: 0, total: 1, label: t('fullwriter.progressPreparing') });
-                const runResult = await orchestrator.run({ mode, pauseBetweenSteps: false });
+                // 缺陷 109：本轮是用户主动点的「一键完成」，放行三个高成本步骤的门禁确认；
+                // finally 里必须复位，否则之后的手动单步执行也会被静默放行。
+                this.oneClickRunActive = true;
+                let runResult: Awaited<ReturnType<ChapterOrchestrator['run']>>;
+                try {
+                    runResult = await orchestrator.run({ mode, pauseBetweenSteps: false });
+                } finally {
+                    this.oneClickRunActive = false;
+                }
                 if (runResult.status === 'cancelled') {
                     const error = new Error(t('fullwriter.genCancelled')) as Error & { jobResult?: unknown };
                     error.name = 'AbortError';
@@ -715,16 +736,20 @@ export class FullWriterView extends ItemView {
             },
             // 步骤门禁确认（2026-11-27, T8）：engine 层不 import ui/，
             // 弹窗实现由宿主注入。
+            // 缺陷 109：「一键完成」期间放行——用户点该按钮即已表达执行意图，
+            // 三个高成本步骤各弹一次确认与「一键」语义矛盾（实测需手动点 2–3 次）。
             confirmStepGate: (gate: { stepLabel: string; chapterName: string }) =>
-                OperationConfirmModal.confirm(this.app, {
-                    title: t('settings.writing.stepGateDialogTitle', { label: gate.stepLabel }),
-                    description: t('settings.writing.stepGateDialogDesc', { chapter: gate.chapterName }),
-                    steps: [
-                        t('settings.writing.stepGateDialogStep1'),
-                        t('settings.writing.stepGateDialogStep2'),
-                        t('settings.writing.stepGateDialogStep3'),
-                    ],
-                }),
+                this.oneClickRunActive
+                    ? Promise.resolve(true)
+                    : OperationConfirmModal.confirm(this.app, {
+                        title: t('settings.writing.stepGateDialogTitle', { label: gate.stepLabel }),
+                        description: t('settings.writing.stepGateDialogDesc', { chapter: gate.chapterName }),
+                        steps: [
+                            t('settings.writing.stepGateDialogStep1'),
+                            t('settings.writing.stepGateDialogStep2'),
+                            t('settings.writing.stepGateDialogStep3'),
+                        ],
+                    }),
         };
 
         this.stepRunner = new StepRunner(this.app, plugin, stepRunnerCallbacks);
