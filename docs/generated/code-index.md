@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 155231 | 2041 | 1578 | 77% |
+| `engine/` | 379 | 155251 | 2041 | 1578 | 77% |
 | `services/` | 71 | 21497 | 305 | 210 | 69% |
 | `shared/` | 307 | 62605 | 2635 | 1994 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 121512 | 1244 | 983 | 79% |
+| `ui/` | 326 | 121627 | 1244 | 983 | 79% |
 
 ## 文件清单
 
@@ -375,7 +375,7 @@
 | `engine/step-result-saver.ts` | 1130 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
-| `engine/step-runner.ts` | 2844 | 2 | 1 |
+| `engine/step-runner.ts` | 2864 | 2 | 1 |
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 286 | 5 | 4 |
@@ -912,11 +912,11 @@
 | `ui/fingerprint-library-modal.ts` | 319 | 1 | 1 |
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
-| `ui/full-writer-view.ts` | 3069 | 2 | 2 |
+| `ui/full-writer-view.ts` | 3133 | 2 | 2 |
 | `ui/full-writer/batch-pipeline-runner.ts` | 535 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 28 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |
-| `ui/full-writer/chapter-orchestrator.ts` | 584 | 10 | 9 |
+| `ui/full-writer/chapter-orchestrator.ts` | 615 | 10 | 9 |
 | `ui/full-writer/checkup-bar-controller.ts` | 407 | 3 | 3 |
 | `ui/full-writer/context-loader-controller.ts` | 275 | 2 | 2 |
 | `ui/full-writer/cover-picker-controller.ts` | 160 | 1 | 1 |
@@ -982,7 +982,7 @@
 | `ui/memory-preview.ts` | 158 | 2 | 1 |
 | `ui/metrics-format.ts` | 103 | 6 | 4 |
 | `ui/mini-settings-modal.ts` | 190 | 1 | 0 |
-| `ui/mode-document-modal.ts` | 277 | 2 | 2 |
+| `ui/mode-document-modal.ts` | 297 | 2 | 2 |
 | `ui/model-editor-modal.ts` | 150 | 2 | 1 |
 | `ui/model-picker-modal.ts` | 290 | 4 | 4 |
 | `ui/model-picker-popover.ts` | 307 | 4 | 3 |

@@ -49,7 +49,7 @@ export class ModeDocumentModal extends Modal {
     /** 在途生成的中止器：关闭弹窗即中止（缺陷 100） */
     private _genAbort: AbortController | null = null;
     /** 分批大纲当前批信息：非分批生成时为 null（缺陷 101） */
-    private _lastBatch: { batch: number; total: number; start: number; end: number } | null = null;
+    private _lastBatch: { batch: number; total: number; start: number; end: number; doneBatches: number } | null = null;
 
     constructor(
         app: App,
@@ -178,15 +178,33 @@ export class ModeDocumentModal extends Modal {
         const elapsedTimer = window.setInterval(() => {
             const seconds = Math.floor((Date.now() - startedAt) / 1000);
             // 分批大纲时把批进度一起显示，用户能判断进度而不是只看一句「生成中…」
-            button.setText(this._lastBatch
-                ? t('modeDoc.generatingBatchElapsed', {
-                    batch: this._lastBatch.batch,
-                    total: this._lastBatch.total,
-                    start: this._lastBatch.start,
-                    end: this._lastBatch.end,
-                    seconds,
-                })
-                : t('modeDoc.generatingElapsed', { seconds }));
+            if (this._lastBatch) {
+                const batch = this._lastBatch;
+                // 已至少完成 1 批时，按实际批速度估算剩余时长（比静态文案更有决策价值）
+                if (batch.doneBatches > 0 && batch.total > 1) {
+                    const avgMs = (Date.now() - startedAt) / batch.doneBatches;
+                    const remainBatches = batch.total - batch.doneBatches;
+                    const minutes = Math.max(1, Math.round((avgMs * remainBatches) / 60_000));
+                    button.setText(t('modeDoc.generatingBatchEta', {
+                        batch: batch.batch,
+                        total: batch.total,
+                        start: batch.start,
+                        end: batch.end,
+                        seconds,
+                        minutes,
+                    }));
+                } else {
+                    button.setText(t('modeDoc.generatingBatchElapsed', {
+                        batch: batch.batch,
+                        total: batch.total,
+                        start: batch.start,
+                        end: batch.end,
+                        seconds,
+                    }));
+                }
+            } else {
+                button.setText(t('modeDoc.generatingElapsed', { seconds }));
+            }
         }, 10_000);
         try {
             // 归因到用量账本：本次 AI 调用记在 document / doc:<kind> 名下
@@ -205,7 +223,8 @@ export class ModeDocumentModal extends Modal {
                         persist: false,
                         signal: this._genAbort?.signal,
                         onBatch: (batch, total, start, end) => {
-                            this._lastBatch = { batch, total, start, end };
+                            const doneBatches = this._lastBatch?.doneBatches ?? 0;
+                            this._lastBatch = { batch, total, start, end, doneBatches };
                             button.setText(t('modeDoc.generatingBatch', {
                                 batch, total, start, end,
                             }));
@@ -213,6 +232,7 @@ export class ModeDocumentModal extends Modal {
                         // 每批完成就把累积结果写进编辑区：后面某批失败也不会丢掉已完成部分
                         onProgress: (accumulated, batch, total) => {
                             textarea.value = accumulated;
+                            if (this._lastBatch) this._lastBatch.doneBatches = batch;
                             showSuccessNotice(t('modeDoc.batchDoneNotice', { batch, total }), { timeout: 4000 });
                         },
                     },

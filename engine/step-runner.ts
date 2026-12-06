@@ -110,6 +110,25 @@ const log = createLogger('StepRunner');
  */
 const BODY_STEP_MAX_OUTPUT_TOKENS = 12_000;
 /**
+ * 审查/分析类步骤的输出预算上限。
+ *
+ * 真实事故（缺陷 106）：`质量控制`/`分析报告` 沿用全局 maxOutput（实测被配成 131072），
+ * 供应商 deepseek-flash 小请求 377ms 就返回，但这两步单次请求持续 8 分钟以上被看门狗中止，
+ * 用户看到的却是「质量控制」永久未完成。质量报告 6 个观察项、分析报告含指令清单，
+ * 各 8192 token 已足够（约 5–6 千字），不应申请 13 万输出预留。
+ */
+const REVIEW_STEP_MAX_OUTPUT_TOKENS = 8_192;
+/**
+ * 步骤级输出预算上限表（未列出的步骤沿用共享预算契约）。
+ */
+const STEP_OUTPUT_CAP: Partial<Record<string, number>> = {
+    bodyGeneration: BODY_STEP_MAX_OUTPUT_TOKENS,
+    fix: BODY_STEP_MAX_OUTPUT_TOKENS,
+    finalFix: BODY_STEP_MAX_OUTPUT_TOKENS,
+    qualityControl: REVIEW_STEP_MAX_OUTPUT_TOKENS,
+    analysisReport: REVIEW_STEP_MAX_OUTPUT_TOKENS,
+};
+/**
  * step-runner.ts — 步骤执行引擎
  *
  * 职责：步骤编排、AI 调用、结果保存、步骤推进、章节结算
@@ -1531,11 +1550,12 @@ ${userPrompt}`),
         // 真实事故（缺陷 91）：供应商 maxOutput 配 131072 时，正文步骤会申请 131072 token 输出，
         // 慢模型（SenseNova flash 类）单次请求 8 分钟仍未完成并被步骤超时中止，正文写不出来；
         // 同时 131072 的输出预留把输入预算反而压到 13 万，请求更慢。
-        // 正文 2500–5000 字按 1.5 字符/token 约 1700–3300 token，12000 已给足 3 倍余量；
-        // 这里只收敛正文/修正类步骤，规划与分析仍走共享预算契约。
-        const isBodyLikeStep = stepKey === 'bodyGeneration' || stepKey === 'fix' || stepKey === 'finalFix';
-        const stepMaxOutput = isBodyLikeStep
-            ? Math.min(taskConfig.maxOutput, BODY_STEP_MAX_OUTPUT_TOKENS)
+        // 正文 2500–5000 字按 1.5 字符/token 约 1700–3300 token，12000 已给足 3 倍余量。
+        // 缺陷 106：质量控制/分析报告同样需要收敛（8192）——实测在 131072 预留下
+        // deepseek-flash 单步 8 分钟不返回（同一模型的小请求 377ms 即返回）。
+        const stepCap = STEP_OUTPUT_CAP[stepKey];
+        const stepMaxOutput = stepCap
+            ? Math.min(taskConfig.maxOutput, stepCap)
             : taskConfig.maxOutput;
         const stepThinking = {
             thinkingMode: taskConfig.thinkingMode,

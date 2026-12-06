@@ -21,11 +21,14 @@ describe('缺陷 91：正文步骤输出预算收敛', () => {
         expect(src).toMatch(/BODY_STEP_MAX_OUTPUT_TOKENS\s*=\s*12_000/);
     });
 
-    it('仅对正文/修正步骤收敛，其余步骤沿用共享预算', () => {
-        expect(src).toContain("stepKey === 'bodyGeneration'");
-        expect(src).toContain("stepKey === 'fix'");
-        expect(src).toContain("stepKey === 'finalFix'");
-        expect(src).toMatch(/Math\.min\(taskConfig\.maxOutput, BODY_STEP_MAX_OUTPUT_TOKENS\)/);
+    it('正文/修正类步骤仍按 12000 收敛', () => {
+        // AR75 缺陷 106 起收敛逻辑改为步骤级上限表（STEP_OUTPUT_CAP），
+        // 正文/修正类断言改为查表项；审查类上限见 ar75-review-step-budget.test.ts。
+        expect(src).toContain('STEP_OUTPUT_CAP');
+        expect(src).toMatch(/bodyGeneration:\s*BODY_STEP_MAX_OUTPUT_TOKENS/);
+        expect(src).toMatch(/fix:\s*BODY_STEP_MAX_OUTPUT_TOKENS/);
+        expect(src).toMatch(/finalFix:\s*BODY_STEP_MAX_OUTPUT_TOKENS/);
+        expect(src).toMatch(/Math\.min\(taskConfig\.maxOutput, stepCap\)/);
     });
 });
 

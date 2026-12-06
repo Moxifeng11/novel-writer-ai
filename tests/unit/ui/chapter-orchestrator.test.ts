@@ -55,10 +55,12 @@ describe('buildChapterRunPlan — 一键编排决策', () => {
     });
 });
 
-function makeHarness() {
+function makeHarness(options: { contextCompletes?: boolean } = {}) {
+    const contextCompletes = options.contextCompletes !== false;
     const state = {
         stepCompleted: completed(),
         stepResults: {} as Record<string, string>,
+        stepMissing: {} as Record<string, string[]>,
         currentStepIndex: 1,
     } as unknown as ChapterStateManager;
 
@@ -91,7 +93,10 @@ function makeHarness() {
             setCurrentStepIndex: (v: number) => { state.currentStepIndex = v; },
             getAbortController: () => null,
         } as never),
-        loadContext: vi.fn(async () => { state.stepCompleted.add('context'); }),
+        loadContext: vi.fn(async () => {
+            // 缺陷 104 用例：加载失败时不标记 context 完成（缺必做输入）
+            if (contextCompletes) state.stepCompleted.add('context');
+        }),
         render: vi.fn(async () => {}),
         getTabContent: () => ({}) as HTMLElement,
         settle,
@@ -184,6 +189,81 @@ describe('ChapterOrchestrator — 推荐模式', () => {
 
         expect(result.status).toBe('failed');
         expect(bodyAttempts).toBe(1);
+    });
+});
+
+describe('ChapterOrchestrator — 上下文门禁与结算引导（AR75 缺陷 104-105）', () => {
+    it('上下文加载后仍缺必做输入：停止执行，不再跑正文/质量/结算', async () => {
+        const h = makeHarness({ contextCompletes: false });
+        h.state.stepMissing = { context: ['人物状态'] };
+        // 注意：不能用 completed() 助手——它默认把 context 算成已完成；
+        // 这里模拟「规划与正文都在，但上下文仍未就绪」的真实事故现场。
+        h.state.stepCompleted = new Set([...PLANNING, 'bodyGeneration']);
+        h.state.stepResults.bodyGeneration = '---\nstatus: written\n---\n# 第1章\n';
+        const orchestrator = new ChapterOrchestrator(h.deps);
+
+        const result = await orchestrator.run({ mode: 'recommended' });
+
+        expect(result.status).toBe('failed');
+        expect(result.failedStep).toBe('context');
+        expect(h.deps.showError).toHaveBeenCalledWith(expect.stringContaining('人物状态'), expect.anything());
+        expect(h.stepRunner.executeStepsSequential).not.toHaveBeenCalled();
+        expect(h.settle).not.toHaveBeenCalled();
+    });
+
+    it('上下文补齐但正文「涉及人物」为空：提示先重生成正文（缺陷 104 的人味根因提示）', async () => {
+        const h = makeHarness();
+        h.state.stepCompleted = new Set([...PLANNING, 'bodyGeneration']);
+        h.state.stepResults.bodyGeneration = '---\n涉及人物: []\nstatus: written\n---\n# 第1章\n';
+        h.deps.showWarning = vi.fn();
+        const orchestrator = new ChapterOrchestrator(h.deps);
+
+        await orchestrator.run({ mode: 'recommended' });
+
+        expect(h.deps.showWarning).toHaveBeenCalledWith(expect.stringContaining('重新生成正文'), expect.anything());
+    });
+
+    it('分析报告无可应用指令且正文未结算：显式提示未结算及补救路径', async () => {
+        const h = makeHarness();
+        h.state.stepCompleted = completed([...PLANNING, 'bodyGeneration']);
+        h.state.stepResults.bodyGeneration = '---\nstatus: written\n---\n# 第1章\n';
+        h.deps.showWarning = vi.fn();
+        h.stepRunner.executeStepsSequential.mockImplementation(async (keys: string[]) => {
+            for (const key of keys) {
+                h.state.stepCompleted.add(key);
+                // 分析报告只有普通文字、没有 UPDATE_/NEW_/RELATION 等指令
+                h.state.stepResults[key] = `${key} content`;
+            }
+        });
+        const orchestrator = new ChapterOrchestrator(h.deps);
+
+        const result = await orchestrator.run({ mode: 'recommended' });
+
+        expect(result.status).toBe('completed');
+        expect(h.settle).not.toHaveBeenCalled();
+        expect(h.deps.showWarning).toHaveBeenCalledWith(expect.stringContaining('未结算'), expect.anything());
+    });
+
+    it('分析报告含指令且正文未结算：正常执行结算，不弹未结算提示', async () => {
+        const h = makeHarness();
+        h.state.stepCompleted = completed([...PLANNING, 'bodyGeneration']);
+        h.state.stepResults.bodyGeneration = '---\nstatus: written\n---\n# 第1章\n';
+        h.deps.showWarning = vi.fn();
+        h.stepRunner.executeStepsSequential.mockImplementation(async (keys: string[]) => {
+            for (const key of keys) {
+                h.state.stepCompleted.add(key);
+                h.state.stepResults[key] = key === 'analysisReport'
+                    ? 'UPDATE_CHARACTER: [[甲]] | 状态 | 受伤'
+                    : `${key} content`;
+            }
+        });
+        const orchestrator = new ChapterOrchestrator(h.deps);
+
+        const result = await orchestrator.run({ mode: 'recommended' });
+
+        expect(result.status).toBe('completed');
+        expect(h.settle).toHaveBeenCalledTimes(1);
+        expect(h.deps.showWarning).not.toHaveBeenCalled();
     });
 });
 

@@ -283,15 +283,57 @@ export class FullWriterView extends ItemView {
         }, 30);
     }
 
-    private async retryFailedStep(stepKey: string): Promise<void> {
+    /**
+     * 正文生成门禁（缺陷 104）：上下文必做输入缺失时禁止任何入口生成正文。
+     *
+     * 真实事故：项目人物目录为空（0 张人物卡）时，上下文加载只报一句警告，
+     * 「一键完成」仍继续跑质量控制/正文（本轮实测复现），写出没有任何人设约束的正文，
+     * 用户反馈「全是 AI 味道」。必做输入未就绪时应停在上下文步骤并给出补齐路径。
+     *
+     * @returns null 表示可以生成；否则返回缺失项（至少 1 项）
+     */
+    private bodyGenerationBlockMissing(): string[] | null {
+        const state = this.chapterStateManager;
+        if (!state) return null;
+        if (state.stepCompleted.has('context')) return null;
+        const missing = (state.stepMissing?.['context'] || []).filter(Boolean);
+        return missing.length > 0 ? missing : [t('fullwriter.co.contextMissingFallback')];
+    }
+
+    /** 展示「正文被门禁拦下」的原因：写入执行时间线 + 失败卡，用户能看到为什么没跑 */
+    private reportBodyGenerationBlocked(missing: string[]): void {
+        const message = t('fullwriter.co.contextNotReady', { missing: missing.join('、') });
+        this.executionStore.addEvent({
+            type: 'run-error',
+            level: 'error',
+            message,
+            stepKey: 'context',
+            stepLabel: t('fullwriter.contextStepLabel'),
+        });
+        this.executionStore.recordFailure(createStepFailure({
+            stepKey: 'context',
+            stepLabel: t('fullwriter.contextStepLabel'),
+            message,
+            kind: 'validation',
+        }));
+        this.openExecutionLog();
+    }
+
+    /**
+     * 重试/执行指定步骤。
+     *
+     * @param stepKey - 步骤 key
+     * @returns 是否真正执行；被门禁拦下（如正文缺上下文）返回 false
+     */
+    private async retryFailedStep(stepKey: string): Promise<boolean> {
         if (stepKey === 'context') {
             this.executionStore.clearFailure('context');
             await this.loadContext();
             if (this.tabContent) await this.renderInContainer(this.tabContent);
-            return;
+            return true;
         }
         const step = ALL_FULL_STEPS.find(s => s.key === stepKey);
-        if (!step) return;
+        if (!step) return false;
         if (this.chapterOrchestrator?.isRunning) {
             this.executionStore.addEvent({
                 type: 'notice',
@@ -300,12 +342,22 @@ export class FullWriterView extends ItemView {
                 stepKey,
                 stepLabel: step.label,
             });
-            return;
+            return false;
         }
         this.executionStore.clearFailure(stepKey);
+        // 缺陷 104：正文步骤在上下文未就绪时一律不执行（手动重试/单步生成同口径）
+        if (step.key === STEP_KEYS.BODY_GENERATION) {
+            const missing = this.bodyGenerationBlockMissing();
+            if (missing) {
+                this.reportBodyGenerationBlocked(missing);
+                if (this.tabContent) await this.renderInContainer(this.tabContent);
+                return false;
+            }
+        }
         this.currentStepIndex = step.index;
         if (this.tabContent) await this.renderInContainer(this.tabContent);
         await this.stepRunner.executeCurrentStep(this._makeStepRunCtx());
+        return true;
     }
 
     private openExecutionLog(): void {
@@ -1844,7 +1896,11 @@ export class FullWriterView extends ItemView {
             return { ok: false, error: t('fullwriter.jobRunningGuard') };
         }
         try {
-            await this.retryFailedStep(step.index === 0 ? 'context' : key);
+            const executed = await this.retryFailedStep(step.index === 0 ? 'context' : key);
+            if (!executed) {
+                const missing = this.bodyGenerationBlockMissing() || [t('fullwriter.co.contextMissingFallback')];
+                return { ok: false, error: t('fullwriter.co.contextNotReady', { missing: missing.join('、') }) };
+            }
             return { ok: true };
         } catch (e) {
             return { ok: false, error: String((e as { message?: string })?.message || e) };
@@ -2670,6 +2726,14 @@ export class FullWriterView extends ItemView {
 
         const actions = bar.createDiv({ cls: 'nw-step-actions' });
         const runStep = () => {
+            // 缺陷 104：正文步骤在上下文未就绪时不执行（与一键完成同一门禁）
+            if (stepKey === STEP_KEYS.BODY_GENERATION) {
+                const missing = this.bodyGenerationBlockMissing();
+                if (missing) {
+                    this.reportBodyGenerationBlocked(missing);
+                    return;
+                }
+            }
             void this.stepRunner.executeCurrentStep(this._makeStepRunCtx());
         };
 

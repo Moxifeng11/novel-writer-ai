@@ -24,6 +24,13 @@ interface ChapterRunState {
     stepCompleted: Set<string>;
     stepResults: Record<string, string>;
     currentStepIndex: number;
+    /**
+     * 各步骤缺失的必做项（ChapterStateManager 提供）。
+     *
+     * 仅用于「上下文未就绪」时的可操作错误文案：缺什么必须直接告诉用户，
+     * 否则「上下文加载 🟡」只是一个图标，用户不知道去补人物还是补大纲（缺陷 104）。
+     */
+    stepMissing?: Record<string, string[]>;
 }
 
 /**
@@ -288,6 +295,25 @@ export class ChapterOrchestrator {
                 report('context', 1, 1, t('fullwriter.co.loadingContext'));
                 await this.deps.loadContext();
                 await this.render(tabContent);
+                // 缺陷 104：上下文加载只是「尝试加载」，不足以便继续生成。
+                // 真实事故：项目人物目录为空（0 张人物卡）时，加载后仍继续跑质量控制/正文，
+                // 写出的正文完全没有人设约束（用户反馈「全是 AI 味道」）。
+                // 必做输入缺失时立刻停止，并给出可操作指引；正文已写、只想补跑质量/结算的场景
+                // 同样需要先补齐上下文，否则审查与结算都建立在残缺输入上。
+                if (!state.stepCompleted.has('context')) {
+                    const missing = state.stepMissing?.['context'] || [];
+                    const detail = missing.length > 0 ? missing.join('、') : t('fullwriter.co.contextMissingFallback');
+                    this.deps.showError(t('fullwriter.co.contextNotReady', { missing: detail }), 12000);
+                    return this.finish('failed', aiCalls, 'context', t('fullwriter.co.contextNotReady', { missing: detail }));
+                }
+                // 上下文刚补齐、正文却是「零人物」时给出重写提示：
+                // 真实事故（缺陷 104）：人物目录为空时写的 5,177 字正文 frontmatter `涉及人物: []`，
+                // 全文没有任何人设约束（AI 味重）。不自动重写（避免覆盖用户手改），只提示。
+                const existingBody = state.stepResults[STEP_KEYS.BODY_GENERATION] || '';
+                if (state.stepCompleted.has(STEP_KEYS.BODY_GENERATION)
+                    && /涉及人物:\s*\[\s*\]/.test(existingBody.slice(0, 2000))) {
+                    this.deps.showWarning?.(t('fullwriter.co.bodyWithoutCharacters'), 12000);
+                }
             }
             if (signal.aborted) return this.finish('cancelled', aiCalls);
 
@@ -421,6 +447,11 @@ export class ChapterOrchestrator {
                 await this.deps.settle();
                 await this.render(tabContent);
                 await this.afterAction();
+            } else if (!isBodySettled(state.stepResults[STEP_KEYS.BODY_GENERATION] || '')) {
+                // 缺陷 105：分析报告没有可应用指令时 runSettlement=false，旧实现静默跳过——
+                // 用户看到「章节结算」永远未完成，以为流程漏跑。正文已写却没有指令时
+                // 必须显式提示「未结算」及两条补救路径（轻结算 / 重跑分析报告）。
+                this.deps.showWarning?.(t('fullwriter.co.settlementSkipped'), 10000);
             }
 
             // 可选步骤超时后虽然继续跑完了后续步骤，但本轮仍必须如实报 failed

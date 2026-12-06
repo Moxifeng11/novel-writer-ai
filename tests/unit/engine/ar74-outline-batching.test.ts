@@ -66,4 +66,13 @@ describe('分批生成接线', () => {
         expect(modalSrc).toMatch(/onBatch: \(batch, total, start, end\)/);
         expect(modalSrc).toMatch(/t\('modeDoc\.generatingBatch'/);
     });
+
+    it('已完成后按实际批速度估算剩余时间（ETA）', () => {
+        expect(modalSrc).toMatch(/doneBatches/);
+        expect(modalSrc).toMatch(/t\('modeDoc\.generatingBatchEta'/);
+        const zh = fs.readFileSync(path.join(root, 'i18n/messages/zh-CN.ts'), 'utf8');
+        const en = fs.readFileSync(path.join(root, 'i18n/messages/en-US.ts'), 'utf8');
+        expect(zh).toMatch(/generatingBatchEta:[\s\S]*预计剩余约 \{minutes\} 分钟/);
+        expect(en).toMatch(/generatingBatchEta:[\s\S]*\{minutes\} min remaining/);
+    });
 });
