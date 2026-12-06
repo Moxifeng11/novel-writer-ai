@@ -760,6 +760,9 @@ export class FullWriterView extends ItemView {
                             t('settings.writing.stepGateDialogStep3'),
                         ],
                     }),
+            // 缺陷 112：一键完成期间把正文确认降级为 overwrite（只保护已有实稿），
+            // 用户仍保留 always 设置；运行结束自动恢复。
+            getBodyConfirmModeOverride: () => (this.oneClickRunActive ? 'overwrite' : null),
         };
 
         this.stepRunner = new StepRunner(this.app, plugin, stepRunnerCallbacks);

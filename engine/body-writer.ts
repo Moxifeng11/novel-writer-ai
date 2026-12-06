@@ -167,7 +167,53 @@ export function extractChapterTitle(content: string, chapterNum?: number): strin
     if (!m) return '';
     const title = m[1].trim();
     // 只保留标题本身：去掉《》与尾部标点
-    return title.replace(/^《|》$/g, '').replace(/[。！？!?]$/, '').slice(0, 30);
+    const cleaned = title.replace(/^《|》$/g, '').replace(/[。！？!?]$/, '').slice(0, 30);
+    // 缺陷 111：模型/续写偶尔把文件名词缀写进标题行（`# 第2章 _正文`、`# 第2章 正文`），
+    // 剪掉后若只剩空串或纯文件名后缀，视为「没有标题」，交给下游用 frontmatter/章名兜底，
+    // 不要让 `_正文` 变成 `标题: _正文` 并一路写进正文标题行。
+    return stripBodyFileNameSuffix(cleaned);
+}
+
+/**
+ * 文件名后缀残留：`_正文` / `_正文_截断草稿` / 单独的 `正文`。
+ *
+ * 只在**整段标题**就是这些词时才剪（`试炼_正文` 这种把标题与后缀黏在一起的也剪），
+ * 避免误伤真实标题里出现的「正文」二字（如「正文之外」）。
+ *
+ * @param title - 已清洗的标题
+ * @returns 剪掉后缀后的标题（可能为空串）
+ */
+function stripBodyFileNameSuffix(title: string): string {
+    const trimmed = String(title || '').trim();
+    if (!trimmed) return '';
+    // 整段就是后缀
+    if (/^[_]?(?:正文|全文|截断草稿)(?:_+截断草稿)?$/.test(trimmed)) return '';
+    // 标题 + 后缀（`试炼_正文` / `试炼_正文_截断草稿`）
+    return trimmed.replace(/[_]+(?:正文|全文|截断草稿)(?:_+截断草稿)?$/g, '').trim();
+}
+
+/**
+ * 章名规范化：把 `第2章_正文`、`第2章 正文` 这类带文件名后缀的串收回 `第2章`。
+ *
+ * 缺陷 111：调用方有时把正文文件名当章名传入，导致 frontmatter 写成
+ * `章: 第2章_正文`、标题行写成 `# 第2章 _正文`，工作台显示第二章没有书名。
+ *
+ * @param name - 原始章名（可能含 `_正文` 后缀）
+ * @returns 规范化后的章名；无法识别时原样返回
+ * @example
+ * ```ts
+ * normalizeChapterName('第2章_正文'); // '第2章'
+ * normalizeChapterName('序章');       // '序章'
+ * ```
+ */
+export function normalizeChapterName(name: string | undefined | null): string {
+    const raw = String(name || '').trim();
+    if (!raw) return '';
+    // `第N章` 本体 + 可选标题 + 可选讹误后缀
+    const m = raw.match(/^(第[0-9一二三四五六七八九十百千]+[章章节集回])(?:[\s_：:·-].*)?$/);
+    if (!m) return raw;
+    // 只保留「第N章」本体，丢掉后面黏上的标题/文件名词缀
+    return m[1];
 }
 
 /**
@@ -351,7 +397,10 @@ export class BodyWriter {
         const chapterNum = req.chapterNum ?? this.parseChapterNum(req.chapterName);
         // 第0节/第0集是合法单元号：不能用 truthiness 判断，否则标题行与覆盖前备份都会被跳过
         const hasChapterNum = chapterNum !== undefined && Number.isFinite(chapterNum) && chapterNum >= 0;
-        const chapterName = req.chapterName || (hasChapterNum ? `第${chapterNum}${chapterLabel}` : '');
+        // 缺陷 111：调用方可能把文件名（`第2章_正文`）当章名传进来，
+        // 导致 frontmatter 写成 `章: 第2章_正文`。章名只保留「第N章」本体。
+        const chapterName = normalizeChapterName(req.chapterName)
+            || (hasChapterNum ? `第${chapterNum}${chapterLabel}` : '');
         const contract = req.contract ?? await this.resolveContract(req.project);
 
         // 1. 先取标题（normalize 会剥离标题行）

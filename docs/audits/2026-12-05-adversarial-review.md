@@ -1094,6 +1094,34 @@ AR74 的分批大纲只显示「第 N/M 批 + 已等待秒数」。本轮补上�
   2. 打开「⏳ 待确认正文」→ 列出第 1 章（5,184 字）与第 2 章（8,720 字）→ 选中第 2 章点「采用」→ 正文落盘 `status: written`、`word_count: 8707`，`.pending/` 只剩第 1 章；
   3. 重开第 2 章 → `bodyGeneration: complete`、`stepCompleted` 含该项 —— **用户路径闭环：待确认 → 采用 → 步骤完成 → 可继续质控/分析/结算**。
 
+### 111（P1，已修）章名/标题被写入文件名后缀 `_正文`，第二章显示没有章节名
+
+- **位置**：`engine/body-writer.ts`（`writeLocked` 的 `chapterName` 直接采信 `req.chapterName`；`extractChapterTitle` 不过滤文件名词缀）。
+- **复现**（用户真实报告 + 落盘核对）：长篇第 2 章正文 frontmatter 为
+  `章: 第2章_正文` / `标题: _正文`，标题行 `# 第2章 _正文`，工作台显示**第二章没有章节名**。
+  同项目第 1 章是正确的 `章: 第1章` / `标题: 残灯之夜` / `# 第1章 残灯之夜`。
+- **影响**：章节列表与标题行出现 `_正文` 噪声；按章名匹配的逻辑（卷内定位、账本归属、目录显示）都可能拿不到干净章名。
+- **根因**（两条来源同时存在）：
+  1. 调用方有时把正文**文件名**（`第2章_正文`）当章名传进 `BodyWriter.write`，`fm['章']` 被原样写入；
+  2. 模型/续写把 `_正文` 写进标题行时，`extractChapterTitle` 把 `_正文` 当成标题返回，于是 `标题: _正文`。
+- **修复**：
+  - 新增导出 `normalizeChapterName()`：把 `第N章_正文` / `第N章 正文` / `第N章：标题` 收回 `第N章`；非「第N章」形态（如「序章」「尾声」）原样返回不误伤；
+  - `writeLocked` 用 `normalizeChapterName(req.chapterName)` 兜底；
+  - `extractChapterTitle` 提取后经 `stripBodyFileNameSuffix()`：整段就是 `_正文`/`正文`/`全文`/`截断草稿` 时视为无标题（交给下游用 frontmatter 或章名兜底）；`试炼_正文` 这类剪掉后缀保留真标题；`正文之外` 这种真标题不被误剪。
+- **回归测试**：`tests/unit/engine/ar75-chapter-name-filenoise.test.ts` 10 条（章名规范化 5 + 标题过滤 5）。
+
+### 112（P1，已修）正文确认设为 always 时，一键完成每章都卡在待确认区
+
+- **位置**：`engine/step-result-saver.ts`（`confirmMode = plugin.settings.bodyConfirmMode`）、`engine/step-runner.ts` / `step-runner-callbacks.ts` / `ui/full-writer-view.ts`（缺运行时覆盖通道）。
+- **复现**（真实 Obsidian，`bodyConfirmMode: 'always'`）：点「一键完成」→ 正文 8,517 字进 `.pending/` → 流程停在待确认（见缺陷 110）→ 后续质控/分析/结算全不执行。每次一键完成都要人工「采用」。
+- **用户决策**：**保持 `always` 开启**，但一键完成期间临时放行（选项 B）。
+- **修复**：新增运行时覆盖通道
+  - `StepResultSaverDeps.getBodyConfirmModeOverride?: () => 'off'|'overwrite'|'always'|null`，
+    `confirmMode = override ?? 用户设置 ?? 'overwrite'`；
+  - 宿主回调 `getBodyConfirmModeOverride()` 仅在 `oneClickRunActive` 为真时返回 `'overwrite'`（只保护已有实稿、跳过占位骨架），其余时刻返回 `null` 保留用户设置。
+- **运行时验证**：`bodyConfirmMode` 设为 `always` 并持久化 → 第 3 章（空骨架）点一键完成 → `oneClickRunActive: true`、用户设置仍为 `always`、弹窗里**没有「开始」确认框**。
+- **回归测试**：同文件 3 条（saver 优先级 / 回调透传 / 宿主仅一键期间降级）。
+
 ## 排除项（复核后判定非缺陷，避免「修复落在死路径」）
 - **第七十五轮（AR75）模块巡检（真实点击，判定正常）**：
   - **记忆图谱（`novel-writer-memory-graph`）**：视图真实渲染——4 个 SVG、6 个人物节点（阿福 / 裴无咎 / 沈默 等），节点带真实剧情描述（「浑身是血护沈默突围，以命断后，临终托灯」），高度 1016px。

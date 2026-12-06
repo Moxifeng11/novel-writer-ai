@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 155348 | 2041 | 1578 | 77% |
+| `engine/` | 379 | 155426 | 2042 | 1579 | 77% |
 | `services/` | 71 | 21497 | 305 | 210 | 69% |
 | `shared/` | 307 | 62605 | 2635 | 1994 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 121677 | 1244 | 983 | 79% |
+| `ui/` | 326 | 121680 | 1244 | 983 | 79% |
 
 ## 文件清单
 
@@ -91,7 +91,7 @@
 | `engine/batch-create-service.ts` | 302 | 6 | 2 |
 | `engine/batch-import-manager.ts` | 922 | 9 | 9 |
 | `engine/beat-verifier.ts` | 70 | 3 | 1 |
-| `engine/body-writer.ts` | 812 | 10 | 10 |
+| `engine/body-writer.ts` | 861 | 11 | 11 |
 | `engine/cache/index.ts` | 17 | 2 | 0 |
 | `engine/canon-vector-indexer.ts` | 112 | 4 | 2 |
 | `engine/chapter-brief.ts` | 343 | 9 | 6 |
@@ -372,10 +372,10 @@
 | `engine/step-definitions.ts` | 324 | 13 | 11 |
 | `engine/step-modal-controller.ts` | 687 | 2 | 2 |
 | `engine/step-prompt-assembly.ts` | 335 | 5 | 4 |
-| `engine/step-result-saver.ts` | 1130 | 5 | 4 |
-| `engine/step-runner-callbacks.ts` | 160 | 5 | 0 |
+| `engine/step-result-saver.ts` | 1144 | 5 | 4 |
+| `engine/step-runner-callbacks.ts` | 173 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
-| `engine/step-runner.ts` | 2881 | 2 | 1 |
+| `engine/step-runner.ts` | 2883 | 2 | 1 |
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 286 | 5 | 4 |
@@ -912,7 +912,7 @@
 | `ui/fingerprint-library-modal.ts` | 319 | 1 | 1 |
 | `ui/fingerprint-utils.ts` | 231 | 13 | 13 |
 | `ui/font-manager-modal.ts` | 117 | 1 | 1 |
-| `ui/full-writer-view.ts` | 3168 | 2 | 2 |
+| `ui/full-writer-view.ts` | 3171 | 2 | 2 |
 | `ui/full-writer/batch-pipeline-runner.ts` | 535 | 5 | 4 |
 | `ui/full-writer/batch-step-retry.ts` | 28 | 2 | 1 |
 | `ui/full-writer/batch-targets.ts` | 69 | 4 | 4 |

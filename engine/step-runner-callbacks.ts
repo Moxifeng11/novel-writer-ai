@@ -79,6 +79,19 @@ export interface StepRunnerCallbacks {
      */
     confirmStepGate?(gate: import('@/shared/step-gate').StepGatePromptSpec): Promise<boolean>;
 
+    /**
+     * 运行时正文确认模式覆盖（缺陷 112）。
+     *
+     * 「一键完成」运行期间返回 `'overwrite'`（只保护已有实稿、跳过占位骨架），
+     * 其余时刻返回 null/undefined，让 StepResultSaver 按用户设置走。
+     * 这样用户把 `bodyConfirmMode` 设成 `always` 也不会让一键完成每章卡在待确认区。
+     *
+     * @returns 覆盖值或 null
+     * @example
+     * getBodyConfirmModeOverride: () => this.oneClickRunActive ? 'overwrite' : null,
+     */
+    getBodyConfirmModeOverride?(): 'off' | 'overwrite' | 'always' | null;
+
     showNotice(message: string, duration?: number): void;
     /**
      * 显示成功通知

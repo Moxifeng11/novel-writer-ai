@@ -647,6 +647,8 @@ export class StepRunner {
             deps: {
                 getPlugin: () => this.plugin,
                 showNotice: (msg, dur) => this.callbacks.showNotice?.(msg, dur),
+                // 缺陷 112：一键完成期间由宿主临时降级确认模式（用户仍可保留 always 设置）
+                getBodyConfirmModeOverride: () => this.callbacks.getBodyConfirmModeOverride?.() ?? null,
             },
         });
         // 初始化弹窗控制器

@@ -119,6 +119,18 @@ export interface StepResultSaverDeps {
         };
     };
     showNotice?: (msg: string, duration?: number) => void;
+    /**
+     * 运行时覆盖正文确认模式（缺陷 112）。
+     *
+     * 「一键完成本章」是用户已经明确表达的批量执行意图：若 `bodyConfirmMode` 设为
+     * `always`，每章正文都会进 `.pending/` 等人工采用，一键流程必被打断
+     * （实测第 2 章 8,517 字生成后卡在待确认区，后续质控/分析/结算全不执行）。
+     * 编排器运行期间把它临时置为 `overwrite`（只保护已有实稿、跳过占位骨架），
+     * 运行结束恢复用户设置——既尊重用户的选择，又让一键完成真正无人值守。
+     *
+     * 返回 null 表示不覆盖，按用户设置走。
+     */
+    getBodyConfirmModeOverride?: () => 'off' | 'overwrite' | 'always' | null;
 }
 
 /** 步骤落盘元数据：让文件能回答「哪个模型生成的、是否截断、用了多少 token」。 */
@@ -450,7 +462,9 @@ export class StepResultSaver {
                 }
                 this.lastPendingBodyPath = null;
                 const writer = new BodyWriter({ fs: this.getFS(), frontmatter: this.getFrontmatter() });
-                const confirmMode = plugin?.settings?.bodyConfirmMode ?? 'overwrite';
+                const confirmMode = this.deps.getBodyConfirmModeOverride?.()
+                    ?? plugin?.settings?.bodyConfirmMode
+                    ?? 'overwrite';
                 // overwrite 模式只保护「已有实稿」：新建章节的占位骨架（标题/一句话）
                 // 不打断一键流程；读取失败按实稿处理（安全侧，交给 BodyWriter fail-closed）。
                 let shouldConfirm = confirmMode === 'always';
