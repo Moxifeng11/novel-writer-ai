@@ -120,6 +120,7 @@ export function taskKindOfTask(task: string): AiTaskKind {
             return 'extraction';
         case 'body':
         case 'cowrite':
+        case 'document':
         case 'default':
         default:
             return 'body-generation';

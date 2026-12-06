@@ -232,7 +232,14 @@ export class ModeDocumentModal extends Modal {
         } catch (e) {
             // 用户关窗导致的中止不算失败，不弹错误提示
             if (!this._genAbort?.signal.aborted) {
-                showErrorNotice(e instanceof Error ? e.message : String(e), { title: t('modeDoc.generateFailedTitle'), timeout: 8000 });
+                // 缺陷 103：等了 5 分钟才失败时，8 秒自动消失的通知等于没提示
+                // （实测分镜表跑到 304 秒失败，回头看时通知已消失，界面只剩空表格）。
+                // 失败提示改为常驻并在标题里带上已等待时长，由用户手动关闭。
+                const seconds = Math.floor((Date.now() - startedAt) / 1000);
+                showErrorNotice(
+                    e instanceof Error ? e.message : String(e),
+                    { title: t('modeDoc.generateFailedAfter', { seconds }), timeout: 0 },
+                );
             }
         } finally {
             window.clearInterval(elapsedTimer);

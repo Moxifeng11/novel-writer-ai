@@ -1742,7 +1742,7 @@ export class ApiSection extends SettingsSection {
             writing: t('settings.api.catWriting'),
             analysis: t('settings.api.catAnalysis'),
         };
-        const previewTasks: AiTask[] = ['planning', 'body', 'analysis', 'quality', 'deconstruction', 'fingerprint'];
+        const previewTasks: AiTask[] = ['planning', 'body', 'analysis', 'quality', 'deconstruction', 'fingerprint', 'document'];
         const previewTaskLabels: Record<string, string> = {
             planning: t('settings.api.taskPlanning'),
             body: t('settings.api.taskBody'),
@@ -1750,6 +1750,7 @@ export class ApiSection extends SettingsSection {
             quality: t('settings.api.taskQuality'),
             deconstruction: t('settings.api.taskDeconstruction'),
             fingerprint: t('settings.api.taskFingerprint'),
+            document: t('settings.api.taskDocument'),
         };
 
         // 用卡片列表而不是表格：设置面板通常只有 300–400px 宽，

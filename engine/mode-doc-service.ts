@@ -30,6 +30,7 @@ import { ENGINE_NAMES } from '@/shared/engine-names';
 import { StyleFingerprintLibrary } from '@/engine/style-fingerprint-library';
 import type { CreationMode } from '@/shared/creation-mode';
 import { createLogger } from '@/shared/logger';
+import { resolveTaskModel } from '@/shared/task-model';
 import type NovelWriterPlugin from '@/main';
 
 const log = createLogger('ModeDocService');
@@ -199,7 +200,9 @@ export async function generateModeDoc(
             mode,
             kind,
             {
-                model: plugin.settings.proModel || plugin.settings.defaultModel || '',
+                // 缺陷 102：不再直接取 settings.proModel —— 走任务档位解析，
+                // 让用户能在 taskBudgets.document.model 单独给这类长文档指定模型。
+                model: resolveTaskModel(plugin.settings, 'document'),
                 maxTokens: Math.min(plugin.settings.maxOutput || MODE_DOC_MAX_OUTPUT_TOKENS, MODE_DOC_MAX_OUTPUT_TOKENS),
                 instruction: String(options.instruction || '').trim(),
                 existingText,

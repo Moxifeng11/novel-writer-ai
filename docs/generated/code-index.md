@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 379 | 155115 | 2040 | 1577 | 77% |
+| `engine/` | 379 | 155231 | 2041 | 1578 | 77% |
 | `services/` | 71 | 21497 | 305 | 210 | 69% |
-| `shared/` | 307 | 62594 | 2635 | 1994 | 76% |
+| `shared/` | 307 | 62605 | 2635 | 1994 | 76% |
 | `core/` | 7 | 3560 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 121458 | 1244 | 983 | 79% |
+| `ui/` | 326 | 121512 | 1244 | 983 | 79% |
 
 ## 文件清单
 
@@ -258,8 +258,8 @@
 | `engine/memory/chapter-digest.ts` | 407 | 9 | 7 |
 | `engine/memory/memory-shard-writer.ts` | 144 | 5 | 5 |
 | `engine/meta-backup-service.ts` | 193 | 4 | 2 |
-| `engine/mode-doc-service.ts` | 212 | 4 | 2 |
-| `engine/mode-document-writer.ts` | 177 | 5 | 2 |
+| `engine/mode-doc-service.ts` | 237 | 4 | 2 |
+| `engine/mode-document-writer.ts` | 268 | 6 | 3 |
 | `engine/mode-injection.ts` | 117 | 3 | 1 |
 | `engine/mode-runtime.ts` | 189 | 6 | 5 |
 | `engine/mode-unit-quality.ts` | 243 | 5 | 2 |
@@ -493,7 +493,7 @@
 | `shared/action-contract.ts` | 311 | 14 | 13 |
 | `shared/adaptive-debounce-manager.ts` | 315 | 2 | 2 |
 | `shared/ai-credentials.ts` | 136 | 5 | 5 |
-| `shared/ai-task-profile.ts` | 166 | 6 | 4 |
+| `shared/ai-task-profile.ts` | 167 | 6 | 4 |
 | `shared/annotation-marker.ts` | 130 | 5 | 4 |
 | `shared/api-error-display.ts` | 116 | 4 | 4 |
 | `shared/api-format.ts` | 603 | 21 | 20 |
@@ -747,7 +747,7 @@
 | `shared/tag-taxonomy.ts` | 171 | 8 | 6 |
 | `shared/targeted-revision-model.ts` | 94 | 4 | 2 |
 | `shared/task-budget-engine.ts` | 292 | 13 | 11 |
-| `shared/task-model.ts` | 421 | 20 | 19 |
+| `shared/task-model.ts` | 431 | 20 | 19 |
 | `shared/template-scaffold.ts` | 140 | 3 | 3 |
 | `shared/template-validator.ts` | 941 | 26 | 23 |
 | `shared/text-patch.ts` | 97 | 4 | 3 |
@@ -982,7 +982,7 @@
 | `ui/memory-preview.ts` | 158 | 2 | 1 |
 | `ui/metrics-format.ts` | 103 | 6 | 4 |
 | `ui/mini-settings-modal.ts` | 190 | 1 | 0 |
-| `ui/mode-document-modal.ts` | 224 | 2 | 2 |
+| `ui/mode-document-modal.ts` | 277 | 2 | 2 |
 | `ui/model-editor-modal.ts` | 150 | 2 | 1 |
 | `ui/model-picker-modal.ts` | 290 | 4 | 4 |
 | `ui/model-picker-popover.ts` | 307 | 4 | 3 |
@@ -1040,7 +1040,7 @@
 | `ui/settings-tab.ts` | 394 | 1 | 1 |
 | `ui/settings-utils.ts` | 64 | 2 | 2 |
 | `ui/settings/agent-section.ts` | 87 | 1 | 1 |
-| `ui/settings/api-section.ts` | 1887 | 1 | 1 |
+| `ui/settings/api-section.ts` | 1888 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
 | `ui/settings/deconstruction-section.ts` | 518 | 1 | 1 |

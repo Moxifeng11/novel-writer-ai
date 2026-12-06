@@ -26,7 +26,16 @@ export type AiTask =
     | 'quality'
     | 'deconstruction'
     | 'fingerprint'
-    | 'cowrite';
+    | 'cowrite'
+    /**
+     * 模式文档生成（短篇故事核/分节大纲、剧本场景圣经/分集大纲/分镜表）。
+     *
+     * 单独成档的原因（缺陷 102）：这类任务输出是结构化长文档，单份可达 3000+ 字，
+     * 轻量 flash 模型实测只有 ~2.7 字符/秒，90 集大纲要半小时以上。
+     * 允许用户在 `taskBudgets.document.model` 单独指定一个吞吐够的模型，
+     * 而不必为了文档生成把全局正文模型也换掉。
+     */
+    | 'document';
 
 /**
  * 思考模式。
@@ -241,6 +250,7 @@ export function resolveTaskModel(settings: TaskModelSettings, task: AiTask): str
         case 'body':
         case 'quality':
         case 'fingerprint':
+        case 'document':
             return settings.proModel || settings.defaultModel;
         case 'deconstruction': {
             // 拆解 LLM 增强必须云端：本地模型回退会让预览显示一个实际不会运行的模型。
