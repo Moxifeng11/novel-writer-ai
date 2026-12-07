@@ -144,18 +144,20 @@ interface Harness {
     register: ReturnType<typeof vi.fn>;
     ui: any;
     refreshInfoDebt: ReturnType<typeof vi.fn>;
+    detectProjects: ReturnType<typeof vi.fn>;
 }
 
 function makeHarness(): Harness {
     const register = vi.fn();
     const refreshInfoDebt = vi.fn();
+    const detectProjects = vi.fn(async () => ['长篇小说/书A']);
     const ui = { executeCommand: vi.fn(async () => true) };
     const registry = new CommandRegistry({
         app: {} as never,
         registry: { register } as never,
         aiEngine: { extractElements: vi.fn(async () => ({ error: undefined })) },
         ctxManager: {},
-        foreshadowManager: { refreshInfoDebt },
+        foreshadowManager: { refreshInfoDebt, detectProjects },
         plugin: {} as never,
         getActiveProject: () => null,
         openProviderSwitcher: vi.fn(),
@@ -164,7 +166,7 @@ function makeHarness(): Harness {
         isWorkbenchContext: () => false,
         ui,
     } as never);
-    return { registry, register, ui, refreshInfoDebt };
+    return { registry, register, ui, refreshInfoDebt, detectProjects };
 }
 
 function findCallback(register: ReturnType<typeof vi.fn>, id: string): (() => Promise<void>) | undefined {
@@ -204,6 +206,28 @@ describe('CommandRegistry 注册与 UI 委托', () => {
 
         expect(refreshInfoDebt).toHaveBeenCalledTimes(1);
         expect(ui.executeCommand).not.toHaveBeenCalled();
+    });
+
+    /**
+     * AR77 缺陷 125：旧实现是 `refreshInfoDebt();`（不 await、无提示），
+     * 用户点完只看到「没反应」，无法判断是否生效。
+     * 这里锁住「必须等待完成 + 先用 detectProjects 取项目数用于回执」。
+     */
+    it('刷新信息债看板会等待完成并取项目数用于回执', async () => {
+        const { registry, register, refreshInfoDebt, detectProjects } = makeHarness();
+        registry.registerInternalCommands();
+
+        let settled = false;
+        refreshInfoDebt.mockImplementation(async () => {
+            await Promise.resolve();
+            settled = true;
+        });
+
+        const callback = findCallback(register, CommandIds.REFRESH_INFO_DEBT);
+        await callback?.();
+
+        expect(detectProjects).toHaveBeenCalledTimes(1);
+        expect(settled).toBe(true);
     });
 });
 

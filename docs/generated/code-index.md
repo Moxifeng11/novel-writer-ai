@@ -7,17 +7,17 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 380 | 156154 | 2052 | 1586 | 77% |
-| `services/` | 71 | 21497 | 305 | 210 | 69% |
+| `services/` | 71 | 21586 | 310 | 213 | 69% |
 | `shared/` | 307 | 62750 | 2638 | 1997 | 76% |
-| `core/` | 7 | 3560 | 35 | 20 | 57% |
+| `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 121919 | 1246 | 984 | 79% |
+| `ui/` | 326 | 121970 | 1246 | 984 | 79% |
 
 ## 文件清单
 
 | 文件 | 行数 | 导出 | 有 JSDoc |
 |---|---:|---:|---:|
-| `core/command-registry.ts` | 871 | 9 | 5 |
+| `core/command-registry.ts` | 892 | 9 | 5 |
 | `core/crypto-service.ts` | 447 | 5 | 3 |
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
@@ -481,7 +481,7 @@
 | `services/timeline-chain-service.ts` | 54 | 2 | 1 |
 | `services/unit-derived-service.ts` | 166 | 2 | 1 |
 | `services/update-checker.ts` | 610 | 9 | 2 |
-| `services/usage-ledger.ts` | 603 | 16 | 7 |
+| `services/usage-ledger.ts` | 692 | 21 | 10 |
 | `services/vector-rebuild-service.ts` | 141 | 8 | 8 |
 | `services/worker-manager.ts` | 576 | 1 | 1 |
 | `services/worker-protocol.ts` | 121 | 12 | 12 |
@@ -1073,7 +1073,7 @@
 | `ui/tts/tts-speech.ts` | 164 | 5 | 1 |
 | `ui/unified-entity-generate-modal.ts` | 918 | 1 | 1 |
 | `ui/unified-entity-manager-modal.ts` | 755 | 1 | 1 |
-| `ui/usage-ledger-modal.ts` | 215 | 1 | 1 |
+| `ui/usage-ledger-modal.ts` | 266 | 1 | 1 |
 | `ui/utils/worldview-utils.ts` | 103 | 1 | 1 |
 | `ui/vector-rebuild-action.ts` | 148 | 1 | 1 |
 | `ui/view-tab-titles.ts` | 48 | 2 | 2 |

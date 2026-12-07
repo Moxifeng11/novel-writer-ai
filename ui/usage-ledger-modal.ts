@@ -6,9 +6,34 @@
  */
 import { App, Modal } from 'obsidian';
 import type NovelWriterPlugin from '@/main';
-import { dailyTrend, pricingSourceByModel, getUsageLedger, type UsageRecord } from '@/services/usage-ledger';
+import {
+    dailyTrend,
+    pricingSourceByModel,
+    getUsageLedger,
+    summarizeUsageFailures,
+    type UsageRecord,
+    type UsageFailureKind,
+} from '@/services/usage-ledger';
 import { t } from '@/i18n';
 import { createEmptyState } from './components/empty-state';
+
+/**
+ * 失败类别 → 文案（AR77 缺陷 126）。
+ *
+ * 账本里每条失败都带完整错误文本，旧界面只显示「N 失败」这个数字，
+ * 用户无法知道「为什么失败」。这里按类别聚合展示，并附一条代表性原文。
+ */
+const FAILURE_LABEL: Record<UsageFailureKind, () => string> = {
+    'key-locked': () => t('usageLedger.failure.keyLocked'),
+    auth: () => t('usageLedger.failure.auth'),
+    quota: () => t('usageLedger.failure.quota'),
+    'rate-limit': () => t('usageLedger.failure.rateLimit'),
+    timeout: () => t('usageLedger.failure.timeout'),
+    network: () => t('usageLedger.failure.network'),
+    server: () => t('usageLedger.failure.server'),
+    aborted: () => t('usageLedger.failure.aborted'),
+    other: () => t('usageLedger.failure.other'),
+};
 
 function formatTokens(value: number): string {
     if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
@@ -120,6 +145,32 @@ export class UsageLedgerModal extends Modal {
             if (point.tokens === 0) bar.addClass('nw-is-empty');
             column.setAttribute('title', `${point.date} · ${formatTokens(point.tokens)} token · ${point.calls} 次 · ${formatCostYuan(point.costYuan)} 元`);
             column.createDiv({ cls: 'nw-usage-trend-label', text: point.date.slice(5) });
+        }
+
+        // 失败原因聚合（AR77 缺陷 126）：只给「N 失败」数字，用户无法判断该改什么配置。
+        // 账本里每条失败都带完整错误文本，这里按类别聚合并附一条原文。
+        const failureGroups = summarizeUsageFailures(records);
+        if (failureGroups.length > 0) {
+            const failuresEl = this.bodyEl.createDiv({ cls: 'nw-usage-failures' });
+            failuresEl.createEl('h4', { text: t('usageLedger.failureTitle', { count: summary.failedCalls }) });
+            const table = failuresEl.createEl('table', { cls: 'nw-usage-table' });
+            const failHead = table.createEl('tr');
+            for (const label of [
+                t('usageLedger.failureKind'),
+                t('usageLedger.failureCount'),
+                t('usageLedger.failureSample'),
+            ]) failHead.createEl('th', { text: label });
+            for (const group of failureGroups) {
+                const row = table.createEl('tr');
+                row.createEl('td', { text: FAILURE_LABEL[group.kind]() });
+                row.createEl('td', { text: String(group.count) });
+                const sample = String(group.sample || '').replace(/\s+/g, ' ').trim();
+                const sampleCell = row.createEl('td', {
+                    text: sample.length > 120 ? `${sample.slice(0, 120)}…` : (sample || '—'),
+                    cls: 'nw-usage-failure-sample',
+                });
+                if (sample) sampleCell.setAttribute('title', sample);
+            }
         }
 
         if (summary.byModel.length > 0) {

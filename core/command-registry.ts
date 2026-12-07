@@ -217,7 +217,11 @@ export interface CommandRegistryDeps {
     aiEngine: { extractElements(content: string): Promise<{ error?: string }> };
     /** 上下文管理器注入点（本类暂未调用其方法，保持最小类型，待有调用时收窄为实际方法集） */
     ctxManager: unknown;
-    foreshadowManager: { refreshInfoDebt(): void };
+    foreshadowManager: {
+        refreshInfoDebt(): void | Promise<void>;
+        /** 扫描可识别项目（刷新回执需要项目数，AR77 缺陷 125） */
+        detectProjects(): Promise<string[]>;
+    };
     /** UI 执行端口：Modal / 视图类命令由 ui 层实现，core 只按 id 委托 */
     ui?: CommandUiPort;
     /** 插件实例引用（实体 Modal 需要 access settings 和回调槽） */
@@ -451,7 +455,24 @@ export class CommandRegistry {
             );
             await this.ui.executeCommand(CommandIds.FULL_WRITER);
         });
-        r.register(CommandIds.REFRESH_INFO_DEBT, async () => { this.deps.foreshadowManager.refreshInfoDebt(); });
+        // 「刷新信息债看板」会遍历所有项目并重写看板文件，但旧实现既不 await 也不给
+        // 任何反馈：用户点完只看到「没反应」，无法判断是否生效（AR77 缺陷 125）。
+        // 这里改成等待完成并回执项目数，失败单独提示。
+        r.register(CommandIds.REFRESH_INFO_DEBT, async () => {
+            try {
+                const projects = await this.deps.foreshadowManager.detectProjects();
+                await this.deps.foreshadowManager.refreshInfoDebt();
+                new Notice(
+                    projects.length > 0
+                        ? `✅ 信息债看板已刷新（${projects.length} 个项目）`
+                        : '⚠️ 未找到项目，信息债看板未刷新',
+                    4000,
+                );
+            } catch (e) {
+                log.error('[小说工坊] 刷新信息债看板失败:', e);
+                new Notice(`❌ 刷新信息债看板失败：${e instanceof Error ? e.message : String(e)}`, 8000);
+            }
+        });
         // 叙事总览此前只在 Obsidian 命令面板注册，快捷工具点击会落到 fallback 并打 warn；
         // 这里补进 registry，保证 tool-catalog 的每个入口都能命中统一路由。
         r.register(CommandIds.NARRATIVE_OVERVIEW, async () => { await this.openNarrativeOverview(); });

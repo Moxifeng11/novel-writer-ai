@@ -1937,6 +1937,23 @@ export const zhCN: MessageTree = {
         sumZero: '数据总和为0',
         noEvents: '暂无事件',
     },
+    usageLedger: {
+        failureTitle: '失败原因（共 {count} 次失败）',
+        failureKind: '类别',
+        failureCount: '次数',
+        failureSample: '代表性错误原文',
+        failure: {
+            keyLocked: '🔒 本地密钥未解锁（需输入口令）',
+            auth: '🔑 密钥无效或未授权（HTTP 401/403）',
+            quota: '💳 余额/配额不足',
+            rateLimit: '🚦 触发限流（429）',
+            timeout: '⏱ 超时',
+            network: '🌐 网络不可达',
+            server: '🛠 服务端错误（5xx）',
+            aborted: '⏹ 用户取消',
+            other: '❓ 其他（见原文）',
+        },
+    },
     commands: {
         CreateProject: '新建项目',
         AgentGuide: '🤖 对话引导（新建/继续项目）',

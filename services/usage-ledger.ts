@@ -300,6 +300,95 @@ export function pricingSourceByModel(records: readonly UsageRecord[]): Record<st
 }
 
 /**
+ * 失败原因分类（AR77 缺陷 126）。
+ *
+ * 账本里每条失败记录都存了完整的 `error` 文本（如
+ * `HTTP 401: Authentication Fails, Your api key: ****eSsg is invalid`），
+ * 但界面只显示「N 失败」这个数字——用户看到 180 条失败却不知道原因。
+ *
+ * 这里把错误文本归成稳定类别，界面据此聚合展示「失败主要是哪几类」。
+ * 只做**归类**，不改任何记录，也不推断服务端未给出的原因。
+ */
+export type UsageFailureKind =
+    | 'auth'
+    | 'key-locked'
+    | 'quota'
+    | 'timeout'
+    | 'network'
+    | 'rate-limit'
+    | 'server'
+    | 'aborted'
+    | 'other';
+
+/** 失败原因分类的展示顺序（越靠前越需要用户立刻处理） */
+export const USAGE_FAILURE_ORDER: readonly UsageFailureKind[] = [
+    'key-locked', 'auth', 'quota', 'rate-limit', 'timeout', 'network', 'server', 'aborted', 'other',
+];
+
+/**
+ * 把一条失败记录的错误文本归类。
+ *
+ * 判据只看错误文本里的稳定片段，宁可归到 `other` 也不猜：
+ * 猜错会让用户照着错误的指引去改配置。
+ *
+ * @param record - 用量记录
+ * @returns 失败类别
+ * @example
+ * classifyUsageFailure({ status: 'error', error: 'HTTP 401: Authentication Fails' }) // 'auth'
+ */
+export function classifyUsageFailure(record: Pick<UsageRecord, 'status' | 'error'>): UsageFailureKind {
+    if (record.status === 'aborted') return 'aborted';
+    const text = String(record.error || '').toLowerCase();
+    if (!text) return 'other';
+    // 本地口令锁：请求在发出前就被拦下，与「服务端拒绝」是完全不同的处置
+    // （用户要输口令，不是换密钥）。必须先于 auth 判定才能命中。
+    if (/未解锁|口令框|session password|locked key/.test(text)) return 'key-locked';
+    if (/401|403|authentication|unauthorized|invalid.*key|api key.*invalid/.test(text)) return 'auth';
+    if (/insufficient|quota|balance|billing|credit/.test(text)) return 'quota';
+    if (/429|rate limit|too many requests/.test(text)) return 'rate-limit';
+    if (/timeout|timed out|etimedout|deadline/.test(text)) return 'timeout';
+    if (/econnrefused|enotfound|network|fetch failed|dns|socket hang up/.test(text)) return 'network';
+    if (/50[0-9]|internal server|bad gateway|service unavailable|overloaded/.test(text)) return 'server';
+    return 'other';
+}
+
+/** 一类失败的聚合结果 */
+export interface UsageFailureGroup {
+    kind: UsageFailureKind;
+    /** 该类的记录条数 */
+    count: number;
+    /** 代表性错误文本（取该类最近一条，供界面折叠展示） */
+    sample: string;
+}
+
+/**
+ * 按类别聚合失败记录。
+ *
+ * @param records - 用量记录（含成功记录，函数内部只取失败项）
+ * @returns 按 {@link USAGE_FAILURE_ORDER} 排序的分组；无失败时为空数组
+ * @example
+ * summarizeUsageFailures(records)[0] // { kind: 'auth', count: 180, sample: 'HTTP 401: ...' }
+ */
+export function summarizeUsageFailures(records: readonly UsageRecord[]): UsageFailureGroup[] {
+    const groups = new Map<UsageFailureKind, UsageFailureGroup>();
+    for (const record of records) {
+        if (record.status === 'ok') continue;
+        const kind = classifyUsageFailure(record);
+        const existing = groups.get(kind);
+        if (existing) {
+            existing.count++;
+            // 保留最近一条（records 按时间倒序传入时即最新）
+            if (!existing.sample && record.error) existing.sample = record.error;
+        } else {
+            groups.set(kind, { kind, count: 1, sample: String(record.error || '') });
+        }
+    }
+    return USAGE_FAILURE_ORDER
+        .filter(kind => groups.has(kind))
+        .map(kind => groups.get(kind)!);
+}
+
+/**
  * 汇总用量记录（按模型 / 项目 / 来源）。
  *
  * @param records - 用量记录

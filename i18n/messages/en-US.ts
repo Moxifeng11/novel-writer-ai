@@ -1934,6 +1934,23 @@ export const enUS: MessageTree = {
         sumZero: 'The total is zero',
         noEvents: 'No events yet',
     },
+    usageLedger: {
+        failureTitle: 'Failure reasons ({count} failures)',
+        failureKind: 'Category',
+        failureCount: 'Count',
+        failureSample: 'Sample error text',
+        failure: {
+            keyLocked: '🔒 Local key locked (enter password)',
+            auth: '🔑 Invalid or unauthorized key (HTTP 401/403)',
+            quota: '💳 Insufficient balance or quota',
+            rateLimit: '🚦 Rate limited (429)',
+            timeout: '⏱ Timed out',
+            network: '🌐 Network unreachable',
+            server: '🛠 Server error (5xx)',
+            aborted: '⏹ Cancelled by user',
+            other: '❓ Other (see raw text)',
+        },
+    },
     commands: {
         CreateProject: "New project",
         AgentGuide: "🤖 Guided setup (new / continue project)",
