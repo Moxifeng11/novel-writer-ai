@@ -14,12 +14,22 @@ import { yieldToUI } from '@/shared/yield';
 import { EMOTION_WORDS } from '@/engine/dimension-keywords';
 import { GenreConfig as AdaptiveGenreConfig, GenreConfigRegistry } from '@/engine/genre';
 import { LLMEnhancer } from '@/engine/llm-enhancer';
+import type { CharacterCandidate } from '@/engine/types/analysis-suggestion';
 import { SemanticAnalyzer } from '@/engine/semantic-analyzer';
 import { createLogger } from '@/shared/logger';
 import { writeVaultText } from '@/shared/file-system-port';
 
 
 const log = createLogger('CharacterDeconstructor');
+
+/**
+ * LLM 人名复核的保留阈值（AR77 缺陷 143）。
+ *
+ * 校验器会把「明显不是人名」的候选 confidence 压到 0.2 以下；
+ * 0.35 留出余量，避免把低频真实配角（如只出场 3 次的「张角羊」）误删。
+ */
+const LLM_VERIFY_MIN_CONFIDENCE = 0.35;
+
 /**
  * 角色弧线。
  */
@@ -567,6 +577,56 @@ export class CharacterDeconstructor {
 
         let characters = this.buildCharacters(text, paragraphs, characterMentions, totalLength);
         characters = this.mergeDuplicateCharacters(characters, text);
+
+        // AR77 缺陷 143：用 LLM 复核人名，剔除「周围 / 随即 / 任何一」这类伪人名。
+        //
+        // ## 为什么必须在主角判定之前
+        //
+        // 真实数据（《莽荒纪》366 万字）统计出 22 个「人物」，其中 9 个是垃圾：
+        //   - 副词/方位词：周围(28次)、随即(22)、任何一(6)
+        //   - 地点：武场(14)、高空中(13)
+        //   - 普通名词：石头(11)、文字(6)、毛野兽(5)
+        // 旧实现只用「姓氏正则 + 打分 + 噪声词表」，无法可靠区分——「周」「任」都是真姓，
+        // 「围」「即」却不是名字；纯统计没有办法知道这一点。
+        //
+        // 这批垃圾会污染下游全部统计（关系网、角色弧线、出场分布），
+        // 更会被转成向量、在写作时被当实体检索到。所以必须在**建完名单、判主角之前**过滤。
+        //
+        // 失败时保留统计结果（拆解不能因为校验调用失败而整个崩掉）。
+        if (this.llmEnhancer && characters.length > 0) {
+            try {
+                const candidates: CharacterCandidate[] = characters.map((c, idx) => ({
+                    name: c.name,
+                    aliases: [],
+                    confidence: Math.min(1, (c.appearanceCount ?? 0) / 100),
+                    source: 'rule' as const,
+                    evidence: [],
+                    mentionCount: c.appearanceCount ?? 0,
+                    // 用序号近似出现位置，校验器只关心「是不是人名」，不依赖精确偏移
+                    firstAppearance: idx / Math.max(1, characters.length),
+                    lastAppearance: idx / Math.max(1, characters.length),
+                }));
+                // 判「是不是人名」不需要全书，给前 12000 字足够
+                const sample = text.slice(0, 12000);
+                const verified = await this.llmEnhancer.verifyCharactersWithLLM(candidates, sample);
+                const keep = new Set(
+                    verified
+                        .filter(v => (v.confidence ?? 0) >= LLM_VERIFY_MIN_CONFIDENCE)
+                        .map(v => v.name),
+                );
+                if (keep.size > 0) {
+                    const dropped = characters.filter(c => !keep.has(c.name)).map(c => c.name);
+                    characters = characters.filter(c => keep.has(c.name));
+                    log.info(
+                        `[CharacterDeconstructor] LLM 复核剔除 ${dropped.length} 个伪人名: ${dropped.slice(0, 8).join('、')}`,
+                    );
+                }
+            } catch (e) {
+                log.warn('[CharacterDeconstructor] LLM 人名复核失败，保留统计结果:', e);
+            }
+            await yieldToUI();
+        }
+
         const mainCharacter = this.determineMainCharacter(characters, text);
         // 强制主角 role 为 'protagonist'，并基于负面关系判定 antagonist
         if (mainCharacter) {

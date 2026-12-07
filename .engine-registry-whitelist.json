@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema",
   "description": "EngineRegistry 治理白名单 — 列出允许直接 new 实例化的类（多实例或合理 fallback 或延迟迁移）",
-  "lastUpdated": "2026-12-01",
+  "lastUpdated": "2026-12-07",
   "whitelist": [
     {
       "className": "LocalVectorStore",
@@ -422,6 +422,12 @@
       "reason": "读者互动点存储无状态：编辑弹窗与读者预览视图各自构造并读写同一 05-读者互动 目录，withWriteLock 串行化写",
       "category": "service",
       "allowedInstances": 2
+    },
+    {
+      "className": "CorpusUnitStore",
+      "reason": "语料单元存储无状态（只缓存一份单元数组），按 App 复用一份实例（getCorpusUnitStore 的 WeakMap 缓存）；不注册到 EngineRegistry，因为它只服务拆解产物读取与提示词注入两处",
+      "category": "context-isolated",
+      "allowedInstances": 1
     }
   ],
   "notes": {

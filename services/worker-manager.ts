@@ -116,10 +116,34 @@ export class WorkerManager {
 
     /**
      * Worker 是否可用（不可用时走主线程降级）。
+     *
+     * AR77 缺陷 147：旧实现是 `this.workerAvailable && !this.destroyed`——
+     * `workerAvailable` 只是**初始化时的一次性探测结果**，之后 Worker 池
+     * 被回收/异常退出它仍然是 true。真实故障表现：拆解跑到 43% 后进度不动，
+     * 查池里 `workers.length === 0` 而这里仍返回 true——调度器以为有 worker 可用，
+     * 于是任务永远等不到执行。
+     *
+     * ## 为什么不能简单地改成「池空 = 不可用」
+     *
+     * 池是**懒创建**的：`processQueue()` 在队列有任务时才 spawn worker。
+     * 首次调用时池一定是空的，若据此返回 false，所有任务都会被误判成
+     * 「Worker 不可用」而全部降级主线程——反而更糟。
+     *
+     * 所以判据是「**死锁状态**」：队列里有任务要跑、池里 0 个 worker、
+     * 且没有正在创建的 worker → 任务永远排不上，此时才判不可用。
+     *
      * @returns 布尔值
      */
     isWorkerAvailable(): boolean {
-        return this.workerAvailable && !this.destroyed;
+        if (!this.workerAvailable || this.destroyed) return false;
+        // 池里有活 worker：可用
+        if (this.workers.length > 0) return true;
+        // 池空但正在创建：可用（只是还没 spawn 完）
+        if (this.creatingWorkers > 0) return true;
+        // 池空、没在创建、但有排队任务：死锁，判不可用让调用方降级
+        if (this.taskQueue.length > 0) return false;
+        // 池空且无任务：还没开始干活，视为可用（首次调用即此状态）
+        return true;
     }
 
     /**

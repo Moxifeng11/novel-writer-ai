@@ -1590,6 +1590,18 @@ export function pluginPreferenceFile(project: string): string { return `${plugin
  */
 export function pluginStylePatternsFile(project: string): string { return `${pluginDataDir()}/${project}-style-patterns.json`; }
 
+/**
+ * 语料单元库路径（AR77 缺陷 144）。
+ *
+ * 存插件数据目录而非用户 vault：这是派生知识，不是用户的创作内容；
+ * 与 usage-ledger / style-patterns 同口径。
+ *
+ * @returns vault 相对路径
+ * @example
+ * pluginCorpusUnitsFile(); // data 目录下的 corpus-units.json
+ */
+export function pluginCorpusUnitsFile(): string { return `${pluginDataDir()}/corpus-units.json`; }
+
 // ============================================================
 // 15. 写作指纹库
 // ============================================================

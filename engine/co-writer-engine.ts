@@ -34,6 +34,7 @@ import { entityDir } from '@/shared/entity-reader';
 import { AIEngine } from './ai-engine';
 import { ContextManager } from './context-manager';
 import { StyleLearner } from './style-learner';
+import { getCorpusUnitStore } from '@/shared/corpus-unit-store';
 import { PreferenceMemory } from './preference-memory';
 import { PromptBuilder } from './prompt-builder';
 import { StyleFingerprintLibrary } from './style-fingerprint-library';
@@ -792,6 +793,24 @@ export class CoWriterEngine {
             if (Number.isFinite(fpBudget) && fpBudget > 0) {
                 this.promptBuilder.fingerprintBudget = fpBudget;
             }
+
+            // AR77 缺陷 144：异步加载语料单元并塞给 PromptBuilder。
+            //
+            // 拆解出的人设内核存在插件数据目录里，注入链是同步的（没法在
+            // buildSuggestionPrompt 里 await 读盘），所以这里先加载进内存。
+            // 失败只记日志：语料是增强，不能挡住协同写作初始化。
+            void (async () => {
+                try {
+                    const store = getCorpusUnitStore(this.app);
+                    const units = await store.load();
+                    if (units.length > 0 && this.promptBuilder) {
+                        this.promptBuilder.setCorpusUnits(units);
+                        log.info(`[CoWriterEngine] 语料单元已加载：${units.length} 个`);
+                    }
+                } catch (e) { // silent-ok: 语料单元是增强注入，读失败时协同写作必须继续可用；抛错会把「语料损坏」升级成「初始化失败」，代价不对等
+                    log.warn('[CoWriterEngine] 语料单元加载失败（不影响写作）:', e);
+                }
+            })();
 
             // ===== E5: 初始化写作知识库 =====
             try {

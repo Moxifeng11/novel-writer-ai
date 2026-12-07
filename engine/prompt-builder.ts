@@ -7,6 +7,7 @@ import type { StyleLearner } from './style-learner';
 import type { PreferenceMemory } from './preference-memory';
 import type { SuggestionDirection } from '@/shared/types';
 import type { AssociationHint } from '@/shared/co-writer-types';
+import { renderCorpusPrompt, matchCorpusUnits, type CorpusUnit } from '@/shared/corpus-unit';
 import type { CharacterSoul } from './character-soul';
 import type { StyleFingerprint, StyleFingerprintLibrary, VectorStore } from './style-fingerprint-library';
 import type { KnowledgeBaseManager } from '@/services/knowledge-base-manager';
@@ -128,6 +129,41 @@ export class PromptBuilder {
         private fingerprintLibrary?: StyleFingerprintLibrary | null,
         private vectorStore?: VectorStore | null
     ) {}
+
+    /**
+     * 语料单元缓存（AR77 缺陷 144）。
+     *
+     * `buildSuggestionPrompt` 等方法是同步的，没法在里面 await 读盘，
+     * 所以语料单元由宿主在启动/拆解完成后异步塞进来（`setCorpusUnits`），
+     * 注入时只在内存里按触发词匹配。
+     */
+    private corpusUnits: readonly CorpusUnit[] = [];
+
+    /**
+     * 设置语料单元（宿主在插件加载 / 拆解完成后调用）。
+     *
+     * @param units - 语料单元
+     * @example
+     * promptBuilder.setCorpusUnits(await store.load());
+     */
+    setCorpusUnits(units: readonly CorpusUnit[]): void {
+        this.corpusUnits = Array.isArray(units) ? units : [];
+    }
+
+    /**
+     * 按正文触发词挑出要注入的语料单元。
+     *
+     * 同步方法：只做内存匹配，不读盘。没有语料时返回空数组（不占预算）。
+     *
+     * @param text - 已写正文 / 上下文
+     * @returns 命中的单元（最多 5 个）
+     * @example
+     * getCorpusUnitsForText('韩老魔冷笑一声'); // [韩老魔的语料单元]
+     */
+    getCorpusUnitsForText(text: string): CorpusUnit[] {
+        if (this.corpusUnits.length === 0) return [];
+        return matchCorpusUnits(this.corpusUnits, text, 5);
+    }
 
     /**
      * 当前项目的正文格式契约（由写作规则推导；无规则时用默认契约）
@@ -265,15 +301,25 @@ export class PromptBuilder {
      * E1/E3: 风格自学习 + 偏好记忆注入
      *
      * @param fingerprintParts - 指纹片段
+     * @param corpusUnits - 已按正文匹配好的语料单元（可选）
      * @returns 结果数组
      */
-    getMemoryPromptParts(fingerprintParts?: string[]): string[] {
+    getMemoryPromptParts(fingerprintParts?: string[], corpusUnits?: readonly CorpusUnit[]): string[] {
         const styleGuide = this.styleLearner?.getStyleGuide()?.trim() || '';
         const preferencePrompt = this.preferenceMemory?.generatePreferencePrompt()?.trim() || '';
         const parts: string[] = [];
 
         if (fingerprintParts && fingerprintParts.length > 0) {
             parts.push(...fingerprintParts, '');
+        }
+        // AR77 缺陷 144：语料单元注入。
+        //
+        // 拆解出的人设内核在这里进入提示词——这是「拆解产物真正被用上」的唯一入口。
+        // 只注入命中的单元（调用方用 matchCorpusUnits 按正文触发词筛过），
+        // 没命中的不占预算。
+        if (corpusUnits && corpusUnits.length > 0) {
+            const block = renderCorpusPrompt(corpusUnits).trim();
+            if (block) parts.push(block, '');
         }
         if (styleGuide) {
             parts.push('【作者风格自学习】', styleGuide, '');
@@ -953,7 +999,11 @@ export class PromptBuilder {
                 key: 'memory',
                 priority: 20,
                 shrinkable: true,
-                text: this.getMemoryPromptParts(fingerprintParts).join('\n'),
+                text: this.getMemoryPromptParts(
+                    fingerprintParts,
+                    // AR77 缺陷 144：用正文当触发依据——提到「韩老魔」才注入他的内核
+                    this.getCorpusUnitsForText(precedingText),
+                ).join('\n'),
             },
             {
                 key: 'knowledge',
@@ -1176,7 +1226,11 @@ export class PromptBuilder {
                 key: 'memory',
                 priority: 20,
                 shrinkable: true,
-                text: this.getMemoryPromptParts(fingerprintParts).join('\n'),
+                text: this.getMemoryPromptParts(
+                    fingerprintParts,
+                    // AR77 缺陷 144：用正文当触发依据——提到「韩老魔」才注入他的内核
+                    this.getCorpusUnitsForText(`${beforeContext}${selectedText}${afterContext}`),
+                ).join('\n'),
             },
             {
                 key: 'fanfic',
@@ -1327,7 +1381,11 @@ export class PromptBuilder {
                 key: 'memory',
                 priority: 20,
                 shrinkable: true,
-                text: this.getMemoryPromptParts(fingerprintParts).join('\n'),
+                text: this.getMemoryPromptParts(
+                    fingerprintParts,
+                    // AR77 缺陷 144：用正文当触发依据——提到「韩老魔」才注入他的内核
+                    this.getCorpusUnitsForText(context),
+                ).join('\n'),
             },
             {
                 key: 'knowledge',
@@ -1409,7 +1467,11 @@ export class PromptBuilder {
                 key: 'memory',
                 priority: 20,
                 shrinkable: true,
-                text: this.getMemoryPromptParts(fingerprintParts).join('\n'),
+                text: this.getMemoryPromptParts(
+                    fingerprintParts,
+                    // AR77 缺陷 144：用正文当触发依据——提到「韩老魔」才注入他的内核
+                    this.getCorpusUnitsForText(`${precedingContext}${originalText}`),
+                ).join('\n'),
             },
             {
                 key: 'knowledge',

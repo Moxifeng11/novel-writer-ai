@@ -123,6 +123,8 @@ import { TimeEstimator } from '@/shared/time-estimator';
 import { AdaptiveDebounceManager } from '@/shared/adaptive-debounce-manager';
 import { QualityScorer, QualityScoringInput } from './quality-scorer';
 import { yieldToUI } from '@/shared/yield';
+import { parseCharacterEntries, buildCharacterCorpusUnits } from '@/shared/corpus-builder';
+import { getCorpusUnitStore } from '@/shared/corpus-unit-store';
 import { createLogger } from '@/shared/logger';
 import { chunkOriginalText } from '@/services/knowledge-original-chunker';
 import { KB_BREAKDOWN_HARD_LIMIT } from '@/shared/thresholds';
@@ -1600,6 +1602,19 @@ export class DeconstructionScheduler {
                     analyzedWords: wordCount,
                     sampleMode,
                 });
+
+                // AR77 缺陷 144：把拆解产物转成语料单元。
+                //
+                // 旧实现只有「风格指纹」被下游消费；人设/节奏/结构/伏笔拆完落盘后
+                // 没有任何读取方——等于白拆。这里在完成时把人设产物提炼成
+                // 「触发词 → 角色内核」的语料单元，供写作时按词激活。
+                //
+                // 失败只记日志：语料是增强，不能反过来让拆解报失败。
+                try {
+                    await this.extractCorpusUnits(task);
+                } catch (e) {
+                    log.warn('[DeconstructionScheduler] 语料单元生成失败（不影响拆解结果）:', e);
+                }
             
                 let finishLog = `## 拆解完成\n\n`;
                 finishLog += `质量档位: ${qualityLevelLabels[effectiveLevel]}\n`;
@@ -3137,6 +3152,55 @@ export class DeconstructionScheduler {
                 log.warn('[DeconstructionScheduler] 进度回调执行失败:', e);
             }
         }
+    }
+
+    /**
+     * 把拆解产物转成「语料单元」并入库（AR77 缺陷 144）。
+     *
+     * ## 为什么需要
+     *
+     * 拆解产出 6 份产物，但下游只消费「风格指纹」一份；人设/节奏/结构/伏笔
+     * 落盘后无人读取。用户的原话是「拆出来的东西还要能立马转化成有用的东西」——
+     * 这个函数就是把「人设提取.md」转成写作时可激活的知识。
+     *
+     * 产出形态：`triggers`（人物名 + 干净别名）→ `kernel`（角色内核），
+     * 写作时正文命中触发词就把内核注入提示词。
+     *
+     * ## 边界
+     *
+     * - 只处理 character 维度；其他维度暂未定义「触发词」语义，不硬凑；
+     * - 产物缺失/损坏时静默跳过（返回 0），由调用方记日志；
+     * - 与已有单元按 `kind:name` 合并，同书重拆替换旧单元而非累加。
+     *
+     * @param task - 拆解任务
+     * @returns 写入的单元数
+     */
+    private async extractCorpusUnits(task: BreakdownTask): Promise<number> {
+        if (!task.dimensions.includes('character')) return 0;
+
+        const characterFile = kbBookCharacterExtractionFile(task.bookName, this.baseDir);
+        let raw = '';
+        try {
+            const fs = this.getFS();
+            if (!(await fs.exists(characterFile))) return 0;
+            raw = await fs.read(characterFile);
+        } catch (e) {
+            log.warn('[DeconstructionScheduler] 读取人设产物失败，跳过语料生成:', e);
+            return 0;
+        }
+
+        const entries = parseCharacterEntries(raw);
+        if (entries.length === 0) return 0;
+
+        const units = buildCharacterCorpusUnits(entries, `知识库:${task.bookName}`);
+        if (units.length === 0) return 0;
+
+        const store = getCorpusUnitStore(this.app);
+        const merged = await store.upsert(units);
+        log.info(
+            `[DeconstructionScheduler] 语料单元：本书生成 ${units.length} 个角色内核，库内合计 ${merged.length} 个`,
+        );
+        return units.length;
     }
 
     private async appendBreakdownLog(bookName: string, content: string, bookId?: string): Promise<void> {

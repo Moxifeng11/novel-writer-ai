@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 380 | 156300 | 2053 | 1587 | 77% |
-| `services/` | 71 | 21622 | 310 | 214 | 69% |
-| `shared/` | 309 | 63333 | 2658 | 2013 | 76% |
+| `engine/` | 380 | 156505 | 2053 | 1587 | 77% |
+| `services/` | 71 | 21646 | 310 | 214 | 69% |
+| `shared/` | 312 | 63956 | 2675 | 2028 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122100 | 1246 | 984 | 79% |
@@ -105,7 +105,7 @@
 | `engine/character-context.ts` | 46 | 1 | 1 |
 | `engine/character-recognition-pipeline.ts` | 451 | 1 | 1 |
 | `engine/character-soul.ts` | 252 | 10 | 7 |
-| `engine/co-writer-engine.ts` | 3408 | 4 | 2 |
+| `engine/co-writer-engine.ts` | 3427 | 4 | 2 |
 | `engine/co-writer-state-sync.ts` | 53 | 1 | 1 |
 | `engine/co-writer/ai-response-parse.ts` | 186 | 4 | 4 |
 | `engine/co-writer/co-write-options.ts` | 369 | 14 | 13 |
@@ -162,9 +162,9 @@
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 638 | 16 | 14 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
-| `engine/deconstruction-scheduler.ts` | 3573 | 14 | 10 |
+| `engine/deconstruction-scheduler.ts` | 3637 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 714 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 4077 | 14 | 14 |
+| `engine/deconstructors/character-deconstructor.ts` | 4137 | 14 | 14 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2052 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
 | `engine/deconstructors/foreshadow-deconstructor.ts` | 3996 | 17 | 17 |
@@ -280,7 +280,7 @@
 | `engine/preference-memory.ts` | 295 | 0 | 0 |
 | `engine/project-migration-service.ts` | 259 | 5 | 5 |
 | `engine/promise-ledger.ts` | 270 | 12 | 11 |
-| `engine/prompt-builder.ts` | 1507 | 2 | 1 |
+| `engine/prompt-builder.ts` | 1569 | 2 | 1 |
 | `engine/prompt-cache.ts` | 81 | 3 | 2 |
 | `engine/prompt-hash.ts` | 51 | 1 | 1 |
 | `engine/prompt-resolver.ts` | 179 | 4 | 2 |
@@ -483,7 +483,7 @@
 | `services/update-checker.ts` | 610 | 9 | 2 |
 | `services/usage-ledger.ts` | 692 | 21 | 10 |
 | `services/vector-rebuild-service.ts` | 141 | 8 | 8 |
-| `services/worker-manager.ts` | 576 | 1 | 1 |
+| `services/worker-manager.ts` | 600 | 1 | 1 |
 | `services/worker-protocol.ts` | 121 | 12 | 12 |
 | `services/worker-runtime.ts` | 269 | 8 | 8 |
 | `services/worldview-cache-service.ts` | 627 | 4 | 4 |
@@ -540,6 +540,9 @@
 | `shared/context-session-model.ts` | 265 | 16 | 9 |
 | `shared/context/budget-plan.ts` | 119 | 6 | 3 |
 | `shared/contrast-library.ts` | 104 | 4 | 4 |
+| `shared/corpus-builder.ts` | 230 | 6 | 5 |
+| `shared/corpus-unit-store.ts` | 179 | 3 | 3 |
+| `shared/corpus-unit.ts` | 202 | 7 | 6 |
 | `shared/cowrite-delta-model.ts` | 111 | 6 | 4 |
 | `shared/creation-flow.ts` | 650 | 13 | 13 |
 | `shared/creation-mode.ts` | 488 | 25 | 21 |
@@ -647,7 +650,7 @@
 | `shared/opening-explore.ts` | 246 | 9 | 4 |
 | `shared/optimization-advisor.ts` | 617 | 16 | 6 |
 | `shared/outline-annotations.ts` | 62 | 4 | 1 |
-| `shared/paths.ts` | 2242 | 245 | 235 |
+| `shared/paths.ts` | 2254 | 246 | 236 |
 | `shared/pet-activity.ts` | 131 | 8 | 5 |
 | `shared/pet-geometry.ts` | 127 | 10 | 4 |
 | `shared/pet-image-model.ts` | 192 | 11 | 7 |

@@ -250,6 +250,16 @@
       "path": "shared/deconstruction-settings.ts",
       "reason": "bookSourceDir 默认值「参考书籍」是磁盘目录名（路径数据）；DIMENSION_LABELS 是落盘产物文件名的一部分",
       "reclassifiedAs": "path-literal"
+    },
+    {
+      "path": "shared/corpus-builder.ts",
+      "reason": "角色定位标签（主角/反派/主要配角/配角）与内核模板文字——这些是写进语料单元并最终进入提示词/报告的内容，属于生成产物的字段值，不是界面文案",
+      "reclassifiedAs": "ai-prompt"
+    },
+    {
+      "path": "shared/corpus-unit.ts",
+      "reason": "语料提示词块的标题与字段标签（【语料参考：】/说话方式/决策模式等）——直接拼进提示词给模型看，属 ai-prompt",
+      "reclassifiedAs": "ai-prompt"
     }
   ],
   "triage": [
