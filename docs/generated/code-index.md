@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 380 | 156505 | 2053 | 1587 | 77% |
+| `engine/` | 380 | 156631 | 2053 | 1587 | 77% |
 | `services/` | 71 | 21646 | 310 | 214 | 69% |
-| `shared/` | 312 | 63956 | 2675 | 2028 | 76% |
+| `shared/` | 312 | 64028 | 2677 | 2029 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122100 | 1246 | 984 | 79% |
@@ -162,7 +162,7 @@
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 638 | 16 | 14 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
-| `engine/deconstruction-scheduler.ts` | 3637 | 14 | 10 |
+| `engine/deconstruction-scheduler.ts` | 3763 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 714 | 3 | 3 |
 | `engine/deconstructors/character-deconstructor.ts` | 4137 | 14 | 14 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2052 | 6 | 6 |
@@ -540,7 +540,7 @@
 | `shared/context-session-model.ts` | 265 | 16 | 9 |
 | `shared/context/budget-plan.ts` | 119 | 6 | 3 |
 | `shared/contrast-library.ts` | 104 | 4 | 4 |
-| `shared/corpus-builder.ts` | 230 | 6 | 5 |
+| `shared/corpus-builder.ts` | 302 | 8 | 6 |
 | `shared/corpus-unit-store.ts` | 179 | 3 | 3 |
 | `shared/corpus-unit.ts` | 202 | 7 | 6 |
 | `shared/cowrite-delta-model.ts` | 111 | 6 | 4 |

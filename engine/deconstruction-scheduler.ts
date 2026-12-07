@@ -123,7 +123,8 @@ import { TimeEstimator } from '@/shared/time-estimator';
 import { AdaptiveDebounceManager } from '@/shared/adaptive-debounce-manager';
 import { QualityScorer, QualityScoringInput } from './quality-scorer';
 import { yieldToUI } from '@/shared/yield';
-import { parseCharacterEntries, buildCharacterCorpusUnits } from '@/shared/corpus-builder';
+import { parseCharacterEntries, buildCharacterCorpusUnits, parseCharacterVerifyResponse, type RawCharacterEntry } from '@/shared/corpus-builder';
+import { buildCharacterVerifyPrompt } from './llm-prompts';
 import { getCorpusUnitStore } from '@/shared/corpus-unit-store';
 import { createLogger } from '@/shared/logger';
 import { chunkOriginalText } from '@/services/knowledge-original-chunker';
@@ -131,6 +132,23 @@ import { KB_BREAKDOWN_HARD_LIMIT } from '@/shared/thresholds';
 import { kbBookZhuqueDetectionFile } from '@/shared/paths';
 
 const log = createLogger('DeconstructionScheduler');
+
+/**
+ * 语料生成的 LLM 人名校验参数（AR77 缺陷 149）。
+ *
+ * 全量拆解实测产出 922 个「人物」，其中大量伪人名（周围 1670 次、范围 298、
+ * 高空中 305、万魔之、黄毛大、金实物…）。只校验出现次数靠前的条目：
+ * 真实角色必然靠前，全量校验既贵又无收益。
+ */
+/** 参与校验的候选数上限（按出现次数取前 N） */
+const CORPUS_VERIFY_TOP_N = 120;
+/** 单批校验的候选数 */
+const CORPUS_VERIFY_BATCH = 20;
+/** 单批校验的最大输出 token */
+const CORPUS_VERIFY_MAX_OUTPUT = 2048;
+/** 保留阈值：低于此置信度视为伪人名 */
+const CORPUS_VERIFY_MIN_CONFIDENCE = 0.5;
+
 import {
     kbBookBreakdownLogFile,
     kbBookDir,
@@ -3192,15 +3210,123 @@ export class DeconstructionScheduler {
         const entries = parseCharacterEntries(raw);
         if (entries.length === 0) return 0;
 
-        const units = buildCharacterCorpusUnits(entries, `知识库:${task.bookName}`);
+        // AR77 缺陷 149：先用 LLM 清洗名单，再生成语料单元。
+        //
+        // ## 实测污染（《莽荒纪》517 万字符全量拆解，关 LLM 增强时）
+        //
+        // 产物里有 **922 个「人物」**，大量是伪人名：
+        //   周围(1670次) / 范围(298) / 高空中(305) / 万魔之 / 黄毛大 / 金实物 / 龙域界 …
+        // 纯统计的姓氏正则无法区分「周围」不是人名（周是真姓）。
+        // 这些垃圾如果直接变成语料单元，会以 weight=1.00 排在触发词首位，
+        // 写作时正文一出现「周围」就注入一段莫名其妙的角色内核。
+        //
+        // ## 为什么在这里清洗而不是在拆解器里
+        //
+        // 拆解器的 LLM 复核只在 llmEnabled 时生效；而全量拆解为避免缺陷 145
+        // （LLM 增强禁用 Worker）往往要关掉它。语料生成是**下游消费点**，
+        // 在这里补一道门，无论拆解怎么配都能保证落库的单元是干净的。
+        //
+        // ## 只校验 Top N
+        //
+        // 922 条全量校验会浪费大量额度且收益递减——真实角色必然出现次数靠前。
+        // 取前 `CORPUS_VERIFY_TOP_N` 条校验，其余的按「出现次数太少」直接丢弃。
+        const ranked = entries
+            .slice()
+            .sort((a, b) => (b.appearanceCount ?? b.mentionCount ?? 0) - (a.appearanceCount ?? a.mentionCount ?? 0))
+            .slice(0, CORPUS_VERIFY_TOP_N);
+        const verified = await this.verifyCorpusCharacters(ranked, task);
+        if (verified.length === 0) return 0;
+
+        const units = buildCharacterCorpusUnits(verified, `知识库:${task.bookName}`);
         if (units.length === 0) return 0;
 
+        // AR77 缺陷 149 其二：同一本书的单元必须**整体替换**，不能与旧单元合并。
+        //
+        // 实测：先跑了一次未校验的全量拆解（落库 119 条脏单元，含周围/范围/高空中），
+        // 再跑 LLM 校验版（生成 22 条干净单元）时，`upsert` 是合并语义——
+        // 旧的 119 条原地不动，新单元只是并进去，脏数据永远清不掉。
+        //
+        // 所以这里按 `source` 前缀剔除旧单元再写：
+        // 同一本书重拆 = 重新定义它的语料，旧结论不该保留。
         const store = getCorpusUnitStore(this.app);
-        const merged = await store.upsert(units);
+        const sourceTag = `知识库:${task.bookName}`;
+        const existing = await store.load();
+        const kept = existing.filter(u => u.source !== sourceTag);
+        if (kept.length !== existing.length) {
+            log.info(
+                `[DeconstructionScheduler] 替换同书旧语料单元 ${existing.length - kept.length} 条`
+                + `（${sourceTag}）`,
+            );
+        }
+        const merged = await store.save([...kept, ...units]);
+        void merged;
         log.info(
-            `[DeconstructionScheduler] 语料单元：本书生成 ${units.length} 个角色内核，库内合计 ${merged.length} 个`,
+            `[DeconstructionScheduler] 语料单元：本书生成 ${units.length} 个角色内核`,
         );
         return units.length;
+    }
+
+    /**
+     * 用 LLM 校验候选人名，返回通过校验的条目（AR77 缺陷 149）。
+     *
+     * @param entries - 候选条目（已按出现次数排序、已截断）
+     * @param task - 拆解任务（取正文样本）
+     * @returns 通过校验的条目；LLM 不可用或失败时**原样返回**（降级：宁可带噪声也不能没有语料）
+     */
+    private async verifyCorpusCharacters(
+        entries: readonly RawCharacterEntry[],
+        task: BreakdownTask,
+    ): Promise<RawCharacterEntry[]> {
+        if (entries.length === 0) return [];
+        const caller = this.llmCallerGetter?.();
+        const settings = this.getDeconstructionEngineSettings();
+        if (!caller || !settings.llmEnabled || !settings.llmModel) {
+            // 没开 LLM：如实降级——名单会带噪声，但至少语料可用
+            log.warn(
+                '[DeconstructionScheduler] 未启用 LLM 增强，人设名单未经复核，'
+                + `语料单元可能包含伪人名（本次候选 ${entries.length} 条）`,
+            );
+            return [...entries];
+        }
+
+        try {
+            const names = entries.map(e => String(e.name || '').trim()).filter(Boolean);
+            const sample = String(task.preprocessedText?.cleaned || task.sourceText || '').slice(0, 12000);
+            const verified: RawCharacterEntry[] = [];
+
+            for (let i = 0; i < names.length; i += CORPUS_VERIFY_BATCH) {
+                const batch = names.slice(i, i + CORPUS_VERIFY_BATCH);
+                const { systemPrompt, userPrompt } = buildCharacterVerifyPrompt(batch, sample);
+                const response = await caller.callAI(
+                    systemPrompt,
+                    userPrompt,
+                    settings.llmModel,
+                    0.1,
+                    CORPUS_VERIFY_MAX_OUTPUT,
+                );
+                if (response.error) {
+                    log.warn('[DeconstructionScheduler] 人名校验请求失败，保留该批:', response.error);
+                    verified.push(...entries.filter(e => batch.includes(String(e.name || '').trim())));
+                    continue;
+                }
+                const results = parseCharacterVerifyResponse(response.content);
+                for (const name of batch) {
+                    const verdict = results.get(name);
+                    // 没给结论的按不保留处理（宁可少一个也不让垃圾进语料）
+                    if (verdict !== undefined && verdict >= CORPUS_VERIFY_MIN_CONFIDENCE) {
+                        const entry = entries.find(e => String(e.name || '').trim() === name);
+                        if (entry) verified.push(entry);
+                    }
+                }
+            }
+            log.info(
+                `[DeconstructionScheduler] 人设复核：${entries.length} 条候选 → ${verified.length} 条通过`,
+            );
+            return verified;
+        } catch (e) {
+            log.warn('[DeconstructionScheduler] 人设复核异常，保留原名单:', e);
+            return [...entries];
+        }
     }
 
     private async appendBreakdownLog(bookName: string, content: string, bookId?: string): Promise<void> {

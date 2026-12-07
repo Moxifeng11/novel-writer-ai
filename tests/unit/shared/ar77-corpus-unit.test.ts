@@ -58,6 +58,24 @@ describe('AR77：分词碎片别名识别', () => {
         expect(isFragmentAlias('孟婆汤', '孟婆')).toBe(false);
     });
 
+    it('AR77 缺陷 151：与主名零共享字的别名一律判碎片', () => {
+        // 真实坏数据：《莽荒纪》纪宁的 aliases 里混着这些无关片段
+        ['石矿脉', '拜见师祖。', '想走？', '是血神教。', '恭敬应', '低沉', '传音'].forEach(a => {
+            expect(isFragmentAlias(a, '纪宁')).toBe(true);
+        });
+    });
+
+    it('AR77 缺陷 151：含标点的别名判碎片（真别名不含句读）', () => {
+        expect(isFragmentAlias('纪宁，你来了。', '纪宁')).toBe(true);
+        expect(isFragmentAlias('纪宁 低沉', '纪宁')).toBe(true);
+    });
+
+    it('AR77 缺陷 151：共享字的真别名仍保留', () => {
+        expect(isFragmentAlias('纪墨', '纪宁')).toBe(false);   // 共享「纪」
+        expect(isFragmentAlias('白衣纪', '纪宁')).toBe(false); // 共享「纪」
+        expect(isFragmentAlias('尉迟雪', '尉迟惜月')).toBe(false); // 共享「尉迟」
+    });
+
     it('空值不出错', () => {
         expect(isFragmentAlias('', '纪宁')).toBe(false);
         expect(isFragmentAlias('纪宁', '')).toBe(false);

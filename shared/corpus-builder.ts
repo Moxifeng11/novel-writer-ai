@@ -71,6 +71,22 @@ export function isFragmentAlias(alias: string, mainName: string): boolean {
     const main = String(mainName || '').trim();
     if (!a || !main) return false;
 
+    // AR77 缺陷 151：**与主名零共享字**的多字别名一定是碎片。
+    //
+    // 实测（《莽荒纪》人设产物的 aliases 字段）：
+    //   纪宁 → 「石矿脉」「拜见师祖。」「想走？」「是血神教。」「恭敬应」
+    // 这些都是「主名 + 相邻句子片段」被错配的结果，与角色毫无关系。
+    // 但若当触发词，写作时正文出现「想走？」就会注入纪宁的内核。
+    //
+    // 真别名必然与主名有关联（「纪墨」「白衣纪」「谢纪宁」共享「纪」；
+    // 「白叔」之于「白发老」共享「白」）。所以「零共享字」是最安全的下限判据。
+    // 标点/空白同样是碎片信号（真别名不含句读）。
+    if (main.length >= 2) {
+        if (/[。？！，、；：""''（）《》\s]/.test(a)) return true;
+        const mainChars = new Set([...main]);
+        if (![...a].some(ch => mainChars.has(ch))) return true;
+    }
+
     // 必须「以主名开头」才可能是粘连碎片；否则是独立称呼（白叔/跑跑），一律放行
     if (!a.startsWith(main) || a.length <= main.length) return false;
 
@@ -226,4 +242,60 @@ export function parseCharacterEntries(raw: string): RawCharacterEntry[] {
     } catch {
         return [];
     }
+}
+
+/** 人名校验结果（与 llm-prompts 的 CharacterVerifyResult 同形） */
+export interface CharacterVerdict {
+    name: string;
+    isCharacter: number;
+    reason?: string;
+}
+
+/**
+ * 解析 LLM 人名校验响应（AR77 缺陷 149）。
+ *
+ * 模型常带 Markdown 代码块或前后缀，这里做三层兜底：
+ *   1. 直接 JSON.parse 全文；
+ *   2. 剥离 ```json ... ``` 代码块后再 parse；
+ *   3. 取第一个 `[` 到最后一个 `]` 再 parse。
+ *
+ * 解析失败返回空 Map——调用方按「没给结论 = 不保留」处理，
+ * 宁可少一个真角色也不让伪人名进语料。
+ *
+ * @param raw - 模型原始输出
+ * @returns name → isCharacter 置信度
+ * @example
+ * parseCharacterVerifyResponse('[{"name":"纪宁","isCharacter":0.98}]').get('纪宁') // 0.98
+ */
+export function parseCharacterVerifyResponse(raw: string): Map<string, number> {
+    const text = String(raw || '').trim();
+    const out = new Map<string, number>();
+    if (!text) return out;
+
+    const attempts: string[] = [text];
+    const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1];
+    if (fenced) attempts.push(fenced.trim());
+    const firstBracket = text.indexOf('[');
+    const lastBracket = text.lastIndexOf(']');
+    if (firstBracket >= 0 && lastBracket > firstBracket) {
+        attempts.push(text.slice(firstBracket, lastBracket + 1));
+    }
+
+    for (const attempt of attempts) {
+        try {
+            const parsed = JSON.parse(attempt) as unknown;
+            if (!Array.isArray(parsed)) continue;
+            for (const item of parsed) {
+                if (typeof item !== 'object' || item === null) continue;
+                const entry = item as Partial<CharacterVerdict>;
+                const name = String(entry.name ?? '').trim();
+                const score = Number(entry.isCharacter);
+                if (name && Number.isFinite(score)) out.set(name, score);
+            }
+            if (out.size > 0) return out;
+        } catch {
+            // 试下一种形态
+        }
+    }
+    return out;
 }
