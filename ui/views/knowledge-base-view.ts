@@ -22,6 +22,7 @@ import { createLogger } from '@/shared/logger';
 import { classifyBook, mergeClassificationTags, type ClassificationResult } from '@/shared/content-classifier';
 import { exportTextFile } from '@/shared/export-file';
 import { ImportBookModal, EditBookModal, GenreEditModal, BatchOperationsModal } from './knowledge-base-modals';
+import { DEFAULT_BOOK_SOURCE_DIR } from '@/shared/book-source';
 import { canRefreshBookList, detailErrorMessage, emptyDetailData } from './knowledge-detail-state';
 import { BookDetailRenderer } from './book-detail-renderer';
 import { CorpusEntryEditModal } from './corpus-entry-edit-modal';
@@ -3090,6 +3091,8 @@ export class KnowledgeBaseView extends ItemView {
 
     // ============== 操作方法 ==============
     private handleImportBooks(): void {
+        // AR77 缺陷 132：把用户配置的「参考书籍」目录传进去，只从该目录列书
+        const bookDir = this.plugin.settings.deconstructionEngine?.bookSourceDir ?? DEFAULT_BOOK_SOURCE_DIR;
         new ImportBookModal(this.app, this.kbManager, (book) => { void (async () => {
             try {
                 await this.loadBooks();
@@ -3100,7 +3103,7 @@ export class KnowledgeBaseView extends ItemView {
                 log.error('书籍导入后处理失败:', e);
                 showErrorNotice(e instanceof Error ? e.message : String(e), { title: t('knowledgebase.books.importPostFailed') });
             }
-        })(); }).open();
+        })(); }, bookDir).open();
     }
 
     private handleBatchImport(): void {
@@ -3114,6 +3117,9 @@ export class KnowledgeBaseView extends ItemView {
             deconstructionScheduler: this.deconstructionScheduler,
             tagManager: this.plugin.knowledgeTagManager,
             batchImportManager: this.plugin.batchImportManager,
+            // AR77 缺陷 133：与单本导入共用同一份「参考书籍」目录配置，
+            // 避免两个入口的候选列表判据分叉。
+            bookSourceDir: this.plugin.settings.deconstructionEngine?.bookSourceDir ?? DEFAULT_BOOK_SOURCE_DIR,
             onComplete: (result) => { void (async () => {
                 try {
                     await this.loadBooks();

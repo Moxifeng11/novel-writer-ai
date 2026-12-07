@@ -11,6 +11,7 @@ import {
     ALL_BREAKDOWN_DIMENSIONS,
     dimensionLabel,
 } from '@/shared/deconstruction-settings';
+import { DEFAULT_BOOK_SOURCE_DIR } from '@/shared/book-source';
 import type { DeconstructionEngineSettings } from '@/shared/deconstruction-settings';
 import { OperationConfirmModal } from '@/ui/components/progress';
 import { listCloudLlmModels, filterCloudModels } from '@/shared/model-source';
@@ -61,6 +62,28 @@ export class DeconstructionSection extends SettingsSection {
         });
 
         const cfg = this.getDeconstructionEngineSettings();
+
+        // AR77 缺陷 132/133（根本解法）：参考书籍目录。
+        //
+        // 「导入书籍」不再从整个 vault 列候选（真实库实测 12,268 条噪声），
+        // 只从这个目录（含子目录）列书。用户把要拆解的小说放进该目录即可。
+        const sourceCard = section.createDiv({ cls: 'nw-st-dc-card' });
+        sourceCard.createEl('h4', {
+            text: t('settings.deconstruction.bookSourceTitle'),
+            cls: 'nw-st-dc-card-title',
+        });
+        new Setting(sourceCard)
+            .setName(t('settings.deconstruction.bookSourceName'))
+            .setDesc(t('settings.deconstruction.bookSourceDesc'))
+            .addText(text => {
+                text.setPlaceholder(DEFAULT_BOOK_SOURCE_DIR);
+                text.setValue(cfg.bookSourceDir ?? DEFAULT_BOOK_SOURCE_DIR);
+                text.onChange(async (value) => {
+                    await this.ensureDeconstructionEngineSettingsPersists(s => {
+                        s.bookSourceDir = value.trim() || DEFAULT_BOOK_SOURCE_DIR;
+                    });
+                });
+            });
 
         const qualityCard = section.createDiv({
             cls: 'nw-st-dc-card'

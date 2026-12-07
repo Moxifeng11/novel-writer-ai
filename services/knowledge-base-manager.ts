@@ -47,8 +47,24 @@ import { isCanonBookId } from '@/shared/canon-book';
 
 const log = createLogger('KnowledgeBaseManager');
 const MAX_SOURCE_TEXT_LENGTH = 20_000_000; // 2000 万字：仅作内存安全上限，非功能性截断；正常全本（含数百万字长篇）不会触发
-/** 导入源文件大小硬上限（10MB）：manager 与两 UI 入口共用，超限在读取前拒绝（SEC-7） */
-export const MAX_SOURCE_FILE_SIZE = 10 * 1024 * 1024;
+/**
+ * 导入源文件大小硬上限（100 MB）。
+ *
+ * ## 为什么从 10MB 放宽到 100MB（AR77 缺陷 134）
+ *
+ * 旧值 10MB 对真实网文不够用。用户实际书库实测：
+ * 《雪中悍刀行》14.4MB、《诡秘之主》14.3MB、《完美世界》14.2MB、《紫川》10.9MB
+ * —— 7 本里有 4 本被直接拒绝。一部三四百万字的完结长篇，纯 UTF-8 中文正文
+ * 就有 10~20MB，10MB 等于把「千万字级」这个插件明确要支持的量级挡在门外。
+ *
+ * ## 为什么仍要有一个上限
+ *
+ * 读取是 `file.text()` 全量读，没有上限时误选几百 MB 的文件会直接 OOM
+ * 崩掉渲染进程（真实风险）。100MB 只作「明显异常文件」的兜底，
+ * 与 `MAX_SOURCE_TEXT_LENGTH`（2000 万字 ≈ 40~60MB UTF-8）同量级，
+ * 不再是功能性瓶颈。
+ */
+export const MAX_SOURCE_FILE_SIZE = 100 * 1024 * 1024;
 
 /**
  * BreakdownStatus 类型定义。
@@ -95,6 +111,17 @@ export interface BookBasicInfo {
     breakdownStartedAt?: number;
     /** 最近一次拆解实际请求的维度（环图分母/未请求维度判定） */
     breakdownDimensions?: BreakdownDimension[];
+    /**
+     * 最近一次拆解**实际分析了多少字**（AR77 缺陷 141）。
+     *
+     * 长书默认走采样模式（`textSampleLimit`，默认 10 万字）：366 万字的书只分析
+     * 前 10 万字 ≈ 2.7%。旧实现只把这件事写进 `拆解日志.md`（用户不会去看的隐藏文件），
+     * 详情页只显示「366 万字」，用户会以为全书都拆过了。
+     * 这里把真实覆盖量记进书籍元信息，详情页据此如实展示「分析覆盖」。
+     */
+    analyzedWords?: number;
+    /** 最近一次拆解是否走采样模式（false/未设置 = 全本） */
+    sampleMode?: boolean;
     /** 最近一次拆解失败的维度（旧报告存在也不能显示 100%） */
     failedDimensions?: Array<{ dimension: BreakdownDimension; error: string }>;
     vectorStatus?: VectorStatus;
@@ -534,9 +561,10 @@ export class KnowledgeBaseManager {
                 const file = await fs.getFile(info.sourcePath);
                 const size = file?.stat?.size;
                 if (size !== undefined && size > MAX_SOURCE_FILE_SIZE) {
-                    // SEC-7（2026-11-10 审计）：warn+继续改为硬拒绝——超大文件全量读入
-                    // 会拖垮内存（MAX_SOURCE_TEXT_LENGTH 兜底发生在读后，为时已晚）
-                    throw new Error(`源文件过大: ${Math.round(size / 1024 / 1024)}MB（上限 10MB），建议拆分后导入`);
+                    // 超大文件全量读入会拖垮内存（MAX_SOURCE_TEXT_LENGTH 兜底发生在读后，为时已晚）。
+                    // 文案里的上限值从常量取，避免改了常量和提示不同步（AR77 缺陷 134）。
+                    const limitMb = Math.round(MAX_SOURCE_FILE_SIZE / 1024 / 1024);
+                    throw new Error(`源文件过大: ${Math.round(size / 1024 / 1024)}MB（上限 ${limitMb}MB），建议拆分后导入`);
                 }
             } catch (e) {
                 if (e instanceof Error && e.message.includes('源文件过大')) throw e;
@@ -1075,6 +1103,10 @@ export class KnowledgeBaseManager {
             startedAt?: number;
             dimensions?: BreakdownDimension[];
             failedDimensions?: Array<{ dimension: BreakdownDimension; error: string }>;
+            /** 实际分析字数（AR77 缺陷 141：采样模式下远小于全文字数） */
+            analyzedWords?: number;
+            /** 是否采样模式 */
+            sampleMode?: boolean;
         },
     ): Promise<void> {
         const book = this.books.get(bookId);
@@ -1100,6 +1132,10 @@ export class KnowledgeBaseManager {
         } else if (status === 'completed' || status === 'pending') {
             book.failedDimensions = [];
             book.breakdownError = undefined;
+            // AR77 缺陷 141：把「实际分析了多少字」记进元信息，供详情页如实展示。
+            // 采样模式下 analyzedWords 远小于 wordCount（例：366 万字只分析前 10 万）。
+            if (meta?.analyzedWords !== undefined) book.analyzedWords = meta.analyzedWords;
+            if (meta?.sampleMode !== undefined) book.sampleMode = meta.sampleMode;
         }
         if (error !== undefined) {
             book.breakdownError = error;

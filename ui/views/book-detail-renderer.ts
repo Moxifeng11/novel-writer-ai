@@ -692,6 +692,28 @@ export class BookDetailRenderer {
         this.addInfoItem(infoGrid, t('bookDetail.overview.updatedAt'), this.deps.formatDateTime(book.updatedAt));
         this.addInfoItem(infoGrid, t('bookDetail.overview.status'), this.deps.getStatusLabel(book.breakdownStatus));
 
+        // AR77 缺陷 141：如实展示「实际分析覆盖」。
+        //
+        // 长书默认走采样模式（默认前 10 万字）：366 万字的书只分析了 2.7%。
+        // 旧实现只把这件事写进 `拆解日志.md`（用户不会看的隐藏文件），
+        // 详情页只显示「366 万字」，用户会以为全书都拆过了。
+        if (book.analyzedWords !== undefined && book.wordCount !== undefined && book.wordCount > 0) {
+            const analyzed = book.analyzedWords;
+            const total = book.wordCount;
+            const ratio = Math.max(0, Math.min(100, (analyzed / total) * 100));
+            const percent = ratio >= 99.5 ? '100' : ratio >= 1 ? ratio.toFixed(1) : ratio.toFixed(2);
+            const coverageText = book.sampleMode
+                ? t('bookDetail.overview.coverageSampled', {
+                    analyzed: this.deps.formatWordCount(analyzed),
+                    total: this.deps.formatWordCount(total),
+                    percent,
+                })
+                : t('bookDetail.overview.coverageFull', { total: this.deps.formatWordCount(total) });
+            const item = this.addInfoItem(infoGrid, t('bookDetail.overview.coverage'), coverageText);
+            // 采样行用提示色，避免用户扫一眼以为「已全本分析」
+            if (book.sampleMode) item.addClass('nw-kb-detail-info-item--warning');
+        }
+
         if (book.synopsis) {
             const synopsisSection = this.createDetailSection(container, t('bookDetail.overview.synopsis'));
             // 简介可能上千字，直接整段渲染会把概览页拉成数千行；限高滚动保留全文
@@ -806,10 +828,11 @@ export class BookDetailRenderer {
      * 2026-11-16 视觉重构：语义类 nw-kb-detail-info-item / -label / -value。
      * 说明：原 label 挂的 nw-text-muted-11 从未定义（死类），本次按设计意图补上 11px 弱化色。
      */
-    private addInfoItem(container: HTMLElement, label: string, value: string): void {
+    private addInfoItem(container: HTMLElement, label: string, value: string): HTMLElement {
         const item = container.createDiv({ cls: 'nw-kb-detail-info-item' });
         item.createDiv({ text: label, cls: 'nw-kb-detail-info-label' });
         item.createDiv({ text: value, cls: 'nw-kb-detail-info-value' });
+        return item;
     }
 
     private renderGenreInfo(container: HTMLElement, book: BookBasicInfo): void {

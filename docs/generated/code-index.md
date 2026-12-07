@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 380 | 156296 | 2053 | 1587 | 77% |
-| `services/` | 71 | 21586 | 310 | 213 | 69% |
-| `shared/` | 307 | 62947 | 2643 | 2000 | 76% |
+| `engine/` | 380 | 156300 | 2053 | 1587 | 77% |
+| `services/` | 71 | 21622 | 310 | 214 | 69% |
+| `shared/` | 309 | 63333 | 2658 | 2013 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 122016 | 1246 | 984 | 79% |
+| `ui/` | 326 | 122100 | 1246 | 984 | 79% |
 
 ## 文件清单
 
@@ -162,7 +162,7 @@
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 638 | 16 | 14 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
-| `engine/deconstruction-scheduler.ts` | 3569 | 14 | 10 |
+| `engine/deconstruction-scheduler.ts` | 3573 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 714 | 3 | 3 |
 | `engine/deconstructors/character-deconstructor.ts` | 4077 | 14 | 14 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2052 | 6 | 6 |
@@ -443,7 +443,7 @@
 | `services/goal-service.ts` | 69 | 1 | 1 |
 | `services/id-registry-service.ts` | 170 | 1 | 1 |
 | `services/job-service.ts` | 364 | 9 | 1 |
-| `services/knowledge-base-manager.ts` | 1843 | 6 | 4 |
+| `services/knowledge-base-manager.ts` | 1879 | 6 | 5 |
 | `services/knowledge-migration-service.ts` | 227 | 4 | 1 |
 | `services/knowledge-original-chunker.ts` | 135 | 4 | 4 |
 | `services/ledger-migration-service.ts` | 328 | 4 | 1 |
@@ -511,6 +511,7 @@
 | `shared/body-context-injection.ts` | 162 | 8 | 5 |
 | `shared/body-format.ts` | 347 | 13 | 9 |
 | `shared/body-path.ts` | 65 | 3 | 3 |
+| `shared/book-source.ts` | 139 | 6 | 5 |
 | `shared/budget-telemetry.ts` | 81 | 6 | 6 |
 | `shared/canon-book.ts` | 62 | 5 | 4 |
 | `shared/canon-source.ts` | 375 | 21 | 20 |
@@ -543,7 +544,7 @@
 | `shared/creation-flow.ts` | 650 | 13 | 13 |
 | `shared/creation-mode.ts` | 488 | 25 | 21 |
 | `shared/cursor-position.ts` | 31 | 2 | 2 |
-| `shared/deconstruction-settings.ts` | 132 | 8 | 7 |
+| `shared/deconstruction-settings.ts` | 160 | 8 | 7 |
 | `shared/degradation-notifier.ts` | 286 | 11 | 5 |
 | `shared/desktop-shell.ts` | 79 | 3 | 2 |
 | `shared/diff-utils.ts` | 322 | 8 | 8 |
@@ -751,6 +752,7 @@
 | `shared/task-model.ts` | 431 | 20 | 19 |
 | `shared/template-scaffold.ts` | 140 | 3 | 3 |
 | `shared/template-validator.ts` | 941 | 26 | 23 |
+| `shared/text-encoding.ts` | 219 | 9 | 8 |
 | `shared/text-patch.ts` | 97 | 4 | 3 |
 | `shared/text-utils.ts` | 64 | 5 | 5 |
 | `shared/theme-colors.ts` | 450 | 25 | 18 |
@@ -807,7 +809,7 @@
 | `ui/backup-center-modal.ts` | 286 | 1 | 1 |
 | `ui/backup-yuan-modal.ts` | 101 | 1 | 1 |
 | `ui/batch-create-modal.ts` | 445 | 1 | 1 |
-| `ui/batch-import-modal.ts` | 1757 | 1 | 1 |
+| `ui/batch-import-modal.ts` | 1781 | 1 | 1 |
 | `ui/batch-novels-modal.ts` | 255 | 1 | 1 |
 | `ui/button-busy.ts` | 37 | 1 | 1 |
 | `ui/changelog-modal.ts` | 207 | 1 | 1 |
@@ -1044,7 +1046,7 @@
 | `ui/settings/api-section.ts` | 1888 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
-| `ui/settings/deconstruction-section.ts` | 518 | 1 | 1 |
+| `ui/settings/deconstruction-section.ts` | 541 | 1 | 1 |
 | `ui/settings/fingerprint-section.ts` | 474 | 1 | 1 |
 | `ui/settings/foreshadow-section.ts` | 294 | 1 | 1 |
 | `ui/settings/general-sections.ts` | 1246 | 5 | 5 |
@@ -1079,7 +1081,7 @@
 | `ui/view-tab-titles.ts` | 48 | 2 | 2 |
 | `ui/views/book-detail-logic.ts` | 163 | 10 | 7 |
 | `ui/views/book-detail-metrics.ts` | 398 | 29 | 21 |
-| `ui/views/book-detail-renderer.ts` | 2187 | 2 | 2 |
+| `ui/views/book-detail-renderer.ts` | 2210 | 2 | 2 |
 | `ui/views/book-emotion-logic.ts` | 125 | 9 | 7 |
 | `ui/views/book-foreshadow-logic.ts` | 154 | 13 | 7 |
 | `ui/views/book-style-logic.ts` | 167 | 11 | 10 |
@@ -1103,8 +1105,8 @@
 | `ui/views/kb-stats-panel.ts` | 158 | 2 | 2 |
 | `ui/views/kb-task-panel.ts` | 305 | 25 | 20 |
 | `ui/views/kb-view-logic.ts` | 117 | 7 | 4 |
-| `ui/views/knowledge-base-modals.ts` | 1328 | 5 | 5 |
-| `ui/views/knowledge-base-view.ts` | 3520 | 13 | 13 |
+| `ui/views/knowledge-base-modals.ts` | 1336 | 5 | 5 |
+| `ui/views/knowledge-base-view.ts` | 3526 | 13 | 13 |
 | `ui/views/knowledge-capability.ts` | 116 | 3 | 1 |
 | `ui/views/knowledge-detail-state.ts` | 80 | 6 | 5 |
 | `ui/views/link-status.ts` | 130 | 2 | 1 |

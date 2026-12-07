@@ -1595,6 +1595,10 @@ export class DeconstructionScheduler {
                     startedAt: task.startedAt ?? task.createdAt,
                     dimensions: task.dimensions,
                     failedDimensions: [],
+                    // AR77 缺陷 141：把真实覆盖量写进书籍元信息，详情页据此展示
+                    // 「分析覆盖 10 万字 / 全文 366 万字」，而不是只显示全文字数。
+                    analyzedWords: wordCount,
+                    sampleMode,
                 });
             
                 let finishLog = `## 拆解完成\n\n`;

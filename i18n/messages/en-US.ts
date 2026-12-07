@@ -3118,6 +3118,9 @@ export const enUS: MessageTree = {
         deconstruction: {
             title: '🧬 Deconstruction engine',
             intro: 'Configure how the novel deconstruction engine behaves — quality level, dimensions, vector and LLM enhancement. Changes apply to the next deconstruction task.',
+            bookSourceTitle: "📚 Reference book folder",
+            bookSourceName: "Book source folder",
+            bookSourceDesc: "Book import only lists files from this folder (including subfolders). Put the novels you want to deconstruct here; leave blank to use the default.",
             qualityTitle: '🎯 Quality level',
             qualityLevelName: 'Default quality level',
             qualityLevelDesc: 'Fast = baseline analysis only; Standard = all dimensions; Deep = adds vector + LLM enhancement (slowest)',
@@ -7261,6 +7264,9 @@ export const enUS: MessageTree = {
             createdAt: "Added",
             updatedAt: "Updated",
             status: "Breakdown status",
+            coverage: "Analysis coverage",
+            coverageSampled: "Sampled {analyzed} of {total} ({percent}%)",
+            coverageFull: "Full text {total}",
             synopsis: "Synopsis",
             genre: "Genre",
             quality: "Quality score",
@@ -7616,6 +7622,13 @@ export const enUS: MessageTree = {
             processing: "⚙️ In progress",
             completed: "✅ Completed",
             failed: "❌ Failed",
+        },
+    },
+    kbImport: {
+        bookSource: {
+            unconfigured: "No reference-books folder configured: set it under Settings -> Deconstruction engine (default folder name is the plugin default). Imports only list books from that folder.",
+            missing: "The \"reference books\" folder \"{dir}\" does not exist: create it, or change the path in Settings -> Deconstruction engine.",
+            empty: "The \"reference books\" folder \"{dir}\" has no importable books (.txt / .md / .epub).",
         },
     },
     batchImport: {

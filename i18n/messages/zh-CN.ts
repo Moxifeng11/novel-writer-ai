@@ -3121,6 +3121,9 @@ export const zhCN: MessageTree = {
         deconstruction: {
             title: '🧬 拆解引擎',
             intro: '配置小说拆解引擎的行为，包括增强级别、拆解维度、向量与 LLM 增强等。设置将在下一次拆解任务时生效。',
+            bookSourceTitle: "📚 参考书籍目录",
+            bookSourceName: "书籍来源目录",
+            bookSourceDesc: "「导入书籍」只从这个目录（含子目录）列书。把要拆解的小说放进该目录即可；留空则用默认值「参考书籍」。",
             qualityTitle: '🎯 增强级别',
             qualityLevelName: '默认质量级别',
             qualityLevelDesc: '快速=仅基础分析；标准=完整维度；深度=含向量+LLM 增强（耗时最长）',
@@ -7263,7 +7266,10 @@ export const zhCN: MessageTree = {
             words: "字数",
             createdAt: "添加时间",
             updatedAt: "更新时间",
-            status: "拆解状态",
+            status: "拆解状态",            coverage: "分析覆盖",
+            coverageSampled: "采样 {analyzed} / 全文 {total}（{percent}%）",
+            coverageFull: "全本 {total}",
+
             synopsis: "简介",
             genre: "题材分类",
             quality: "质量评分",
@@ -7619,6 +7625,13 @@ export const zhCN: MessageTree = {
             processing: "⚙️ 拆解中",
             completed: "✅ 已完成",
             failed: "❌ 失败",
+        },
+    },
+    kbImport: {
+        bookSource: {
+            unconfigured: "尚未设置「参考书籍」目录：请到 设置 → 拆解引擎 填写书库目录（默认「参考书籍」），导入只从该目录列书。",
+            missing: "「参考书籍」目录「{dir}」不存在：请创建该目录，或到 设置 → 拆解引擎 改成你的书库路径。",
+            empty: "「参考书籍」目录「{dir}」里没有可导入的书（支持 .txt / .md / .epub）。",
         },
     },
     batchImport: {

@@ -240,6 +240,16 @@
       "path": "shared/id-registry-model.ts",
       "reason": "ID 登记表严格解析的失败原因（「entries 不是数组」「第 N 条登记的 ID 非法」等）：直接进入台账/知识库迁移的失败明细，Agent 工具与 UI 命令共用同一批字符串；写 {code,params} 会让两处各拼一遍且易漂移，故按共享诊断文案整体保留",
       "reclassifiedAs": "cross-layer"
+    },
+    {
+      "path": "shared/book-source.ts",
+      "reason": "默认书籍目录名「参考书籍」是磁盘上的真实目录名（路径数据，不是界面文案）；翻译会让「只从该目录列书」的判据直接失效",
+      "reclassifiedAs": "path-literal"
+    },
+    {
+      "path": "shared/deconstruction-settings.ts",
+      "reason": "bookSourceDir 默认值「参考书籍」是磁盘目录名（路径数据）；DIMENSION_LABELS 是落盘产物文件名的一部分",
+      "reclassifiedAs": "path-literal"
     }
   ],
   "triage": [

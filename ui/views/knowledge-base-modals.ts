@@ -1,6 +1,7 @@
 import { Modal, App, Notice, Setting, TFile } from 'obsidian';
 import { KnowledgeBaseManager, MAX_SOURCE_FILE_SIZE, type BookBasicInfo } from '@/services/knowledge-base-manager';
-import { filterBookFiles, formatSourceFileSizeMb, isInternalArtifact, isSourceFileTooLarge, resolveBookNameFromFile } from './kb-import-file-logic';
+import { filterBookFiles, formatSourceFileSizeMb, isSourceFileTooLarge, resolveBookNameFromFile } from './kb-import-file-logic';
+import { listBookSources, DEFAULT_BOOK_SOURCE_DIR } from '@/shared/book-source';
 import { WebnovelKnowledgeBase, type GenreConfig, type SubGenreConfig, type TechniqueDef } from '@/shared/webnovel-knowledge-base';
 import { kbBookDir, kbBookSourceFile } from '@/shared/paths';
 import { createLogger } from '@/shared/logger';
@@ -50,11 +51,19 @@ export class ImportBookModal extends Modal {
     private step: 'select' | 'form' = 'select';
     /** 导入进行中：确认按钮不禁用的话，双击会建出「书名 (2)」 */
     private importInFlight = false;
+    /** 参考书籍来源目录（AR77 缺陷 132 根本解法：只从此目录列书） */
+    private bookSourceDir: string;
 
-    constructor(app: App, kbManager: KnowledgeBaseManager | null, onImported: (book: BookBasicInfo) => void) {
+    constructor(
+        app: App,
+        kbManager: KnowledgeBaseManager | null,
+        onImported: (book: BookBasicInfo) => void,
+        bookSourceDir = DEFAULT_BOOK_SOURCE_DIR,
+    ) {
         super(app);
         this.kbManager = kbManager;
         this.onImported = onImported;
+        this.bookSourceDir = bookSourceDir;
     }
 
     /**
@@ -103,22 +112,21 @@ export class ImportBookModal extends Modal {
 
     private async selectFromVault(): Promise<void> {
         try {
-            // AR77 缺陷 132：真实库里 `getFiles()` 能返回 1.9 万个文件、6 千多个 md/txt，
-            // 其中绝大多数是插件内部产物（版本快照/步骤结果/派生看板）和 README 占位。
-            // 列表不做过滤时用户面对上万条噪声，导入功能实际不可用。
-            // 这里先按路径/体积剔掉确定不是「参考书籍」的项，再由 Modal 内搜索框二次过滤。
-            const rawFiles = this.app.vault.getFiles().filter(f =>
-                f.extension === 'txt' || f.extension === 'md'
+            // AR77 缺陷 132（根本解法）：只从用户配置的「参考书籍」目录列书。
+            // 旧实现从整个 vault 列 md/txt，真实库实测 12,268 条（版本快照/步骤结果/
+            // 派生看板/正文全在里面），用户无法选择。详见 shared/book-source.ts 的说明。
+            const { files, reason, dir } = listBookSources(
+                this.app,
+                this.bookSourceDir,
             );
-            const files = rawFiles.filter(f => !isInternalArtifact({
-                path: f.path,
-                name: f.name,
-                basename: f.basename,
-                size: f.stat?.size,
-            }));
 
-            if (files.length === 0) {
-                new Notice(t('knowledgebase.modal.import.noFiles'));
+            if (reason) {
+                new Notice(t(
+                    reason === 'unconfigured' ? 'kbImport.bookSource.unconfigured'
+                        : reason === 'missing' ? 'kbImport.bookSource.missing'
+                            : 'kbImport.bookSource.empty',
+                    { dir },
+                ), 8000);
                 return;
             }
 

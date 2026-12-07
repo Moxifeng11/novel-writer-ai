@@ -49,6 +49,32 @@ export interface DeconstructionEngineSettings {
     textSampleLimit: number;
     dimensionConcurrency: number;
     sampleMode?: boolean;
+    /**
+     * 参考书籍来源目录（vault 相对路径）。AR77 缺陷 132/133 的根本解法。
+     *
+     * ## 为什么需要
+     *
+     * 「导入书籍」原先从整个 vault 列候选文件。真实库里有 1.9 万个文件、
+     * 6 千多个 md/txt，绝大多数是插件自己的产物（版本快照、步骤结果、
+     * 派生看板）与项目创作内容（正文、大纲、人物卡）。实测单本导入列表
+     * 12,268 条、批量导入列表 449,892 字符，用户无法判断该选哪个文件。
+     *
+     * ## 为什么不用黑名单
+     *
+     * 先试过「按目录名排除内部产物」，逐个入口补了 20 多个目录名仍然漏
+     * （短篇/剧本项目的 `故事核.md`、`调研报告.md` 等又冒出来）。
+     * 黑名单永远补不全：项目结构会变、用户可能有自定义目录、
+     * 每加一个入口就要再补一次，而且越补越可能误伤用户自己的文件。
+     *
+     * ## 现在的口径
+     *
+     * 反过来：**用户指定一个目录，插件只从那里（含子目录）列书**。
+     * 默认 `参考书籍`；为空或未设置时，导入入口提示用户先配置目录，
+     * 而不是退回全库列表。
+     *
+     * 可选：旧 data.json 没有这个字段，读取方用 `?? '参考书籍'` 兜底。
+     */
+    bookSourceDir?: string;
 }
 
 /**
@@ -82,6 +108,8 @@ export const DEFAULT_DECONSTRUCTION_ENGINE_SETTINGS: DeconstructionEngineSetting
     textSampleLimit: 100000,
     dimensionConcurrency: 3,
     sampleMode: false,
+    /** 默认书籍来源目录：用户可改成自己的书库路径 */
+    bookSourceDir: '参考书籍',
 };
 
 /**

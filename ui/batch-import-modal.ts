@@ -12,6 +12,8 @@ import { isImeComposing } from '@/shared/keyboard';
 import { showErrorNotice, showSuccessNotice, showWarningNotice } from '@/ui/components/notice-helpers';
 import { setSanitizedHtml } from '@/ui/rendering/safe-html';
 import { dimensionLabel } from '@/shared/deconstruction-settings';
+import { listBookSources, DEFAULT_BOOK_SOURCE_DIR } from '@/shared/book-source';
+import { readFileAsNovelText, readVaultTextAutoDecoded } from '@/shared/text-encoding';
 
 
 const log = createLogger('BatchImportModal');
@@ -32,6 +34,14 @@ interface BatchImportModalOptions {
     engineRegistry?: EngineRegistry;
     onComplete?: (result: ImportResult) => void;
     onViewDetail?: (bookId: string, bookName: string) => void;
+    /**
+     * 参考书籍来源目录（AR77 缺陷 133 根本解法）。
+     *
+     * 「从库内选择」只从这个目录（含子目录）列书：旧实现从整个 vault 列 md/txt，
+     * 实测列表 449,892 字符（诊断报告/信息债看板/步骤结果/章节正文全在里面）。
+     * 与单本导入共用同一份配置，避免两个入口判据分叉。
+     */
+    bookSourceDir?: string;
 }
 
 type ImportStep = 1 | 2 | 3 | 4 | 5;
@@ -1310,28 +1320,31 @@ export class BatchImportModal extends Modal {
                 return;
             }
 
-            const reader = new FileReader();
-            // 等所有 FileReader 完成后统一计数并重绘：旧实现用 setTimeout(100ms)
-            // 猜完成时间，大文件会漏报，且每读一个文件就整页重绘。
+            // AR77 缺陷 139：本地文件导入必须自己探测编码。
+            // `reader.readAsText(file)` 不给编码时按 UTF-8 解，GBK 文件（真实网文
+            // 里非常常见）会整篇变乱码：书名成 `��ç�ļ͡�`、正文全是替换字符，
+            // 拆解统计全部失真，而界面仍显示「导入成功」。
             const job = new Promise<void>((resolve) => {
-                reader.onload = (e) => {
-                    const content = e.target?.result as string || '';
-                    if (ext !== '.epub') {
+                if (ext === '.epub') {
+                    showWarningNotice(t('batchImport.notice.epubSkipped'));
+                    resolve();
+                    return;
+                }
+                void readFileAsNovelText(file)
+                    .then(({ text }) => {
                         this.batchManager.addPreview({
                             filename: file.name,
-                            content,
+                            content: text,
                             source: 'local-file',
                         });
                         addedCount++;
-                    } else {
-                        showWarningNotice(t('batchImport.notice.epubSkipped'));
-                    }
-                    resolve();
-                };
-                reader.onerror = () => resolve();
+                    })
+                    .catch((e) => {
+                        log.warn('[BatchImport] read local file failed:', e);
+                    })
+                    .finally(() => resolve());
             });
             jobs.push(job);
-            reader.readAsText(file);
         });
 
         void Promise.all(jobs).then(() => {
@@ -1343,12 +1356,21 @@ export class BatchImportModal extends Modal {
     }
 
     private showVaultFilePicker(): void {
-        const allFiles = this.app.vault.getFiles().filter(f =>
-            f.extension.toLowerCase() === 'txt' || f.extension.toLowerCase() === 'md'
+        // AR77 缺陷 133（根本解法）：只从用户配置的「参考书籍」目录列书。
+        // 旧实现从整个 vault 列 md/txt，真实库实测该列表 449,892 字符
+        // （诊断报告/信息债看板/步骤结果/章节正文全在里面），用户无从选择。
+        const { files: allFiles, reason, dir } = listBookSources(
+            this.app,
+            this.options.bookSourceDir ?? DEFAULT_BOOK_SOURCE_DIR,
         );
 
-        if (allFiles.length === 0) {
-            new Notice(t('batchImport.notice.vaultNoFiles'));
+        if (reason) {
+            new Notice(t(
+                    reason === 'unconfigured' ? 'kbImport.bookSource.unconfigured'
+                        : reason === 'missing' ? 'kbImport.bookSource.missing'
+                            : 'kbImport.bookSource.empty',
+                    { dir },
+                ), 8000);
             return;
         }
 
@@ -1456,7 +1478,9 @@ export class BatchImportModal extends Modal {
                 const abstractFile = this.app.vault.getAbstractFileByPath(path);
                 if (abstractFile instanceof TFile) {
                     try {
-                        const content = await this.app.vault.cachedRead(abstractFile);
+                        // AR77 缺陷 139：vault 里的 .txt 也可能是 GBK（真实网文常见），
+                        // cachedRead 按 UTF-8 解会整篇乱码。走二进制读 + 编码探测。
+                        const content = await readVaultTextAutoDecoded(this.app, abstractFile);
                         this.batchManager.addPreview({
                             filename: abstractFile.name,
                             content,
@@ -1608,7 +1632,7 @@ export class BatchImportModal extends Modal {
 
             for (const file of files) {
                 try {
-                    const content = await this.app.vault.cachedRead(file);
+                    const content = await readVaultTextAutoDecoded(this.app, file);
                     this.batchManager.addPreview({
                         filename: file.name,
                         content,
