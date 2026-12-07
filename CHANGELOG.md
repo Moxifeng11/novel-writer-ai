@@ -623,6 +623,14 @@
 
 - **（缺陷 153，P2，已修）耗时预估差一个数量级**。确认框估 23–31 分钟、实际 133 分钟；日志实测单维度耗时跨度 12 倍（伏笔 67 分钟 / 商业 5.5 分钟）。根因是 `ProgressEmitter#calculateEta` 的纯线性公式 `elapsed/progress×(100-progress)` 假设「每秒产出等量进度」，快维度先跑完时进度被推高，于是算出「还剩 3 分钟」。现改为记录每个已完成步骤的实测耗时，用 `mean(已完成耗时) × 剩余步骤数 + 当前步剩余部分` 外推；无样本时才退回线性。
 
+
+- **（缺陷 156，P1，已定位待修）修好的 Worker 在默认配置下 0 利用率**。修复后重跑《莽荒纪》517 万字实测：`llmOn: true`、`bypassLogged: true`、`stats: { totalWorkers: 1, activeWorkers: 0, idleWorkers: 1, queuedTasks: 0 }` —— Worker 建好就绪却一个任务都没派给。根因是 `DeconstructionWorkerManager#executeTask` 的 `needsEnhancement`：Worker 是独立 bundle，`LLMEnhancer` 无法进入，于是开启 LLM 增强时**全部 8 维**都走主线程。用户设置里 `llmEnabled: true` 是默认选择，所以本轮修的 148 对他们是零收益。修复方向是拆两段：Worker 做纯统计（词频/章节结构/对话密度），主线程只接小体积统计结果调 LLM。
+
+
+- **（缺陷 158，P2，已修）分块进度显示「第 101/74 块」**。`estimatedTotal` 是估算值（字数/maxSegmentWords），`StreamTextReader` 实际切出的块可以更多，于是分子超过分母、进度百分比越界。修复：映射进度用 `Math.min` 夹住；文案在越界时改为「已处理 N 块」。
+- **（缺陷 159，P0，已修）保活掩盖真死锁 —— 157 的反面**。157 之后重跑同一本书，卡在 technique 维度 77 分钟：`progress=33.3%`、`elapsed=776890ms` 双双冻结，而 `aliveAgo=11s` 保活照常刷新 → watchdog 永不触发 → 任务无限挂起，比误杀更糟。修复：保活同时维护 `lastSeenAlive`（线程活着）与 `lastProgressAt`（真实产出，只在 emitProgress 刷新）；watchdog 增加 `STALL_TIMEOUT=15min` 停滞判据，心跳新鲜但进度陈旧 → 判 `stalled` 死锁并明确报错。教训：修「误杀」必须同时保留「真卡死」的识别能力。
+- **（缺陷 157，P0，已修）watchdog 把正常长维度判成「已中断」，全本拆解必死**。修完 148 后重跑《莽荒纪》517 万字，15% 时 `task.status=failed`、`error="任务心跳超时，可能已中断"`、`book.breakdownStatus=interrupted`，而 `dev:errors` 干净——是看门狗主动 abort，不是真挂。根因：`WATCHDOG_TIMEOUT=120s`，而 `lastSeenAlive` 只有 `emitProgress` 与 `startHeartbeat` 两个写入点，后者**全仓只在向量化那一段调用一次**；常规维度里连续 120 秒没有 `emitProgress`（LLM 请求等待几分钟 / 500 万字同步扫描 / 章节树构建）就会误杀。修复：维度执行区间内起 20 秒保活定时器（只写 `lastSeenAlive`，不推假进度），用 `try/finally` 保证每条退出路径都清理。实测修复后 574 秒时 `aliveAgo=0s`、进度 11% 正常推进（上次正是 15% 附近被杀）。
+
 **回归测试**：新增 `ar77-worker-disk-cross-origin` 6 条（含「磁盘抛跨源→自动内联建池」「有 workerFile 时不建空壳 Worker」）、`ar77-eta-step-extrapolation` 5 条；全量 1268 文件 / 12561 通过 / 3 跳过。
 ### 第240轮：伪角色改用 LLM 实体判定 + 模型选择器的供应商身份（AR77 第六阶段，2026-12-08）
 

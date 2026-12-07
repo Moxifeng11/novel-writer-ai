@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 380 | 156684 | 2053 | 1587 | 77% |
+| `engine/` | 380 | 156804 | 2053 | 1587 | 77% |
 | `services/` | 71 | 21728 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -162,7 +162,7 @@
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 638 | 16 | 14 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
-| `engine/deconstruction-scheduler.ts` | 3773 | 14 | 10 |
+| `engine/deconstruction-scheduler.ts` | 3893 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 725 | 3 | 3 |
 | `engine/deconstructors/character-deconstructor.ts` | 4137 | 14 | 14 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2052 | 6 | 6 |

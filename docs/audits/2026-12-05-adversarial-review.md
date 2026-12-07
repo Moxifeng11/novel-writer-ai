@@ -3641,4 +3641,146 @@ eta = mean(已完成步骤耗时) × 剩余步骤数 + 当前步骤按自身进�
 **回归测试**：`ar77-eta-step-extrapolation.test.ts` 5 条，覆盖「首步线性兜底 / 均耗时外推 / 快步骤先跑不塌缩 / 边界返回 undefined / 重新注册清空样本」。
 
 **仍未覆盖**：预估仍是「按步骤均值」，如果某一步比其他步慢 10 倍（如 67 分钟的伏笔），在有 1–2 个样本时仍会低估。要彻底准需要**按维度类型的历史耗时**（`TimeEstimator` 已有历史样本机制），后续可把维度名作为 key 传入。本轮先把「快步骤先跑导致塌缩」这个真实故障修掉了。
+### 156（P1，已定位，待修）LLM 增强把所有维度抢回主线程 —— 修好的 Worker 在默认配置下 0 利用率
 
+**这是缺陷 148 修完之后立刻暴露的下一个瓶颈，也是「Worker 修好了却没用」的真相。**
+
+**实测证据**（《莽荒纪》517 万字重跑，修复后）：
+
+```
+llmOn: true            ← 设置里 llmEnabled: true，任务启动时 ensureLlmEnhancer() 注入
+bypassLogged: true     ← enhancementBypassLogged 已置位
+workers: 1
+stats: { totalWorkers: 1, activeWorkers: 0, idleWorkers: 1, queuedTasks: 0 }
+```
+
+Worker 建好了、就绪了、**空闲着**，`activeWorkers` 恒为 0 —— 一个任务都没派给它。
+进度 12.6 分钟才到 15%（第 1 维），与修复前 133 分钟的量级一致。
+
+**根因**（`engine/deconstruction-worker-manager.ts:600`）：
+
+```ts
+const needsEnhancement = Boolean(this.llmEnhancer)
+    || (taskType.endsWith(':vector') && Boolean(this.vectorEnhancer));
+```
+
+Worker 是独立 bundle，`LLMEnhancer`（持有 `LLMCaller`、供应商配置、密钥）无法随主线程实例进入 Worker。
+所以启用 LLM 增强时，**全部 8 个维度**都被判为 `needsEnhancement`，走 `executeMainThreadTask`。
+
+**为什么这是缺陷而不是设计**：
+
+1. 设置里 `llmEnabled: true` 是用户的默认选择（也是上一次 133 分钟那次的配置），
+   所以**绝大多数用户永远不会用上 Worker**——本轮修的 148 对他们是零收益。
+2. UI 的降级提示是「长文本可能卡顿」级别，用户不知道这是「永久主线程」。
+3. 更关键：LLM 增强是**每维度一次或几次请求**（4096 maxTokens），
+   请求本身是异步网络等待，**不需要在主线程做 CPU 计算**。真正重的
+   「全本词频扫描 / 章节树构建 / 向量化」在 Worker 里完全可做，
+   只有「把统计结果喂给 LLM 做解读」这一步必须回主线程。
+
+**修复方向（下一轮）**：把维度拆成两段——
+- **Worker 段**：纯统计（词频、句长、章节结构、对话密度…），大文本扫描全部在 Worker
+- **主线程段**：只接 Worker 返回的小体积统计结果，调 LLM 做解读/增强
+
+即 `needsEnhancement` 不应导致「整个任务回主线程」，而应导致「任务分两段执行」。
+这样 Worker 修好的价值才能在 LLM 开启时兑现。
+
+**本轮已做的诚实边界**：Worker 链路本身已修好并验证（`workers.length = 1`、
+内联 Blob 回退成功、事件循环阻塞 138ms→54ms），但**在 `llmEnabled: true` 下不生效**。
+这个限制必须写进交付说明，不能让用户以为「修完就快了」。
+### 157（P0，已修）watchdog 把还在正常跑的长维度判成「已中断」——全本拆解必死
+
+**真实故障**（修复 148 后重跑《莽荒纪》517 万字）：
+
+```
+15% 时 task.status = failed
+task.error   = "任务心跳超时，可能已中断"
+book.breakdownStatus = interrupted
+dev:errors   = No errors captured（无异常，是主动 abort）
+```
+
+上一轮 133 分钟那次的配置也含 `llmEnabled: true`，只是当时没触发；这次稳定复现。
+
+**根因链**：
+
+1. `WATCHDOG_TIMEOUT = 120000`（120 秒），`WATCHDOG_INTERVAL = 30000`。
+2. `lastSeenAlive` 只有两个写入点：`emitProgress()` 和 `startHeartbeat()`。
+3. **`startHeartbeat()` 全仓只在向量化那一段被调用一次**（`deconstruction-scheduler.ts:1681`）。
+4. 因此常规维度执行期间**没有任何周期性心跳**。一个维度只要连续 120 秒没触发
+   `emitProgress`（LLM 请求等待几分钟、全本 500 万字同步扫描、章节树构建），
+   watchdog 就判定「任务已中断」→ `abort()` → 状态改 failed，用户看到「中断」。
+
+这不是「任务真的挂了」，是**看门狗把活人当死人**。缺陷严重性为 P0：它让
+「千万字全本拆解」这个核心需求**在无任何报错的情况下必然失败**。
+
+**修复**：
+
+- 新增 `keepAliveTimers` 与 `startKeepAlive(taskId)` / `stopKeepAlive(taskId)`：
+  维度执行区间内每 **20 秒**只写 `lastSeenAlive`，**不推进展示进度**
+  （进度仍由真实 `dimProgress` 驱动，避免假进度）。
+- 用 `try { try { …原有 try/catch… } finally { stopKeepAlive } }` 包住维度执行块：
+  `processDimension` 有多条提前 `return`，只有 `finally` 能保证每条退出路径都清理。
+- `destroy()` 里一并清理所有 keepAlive 定时器。
+
+**为什么 20 秒**：watchdog 阈值 120 秒，20 秒间隔即使被主线程占满延迟 5 倍
+（100 秒）仍在阈值内，留足容错。
+
+**真实运行时验证**（同一本书、同一配置、修复后重跑）：
+
+| 时刻 | 进度 | `keepAliveTimers` | `aliveAgo` |
+|---|---|---|---|
+| 91s | 2% | 1 | 0s |
+| 212s | 6% | 1 | 5s |
+| 393s | 6% | 1 | 5s |
+| 574s | 11% | 1 | **0s** |
+
+上次正是 15% 附近被杀的；本次 9.5 分钟时仍在正常跑，`aliveAgo` 稳定在 0–5 秒。
+
+**回归测试**：`ar77-watchdog-keepalive.test.ts` 4 条（周期刷新 / 间隔余量 / 幂等停止 / 重复启动不叠加）。
+
+**仍未解决（缺陷 156）**：`llmEnabled: true` 时全部维度仍在主线程执行
+（`activeWorkers: 0`），所以 500 万字仍需约 1–2 小时。本轮只保证了
+「不被误杀 + 界面不冻」，**没有变快**。
+
+### 158（P2，已修）分块进度显示「第 101/74 块」——分母是估算值
+
+**真实现象**（517 万字全本拆解，technique 维度）：进度信息 `写作技巧 第 101/74 块处理中...`，分子大于分母。
+
+**根因**：`SegmentAwareBreakdown` 的 `estimatedTotal = estimateSegments(text)` 是**估算值**（字数 / maxSegmentWords），而 `StreamTextReader` 实际切出的段数会多于估算（min/max 段字数 + 段落边界对齐）。于是 `produced` 可以超过 `estimatedTotal`。
+
+**后果**：进度百分比看起来倒退或越界，用户无法判断还剩多少。
+
+**修复**（`deconstruction-scheduler.ts` 两处 `onSegmentProgress`）：用 `Math.min(90, ...)` 夹住映射进度；文案在 `doneBlocks > safeTotal` 时改为「已处理 N 块...」，不再展示假分数。
+
+### 159（P0，已修）保活掩盖真死锁 —— 缺陷 157 的反面
+
+**真实故障**（157 修复后重跑同一本书）：
+
+```
+卡在 technique 维度
+  msg      = "写作技巧 第 101/74 块处理中..."   （77 分钟不变）
+  progress = 33.3%                            （不变）
+  elapsed  = 776890ms                          （不变）
+  aliveAgo = 11s                               （保活照常刷新）
+  → watchdog 永不触发 → 任务无限挂起
+```
+
+用户看到「进度条不动、不报错、只能手动取消」，**比误杀更糟**。
+
+**根因**：157 的 keepAlive 每 20 秒无条件写 `lastSeenAlive`，watchdog 只有「心跳是否新鲜」一条判据，于是把「线程活着但零产出」也当成健康。
+
+**修复**：保活同时维护两条时间线——
+
+| 字段 | 刷新者 | 含义 |
+|---|---|---|
+| `lastSeenAlive` | keepAlive 定时器（20s） | 任务线程是否活着 |
+| `lastProgressAt` | `emitProgress` | 任务是否有真实产出 |
+
+watchdog 增加第二条判据：心跳新鲜但 `lastProgressAt` 超过 `STALL_TIMEOUT = 900000`（15 分钟）→ 判 `stalled` 死锁，`task.error` 明确写「任务进度长时间无变化，判定为死锁（心跳仍在，但无实际推进）」，Notice 同步提示。
+
+15 分钟的依据：正常路径分块每块都回调进度，LLM 单次请求有 120–300s 超时；连续 15 分钟无任何进度变化只可能是死锁。
+
+**回归测试**：`ar77-stall-detection.test.ts` 5 条（阈值关系 / 初始化基准 / 保活不刷进度戳 / 停止不清进度戳 / 死锁判定逻辑）。
+
+**ocard 教训**：修「误杀」不能只加保活，必须同时保留「真卡死」的识别能力。两个缺陷是同一枚硬币的两面，157 和 159 必须一起存在才算修对。
+
+**仍未解决（缺陷 156）**：全本拆解在 `llmEnabled: true` 下仍全程主线程，`activeWorkers: 0`；且 combine 之后的 `enhanceWithLLMIfNeeded` 没有任何进度回调，是 77 分钟停滞的直接位置——即使加了 15 分钟死锁判定，用户仍会白等 15 分钟。真正的修法是给该阶段加进度与超时。

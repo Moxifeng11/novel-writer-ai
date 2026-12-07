@@ -405,11 +405,36 @@ export class DeconstructionScheduler {
     private timeEstimator: TimeEstimator;
     private dimensionStartTimes = new Map<string, number>();
     private heartbeatTimers = new Map<string, number>();
+    /**
+     * 维度执行期间的保活定时器（AR77 缺陷 157）。
+     *
+     * 与 `heartbeatTimers` 的区别：那个会**推进展示进度**（假进度），
+     * 这个只写 `lastSeenAlive` —— 让 watchdog 知道「任务还活着」，
+     * 但不干扰真实进度（进度由维度内部回调驱动）。
+     */
+    private keepAliveTimers = new Map<string, number>();
+    /**
+     * 最后一次「真实进度」变化的时间戳（AR77 缺陷 159）。
+     * 与 `lastSeenAlive` 的区别：后者由保活定时器刷新，前者只在
+     * 进度事件真正推进时更新。watchdog 用两者差值识别「假活」。
+     */
+    private lastProgressAt = new Map<string, number>();
 
     private watchdogTimers = new Map<string, number>();
     private lastSeenAlive = new Map<string, number>();
     private static readonly WATCHDOG_INTERVAL = 30000; // 30秒检查一次
     private static readonly WATCHDOG_TIMEOUT = 120000; // 120秒无心跳判定为中断
+    /**
+     * 进度停滞阈值（AR77 缺陷 159）。
+     *
+     * keepAlive 解决了「误杀正常长维度」，但也掩盖了「真死锁」：
+     * 实测卡在 technique 维度 77 分钟、progress 与 elapsed 完全冻结，
+     * keepAlive 照常刷新使 watchdog 永不触发。
+     *
+     * 15 分钟的依据：正常路径下分块每块都会回调进度，LLM 单次请求有
+     * 120–300s 超时；连续 15 分钟无**任何进度变化**只可能是死锁。
+     */
+    private static readonly STALL_TIMEOUT = 900000;
 
     private progressDebounceManager: AdaptiveDebounceManager;
     private static readonly PROGRESS_DEBOUNCE_DELAY = 500; // 进度落盘防抖延迟（ms）
@@ -1403,6 +1428,11 @@ export class DeconstructionScheduler {
                         totalProgress: Math.round((completedSet.size / totalDimensions) * 100),
                     });
 
+                    // 缺陷 157：维度执行区间内保活，避免长 LLM 等待/全本扫描被 watchdog 误杀。
+                    // 用 try/finally 包住原有 try/catch：processDimension 有多条提前 return，
+                    // 只有 finally 能保证每条退出路径都清理定时器。
+                    this.startKeepAlive(taskId);
+                    try {
                     try {
                         const breakdownOutput = await this.breakdownDimension(task, dimension, (dimProgress, message) => {
                             const overallProgress = Math.round(
@@ -1535,6 +1565,9 @@ export class DeconstructionScheduler {
                         await this.appendBreakdownLog(task.bookName, `### ${DIMENSION_LABELS[dimension]} - 失败\n\n错误: ${dimErrorMessage}\n\n`, task.bookId);
                         task.progress = Math.round((completedSet.size / totalDimensions) * 100);
                         return;
+                    }
+                    } finally {
+                        this.stopKeepAlive(taskId);
                     }
 
                     completedSet.add(dimension);
@@ -1864,8 +1897,19 @@ export class DeconstructionScheduler {
                     llmEnabled: this.isLlmEnhancementEnabled() && !!llmEnhancer,
                     llmEnhancer,
                     onSegmentProgress: (_dim, segmentIndex, totalSegments, segmentProgress) => {
-                        const mappedProgress = Math.round(((segmentIndex + segmentProgress) / Math.max(1, totalSegments)) * 90);
-                        onProgress(mappedProgress, `${DIMENSION_LABELS[dimension]} 第 ${segmentIndex + 1}/${totalSegments} 块处理中...`);
+                        // 缺陷 158：`totalSegments` 是估算值，实际切出的块可以更多，
+                        // 直接当分母会显示「第 101/74 块」。用夹紧后的比例算进度，
+                        // 文案在越界时改成「已处理 N 块」。
+                        const doneBlocks = segmentIndex + segmentProgress;
+                        const safeTotal = Math.max(1, totalSegments);
+                        const mappedProgress = Math.min(
+                            90,
+                            Math.round((doneBlocks / safeTotal) * 90),
+                        );
+                        const label = doneBlocks > safeTotal
+                            ? `${DIMENSION_LABELS[dimension]} 已处理 ${Math.ceil(doneBlocks)} 块...`
+                            : `${DIMENSION_LABELS[dimension]} 第 ${segmentIndex + 1}/${safeTotal} 块处理中...`;
+                        onProgress(mappedProgress, label);
                     },
                     onOverallProgress: (_dim, progress, message) => {
                         onProgress(Math.min(90, Math.round(progress * 0.9)), message);
@@ -1901,8 +1945,17 @@ export class DeconstructionScheduler {
                         maxSegmentWords: config.maxSegmentWords,
                         useVector: false,
                         onSegmentProgress: (_dim, segmentIndex, totalSegments, segmentProgress) => {
-                            const mappedProgress = 45 + Math.round(((segmentIndex + segmentProgress) / Math.max(1, totalSegments)) * 45);
-                            onProgress(mappedProgress, `${DIMENSION_LABELS[dimension]} 纯统计第 ${segmentIndex + 1}/${totalSegments} 块处理中...`);
+                            // 缺陷 158：同上，估算总数可能小于实际块数
+                            const doneBlocks = segmentIndex + segmentProgress;
+                            const safeTotal = Math.max(1, totalSegments);
+                            const mappedProgress = 45 + Math.min(
+                                45,
+                                Math.round((doneBlocks / safeTotal) * 45),
+                            );
+                            const label = doneBlocks > safeTotal
+                                ? `${DIMENSION_LABELS[dimension]} 纯统计已处理 ${Math.ceil(doneBlocks)} 块...`
+                                : `${DIMENSION_LABELS[dimension]} 纯统计第 ${segmentIndex + 1}/${safeTotal} 块处理中...`;
+                            onProgress(mappedProgress, label);
                         },
                     }
                 );
@@ -3025,6 +3078,38 @@ export class DeconstructionScheduler {
         return new Promise(resolve => window.setTimeout(resolve, ms));
     }
 
+    /**
+     * 维度执行期间保活（AR77 缺陷 157）。
+     *
+     * 为什么需要：`lastSeenAlive` 原本只有 `emitProgress` 与 `startHeartbeat`
+     * 两个写入点，而 `startHeartbeat` 全仓只在向量化那一段调用一次。常规维度里
+     * 只要连续 120 秒没触发 `emitProgress`（LLM 请求等待、全本同步扫描、
+     * 章节树构建都算），watchdog 就会把还在正常跑的任务判成「已中断」并 abort。
+     *
+     * 这里每 20 秒只写一次存活时间，**不推进展示进度**。
+     *
+     * @param taskId - 任务 ID
+     */
+    private startKeepAlive(taskId: string): void {
+        this.stopKeepAlive(taskId);
+        if (!this.lastProgressAt.has(taskId)) {
+            this.lastProgressAt.set(taskId, Date.now());
+        }
+        const timer = window.setInterval(() => {
+            this.lastSeenAlive.set(taskId, Date.now());
+        }, 20000);
+        this.keepAliveTimers.set(taskId, timer);
+    }
+
+    private stopKeepAlive(taskId: string): void {
+        const timer = this.keepAliveTimers.get(taskId);
+        if (timer) {
+            window.clearInterval(timer);
+            this.keepAliveTimers.delete(taskId);
+        }
+        // 不停 lastProgressAt：同一任务的后续维度还要继续用它判断停滞
+    }
+
     private startHeartbeat(taskId: string, minProgress: number, maxProgress: number, message: string, isStepProgress = false): void {
         this.stopHeartbeat(taskId);
         const emitter = this.taskEmitters.get(taskId);
@@ -3076,6 +3161,20 @@ export class DeconstructionScheduler {
             if (elapsed > DeconstructionScheduler.WATCHDOG_TIMEOUT) {
                 log.warn(`[拆解] Watchdog: 任务 ${taskId} 超过 ${elapsed / 1000}秒 无心跳，判定为中断`);
                 void this.handleWatchdogTimeout(taskId, bookId);
+                return;
+            }
+            // 缺陷 159：心跳还在（keepAlive 刷新中），但真实进度长期不动 → 死锁。
+            // 不能让保活把真卡死也一起掩盖掉。
+            const lastProgress = this.lastProgressAt.get(taskId);
+            if (lastProgress) {
+                const stalledMs = Date.now() - lastProgress;
+                if (stalledMs > DeconstructionScheduler.STALL_TIMEOUT) {
+                    log.warn(
+                        `[拆解] Watchdog: 任务 ${taskId} 进度已停滞 ${Math.round(stalledMs / 1000)}秒`
+                        + `（心跳仍活着，判定为死锁）`
+                    );
+                    void this.handleWatchdogTimeout(taskId, bookId, 'stalled');
+                }
             }
         }, DeconstructionScheduler.WATCHDOG_INTERVAL);
         this.watchdogTimers.set(taskId, timer);
@@ -3116,12 +3215,20 @@ export class DeconstructionScheduler {
         }
     }
 
-    private async handleWatchdogTimeout(taskId: string, bookId: string): Promise<void> {
+    private async handleWatchdogTimeout(
+        taskId: string,
+        bookId: string,
+        reason: 'heartbeat' | 'stalled' = 'heartbeat',
+    ): Promise<void> {
         this.stopWatchdog(taskId);
+        this.stopKeepAlive(taskId);
+        this.lastProgressAt.delete(taskId);
         const task = this.tasks.get(taskId);
         if (task) {
             task.status = 'failed';
-            task.error = '任务心跳超时，可能已中断';
+            task.error = reason === 'stalled'
+                ? '任务进度长时间无变化，判定为死锁（心跳仍在，但无实际推进）'
+                : '任务心跳超时，可能已中断';
         }
         // 中止任务
         const controller = this.abortControllers.get(taskId);
@@ -3136,12 +3243,17 @@ export class DeconstructionScheduler {
             failedDimensions: task?.failedDimensions ?? [],
         });
         // 通知用户
-        new Notice(`⚠️ 拆解任务可能已中断，请检查或重新拆解`, 5000);
+        new Notice(
+            reason === 'stalled'
+                ? `⚠️ 拆解任务进度长时间无变化，已判定为死锁并停止`
+                : `⚠️ 拆解任务可能已中断，请检查或重新拆解`,
+            5000,
+        );
         // 触发进度更新
         if (task) {
             this.emitProgress(task, {
                 phase: '已中断',
-                message: '任务心跳超时，可能已中断',
+                message: task.error ?? '任务已中断',
                 error: task.error,
             });
         }
@@ -3152,6 +3264,8 @@ export class DeconstructionScheduler {
         extra: Partial<BreakdownProgress> = {}
     ): void {
         this.lastSeenAlive.set(task.id, Date.now());
+        // 缺陷 159：真实进度推进，刷新停滞计时
+        this.lastProgressAt.set(task.id, Date.now());
 
         const emitter = this.taskEmitters.get(task.id);
         const emitterState = emitter?.getState();
@@ -3733,6 +3847,12 @@ export class DeconstructionScheduler {
      * 销毁调度器并清理资源。
      */
     destroy(): void {
+        for (const timer of this.keepAliveTimers.values()) {
+            window.clearInterval(timer);
+        }
+        this.keepAliveTimers.clear();
+        this.lastProgressAt.clear();
+
         for (const timer of this.heartbeatTimers.values()) {
             window.clearInterval(timer);
         }
