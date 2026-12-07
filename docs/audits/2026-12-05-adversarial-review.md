@@ -3260,7 +3260,12 @@ AR74 的分批大纲只显示「第 N/M 批 + 已等待秒数」。本轮补上�
 
 **结论：缺陷 147 的「死锁判据」修复有效。** 任务虽降级到主线程（Worker 脚本加载失败），但不再永久等待。
 
-### 148（P1，已定位未修）Worker 脚本在含中文的 vault 路径下加载失败
+### 148（P1，**已修**）Worker 脚本被 Chromium 跨源拒绝（不是中文路径问题）
+
+> **结论更新（第十阶段）**：根因是 `app://<vault-hash>` 与页面 origin `app://obsidian.md` **不同源**，
+> Chromium 拒绝用它构造 Worker；去掉 `?cache-bust` 无效，与中文编码无关。
+> 已改为「磁盘优先 + 失败回退内联 Blob」，真实运行时验证 `workers.length = 1`。
+> 详见文末「第十阶段」。以下为首轮记录，保留以说明当时的排查边界。
 
 - **现场**：整个 133 分钟里 `workers.length` 恒为 0、`creatingWorkers` 恒为 0、`queue` 恒为 0，任务全程在主线程执行。
 - **Worker URL**：`app://fa55f60d.../D:/小说工坊/小说工坊/...`（含中文路径的 `app://` 协议）。
@@ -3312,7 +3317,11 @@ AR74 的分批大纲只显示「第 N/M 批 + 已等待秒数」。本轮补上�
 - **为什么本轮不继续收紧**：再严就会误杀「尉迟氏余」「菩提老祖」这类真称呼。这类碎片**不会误伤其他角色**（都含主名），只是让触发面变宽，危害远小于缺陷 151 的跨角色误触发。
 - **建议**：由 LLM 在生成语料单元时顺带产出「干净别名列表」，而不是靠规则猜。
 
-### 153（P3，登记）耗时预估仍然差一个数量级（缺陷 146 的复测）
+### 153（P2，**已修**）耗时预估差一个数量级：线性外推在大维度差异下必然失真
+
+> **结论更新（第十阶段）**：`ProgressEmitter#calculateEta` 的纯线性公式假设「每秒产出等量进度」，
+> 而实测单维度耗时跨 5.5–67 分钟。已改为「已完成步骤实测均耗时 × 剩余步骤数」外推，
+> 无样本时才退回线性。以下为首轮记录。
 
 - 确认框预估「23-31 分钟」，实际 **133 分钟**（且有 8 个维度）。
 - 本轮新增证据：日志里单维度实测耗时——伏笔 **4,017,915ms（67 分钟）**、商业 327,132ms（5.5 分钟）、可读性 358,356ms（6 分钟）。
@@ -3547,4 +3556,89 @@ AR74 的分批大纲只显示「第 N/M 批 + 已等待秒数」。本轮补上�
 - 第六十六轮（AR66）运行时验证（真实 Obsidian 1.15.1 / 真实 SenseNova API，从「新建项目」逐步走到全书规划）：故事结构 ✅、世界观 9 模块 11,380 字 ✅、设定库 8 模块 ✅、文笔风格 748 字 ✅、人物生成分批文案「第 1/3 批」生效（受 87/88 影响未产出）、全书规划 571 秒停在 Phase 1（缺陷 89 已记录未修）。全程 `dev:errors` / `dev:console level=error` 无错误。
 - `node node_modules/typescript/bin/tsc --noEmit` EXIT 0；改动文件 eslint 0 error。
 - 全量 `npm run preflight` EXIT 0：**1196 个测试文件 / 12054 条用例通过 + 3 跳过（12057）**（第一轮 1147/11731，第二轮 +2 文件 / +15 条，第三轮 +1 文件 / +5 条，第四轮 +1 文件 / +4 条，第五轮 +3 条，第六轮 +1 文件 / +4 条，第七轮 +11 条，第八轮 +1 文件 / +11 条，第九轮 +1 文件 / +8 条，第十轮 +5 条（未新增测试文件），第十一轮 +1 文件 / +10 条，第十二轮 +1 文件 / +6 条，第十三轮 +1 文件 / +6 条，第十四轮 +1 文件 / +6 条，第十五轮 +1 文件 / +4 条，第十六轮 +1 文件 / +6 条，第十七轮 +1 文件 / +7 条，第十八轮 +1 文件 / +4 条，第十九轮 +1 文件 / +7 条，第二十轮 +1 文件 / +9 条，第二十一轮 +1 文件 / +11 条，第二十二轮 +1 文件 / +8 条，第二十三轮 +1 文件 / +5 条，第二十四轮 +1 文件 / +6 条，第二十五轮 +1 文件 / +7 条，第二十六轮 +4 条（未新增测试文件），第二十七轮 +2 文件 / +6 条，第二十八轮 +3 条（未新增测试文件），第二十九轮 +1 文件 / +14 条，第三十轮 +1 文件 / +4 条（AR30 场景展开告警 +2、AR30H 交接脚本 +1 文件 / +2），第三十一轮 +2 文件 / +15 条，第三十二轮 +1 文件 / +4 条，第三十三轮 +4 条（未新增测试文件），第三十四轮 +1 文件 / +5 条，第三十五轮 +2 文件 / +5 条，第三十六轮 +1 文件 / +8 条，第三十七轮 +1 文件 / +4 条，第三十八轮 +2 文件 / +13 条，第三十九轮 +3 文件 / +10 条，第四十轮 +1 文件 / +6 条，第四十一轮 +1 文件 / +4 条，第四十二轮 +1 文件 / +6 条，第四十三轮 +2 文件 / +10 条，第四十四轮 +2 文件 / +12 条，第四十五轮 +2 文件 / +11 条，第四十六轮 +1 文件 / +7 条，全部为本次新增回归测试）；`check:silent-failures` 0 处（豁免 303 处）、`check:feature-split` 四族 0 未走通道。
+
+## 第十阶段：磁盘 Worker 跨源失败 → 内联 Blob 回退 + ETA 按步骤外推（AR77 第七阶段，2026-12-08）
+
+### 148（P1，已修）磁盘 Worker 被 Chromium 跨源拒绝，133 分钟全在主线程跑
+
+**根因（真实运行时实证，不再是猜测）**：桌面端 `adapter.getResourcePath()` 返回的是
+
+```
+app://fa55f60d1d3bcafc05301cfce0cf5545c84d/D:/%E5%B0%8F%E8%AF%B4%E5%B7%A5%E5%9D%8A/…/workers/deconstruction-worker.js?1796673420617
+```
+
+而插件页面的 origin 是 `app://obsidian.md`。`new Worker(url)` 直接抛：
+
+```
+Failed to construct 'Worker': Script at 'app://fa55f60d…' cannot be accessed
+from origin 'app://obsidian.md'
+```
+
+**排除掉的猜想**：
+
+| 猜想 | 验证 | 结论 |
+|---|---|---|
+| `?cache-bust` 查询串导致 | 手工去掉 `?1796673420617` 再构造 | 同样抛错，**不是查询串** |
+| 中文路径编码错误 | URL 里是标准 `%E5%B0%8F…` 百分号编码 | 编码正确，**不是中文** |
+| `file:///` 直连磁盘 | Chromium 禁止页面从 `file://` 载入 Worker | 不可用 |
+| 内联 Blob 不行 | `adapter.read()` 源码 → `Blob` → `createObjectURL` → `new Worker` | **成功**，`{type:'ping'}` 有回包 |
+
+**结论**：这是 `app://` 两个不同 origin 之间的跨源限制，**与路径内容无关**，任何 vault 路径都会失败（只是中文路径让这个问题一开始被误判为编码问题）。
+
+**顺带发现的第二个缺陷（更隐蔽）**：`warmInlineWorkerUrls()` 在生产代码里**从未被调用**（只有测试调用），所以 `resolveInlineWorkerUrl()` 永远返回 `null`。也就是说项目里原本就写好的「内联 Blob」这条路，**生产环境根本走不通**——社区 3 文件安装本该靠它，实际也一直退主线程。
+
+**修复（三层）**：
+
+1. **`shared/plugin-worker-url.ts`**
+   - 新增 `ensureInlineWorkerUrl(workerFile)`：未缓存时**按需解压**该 worker 的 gzip+base64 源码并缓存 Blob URL（不再依赖启动期预热）。
+   - 新增 `markDiskWorkerUnavailable()` / `isDiskWorkerMarkedUnavailable()`：把「磁盘跨源不可用」记成模块级状态，后续 worker 不再重复踩同一个错。
+2. **`services/worker-manager.ts`**
+   - `createWorker()` 拆为 `attemptCreateWorker(url)`，按「磁盘 → 内联」候选顺序尝试。
+   - 磁盘构造失败或握手期 `error` → `ensureInlineWorkerUrl()` 拿内联 URL 重试；成功后 `markDiskWorkerUnavailable()`。
+   - 新增 `workerUrl` 缺失但 `workerFile` 存在时**直接用内联**——修掉旧实现「退到 `createInlineWorkerCode()` 空壳 Worker」的坑（空壳能握手，但每个任务都 `Unknown task type`，且池显示可用，比降级主线程更糟）。
+   - **Blob URL 归属**：只有本实例自己 `createObjectURL` 的才在 `terminateWorker` 里 revoke；外部（内联缓存）URL 不 revoke，否则会毁掉其他 worker 复用的同一个 URL。
+3. **`engine/deconstruction-worker-manager.ts` / `engine/heavy-task-worker-manager.ts` / `deconstruction-scheduler.ts` / `engine-registry.ts`**
+   - 新增 `workerFile` 选项并透传到 `WorkerManager`；判空条件从 `!workerUrl` 改为 `!workerUrl && !workerFile`，不再因 URL 解析为空就永久关闭 Worker 模式。
+
+**真实运行时证据**（干净 `disablePlugin` + `enablePluginAndSave` 后拦截全局 `Worker` 构造）：
+
+```
+attempts[0] = "app://fa55f60d1d3bcafc05301cfce0cf5545c84d/D:/%E…"
+attempts[1] = "THROW: Failed to construct 'Worker': Script at 'app://fa55f60d1d3bcafc05301cf…"
+attempts[2] = "blob:app://obsidian.md/264146b6-a4e1-4b05-85c2-c…"
+→ workers.length = 1，任务完成，dev:errors: No errors captured
+```
+
+**性能实测**（同一段 103 万字文本，反复取 `performance.now()` 并 50ms 采样事件循环间隔）：
+
+| 模式 | 任务耗时 | 事件循环最大阻塞 |
+|---|---|---|
+| 主线程（`useWorkerMode=false`） | 143 ms | **138 ms** |
+| Worker（内联 Blob） | 204 ms | **54 ms** |
+
+单次任务本身很快（这是「人设」维度），但**主线程阻塞从 138ms 降到 54ms**——这才是 Worker 的意义：界面不冻。133 分钟那次的真实瓶颈是「每维全本扫描 × 8 维」，Worker 让它不再卡 UI。
+
+### 153（P2，已修）耗时预估差一个数量级：线性外推在大维度差异下必然失真
+
+**证据**：确认框预估 23–31 分钟，实际 133 分钟。日志实测单维度耗时：伏笔 67 分钟、商业 5.5 分钟、可读性 6 分钟——**跨度 12 倍**。
+
+**根因**：`shared/progress-emitter.ts#calculateEta` 是纯线性：
+
+```
+eta = elapsed / progress × (100 - progress)
+```
+
+它假设「每秒产出等量进度」。先跑快维度时进度被迅速推高，公式算出「还剩 3 分钟」，而后面还压着一个 67 分钟的重维度。
+
+**修复**：emitter 记录每个**已完成步骤的实测耗时**，有样本时改用：
+
+```
+eta = mean(已完成步骤耗时) × 剩余步骤数 + 当前步骤按自身进度估算的剩余部分
+```
+
+无样本（第一步还没跑完）才退回线性。位置：`shared/progress-emitter.ts`（`stepDurations` / `currentStepStartElapsed` / `calculateEta`）。
+
+**回归测试**：`ar77-eta-step-extrapolation.test.ts` 5 条，覆盖「首步线性兜底 / 均耗时外推 / 快步骤先跑不塌缩 / 边界返回 undefined / 重新注册清空样本」。
+
+**仍未覆盖**：预估仍是「按步骤均值」，如果某一步比其他步慢 10 倍（如 67 分钟的伏笔），在有 1–2 个样本时仍会低估。要彻底准需要**按维度类型的历史耗时**（`TimeEstimator` 已有历史样本机制），后续可把维度名作为 key 传入。本轮先把「快步骤先跑导致塌缩」这个真实故障修掉了。
 

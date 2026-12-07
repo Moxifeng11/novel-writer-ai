@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 380 | 156667 | 2053 | 1587 | 77% |
-| `services/` | 71 | 21646 | 310 | 214 | 69% |
-| `shared/` | 312 | 64043 | 2677 | 2029 | 76% |
+| `engine/` | 380 | 156684 | 2053 | 1587 | 77% |
+| `services/` | 71 | 21728 | 310 | 214 | 69% |
+| `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122106 | 1246 | 984 | 79% |
@@ -162,8 +162,8 @@
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 638 | 16 | 14 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
-| `engine/deconstruction-scheduler.ts` | 3772 | 14 | 10 |
-| `engine/deconstruction-worker-manager.ts` | 714 | 3 | 3 |
+| `engine/deconstruction-scheduler.ts` | 3773 | 14 | 10 |
+| `engine/deconstruction-worker-manager.ts` | 725 | 3 | 3 |
 | `engine/deconstructors/character-deconstructor.ts` | 4137 | 14 | 14 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2052 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
@@ -193,7 +193,7 @@
 | `engine/emotion-curve-analyzer.ts` | 220 | 1 | 1 |
 | `engine/emotion-planner.ts` | 212 | 7 | 4 |
 | `engine/ending-traction-engine.ts` | 441 | 1 | 1 |
-| `engine/engine-registry.ts` | 1625 | 13 | 3 |
+| `engine/engine-registry.ts` | 1626 | 13 | 3 |
 | `engine/entity-context-engine.ts` | 1096 | 10 | 2 |
 | `engine/entity-generate-service.ts` | 242 | 5 | 2 |
 | `engine/entity-graph.ts` | 199 | 6 | 6 |
@@ -231,7 +231,7 @@
 | `engine/harness/tool-registry.ts` | 153 | 6 | 6 |
 | `engine/harness/trend-research-service.ts` | 335 | 9 | 9 |
 | `engine/harness/true-random.ts` | 8 | 0 | 0 |
-| `engine/heavy-task-worker-manager.ts` | 315 | 2 | 2 |
+| `engine/heavy-task-worker-manager.ts` | 319 | 2 | 2 |
 | `engine/image-generation-service.ts` | 155 | 4 | 2 |
 | `engine/incremental-result-aggregator.ts` | 1708 | 3 | 3 |
 | `engine/knowledge-base-config.ts` | 524 | 5 | 5 |
@@ -483,8 +483,8 @@
 | `services/update-checker.ts` | 610 | 9 | 2 |
 | `services/usage-ledger.ts` | 692 | 21 | 10 |
 | `services/vector-rebuild-service.ts` | 141 | 8 | 8 |
-| `services/worker-manager.ts` | 600 | 1 | 1 |
-| `services/worker-protocol.ts` | 121 | 12 | 12 |
+| `services/worker-manager.ts` | 677 | 1 | 1 |
+| `services/worker-protocol.ts` | 126 | 12 | 12 |
 | `services/worker-runtime.ts` | 269 | 8 | 8 |
 | `services/worldview-cache-service.ts` | 627 | 4 | 4 |
 | `services/writeback-audit-service.ts` | 100 | 2 | 1 |
@@ -662,14 +662,14 @@
 | `shared/plugin-capabilities.ts` | 98 | 4 | 1 |
 | `shared/plugin-data-migration.ts` | 123 | 3 | 1 |
 | `shared/plugin-leaves.ts` | 34 | 2 | 1 |
-| `shared/plugin-worker-url.ts` | 239 | 9 | 6 |
+| `shared/plugin-worker-url.ts` | 286 | 12 | 9 |
 | `shared/post-generation-check-model.ts` | 102 | 7 | 3 |
 | `shared/pre-research.ts` | 479 | 18 | 18 |
 | `shared/prereq-check.ts` | 51 | 3 | 2 |
 | `shared/preview-kind.ts` | 37 | 2 | 2 |
 | `shared/preview-scroll.ts` | 59 | 4 | 3 |
 | `shared/private-host.ts` | 61 | 1 | 1 |
-| `shared/progress-emitter.ts` | 551 | 5 | 1 |
+| `shared/progress-emitter.ts` | 592 | 5 | 1 |
 | `shared/project-catalog.ts` | 194 | 7 | 7 |
 | `shared/project-index-model.ts` | 554 | 22 | 13 |
 | `shared/project-mode.ts` | 86 | 5 | 5 |

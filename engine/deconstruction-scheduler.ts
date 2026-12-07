@@ -447,6 +447,7 @@ export class DeconstructionScheduler {
             maxWorkers: 2,
             useWorker: true,
             workerUrl: resolvePluginWorkerUrl(app, 'deconstruction-worker.js') ?? undefined,
+            workerFile: 'deconstruction-worker.js',
         });
         this.segmentIntegration = new SchedulerSegmentIntegration(this.workerManager);
         this.progressDebounceManager = new AdaptiveDebounceManager();

@@ -41,6 +41,11 @@ export type DeconstructDimension = 'style' | 'rhythm' | 'technique' | 'structure
 export interface DeconstructionWorkerManagerOptions {
     maxWorkers?: number;
     workerUrl?: string;
+    /**
+     * worker 文件名（如 'deconstruction-worker.js'）。
+     * 磁盘脚本跨源不可用时，WorkerManager 用它取内联 Blob 兜底。
+     */
+    workerFile?: string;
     useWorker?: boolean;
 }
 
@@ -53,7 +58,10 @@ interface CancelablePromise<T> extends Promise<T> {
  */
 export class DeconstructionWorkerManager {
     private workerManager: WorkerManager | null = null;
-    private options: Required<Omit<DeconstructionWorkerManagerOptions, 'workerUrl'>> & { workerUrl?: string };
+    private options: Required<Omit<DeconstructionWorkerManagerOptions, 'workerUrl' | 'workerFile'>> & {
+        workerUrl?: string;
+        workerFile?: string;
+    };
 
     private styleDeconstructor: StyleDeconstructor | null = null;
     private rhythmDeconstructor: RhythmDeconstructor | null = null;
@@ -78,6 +86,7 @@ export class DeconstructionWorkerManager {
             maxWorkers: options?.maxWorkers ?? 2,
             useWorker: options?.useWorker ?? true,
             workerUrl: options?.workerUrl,
+            workerFile: options?.workerFile,
         };
 
         this.vectorEnhancer = vectorEnhancer || null;
@@ -109,7 +118,8 @@ export class DeconstructionWorkerManager {
             return;
         }
 
-        if (!this.options.workerUrl) {
+        // 有内联源码时 workerUrl 可以为空：WorkerManager 会自己解压内联 Blob。
+        if (!this.options.workerUrl && !this.options.workerFile) {
             log.warn('未解析到 Worker 资源路径，使用主线程模式');
             notifyWorkerUnavailable('未找到拆解 Worker 资源（workers/deconstruction-worker.js）');
             this.useWorkerMode = false;
@@ -121,6 +131,7 @@ export class DeconstructionWorkerManager {
                 maxWorkers: this.options.maxWorkers,
                 fallbackToMain: true,
                 workerUrl: this.options.workerUrl,
+                workerFile: this.options.workerFile,
             });
 
             this.registerFallbackHandlers();

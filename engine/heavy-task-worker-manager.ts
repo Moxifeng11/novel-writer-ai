@@ -20,6 +20,8 @@ export interface HeavyTaskWorkerManagerOptions {
     useWorker?: boolean;
     /** Worker 脚本绝对 URL；缺省时直接使用主线程模式 */
     workerUrl?: string;
+    /** worker 文件名（磁盘脚本跨源失败时取内联 Blob 兜底） */
+    workerFile?: string;
 }
 
 interface CancelablePromise<T> extends Promise<T> {
@@ -42,22 +44,24 @@ export class HeavyTaskWorkerManager {
         const useWorker = options?.useWorker ?? true;
         const maxWorkers = options?.maxWorkers ?? 2;
         const workerUrl = options?.workerUrl;
+        const workerFile = options?.workerFile;
 
         this.initMainThreadEngines();
 
-        if (useWorker && !workerUrl) {
+        if (useWorker && !workerUrl && !workerFile) {
             this.useWorkerMode = false;
             log.warn('未解析到 Worker 资源路径，使用主线程模式');
             notifyWorkerUnavailable('未找到重任务 Worker 资源（workers/quality-worker.js）');
             return;
         }
 
-        if (useWorker && workerUrl) {
+        if (useWorker && (workerUrl || workerFile)) {
             try {
                 this.workerManager = new WorkerManager({
                     maxWorkers,
                     fallbackToMain: true,
                     workerUrl,
+                    workerFile,
                 });
 
                 this.registerFallbackHandlers();

@@ -91,6 +91,10 @@ export class ProgressEmitter {
 
     private steps: ProgressStep[] = [];
     private currentStepIndex: number = -1;
+    /** 已完成步骤的实测耗时（ms），用于按步骤外推 ETA（AR77 缺陷 153） */
+    private stepDurations: number[] = [];
+    /** 当前步骤开始的 elapsed 快照（ms），用于算单步耗时 */
+    private currentStepStartElapsed: number = 0;
 
     private abortController: AbortController;
 
@@ -294,6 +298,8 @@ export class ProgressEmitter {
             progress: 0,
         }));
         this.currentStepIndex = -1;
+        this.stepDurations = [];
+        this.currentStepStartElapsed = 0;
 
         this.updateState({
             steps: [...this.steps],
@@ -313,9 +319,13 @@ export class ProgressEmitter {
             return;
         }
 
+        const elapsedBeforeAdvance = this.calculateElapsed();
         if (this.currentStepIndex >= 0) {
             this.steps[this.currentStepIndex].status = 'completed';
             this.steps[this.currentStepIndex].progress = 100;
+            // 结算上一步实测耗时：这是 ETA 外推的唯一样本来源
+            const stepDuration = elapsedBeforeAdvance - this.currentStepStartElapsed;
+            if (stepDuration > 0) this.stepDurations.push(stepDuration);
         }
 
         this.currentStepIndex++;
@@ -327,9 +337,10 @@ export class ProgressEmitter {
 
         this.steps[this.currentStepIndex].status = 'running';
         this.steps[this.currentStepIndex].progress = 0;
+        this.currentStepStartElapsed = elapsedBeforeAdvance;
 
         const totalProgress = (this.currentStepIndex / this.steps.length) * 100;
-        const elapsed = this.calculateElapsed();
+        const elapsed = elapsedBeforeAdvance;
         const eta = this.calculateEta(totalProgress, elapsed);
 
         this.updateState({
@@ -402,15 +413,45 @@ export class ProgressEmitter {
     }
 
     /**
-     * 计算预估剩余时间（毫秒）
-     * 基于线性预估：eta = elapsed / progress * (100 - progress)
+     * 计算预估剩余时间（毫秒）。
+     *
+     * AR77 缺陷 153：旧实现是纯线性 `elapsed / progress * (100 - progress)`，
+     * 前提是「每秒产出等量进度」。但拆解各维度耗时差异极大（实测 5.5–67 分钟：
+     * style 含 4 次向量化、人设要扫全本做词频），于是同一个公式在头部会
+     * 严重低估或高估，用户看到的「剩余 3 分钟」可能是 1 小时。
+     *
+     * 现在优先用**已完成步骤的实测均耗时**外推：
+     *   eta = 均耗时 × 剩余步骤数 + 当前步骤按自身进度估算的剩余部分
+     * 没有样本（第一步还没跑完）或没有注册步骤时，才退回线性公式。
+     *
+     * @param progress - 总进度（0-100）
+     * @param elapsed - 已用时间（ms）
+     * @returns 预估剩余毫秒；无法估算时 undefined
      */
     private calculateEta(progress: number, elapsed: number): number | undefined {
         if (progress <= 0 || progress >= 100) return undefined;
         if (elapsed <= 0) return undefined;
 
-        const eta = (elapsed / progress) * (100 - progress);
-        return Math.round(eta);
+        const totalSteps = this.steps.length;
+        if (totalSteps === 0) {
+            return Math.round((elapsed / progress) * (100 - progress));
+        }
+
+        const remainingSteps = totalSteps - this.currentStepIndex - 1;
+        if (this.stepDurations.length === 0) {
+            // 还没跑完任何一步：仍用线性（此时 progress 只来自当前步骤内部进度）
+            return Math.round((elapsed / progress) * (100 - progress));
+        }
+
+        const meanStepMs = this.stepDurations.reduce((a, b) => a + b, 0) / this.stepDurations.length;
+        const currentStepProgress = this.steps[this.currentStepIndex]?.progress ?? 0;
+        const currentStepSpent = Math.max(0, elapsed - this.currentStepStartElapsed);
+        // 当前步骤剩余：已花时间按内部进度反推（内部进度为 0 时按整步均值兜底）
+        const currentStepRemaining = currentStepProgress > 0
+            ? (currentStepSpent / currentStepProgress) * (100 - currentStepProgress)
+            : meanStepMs;
+        const eta = meanStepMs * remainingSteps + currentStepRemaining;
+        return Math.max(0, Math.round(eta));
     }
 
     /**

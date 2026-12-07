@@ -613,6 +613,17 @@
 - **回归测试**：新增 `tests/unit/ui/character-batch-generation.test.ts` 4 条（分批常量/逐批参数/失败诊断/原始输出留存）、`tests/unit/shared/model-timeout-sensenova.test.ts` 4 条（6.7/6.8 为 300s、未知模型走默认、已登记短超时不受影响）。
 - **运行时验证**：真实向导逐步执行——新建项目（题材校验生效）→ 世界观生成成功（9 模块，真实 AI，11,380 字）→ 设定库成功（8 模块）→ 文笔风格（需点「应用预设」再保存，保存后 748 字且向导标 ✅）→ 实体生成（分批文案「正在生成第 1/3 批」生效；受缺陷 88/89 影响未能产出人物）→ 全书规划（缺陷 89）。全程 `dev:errors` / `dev:console level=error` 无错误。
 
+### 第241轮：磁盘 Worker 跨源失败 → 内联 Blob 回退 + ETA 按步骤外推（AR77 第七阶段，2026-12-08）
+
+- **（缺陷 148，P1，已修）Worker 从来没跑起来**。133 分钟的全量拆解全程主线程，`workers.length` 恒为 0。真实运行时实证根因：`adapter.getResourcePath()` 返回 `app://<vault-hash>/D:/…/workers/deconstruction-worker.js`，而插件页面 origin 是 `app://obsidian.md` —— **跨源**，`new Worker(url)` 抛 `Script at 'app://…' cannot be accessed from origin 'app://obsidian.md'`。去掉 `?cache-bust` 同样失败，所以与缓存串/中文编码都无关，是 `app://` 两个 origin 的隔离。
+- **修复**：`createWorker()` 改为候选链——磁盘 URL 失败（构造抛错或握手期 `error`）→ `ensureInlineWorkerUrl()` 按需解压内联源码拿 Blob URL 重试 → 成功则 `markDiskWorkerUnavailable()` 让后续 worker 不再重复踩错。顺带补掉一个更隐蔽的坑：`warmInlineWorkerUrls()` 在生产代码里**从未被调用**（只有测试调），所以内联兜底原本永远返回 `null`，社区 3 文件安装也一直退主线程；现改为按需解压。
+- **另修**：`workerUrl` 为空但 `workerFile` 有值时，旧实现会退到 `createInlineWorkerCode()` 空壳 Worker（能握手，但每个任务都 `Unknown task type`，池还显示可用，比降级更糟）。现在直接用内联产物源码；判空条件从 `!workerUrl` 改为 `!workerUrl && !workerFile`，不再因 URL 解析失败就永久关闭 Worker 模式。
+- **真实运行时证据**：干净重载后拦截全局 `Worker` 构造 → `app://…`（THROW 跨源）→ `blob:app://obsidian.md/…`（成功）→ `workers.length = 1`，任务完成，`dev:errors: No errors captured`。
+- **性能实测**（103 万字，50ms 采样事件循环间隔）：主线程模式最大阻塞 **138ms**，Worker 模式 **54ms**。
+
+- **（缺陷 153，P2，已修）耗时预估差一个数量级**。确认框估 23–31 分钟、实际 133 分钟；日志实测单维度耗时跨度 12 倍（伏笔 67 分钟 / 商业 5.5 分钟）。根因是 `ProgressEmitter#calculateEta` 的纯线性公式 `elapsed/progress×(100-progress)` 假设「每秒产出等量进度」，快维度先跑完时进度被推高，于是算出「还剩 3 分钟」。现改为记录每个已完成步骤的实测耗时，用 `mean(已完成耗时) × 剩余步骤数 + 当前步剩余部分` 外推；无样本时才退回线性。
+
+**回归测试**：新增 `ar77-worker-disk-cross-origin` 6 条（含「磁盘抛跨源→自动内联建池」「有 workerFile 时不建空壳 Worker」）、`ar77-eta-step-extrapolation` 5 条；全量 1268 文件 / 12561 通过 / 3 跳过。
 ### 第240轮：伪角色改用 LLM 实体判定 + 模型选择器的供应商身份（AR77 第六阶段，2026-12-08）
 
 用户反馈：「夏王朝、万象真、白学宫这些都不是真角色，是被其他词语裁切成这样的，实际是势力名字或境界名称的一部分」「拆解 LLM 是使用模型选择器进行选择的」「不能直接使用名单」「需要用 llm 进行分析解决」。

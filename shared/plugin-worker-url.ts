@@ -130,6 +130,53 @@ export function resolveInlineWorkerUrl(workerFile: string): string | null {
     return inlineWorkerUrls.get(workerFile) ?? null;
 }
 
+/**
+ * 取内联 Worker 的 Blob URL，未缓存时**按需解压**该 worker。
+ *
+ * AR77 缺陷 148：`warmInlineWorkerUrls()` 只在测试里被调用，生产代码从未预热，
+ * 于是 `resolveInlineWorkerUrl()` 永远返回 null —— 社区 3 文件安装与桌面端磁盘
+ * Worker 失败两条路都拿不到兜底。这里改成懒解压：谁需要谁解压，解压结果进缓存。
+ *
+ * @param workerFile - worker 文件名
+ * @returns Blob URL；无内联源码/宿主不支持 DecompressionStream 时 null
+ */
+export async function ensureInlineWorkerUrl(workerFile: string): Promise<string | null> {
+    const cached = inlineWorkerUrls.get(workerFile);
+    if (cached) return cached;
+    const base64 = INLINE_WORKER_GZIP_SOURCES[workerFile];
+    if (!base64) return null;
+    if (INLINE_WORKER_COMPRESSION !== 'gzip+base64') return null;
+    if (!supportsDecompression()) return null;
+    if (typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
+    try {
+        const source = await gunzipBase64(base64);
+        if (!source) return null;
+        const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+        inlineWorkerUrls.set(workerFile, url);
+        return url;
+    } catch { // silent-ok: 解压失败按不可用处理（调用方退回主线程）
+        return null;
+    }
+}
+
+/**
+ * 标记「磁盘上的 Worker 脚本不可用」（跨源/加载失败），后续解析直接走内联。
+ *
+ * 与 `workersOnDiskAvailable === false`（社区 3 文件安装）复用同一开关：
+ * 两者的后续行为一致——优先内联 Blob。
+ */
+export function markDiskWorkerUnavailable(): void {
+    workersOnDiskAvailable = false;
+}
+
+/**
+ * 磁盘 Worker 是否已被标记不可用。
+ * @returns 布尔值
+ */
+export function isDiskWorkerMarkedUnavailable(): boolean {
+    return workersOnDiskAvailable === false;
+}
+
 /** 释放内联 Worker 的 Blob URL（插件卸载时调用，避免内存泄漏） */
 export function disposeInlineWorkerUrls(): void {
     if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {

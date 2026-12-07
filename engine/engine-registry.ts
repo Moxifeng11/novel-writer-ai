@@ -1486,6 +1486,7 @@ export class EngineRegistry {
 
         const heavyTaskWorkerManager = new HeavyTaskWorkerManager({
             workerUrl: resolvePluginWorkerUrl(plugin.app, 'quality-worker.js') ?? undefined,
+            workerFile: 'quality-worker.js',
         });
         this.register(ENGINE_NAMES.HEAVY_TASK_WORKER_MANAGER, heavyTaskWorkerManager);
 

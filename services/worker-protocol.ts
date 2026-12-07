@@ -97,6 +97,11 @@ export type FallbackHandler<I = WorkerTaskInput, R = unknown> = (
  */
 export interface WorkerManagerOptions {
     workerUrl?: string;
+    /**
+     * 磁盘 Worker 失败时用于回退内联 Blob 的 worker 文件名
+     * （如 'deconstruction-worker.js'）。缺省则无法回退。
+     */
+    workerFile?: string;
     maxWorkers?: number;
     fallbackToMain?: boolean;
 }

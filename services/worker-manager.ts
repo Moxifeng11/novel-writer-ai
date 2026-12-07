@@ -21,7 +21,12 @@
 
 import { createLogger } from '@/shared/logger';
 import { getDegradationNotifier } from '@/shared/degradation-notifier';
-import { notifyWorkerUnavailable } from '@/shared/plugin-worker-url';
+import {
+    ensureInlineWorkerUrl,
+    isDiskWorkerMarkedUnavailable,
+    markDiskWorkerUnavailable,
+    notifyWorkerUnavailable,
+} from '@/shared/plugin-worker-url';
 import type {
     WorkerMessage,
     WorkerManagerOptions,
@@ -72,7 +77,10 @@ const generateTaskId = (): string => `task-${Date.now()}-${++taskIdCounter}`;
  * WorkerManager 类。
  */
 export class WorkerManager {
-    private options: Omit<Required<WorkerManagerOptions>, 'workerUrl'> & { workerUrl?: string };
+    private options: Omit<Required<WorkerManagerOptions>, 'workerUrl' | 'workerFile'> & {
+        workerUrl?: string;
+        workerFile?: string;
+    };
     private workers: WorkerWrapper[] = [];
     /** 握手中的 Worker 也计入并发上限，否则并发提交会超建 */
     private creatingWorkers = 0;
@@ -87,6 +95,7 @@ export class WorkerManager {
             maxWorkers: options?.maxWorkers ?? DEFAULT_OPTIONS.maxWorkers,
             fallbackToMain: options?.fallbackToMain ?? DEFAULT_OPTIONS.fallbackToMain,
             workerUrl: options?.workerUrl,
+            workerFile: options?.workerFile,
         };
 
         this.detectWorkerSupport();
@@ -247,14 +256,82 @@ export class WorkerManager {
         }
     }
 
-    private createWorker(): Promise<WorkerWrapper> {
+    /**
+     * 创建 Worker：磁盘脚本优先，加载失败自动回退内联 Blob。
+     *
+     * AR77 缺陷 148（真实运行时证据）：桌面端 `adapter.getResourcePath()` 返回
+     * `app://<vault-hash>/D:/…/workers/deconstruction-worker.js`，而插件页面
+     * origin 是 `app://obsidian.md` —— 跨源，`new Worker(url)` 直接抛
+     * `Script at 'app://…' cannot be accessed from origin 'app://obsidian.md'`。
+     * 去掉 `?cache-bust` 无效；同一份产物源码用 `URL.createObjectURL` 建 Blob
+     * Worker 则握手成功并能响应消息。
+     *
+     * 因此这里保留磁盘优先（仓库/BRAT 安装零开销），一旦构造失败或握手期 error，
+     * 就用 `ensureInlineWorkerUrl()` 解压内联源码重试一次，并把磁盘标记为不可用，
+     * 避免每个 worker 都重复踩同一个跨源错误。
+     */
+    private async createWorker(): Promise<WorkerWrapper> {
+        const diskUsable = Boolean(this.options.workerUrl) && !isDiskWorkerMarkedUnavailable();
+        const diskUrl = diskUsable ? this.options.workerUrl : undefined;
+
+        // 候选 1：磁盘脚本
+        if (diskUrl) {
+            try {
+                return await this.attemptCreateWorker(diskUrl);
+            } catch (error) {
+                const inlineUrl = await this.resolveInlineWorkerFallback();
+                if (!inlineUrl) throw error;
+                log.warn(
+                    '磁盘 Worker 加载失败，回退内联 Blob Worker：'
+                    + (error instanceof Error ? error.message : String(error))
+                );
+                // 后续 worker 不再重复踩同一个跨源错误
+                markDiskWorkerUnavailable();
+                // 候选 2：内联 Blob（产物源码与磁盘同一份）
+                return await this.attemptCreateWorker(inlineUrl);
+            }
+        }
+
+        // 磁盘已被标记不可用：直接内联
+        if (this.options.workerFile) {
+            const inlineUrl = await this.resolveInlineWorkerFallback();
+            if (!inlineUrl) {
+                throw new Error(`内联 Worker 不可用（${this.options.workerFile}）`);
+            }
+            return await this.attemptCreateWorker(inlineUrl);
+        }
+
+        // 没有任何脚本来源：最小内联运行时（只用于「能在池里占位」的场景，无任务处理器）
+        return await this.attemptCreateWorker(undefined);
+    }
+
+    /** 取内联 Blob URL（首次调用时才解压该 worker，避免启动期做无用解压）。 */
+    private async resolveInlineWorkerFallback(): Promise<string | null> {
+        const workerFile = this.options.workerFile;
+        if (!workerFile) return null;
+        try {
+            return await ensureInlineWorkerUrl(workerFile);
+        } catch (e) {
+            log.warn('内联 Worker 解压失败:', e);
+            return null;
+        }
+    }
+
+    /**
+     * 用给定 URL 构造 Worker 并等 worker:ready 握手。
+     *
+     * @param url - Worker 脚本 URL；缺省则用最小内联运行时（无注册处理器）
+     */
+    private attemptCreateWorker(url: string | undefined): Promise<WorkerWrapper> {
         return new Promise((resolve, reject) => {
             try {
                 let worker: Worker;
                 let blobUrl: string | undefined;
 
-                if (this.options.workerUrl) {
-                    worker = new Worker(this.options.workerUrl);
+                if (url) {
+                    // 磁盘/内联（缓存）URL 都不归本实例所有，terminate 时不能 revoke，
+                    // 否则会毁掉其他 worker 复用的同一个 Blob URL。
+                    worker = new Worker(url);
                 } else {
                     const code = createInlineWorkerCode();
                     const blob = new Blob([code], { type: 'application/javascript' });
