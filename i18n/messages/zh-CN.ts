@@ -1937,6 +1937,9 @@ export const zhCN: MessageTree = {
         sumZero: '数据总和为0',
         noEvents: '暂无事件',
     },
+    qualityLoop: {
+        noIssuesSkipRevision: '「{chapter}」校验无问题，无需定向修订（未发起 AI 调用）',
+    },
     usageLedger: {
         failureTitle: '失败原因（共 {count} 次失败）',
         failureKind: '类别',

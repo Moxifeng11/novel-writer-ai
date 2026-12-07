@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 380 | 156154 | 2052 | 1586 | 77% |
+| `engine/` | 380 | 156296 | 2053 | 1587 | 77% |
 | `services/` | 71 | 21586 | 310 | 213 | 69% |
-| `shared/` | 307 | 62750 | 2638 | 1997 | 76% |
+| `shared/` | 307 | 62947 | 2643 | 2000 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 121970 | 1246 | 984 | 79% |
+| `ui/` | 326 | 122016 | 1246 | 984 | 79% |
 
 ## 文件清单
 
@@ -361,9 +361,9 @@
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
 | `engine/setting-consistency.ts` | 192 | 7 | 4 |
 | `engine/settlement-engine.ts` | 2437 | 3 | 3 |
-| `engine/settlement-service.ts` | 395 | 5 | 2 |
+| `engine/settlement-service.ts` | 490 | 6 | 3 |
 | `engine/settlement/markdown-table-utils.ts` | 125 | 6 | 6 |
-| `engine/settlement/report-parser.ts` | 218 | 4 | 4 |
+| `engine/settlement/report-parser.ts` | 265 | 4 | 4 |
 | `engine/settlement/settle-context.ts` | 136 | 2 | 2 |
 | `engine/settlement/settlement-artifacts.ts` | 132 | 5 | 5 |
 | `engine/settlement/settlement-coordinator.ts` | 143 | 6 | 6 |
@@ -585,7 +585,7 @@
 | `shared/file-path-guard.ts` | 251 | 12 | 12 |
 | `shared/file-removal.ts` | 45 | 4 | 2 |
 | `shared/file-system-port.mock.ts` | 240 | 1 | 1 |
-| `shared/file-system-port.ts` | 574 | 7 | 7 |
+| `shared/file-system-port.ts` | 703 | 8 | 8 |
 | `shared/file-tx-model.ts` | 138 | 12 | 7 |
 | `shared/first-run-guide.ts` | 43 | 2 | 1 |
 | `shared/foreshadow-config.ts` | 112 | 4 | 4 |
@@ -646,7 +646,7 @@
 | `shared/opening-explore.ts` | 246 | 9 | 4 |
 | `shared/optimization-advisor.ts` | 617 | 16 | 6 |
 | `shared/outline-annotations.ts` | 62 | 4 | 1 |
-| `shared/paths.ts` | 2174 | 241 | 233 |
+| `shared/paths.ts` | 2242 | 245 | 235 |
 | `shared/pet-activity.ts` | 131 | 8 | 5 |
 | `shared/pet-geometry.ts` | 127 | 10 | 4 |
 | `shared/pet-image-model.ts` | 192 | 11 | 7 |
@@ -812,7 +812,7 @@
 | `ui/button-busy.ts` | 37 | 1 | 1 |
 | `ui/changelog-modal.ts` | 207 | 1 | 1 |
 | `ui/chapter-outline-tree-modal.ts` | 1457 | 1 | 1 |
-| `ui/chapter-settlement-modal.ts` | 259 | 1 | 1 |
+| `ui/chapter-settlement-modal.ts` | 268 | 1 | 1 |
 | `ui/chapter-version-modal.ts` | 549 | 2 | 2 |
 | `ui/character-recognition-modal.ts` | 282 | 1 | 1 |
 | `ui/co-write/logic-check-format.ts` | 92 | 6 | 4 |
@@ -1015,7 +1015,7 @@
 | `ui/prompt-manager-settings.ts` | 1361 | 1 | 1 |
 | `ui/protect-yuan-modal.ts` | 88 | 1 | 1 |
 | `ui/quality-dashboard-modal.ts` | 541 | 2 | 2 |
-| `ui/quality-loop-modal.ts` | 431 | 1 | 1 |
+| `ui/quality-loop-modal.ts` | 443 | 1 | 1 |
 | `ui/reader-interaction-modal.ts` | 176 | 1 | 0 |
 | `ui/reader-preview-view.ts` | 277 | 2 | 0 |
 | `ui/rebuild-chapters-modal.ts` | 438 | 1 | 1 |
@@ -1097,13 +1097,13 @@
 | `ui/views/kb-config-panel.ts` | 216 | 3 | 3 |
 | `ui/views/kb-detail-actions.ts` | 181 | 2 | 2 |
 | `ui/views/kb-format.ts` | 171 | 9 | 7 |
-| `ui/views/kb-import-file-logic.ts` | 73 | 6 | 5 |
+| `ui/views/kb-import-file-logic.ts` | 88 | 6 | 5 |
 | `ui/views/kb-modals-logic.ts` | 101 | 7 | 3 |
 | `ui/views/kb-panels-logic.ts` | 379 | 21 | 12 |
 | `ui/views/kb-stats-panel.ts` | 158 | 2 | 2 |
 | `ui/views/kb-task-panel.ts` | 305 | 25 | 20 |
 | `ui/views/kb-view-logic.ts` | 117 | 7 | 4 |
-| `ui/views/knowledge-base-modals.ts` | 1318 | 5 | 5 |
+| `ui/views/knowledge-base-modals.ts` | 1328 | 5 | 5 |
 | `ui/views/knowledge-base-view.ts` | 3520 | 13 | 13 |
 | `ui/views/knowledge-capability.ts` | 116 | 3 | 1 |
 | `ui/views/knowledge-detail-state.ts` | 80 | 6 | 5 |

@@ -2171,3 +2171,71 @@ export const PROJECT_INFO_FIELDS = {
  * @returns vault 相对路径
  */
 export function pjProjectInfoFile(project: string): string { return `${project}/${PROJECT_INFO_FILE}`; }
+
+// ============================================================
+// 知识库导入：排除插件内部产物（AR77 缺陷 132）
+// ============================================================
+
+/**
+ * 不属于「可导入参考书籍」的路径片段。
+ *
+ * 真实实测：知识库「导入书籍 → 从 Vault 选择文件」的候选列表有 **12,268 条**，
+ * 绝大多数是插件自己生成的内部产物——版本快照（`v_mxb9t00h_iog1km.md`）、
+ * 步骤结果、派生看板、系统模板等。用户面对这个列表完全无法判断该选哪个文件。
+ *
+ * 这些是**路径数据**（目录名就是磁盘上的真实名字），不是界面文案，
+ * 因此放在 shared 层而不是 ui 层——翻译它们会让判据直接失效。
+ */
+export const NON_BOOK_PATH_SEGMENTS: readonly string[] = [
+    '_versions',          // 版本快照（v_xxx.md）
+    '步骤结果',            // 各步骤产物
+    '04-项目总控',         // 派生看板/索引/规划/诊断
+    '00-系统模板',         // 模板
+    '.pending',           // 待确认区
+    '.看板',              // Bases 看板
+    'knowledge-corpus',   // 知识库自身存储
+    'prompts',            // 提示词模板目录（含 README）
+    'node_modules',
+    'vendor',             // 第三方代码自带的 README/文档
+];
+
+/** 可导入书籍的最小体积（字节）：README/占位/派生标记不可能是参考书籍 */
+export const MIN_BOOK_BYTES = 500;
+
+/**
+ * 内部产物文件名形态（版本快照 `v_mxb9t00h_iog1km.md` 之类）。
+ *
+ * 只按「v_ + 8 位以上英数 + _ + 英数」这种紧凑形态判断，
+ * 避免误伤用户自己命名的 `v_我的笔记.md`。
+ */
+const VERSION_SNAPSHOT_NAME = /^v_[a-z0-9]{8,}_[a-z0-9]+$/i;
+
+/** 判断所需的文件形状（与 TFile / 预览替身兼容） */
+export interface BookFileLike {
+    name?: string;
+    basename?: string;
+    path?: string;
+    /** 字节数（可选；缺省时不做体积过滤） */
+    size?: number;
+}
+
+/**
+ * 判断一个文件是否属于「插件内部产物」而非可导入书籍。
+ *
+ * 三条判据（命中任一即排除）：路径片段 / 体积过小 / 版本快照文件名形态。
+ *
+ * @param file - 候选文件
+ * @returns 是否应排除
+ * @example
+ * isInternalArtifact({ path: 'x/甲/_versions/chapter/v_mxb9t00h_iog1km.md', basename: 'v_mxb9t00h_iog1km' }) // true
+ */
+export function isInternalArtifact(file: BookFileLike): boolean {
+    const path = String(file.path ?? '').split('\\').join('/');
+    if (path) {
+        const segments = path.split('/');
+        if (NON_BOOK_PATH_SEGMENTS.some(segment => segments.includes(segment))) return true;
+    }
+    if (typeof file.size === 'number' && file.size >= 0 && file.size < MIN_BOOK_BYTES) return true;
+    const name = String(file.basename ?? file.name ?? '').replace(/\.(md|txt)$/i, '');
+    return VERSION_SNAPSHOT_NAME.test(name);
+}

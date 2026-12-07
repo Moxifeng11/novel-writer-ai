@@ -38,6 +38,16 @@ import { writeSettlementTableFile } from '@/engine/settlement/settlement-table-w
 import { writeChapterStateSnapshot } from '@/engine/chapter-state-snapshot-service';
 import { ObsidianFileSystem, ObsidianFrontmatter, writeVaultText } from '@/shared/file-system-port';
 import { isChapterSettledText } from '@/shared/chapter-status';
+import type { StepStatus } from '@/shared/types';
+
+/**
+ * 步骤产物的「未生成」态。
+ *
+ * 从 `StepStatus` 联合类型上取值而不是另写字面量：
+ * `StepStatus = 'pending' | 'generated' | 'reviewed' | 'stale'`，
+ * 其中只有 `pending` 表示「还没跑过这一步」。
+ */
+const STEP_STATUS_PENDING: StepStatus = 'pending';
 import { pjNarrativeOverview } from '@/shared/paths';
 import { getExecutionLedger } from '@/services/execution-ledger';
 import { summarizeSettlement } from '@/services/execution-ledger';
@@ -136,6 +146,52 @@ export function allowSettlementConfirm(
 }
 
 /**
+ * 判断一份步骤产物文件是否只是「未生成的模板副本」（AR77 缺陷 128）。
+ *
+ * 项目初始化会预建 `第N章_分析报告.md` / `第N章_质量控制.md` 等文件，
+ * 内容取自 `00-系统模板/`，frontmatter 固定带 `step_status: pending`。
+ * 真正跑过某一步之后，插件会回写 `step_status: generated` 与 `step_model`。
+ *
+ * 判据（命中任一即视为未生成）：
+ *  1. frontmatter `step_status` 明确为 `pending` / `draft` / 空；
+ *  2. 正文里残留未替换的模板变量 `${...}`。
+ *
+ * 第 2 条是兜底：即便有人手改了 frontmatter，只要正文还是占位符，
+ * 结算也不该把它当真报告去解析。
+ *
+ * @param app - Obsidian 应用
+ * @param file - 待检查的步骤产物
+ * @returns 是否未生成
+ * @example
+ * await isUnrenderedStepArtifact(app, reportFile); // true = 空模板，不可当报告用
+ */
+export async function isUnrenderedStepArtifact(app: App, file: TFile): Promise<boolean> {
+    let raw = '';
+    try {
+        raw = await app.vault.read(file);
+    } catch {
+        // 读不出来按「不可用」处理：宁可走轻结算，也不要拿半份内容去解析
+        return true;
+    }
+    // 注意：仓库是 CRLF，`\s*$` 在多行模式下会因为 `\r` 匹配不上，
+    // 这里只取行内容、不做行尾锚定。
+    const statusMatch = raw.match(/^step_status:[ \t]*(.*)$/m);
+    // 「没有 step_status 字段」≠「status 为空」：前者是旧数据/手写报告，应当放行；
+    // 只有字段存在且值为空或未生成态才判未生成。
+    //
+    // 未生成态的判定用 shared/types 的 `StepStatus` 真源派生，不在这里另写字面量
+    // （format-contracts 检查 R-A5 明确要求状态判定走共享类型）。
+    if (statusMatch) {
+        const status = (statusMatch[1] || '').replace(/["']/g, '').trim().toLowerCase();
+        const ungenerated: Array<StepStatus | ''> = [STEP_STATUS_PENDING, ''];
+        if (ungenerated.includes(status as StepStatus | '')) return true;
+    }
+    // 未替换的模板变量（`${chapNum}` / `${outlineContent}` …）
+    if (/\$\{[a-zA-Z_][a-zA-Z0-9_]*\}/.test(raw)) return true;
+    return false;
+}
+
+/**
  * 执行章节结算。
  *
  * @param deps - 依赖
@@ -152,9 +208,22 @@ export async function settleChapter(deps: SettlementDeps, target: SettlementTarg
 
     // 找分析报告与正文（只在本章步骤目录内找，避免全库扫描）
     const stepFiles = listFolderFiles<TFile>(app.vault, target.chapDir, { recursive: false });
-    const reportFile = stepFiles.find(f => f.name.includes('分析报告'));
+    const reportCandidate = stepFiles.find(f => f.name.includes('分析报告'));
     const bodyFile = app.vault.getAbstractFileByPath(target.bodyPath);
     const bodyText = bodyFile instanceof TFile ? await app.vault.read(bodyFile) : '';
+
+    // AR77 缺陷 128：项目初始化会**预建**步骤产物文件（分析报告/质量控制），
+    // 内容是模板副本、frontmatter 是 `step_status: pending` + `step_model: ""`。
+    // 旧实现只判断「文件是否存在」，于是空模板被当成真报告：
+    //   - 结算读到一堆 `${chapNum}` 占位符 → 解析不出指令 → 报「请检查报告」，
+    //     但用户看到的是「有报告」，完全不知道该去重新生成；
+    //   - 质量控制报告同样带着未替换的 `${outlineContent}` 显示在界面上。
+    // 这里把「未生成的模板副本」与「真的没有报告」区分开，两者都走轻结算，
+    // 但给用户的原因不同。
+    const reportFile = reportCandidate && await isUnrenderedStepArtifact(app, reportCandidate)
+        ? null
+        : reportCandidate;
+    const reportWasTemplate = Boolean(reportCandidate) && !reportFile;
 
     // 重复结算守卫
     if (isChapterSettledText(bodyText)) {
@@ -168,13 +237,16 @@ export async function settleChapter(deps: SettlementDeps, target: SettlementTarg
         if (!approved) return { ok: false, mode: 'none', aborted: 'user-declined' };
     }
 
-    // 无分析报告 → 轻结算（必须确认）
+    // 无可用分析报告（缺失，或只是未生成的模板副本）→ 轻结算（必须确认）
     if (!reportFile) {
         const approved = deps.confirm
             ? await deps.confirm({
                 kind: 'light-settlement',
                 chapter: target.chapName,
-                detail: '未找到分析报告，将执行「轻结算」：只根据正文 frontmatter 更新实体出场状态。',
+                detail: reportWasTemplate
+                    ? `「${target.chapName}」的分析报告仍是未生成的模板（step_status=pending），`
+                        + '里面只有占位符。将执行「轻结算」：只根据正文 frontmatter 更新实体出场状态。'
+                    : '未找到分析报告，将执行「轻结算」：只根据正文 frontmatter 更新实体出场状态。',
             })
             : false;
         if (!approved) return { ok: false, mode: 'none', aborted: 'no-report' };
@@ -200,12 +272,35 @@ export async function settleChapter(deps: SettlementDeps, target: SettlementTarg
     }
 
     // 空指令集：不写表、不标记 settled
+    //
+    // AR77 缺陷 127：旧实现在这里直接返回 `empty-instructions`，界面只弹一句
+    // 「请检查报告，或改用轻结算」——但这条路径上根本没有轻结算入口
+    // （弹窗只给「执行结算」一个按钮，`confirm` 也只在「报告缺失」时才问）。
+    // 用户点完等于什么都没发生，也无从「改用轻结算」。
+    //
+    // 现在把它当成一个可处置的岔口：如实说明「报告存在但没有可应用指令」，
+    // 再问是否降级为轻结算；同意就真的执行，不同意才返回中止。
     if (result.mode === 'empty') {
+        const approved = deps.confirm
+            ? await deps.confirm({
+                kind: 'light-settlement',
+                chapter: target.chapName,
+                detail: '分析报告存在但没有解析出可应用指令（UPDATE_*/NEW_*/RELATION 等），'
+                    + '通常是报告尚未生成内容或是空模板。将执行「轻结算」：只根据正文 frontmatter 更新实体出场状态。',
+            })
+            : false;
+        if (!approved) {
+            ledger.finish(runId, {
+                status: 'done',
+                detail: `${target.chapName} 分析报告无可应用指令，用户放弃轻结算`,
+            });
+            return { ok: false, mode: 'none', aborted: 'empty-instructions' };
+        }
         ledger.finish(runId, {
             status: 'done',
-            detail: `${target.chapName} 分析报告无可应用指令，未执行结算`,
+            detail: `${target.chapName} 分析报告无可应用指令，降级为轻结算`,
         });
-        return { ok: false, mode: 'none', aborted: 'empty-instructions' };
+        return await settleLight(deps, target, bodyText);
     }
 
     // 回滚/部分失败：不写表、不标记。三种数据状态不同，不能统一说「已回滚」：

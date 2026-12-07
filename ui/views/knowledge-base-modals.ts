@@ -1,6 +1,6 @@
 import { Modal, App, Notice, Setting, TFile } from 'obsidian';
 import { KnowledgeBaseManager, MAX_SOURCE_FILE_SIZE, type BookBasicInfo } from '@/services/knowledge-base-manager';
-import { filterBookFiles, formatSourceFileSizeMb, isSourceFileTooLarge, resolveBookNameFromFile } from './kb-import-file-logic';
+import { filterBookFiles, formatSourceFileSizeMb, isInternalArtifact, isSourceFileTooLarge, resolveBookNameFromFile } from './kb-import-file-logic';
 import { WebnovelKnowledgeBase, type GenreConfig, type SubGenreConfig, type TechniqueDef } from '@/shared/webnovel-knowledge-base';
 import { kbBookDir, kbBookSourceFile } from '@/shared/paths';
 import { createLogger } from '@/shared/logger';
@@ -103,9 +103,19 @@ export class ImportBookModal extends Modal {
 
     private async selectFromVault(): Promise<void> {
         try {
-            const files = this.app.vault.getFiles().filter(f =>
+            // AR77 缺陷 132：真实库里 `getFiles()` 能返回 1.9 万个文件、6 千多个 md/txt，
+            // 其中绝大多数是插件内部产物（版本快照/步骤结果/派生看板）和 README 占位。
+            // 列表不做过滤时用户面对上万条噪声，导入功能实际不可用。
+            // 这里先按路径/体积剔掉确定不是「参考书籍」的项，再由 Modal 内搜索框二次过滤。
+            const rawFiles = this.app.vault.getFiles().filter(f =>
                 f.extension === 'txt' || f.extension === 'md'
             );
+            const files = rawFiles.filter(f => !isInternalArtifact({
+                path: f.path,
+                name: f.name,
+                basename: f.basename,
+                size: f.stat?.size,
+            }));
 
             if (files.length === 0) {
                 new Notice(t('knowledgebase.modal.import.noFiles'));

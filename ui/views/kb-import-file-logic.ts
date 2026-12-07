@@ -7,17 +7,30 @@
  * 用户都会踩到但没人知道为什么。
  *
  * 约定：不 import obsidian、不碰 DOM；上限数值从 services 常量注入（不复制一份）。
+ *
+ * 注：路径判据常量（含中文目录名）已下沉到 `shared/paths.ts` 的
+ * `NON_BOOK_PATH_SEGMENTS` / `isInternalArtifact()`——它们是路径数据而非界面文案，
+ * 放在 ui/ 层会被中文棘轮误判为待迁文案。
  */
+
+import { isInternalArtifact } from '@/shared/paths';
+
+export { isInternalArtifact };
 
 /** 带可选 name/basename/path 的最小文件形状（与 TFile 结构兼容） */
 export interface BookFileLike {
     name?: string;
     basename?: string;
     path?: string;
+    /** 字节数（可选；缺省时不做体积过滤，避免误伤测试替身） */
+    size?: number;
 }
 
 /**
  * 文件选择列表按查询过滤（大小写不敏感的包含匹配，空查询返回全部）。
+ *
+ * 默认排除插件内部产物（版本快照、步骤结果、派生看板等）——
+ * 否则真实库里会出现上万条噪声，用户无从选择。
  *
  * @param files - 候选文件
  * @param query - 搜索框内容
@@ -25,7 +38,9 @@ export interface BookFileLike {
  */
 export function filterBookFiles<T extends BookFileLike>(files: readonly T[], query: string): T[] {
     const needle = (query ?? '').toLowerCase();
-    return files.filter(f => (f.name ?? '').toLowerCase().includes(needle));
+    return files
+        .filter(f => !isInternalArtifact(f))
+        .filter(f => (f.name ?? '').toLowerCase().includes(needle));
 }
 
 /**

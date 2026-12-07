@@ -508,15 +508,144 @@ export class ObsidianFrontmatter implements FrontmatterPort {
             // 历史数据可能带有重复顶层键（旧版字符串级更新器造成），
             // Obsidian 解析 YAML 时会抛 `Map keys must be unique` 导致结算等写操作整体失败。
             // 这里去重后重试一次：保留首次出现的键，丢弃后续重复。
-            if (!/keys? must be unique|duplicate/i.test(message)) throw error;
+            const isDuplicateKey = /keys? must be unique|duplicate/i.test(message);
+            // AR77 缺陷 130：历史坏数据里出现过 `tags: [["人物", "\"nw/实体/人物\""]]`
+            // 这种非法 flow sequence（Obsidian 报 `Flow sequence in block collection must
+            // be sufficiently indented`）。只要这一行在，该文件的**任何** frontmatter
+            // 写入都会失败——轻结算对它就是永久的 lightPartial，用户只看到「部分失败」。
+            // 这类畸形只可能来自旧版写入器，内容语义等价于扁平标签数组，可以安全重建。
+            const isBrokenFlowSequence = /flow sequence|must be sufficiently indented|end with a \]/i.test(message);
+            if (!isDuplicateKey && !isBrokenFlowSequence) throw error;
+
             const content = await this.app.vault.read(file);
-            const deduped = dedupeFrontmatterKeys(content);
-            if (deduped !== content) {
-                await this.app.vault.modify(file, deduped);
+            const repaired = isBrokenFlowSequence
+                ? repairBrokenFlowSequences(dedupeFrontmatterKeys(content))
+                : dedupeFrontmatterKeys(content);
+            if (repaired !== content) {
+                await this.app.vault.modify(file, repaired);
             }
             await this.app.fileManager.processFrontMatter(file, updater);
         }
     }
+}
+
+/**
+ * 修复 frontmatter 里非法的 flow sequence 行（AR77 缺陷 130）。
+ *
+ * 目标形态（真实坏数据）：
+ * ```
+ * tags: [["人物", "\"nw/实体/人物\""]]
+ * ```
+ * 内层数组 + 转义引号，YAML parser 直接报错。
+ *
+ * 修法：把该行整体替换成合法 YAML **块列表**，元素用前面已有的展平逻辑求值
+ * （复用 `normalizeTagList`），保证语义不变、只修语法。
+ *
+ * 只处理「值以 `[` 开头、以 `]` 结尾、且解析后含嵌套结构」的行——
+ * 正常写的 `tags: ["人物","nw/实体/人物"]` 是合法 YAML，不动它。
+ *
+ * @param content - 原文
+ * @returns 修复后的文本（无需修复时原样返回）
+ * @example
+ * repairBrokenFlowSequences('tags: [["人物", "\\"nw/实体/人物\\""]]');
+ * // 'tags:\n  - 人物\n  - nw/实体/人物'
+ */
+export function repairBrokenFlowSequences(content: string): string {
+    const match = content.match(FM_BLOCK_FOR_REPAIR);
+    if (!match) return content;
+    const eol = content.includes('\r\n') ? '\r\n' : '\n';
+    const lines = match[1].split(/\r?\n/);
+    let changed = false;
+
+    const out: string[] = [];
+    for (const line of lines) {
+        const kv = line.match(/^([^:\r\n]+):[ \t]*(.*)$/);
+        if (!kv) {
+            out.push(line);
+            continue;
+        }
+        const key = kv[1].trim();
+        const value = kv[2].trim();
+        // 只处理「看起来是 flow sequence、但不是合法 YAML」的值：
+        // 判定依据是「剥掉最外层 [] 后，内部还含 [ 或转义引号」。
+        const looksFlow = value.startsWith('[') && value.endsWith(']');
+        const inner = looksFlow ? value.slice(1, -1) : '';
+        const isBroken = looksFlow && (/\[/.test(inner) || /\\"/.test(inner));
+        if (!isBroken) {
+            out.push(line);
+            continue;
+        }
+        const tags = normalizeTagList(value);
+        if (tags.length === 0) {
+            out.push(`${key}: []`);
+        } else {
+            out.push(`${key}:`);
+            for (const tag of tags) out.push(`  - ${tag}`);
+        }
+        changed = true;
+    }
+
+    if (!changed) return content;
+    return content.replace(FM_BLOCK_FOR_REPAIR, () => `---${eol}${out.join(eol)}${eol}---${eol}`);
+}
+
+/** frontmatter 块（仅用于 repair；与 shared/frontmatter 的 FM_BLOCK 语义一致，此处避免循环依赖） */
+const FM_BLOCK_FOR_REPAIR = /^---\r?\n([\s\S]*?)\r?\n---/;
+
+/**
+ * 把任意形态的标签值展平成字符串数组。
+ *
+ * @param value - 原始值（`[["a","b"]]` / `["a","b"]` / 逗号串）
+ * @returns 扁平标签数组
+ */
+function normalizeTagList(value: string): string[] {
+    const out: string[] = [];
+    const walk = (input: unknown, depth = 0): void => {
+        if (input === null || input === undefined || depth > 8) return;
+        if (Array.isArray(input)) {
+            for (const item of input) walk(item, depth + 1);
+            return;
+        }
+        let text = String(input).trim();
+        if (!text) return;
+
+        // 先试严格 JSON（含被双重转义的引号）；`[["a","b"]]` 这类会得到嵌套数组
+        if (/^\[[\s\S]*\]$/.test(text)) {
+            for (const candidate of [text, text.replace(/\\"/g, '"')]) {
+                try {
+                    const parsed = JSON.parse(candidate);
+                    if (Array.isArray(parsed)) { walk(parsed, depth + 1); return; }
+                } catch { /* silent-ok: 非严格 JSON，继续下面的文本修法 */ }
+            }
+        }
+
+        // JSON 走不通时（如 `[[\"人物\", \"\\\"nw/实体/人物\\\"\"]]`）：
+        // 反复剥掉外层方括号与多余引号，直到不再变化。
+        let prev = '';
+        while (text !== prev) {
+            prev = text;
+            text = text
+                .replace(/^\s*\[+/, '')
+                .replace(/\]+\s*$/, '')
+                .replace(/^["']+|["']+$/g, '')
+                .replace(/\\+"/g, '')
+                .trim();
+        }
+        if (!text) return;
+        // 逗号切分后逐个清洗（此时不应再有方括号残留，保留一次兜底剥除）
+        for (const part of text.split(',')) {
+            let tag = part.trim();
+            prev = '';
+            while (tag !== prev) {
+                prev = tag;
+                tag = tag.replace(/^\s*\[+/, '').replace(/\]+\s*$/, '')
+                    .replace(/^["']+|["']+$/g, '').replace(/\\+"/g, '').trim();
+            }
+            if (tag) out.push(tag);
+        }
+    };
+    walk(value);
+    return Array.from(new Set(out));
 }
 
 /**

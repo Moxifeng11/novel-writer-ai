@@ -1934,6 +1934,9 @@ export const enUS: MessageTree = {
         sumZero: 'The total is zero',
         noEvents: 'No events yet',
     },
+    qualityLoop: {
+        noIssuesSkipRevision: '"{chapter}" has no issues — targeted revision skipped (no AI call made)',
+    },
     usageLedger: {
         failureTitle: 'Failure reasons ({count} failures)',
         failureKind: 'Category',

@@ -179,17 +179,64 @@ export function parseFrontmatterFromText(content: string): Record<string, string
     if (!block) return {};
     const result: Record<string, string> = {};
     const lines = block.inner.split(/\r?\n/);
+
+    /**
+     * YAML 块列表（AR77 缺陷 129）：
+     *
+     * ```yaml
+     * 涉及人物:
+     *   - 阿福
+     *   - 沈默
+     * ```
+     *
+     * 旧实现逐行只匹配 `^([^:]+):\s*(.*)$`：首行取到 `涉及人物` → 值为空串，
+     * 后续 `  - 阿福` 行不匹配 → **整段丢弃**。于是 `parseFmList('')` 返回 `[]`，
+     * 轻结算一个实体都不更新，却仍报「轻结算完成」。
+     *
+     * 这里把「键值对」与「块列表元素」一起处理：空值键后面紧跟的 `- x` 行
+     * 归到该键；写成 JSON 数组字面量，交给 `parseFmList` 统一解析。
+     */
+    let pendingListKey: string | null = null;
+    let pendingListItems: string[] = [];
+    const flushList = (): void => {
+        if (pendingListKey && pendingListItems.length > 0) {
+            result[pendingListKey] = JSON.stringify(pendingListItems);
+        }
+        pendingListKey = null;
+        pendingListItems = [];
+    };
+
     for (const line of lines) {
+        // 块列表元素：允许前导空格 + `- `（或 `-` 后直接跟值）
+        const itemMatch = line.match(/^\s+-\s*(.*)$/);
+        if (itemMatch && pendingListKey) {
+            const item = itemMatch[1].trim().replace(/^["']|["']$/g, '');
+            if (item) pendingListItems.push(item);
+            continue;
+        }
+
         const match = line.match(/^([^:]+):\s*(.*)$/);
         if (match) {
+            flushList();
             const key = match[1].trim();
             let value = match[2].trim();
             if (value.startsWith('"') && value.endsWith('"')) {
                 value = value.slice(1, -1);
             }
-            result[key] = value;
+            if (value === '') {
+                // 值可能续在后面的 `- item` 行；先记下键
+                pendingListKey = key;
+                pendingListItems = [];
+            } else {
+                result[key] = value;
+            }
+            continue;
         }
+
+        // 既不是列表元素也不是键值行 → 结束当前列表上下文
+        flushList();
     }
+    flushList();
     return result;
 }
 

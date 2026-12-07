@@ -10,6 +10,7 @@
 import { Modal, Notice, Setting } from 'obsidian';
 import { createLogger } from '@/shared/logger';
 import type NovelWriterPlugin from '@/main';
+import { t } from '@/i18n';
 import { getChaptersForProject } from '@/ui/project-utils';
 import { listProjectIds } from '@/shared/project-catalog';
 import { OperationConfirmModal } from '@/ui/components/progress/operation-confirm-modal';
@@ -180,6 +181,17 @@ export class QualityLoopModal extends Modal {
         if (!this.plugin.hasAiCredentials) {
             new Notice('定向修订需要可用的 AI 凭据：请先在「连接与模型」里配置并解锁 API key', 8000);
             return;
+        }
+        // AR77 缺陷 131：校验报告显示「✅ 通过（无问题）」时，旧实现仍会弹确认、
+        // 真的发起 AI 调用，最后只回一句「✅ 修订通过（0 轮，问题数 0，未落盘）」——
+        // 用户白花额度、正文一个字都没变，还得到一个像成功的结果。
+        // 这里在确认之前就拦住：三类计数全为 0 → 直接说明无需修订，不进入调用链。
+        if (this.lastReport) {
+            const { error, warn, info } = this.lastReport.counts;
+            if (error + warn + info === 0) {
+                new Notice(t('qualityLoop.noIssuesSkipRevision', { chapter: this.chapter }), 6000);
+                return;
+            }
         }
         // 先占住 busy 再弹确认框：确认框等待期间仍可能触发其它操作，双击会并发修订。
         this.busy = 'revise';

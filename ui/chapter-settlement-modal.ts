@@ -156,10 +156,16 @@ export class ChapterSettlementModal extends Modal {
                             cancelText: '取消',
                         });
                     }
+                    // 两种「报告不可用」的成因合并到同一个确认框，但标题/说明要区分：
+                    // - 报告文件不存在（no-report）
+                    // - 报告存在但没有可应用指令（empty-instructions，多为空模板），
+                    //   此时 request.detail 已说明成因，标题不能再说「未找到分析报告」。
+                    const isMissingReport = request.kind === 'light-settlement'
+                        && request.detail.includes('未找到分析报告');
                     return OperationConfirmModal.confirm(this.app, {
-                        title: '未找到分析报告',
-                        description: '将执行「轻结算」：只根据正文 frontmatter 更新实体出场状态。',
-                        warning: '轻结算不会更新关系、伏笔、时间线与成长记录；如需完整结算，请先在流水线中生成分析报告。',
+                        title: isMissingReport ? '未找到分析报告' : '分析报告没有可应用指令',
+                        description: request.detail,
+                        warning: '轻结算只根据正文 frontmatter 更新实体出场状态，不会更新关系、伏笔、时间线与成长记录；如需完整结算，请先重新生成分析报告。',
                         confirmText: '执行轻结算',
                         cancelText: '取消',
                     });
@@ -178,7 +184,10 @@ export class ChapterSettlementModal extends Modal {
         if (!outcome.ok) {
             if (outcome.aborted === 'user-declined' || outcome.aborted === 'no-report') return;
             if (outcome.aborted === 'empty-instructions') {
-                showWarningNotice('分析报告未解析出可应用指令（UPDATE_*/NEW_*/RELATION 等），本次未执行结算；请检查报告，或改用轻结算', { timeout: 8000 });
+                // AR77 缺陷 127：这条分支只会在用户**主动放弃**轻结算后到达——
+                // 现在的流程是「报告无指令 → 问是否轻结算 → 用户说不」。
+                // 旧文案让用户「改用轻结算」，但当时没有任何入口，等于空指引。
+                showWarningNotice('分析报告没有可应用指令，已按你的选择跳过结算；如需落结算表，可重新执行并选择「执行轻结算」', { timeout: 9000 });
                 return;
             }
             if (outcome.aborted === 'rolled-back') {
