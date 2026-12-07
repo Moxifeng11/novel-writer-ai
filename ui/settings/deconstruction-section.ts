@@ -337,6 +337,12 @@ export class DeconstructionSection extends SettingsSection {
                 dropdown.onChange(async (value) => {
                     await this.ensureDeconstructionEngineSettingsPersists(s => {
                         s.llmModel = value;
+                        // AR77 缺陷 154：同时记下供应商 id。
+                        // 同一模型名可能在多家供应商下都有（deepseek-flash 实测有 4 家），
+                        // 只存模型名会让解析永远命中第一个，用户在下拉里的选择被丢掉。
+                        s.llmProviderId = value
+                            ? cloudModels.find(option => option.model === value)?.providerId
+                            : undefined;
                         // 清空模型 = 停止 LLM 增强，避免「开关开着但永远不跑」
                         if (!value) s.llmEnabled = false;
                     });

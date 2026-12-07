@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 380 | 156631 | 2053 | 1587 | 77% |
+| `engine/` | 380 | 156667 | 2053 | 1587 | 77% |
 | `services/` | 71 | 21646 | 310 | 214 | 69% |
-| `shared/` | 312 | 64028 | 2677 | 2029 | 76% |
+| `shared/` | 312 | 64043 | 2677 | 2029 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 122100 | 1246 | 984 | 79% |
+| `ui/` | 326 | 122106 | 1246 | 984 | 79% |
 
 ## 文件清单
 
@@ -162,7 +162,7 @@
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 638 | 16 | 14 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
-| `engine/deconstruction-scheduler.ts` | 3763 | 14 | 10 |
+| `engine/deconstruction-scheduler.ts` | 3772 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 714 | 3 | 3 |
 | `engine/deconstructors/character-deconstructor.ts` | 4137 | 14 | 14 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2052 | 6 | 6 |
@@ -249,7 +249,7 @@
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
 | `engine/llm-enhancer.ts` | 715 | 8 | 4 |
-| `engine/llm-prompts.ts` | 368 | 7 | 3 |
+| `engine/llm-prompts.ts` | 395 | 7 | 3 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |
@@ -547,7 +547,7 @@
 | `shared/creation-flow.ts` | 650 | 13 | 13 |
 | `shared/creation-mode.ts` | 488 | 25 | 21 |
 | `shared/cursor-position.ts` | 31 | 2 | 2 |
-| `shared/deconstruction-settings.ts` | 160 | 8 | 7 |
+| `shared/deconstruction-settings.ts` | 175 | 8 | 7 |
 | `shared/degradation-notifier.ts` | 286 | 11 | 5 |
 | `shared/desktop-shell.ts` | 79 | 3 | 2 |
 | `shared/diff-utils.ts` | 322 | 8 | 8 |
@@ -1049,7 +1049,7 @@
 | `ui/settings/api-section.ts` | 1888 | 1 | 1 |
 | `ui/settings/autosave-hint.ts` | 29 | 1 | 1 |
 | `ui/settings/autosave-snapshot.ts` | 85 | 3 | 1 |
-| `ui/settings/deconstruction-section.ts` | 541 | 1 | 1 |
+| `ui/settings/deconstruction-section.ts` | 547 | 1 | 1 |
 | `ui/settings/fingerprint-section.ts` | 474 | 1 | 1 |
 | `ui/settings/foreshadow-section.ts` | 294 | 1 | 1 |
 | `ui/settings/general-sections.ts` | 1246 | 5 | 5 |

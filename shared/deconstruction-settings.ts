@@ -45,6 +45,21 @@ export interface DeconstructionEngineSettings {
     vectorBatchSize: number;
     llmEnabled: boolean;
     llmModel: string;
+    /**
+     * LLM 增强所用模型的**供应商 id**（AR77 缺陷 154）。
+     *
+     * ## 为什么必须存
+     *
+     * 设置页的模型选择器是按供应商分组的，同一个模型名可能在多个供应商下都有
+     * （实测库里的 `deepseek-flash` 同时存在于 deepseek 官网 / 日日新 / SenseNova /
+     * opencode 四家）。旧实现只存 `llmModel`，解析时用
+     * `providers.find(p => p.models.includes(model))` 反查——永远命中第一个，
+     * 于是用户在下拉里选「日日新 / deepseek-flash」，请求实际打到 DeepSeek 官网。
+     *
+     * 存了 providerId 后，解析优先按 id 精确匹配；为空时回退到旧的反查逻辑
+     * （旧 data.json 没有这个字段，不能因此失效）。
+     */
+    llmProviderId?: string;
     maxConcurrency: number;
     textSampleLimit: number;
     dimensionConcurrency: number;

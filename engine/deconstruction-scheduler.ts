@@ -2091,7 +2091,16 @@ export class DeconstructionScheduler {
             return { disableFallback: true, localModelRejected: true };
         }
         const providers = settings.customProviders || [];
-        const owner = providers.find(p =>
+        // AR77 缺陷 154：优先按用户选择的 providerId 精确匹配。
+        //
+        // 同一模型名可能在多个供应商下都有（实测 `deepseek-flash` 同时存在于
+        // deepseek 官网 / 日日新 / SenseNova / opencode 四家）。旧实现只按模型名
+        // `find`，永远命中第一个——用户选「日日新 / deepseek-flash」却打到 DeepSeek 官网。
+        const preferredId = this.getDeconstructionEngineSettings().llmProviderId;
+        const byId = preferredId
+            ? providers.find(p => p.id === preferredId && Array.isArray(p.models) && p.models.includes(model))
+            : undefined;
+        const owner = byId ?? providers.find(p =>
             Array.isArray(p.models) && p.models.includes(model),
         );
         if (!owner) {
