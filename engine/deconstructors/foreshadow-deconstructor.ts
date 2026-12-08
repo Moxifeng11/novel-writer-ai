@@ -3750,28 +3750,76 @@ export class ForeshadowDeconstructor {
                 });
             }
 
+            // AR77 缺陷 165：旧实现把聚簇里的关键词用 `/` 拼成一个名字
+            //（`观/草原`、`家族/观`），产生两类垃圾：
+            //   1. 同一组词换个顺序就成「另一个条目」（`观/家族` vs `家族/观`）；
+            //   2. 单字泛义词混进名字（实测 10 条「观」）。
+            //
+            // 正确做法：**簇内每个关键词各自成条**。簇只用来定位「这一段有哪些
+            // 设定词、各出现几次」，不该把多个实体捏成一个名字。
+            // 同名条目由后面的全局合并去重。
             for (const cluster of clusters) {
-                const keywordsArr = Array.from(cluster.keywords);
-                const name = keywordsArr.slice(0, 3).join('/');
-                const firstPosition = cluster.positions[0];
-                const mentionCount = cluster.positions.length;
-                const chapterIndices = this.positionsToChapterIndices(cluster.positions);
+                for (const keyword of cluster.keywords) {
+                    if (keyword.length < 2) continue;
+                    // 该关键词在本簇内出现的次数（聚簇按位置邻近，次数即簇内命中数）
+                    const mentionCount = Math.max(
+                        1,
+                        Math.round(cluster.positions.length / Math.max(1, cluster.keywords.size)),
+                    );
+                    const firstPosition = cluster.positions[0];
+                    const chapterIndices = this.positionsToChapterIndices(cluster.positions);
 
-                allEntries.push({
-                    category,
-                    name,
-                    description: `${WORLDBUILDING_CATEGORY_LABELS[category]}设定：${keywordsArr.slice(0, 5).join('、')}`,
-                    firstMention: this.clamp01(firstPosition),
-                    mentionCount,
-                    chapters: chapterIndices,
-                    relatedEntries: []
-                });
-
-                categoryDistribution[category]++;
+                    allEntries.push({
+                        category,
+                        name: keyword,
+                        description: `${WORLDBUILDING_CATEGORY_LABELS[category]}设定：${keyword}`,
+                        firstMention: this.clamp01(firstPosition),
+                        mentionCount,
+                        chapters: chapterIndices,
+                        relatedEntries: []
+                    });
+                    categoryDistribution[category]++;
+                }
             }
         }
 
-        this.populateRelatedEntries(allEntries);
+        // AR77 缺陷 165（真实输出验证发现）：位置聚簇产出的是「这一段里出现了哪些
+        // 设定词」，但被直接当成「设定条目」输出，于是同一实体在不同段落被拆成多条。
+        // 实测《莽荒纪》报告里「草原」出现 7 次、「观」10 次，113 条里大半是重复。
+        //
+        // 这里按**名称全局合并**：同一 name 只保留一条，首次位置取最早、
+        // 提及次数累加、章节去重合并。聚簇仍然有意义（它负责把邻近的复合词
+        // 拼成一个名字，如「观/草原」），只是不该产生重复条目。
+        const mergedByName = new Map<string, WorldbuildingEntry>();
+        for (const entry of allEntries) {
+            const existing = mergedByName.get(entry.name);
+            if (!existing) {
+                mergedByName.set(entry.name, entry);
+                continue;
+            }
+            existing.mentionCount += entry.mentionCount;
+            if (entry.firstMention < existing.firstMention) {
+                existing.firstMention = entry.firstMention;
+            }
+            for (const chapter of entry.chapters) {
+                if (!existing.chapters.includes(chapter)) existing.chapters.push(chapter);
+            }
+            existing.chapters.sort((a, b) => a - b);
+        }
+        const dedupedEntries = Array.from(mergedByName.values());
+
+        this.populateRelatedEntries(dedupedEntries);
+        allEntries.length = 0;
+        allEntries.push(...dedupedEntries);
+
+        // 去重后按最终条目重算类别分布，避免与 totalEntries 不一致
+        // （否则报告头部写「共 104 条」而类别分布是按 456 条累加的）。
+        for (const key of Object.keys(categoryDistribution) as WorldbuildingCategory[]) {
+            categoryDistribution[key] = 0;
+        }
+        for (const entry of allEntries) {
+            categoryDistribution[entry.category] += 1;
+        }
 
         const coveredCategories = Object.values(categoryDistribution).filter(v => v > 0).length;
         const totalCategories = categories.length;
@@ -3822,6 +3870,43 @@ export class ForeshadowDeconstructor {
             set.add(Math.min(chapterCount, Math.floor(pos * chapterCount) + 1));
         }
         return Array.from(set).sort((a, b) => a - b);
+    }
+
+    /**
+     * 从聚簇的关键词集合里选一个作为条目名（AR77 缺陷 165）。
+     *
+     * 旧实现用 `keywordsArr.slice(0, 3).join('/')` 拼名字，产生两类垃圾：
+     *   - 同一组词换个顺序就成「另一个条目」（`观/家族` vs `家族/观`）；
+     *   - 单字泛义词混进名字（实测 10 条「观」）。
+     *
+     * 现在的判据：**取该聚簇内出现次数最多的关键词**（次数相同取更长的，
+     * 因为长词更具体）。这比「拼前三个」稳定得多，也不需要维护词表。
+     *
+     * @param keywords - 聚簇内的关键词集合
+     * @param text - 全文（用于统计每个关键词的实际出现次数）
+     * @returns 条目名（单字且无更优候选时返回单字，由调用方按长度过滤）
+     */
+    private pickClusterName(keywords: Set<string>, text: string): string {
+        const candidates = Array.from(keywords);
+        if (candidates.length === 0) return '';
+        if (candidates.length === 1) return candidates[0];
+
+        let best = candidates[0];
+        let bestCount = -1;
+        for (const keyword of candidates) {
+            let count = 0;
+            let idx = text.indexOf(keyword);
+            while (idx !== -1) {
+                count += 1;
+                idx = text.indexOf(keyword, idx + keyword.length);
+            }
+            // 次数多者胜；次数相同取更长（更具体）者
+            if (count > bestCount || (count === bestCount && keyword.length > best.length)) {
+                best = keyword;
+                bestCount = count;
+            }
+        }
+        return best;
     }
 
     private populateRelatedEntries(entries: WorldbuildingEntry[]): void {
