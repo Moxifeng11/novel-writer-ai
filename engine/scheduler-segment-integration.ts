@@ -168,6 +168,12 @@ export class SchedulerSegmentIntegration {
                         return result;
                     },
                     async (results) => {
+                        // AR77 缺陷 164：每块的 qcchSegments / rhythmUnits 位置是
+                        // **块内局部比例**（0-1），聚合器 flatMap 拼接后这些值不再是
+                        // 全文坐标 —— 实测 74 块 × 4 段 = 296 条，第 1 段的 endPosition
+                        // 变成某块的块内值，导致报告显示「起：第1-1574章」。
+                        // 这里在 combine 前把每块的位置换算到全文坐标系。
+                        this.normalizeSegmentPositions(results as Array<Record<string, unknown>>, results.length);
                         combined = this.combineResults<T>(results, dimension);
                         return combined;
                     },
@@ -238,7 +244,9 @@ export class SchedulerSegmentIntegration {
                     return result;
                 },
                 async (results) => {
-                    // combine 是纯 CPU、无 IO，留在阶段内不阻塞（且能复用结果）
+                    // combine 是纯 CPU、无 IO，留在阶段内不阻塞（且能复用结果）。
+                    // 缺陷 164：同上，combine 前把块内局部位置换算成全文坐标。
+                    this.normalizeSegmentPositions(results as Array<Record<string, unknown>>, results.length);
                     combined = this.combineResults<T>(results, dimension);
                     return combined;
                 },
@@ -337,6 +345,48 @@ export class SchedulerSegmentIntegration {
         return async (segment, onProgress) => {
             return (await fn(segment.text, onProgress)) as T;
         };
+    }
+
+    /**
+     * 把分块结果的「块内局部位置」换算成「全文位置」（AR77 缺陷 164）。
+     *
+     * 每个块的 `qcchSegments` / `rhythmUnits` 里的 `startPosition`/`endPosition`
+     * 都是相对**该块**的 0-1 比例。聚合器只做 flatMap 拼接，不会换算，
+     * 于是 74 块 × 4 段 = 296 条，第 1 段的 `endPosition` 变成某块的块内值，
+     * 报告里出现「起：第1-1574章」这种明显错误。
+     *
+     * 换算公式：`global = (blockIndex + local) / totalBlocks`。
+     *
+     * 原地修改（这些结果对象在 combine 之后不再被单独使用）。
+     *
+     * @param results - 各块的统计结果（按块序排列）
+     * @param totalBlocks - 块总数
+     */
+    private normalizeSegmentPositions(results: Array<Record<string, unknown>>, totalBlocks: number): void {
+        const blocks = Math.max(1, totalBlocks);
+        for (let index = 0; index < results.length; index += 1) {
+            const result = results[index];
+            if (!result || typeof result !== 'object') continue;
+            const offset = index / blocks;
+            const span = 1 / blocks;
+
+            const scaleList = (list: unknown): void => {
+                if (!Array.isArray(list)) return;
+                for (const item of list) {
+                    if (!item || typeof item !== 'object') continue;
+                    const entry = item as Record<string, unknown>;
+                    if (typeof entry.startPosition === 'number') {
+                        entry.startPosition = offset + entry.startPosition * span;
+                    }
+                    if (typeof entry.endPosition === 'number') {
+                        entry.endPosition = offset + entry.endPosition * span;
+                    }
+                }
+            };
+
+            scaleList(result.qcchSegments);
+            scaleList(result.rhythmUnits);
+        }
     }
 
     private combineResults<T>(results: T[], dimension: DeconstructDimension): T {

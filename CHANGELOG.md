@@ -627,6 +627,10 @@
 
 **回归测试**：新增 `ar77-foreshadow-paragraph-index` 5 条（含 structure QCCH 章节切分）、`ar77-foreshadow-candidate-noise` 6 条（含「禁地不被误杀」保护用例）；全量 1275 文件通过。
 
+- **（缺陷 164，P1，已修）分块结果的局部位置被当成全文位置，报告显示「起：第1-1574章」**。65 分钟那次全本拆解产出的 `结构拆解.md` 里起承转合写成「起 0–20%：第1-1574章」，而全书只有 1580 章。根因：`structure` 维度走分块路径（517 万字 → 74 块），每块内部 `qcchSegments`/`rhythmUnits` 的位置是**块内局部比例**（0–1），而 `IncrementalResultAggregator` 只做 `flatMap` 拼接、不换算位置 → 296 条区间的 endPosition 混着块内值，报告把 0.999 换算成「第 1574 章」。这个缺陷只在分块路径真正生效后（缺陷 156）才暴露。
+  **修复**：`SchedulerSegmentIntegration` 在 combine 前调 `normalizeSegmentPositions(results, results.length)`，按 `global = (blockIndex + local) / totalBlocks` 换算。注意用**实际块数**而非 `estimateSegments` 估算值（后者会让位置算出 > 1）。
+  **真实验证**（60 万字 / 22 块）：qcchSegments 最大 endPosition 由越界变为 **1.0**、区间严格递增不重叠；rhythmUnits 最大 endPosition 由 **2.111** 变为 **0.864**。
+
 ### 第242轮：分块纯统计 Worker 化 + 向量合并后单次（AR77 第八阶段，2026-12-08）
 
 - **（缺陷 156，P1，已修）LLM 开启时全部维度走主线程，修好的 Worker 零利用率**。上一轮修好 Worker 后重跑 517 万字《莽荒纪》实测 `totalWorkers: 0`、`msg="technique 向量增强中..."`、11.8 分钟卡在 27%。根因是两层叠加：`llmEnhancer` 非空把 8 维全判「需增强」+ `vectorEnabled` 走 `useVector` 分块分支而该分支每块都调 `analyzeWithVector`（统计与向量耦合，向量需主线程 `VectorEnhancer`）。**真正瓶颈是向量**：对每段每条技法示例单独 embedding，101 块 × 数十条 = 数千次 HTTP 串行等待，这才是 77 分钟的来源。

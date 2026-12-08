@@ -3967,3 +3967,46 @@ book.breakdownStatus = interrupted
   再由借用/规划/上下文模块读取（`plan-book-modal.ts` 的 `readForeshadowsSummary`、
   `co-writing-view.ts` 的 `ForeshadowSnapshot`、`knowledge-detail-modal.ts` 等）。
   产出物有实际下游，不是只写不读。
+
+### 164（P1，已修）分块结果的局部位置被当成全文位置，报告显示「起：第1-1574章」
+
+**真实现象**（65 分钟那次全本拆解产出的 `结构拆解.md`）：
+
+```
+| 起 | 0%  | 20%  | 第1-1574章 |
+| 承 | 20% | 39%  | 第5-1577章 |
+```
+
+全书 1580 章，「起」段（0–20%）不可能是第 1-1574 章。
+
+**根因**：`structure` 维度会走分块路径（517 万字 → 74 块）。
+每块内部的 `qcchSegments` / `rhythmUnits` 的 `startPosition`/`endPosition`
+都是**块内局部比例**（0–1，因为 `detectRhythmUnits(text, blockText.length)`）。
+
+`IncrementalResultAggregator` 对 `qcchSegments` 只做 `flatMap` 拼接、不换算位置。
+于是聚合结果里 74×4 = 296 条区间，第 1 条的 `endPosition` 是某块的块内值
+（可能接近 1）→ 报告把 0.999 换算成「第 1574 章」。
+
+**为什么以前没暴露**：这个缺陷只在 `shouldSegment` 为 true 时触发。
+本次修复（缺陷 156）让分块路径真正生效后，structure 也走了分块，问题才显现。
+
+**修复**：`SchedulerSegmentIntegration` 在 combine 之前调用
+`normalizeSegmentPositions(results, results.length)`：
+
+```
+global = (blockIndex + local) / totalBlocks
+```
+
+注意用 **`results.length`（实际块数）而非 `estimateSegments`（估算值）**——
+后者与实际切出的块数不一致，会把位置算出 > 1。
+
+**真实运行时验证**（60 万字样本，22 块）：
+
+| 指标 | 修复前 | 修复后 |
+|---|---|---|
+| `qcchSegments` 最大 endPosition | 越界（≥1 且混乱） | **1.0** |
+| 区间单调性 | ❌ 不单调 | **✅ 严格递增不重叠** |
+| `rhythmUnits` 最大 endPosition | 2.111（超 1） | **0.864** |
+
+章节名抽查为真实章节（第一章 地府 / 第二章 投胎 / …），174 条 / 166 唯一 —
+重复来自原书多卷同名章节，属真实结构。
