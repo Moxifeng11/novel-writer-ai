@@ -413,6 +413,10 @@ export class DeconstructionScheduler {
      * 但不干扰真实进度（进度由维度内部回调驱动）。
      */
     private keepAliveTimers = new Map<string, number>();
+    /** 保活引用计数（任务级 + 维度级重叠，缺陷 161） */
+    private keepAliveDepth = new Map<string, number>();
+    /** 任务级保活定时器（覆盖收尾阶段，会刷新进度戳，缺陷 161） */
+    private taskKeepAliveTimers = new Map<string, number>();
     /**
      * 最后一次「真实进度」变化的时间戳（AR77 缺陷 159）。
      * 与 `lastSeenAlive` 的区别：后者由保活定时器刷新，前者只在
@@ -1914,6 +1918,12 @@ export class DeconstructionScheduler {
                     onOverallProgress: (_dim, progress, message) => {
                         onProgress(Math.min(90, Math.round(progress * 0.9)), message);
                     },
+                    // 缺陷 160：combine 之后的 LLM 增强此前完全静默，
+                    // 517 万字书卡在这一段 77 分钟而界面停在分块最后一条。
+                    // 90 是分块阶段上限，增强阶段给 90→99 的区间。
+                    onEnhanceProgress: (_dim, message) => {
+                        onProgress(95, message);
+                    },
                 }
             );
 
@@ -3091,10 +3101,14 @@ export class DeconstructionScheduler {
      * @param taskId - 任务 ID
      */
     private startKeepAlive(taskId: string): void {
-        this.stopKeepAlive(taskId);
+        // 引用计数：任务级保活（startWatchdog）与维度级保活（processDimension）
+        // 会重叠，用计数避免维度结束时把任务级定时器也停掉（缺陷 161）。
+        const depth = (this.keepAliveDepth.get(taskId) ?? 0) + 1;
+        this.keepAliveDepth.set(taskId, depth);
         if (!this.lastProgressAt.has(taskId)) {
             this.lastProgressAt.set(taskId, Date.now());
         }
+        if (depth > 1) return;
         const timer = window.setInterval(() => {
             this.lastSeenAlive.set(taskId, Date.now());
         }, 20000);
@@ -3102,12 +3116,50 @@ export class DeconstructionScheduler {
     }
 
     private stopKeepAlive(taskId: string): void {
+        const depth = Math.max(0, (this.keepAliveDepth.get(taskId) ?? 1) - 1);
+        if (depth > 0) {
+            this.keepAliveDepth.set(taskId, depth);
+            return;
+        }
+        this.keepAliveDepth.delete(taskId);
         const timer = this.keepAliveTimers.get(taskId);
         if (timer) {
             window.clearInterval(timer);
             this.keepAliveTimers.delete(taskId);
         }
-        // 不停 lastProgressAt：同一任务的后续维度还要继续用它判断停滞
+        // 不停 lastProgressAt：同一任务的后续阶段还要继续用它判断停滞
+    }
+
+    /**
+     * 任务级保活（AR77 缺陷 161）。
+     *
+     * 与维度级 `startKeepAlive` 的区别：本方法同时刷新 `lastProgressAt`。
+     * 任务级保活覆盖的是「收尾阶段」（朱雀 API / 批量落盘 / 报告写入）——
+     * 那段时间确实在干活、只是没有 progress 事件；若沿用 `STALL_TIMEOUT`
+     * 判据会被误判死锁（实测 88% 被杀）。
+     *
+     * 维度级保活则**不能**刷 `lastProgressAt`：那正是区分「真死锁」的关键
+     * （缺陷 159：卡死 77 分钟但保活照常刷新，靠进度戳才发现）。
+     *
+     * @param taskId - 任务 ID
+     */
+    private startTaskKeepAlive(taskId: string): void {
+        this.stopTaskKeepAlive(taskId);
+        const timer = window.setInterval(() => {
+            const now = Date.now();
+            this.lastSeenAlive.set(taskId, now);
+            // 收尾阶段没有 progress 事件，但确实在工作 → 一并刷新进度戳
+            this.lastProgressAt.set(taskId, now);
+        }, 20000);
+        this.taskKeepAliveTimers.set(taskId, timer);
+    }
+
+    private stopTaskKeepAlive(taskId: string): void {
+        const timer = this.taskKeepAliveTimers.get(taskId);
+        if (timer) {
+            window.clearInterval(timer);
+            this.taskKeepAliveTimers.delete(taskId);
+        }
     }
 
     private startHeartbeat(taskId: string, minProgress: number, maxProgress: number, message: string, isStepProgress = false): void {
@@ -3154,6 +3206,10 @@ export class DeconstructionScheduler {
     private startWatchdog(taskId: string, bookId: string): void {
         this.stopWatchdog(taskId);
         this.lastSeenAlive.set(taskId, Date.now());
+        // AR77 缺陷 161：任务级保活。缺陷 157 只在维度循环内保活，
+        // 维度跑完后的收尾阶段（朱雀 API / 批量落盘 / 报告写入）不刷心跳，
+        // 实测在 88% 被 watchdog 杀掉。这里在任务开始时启动，任务终态时停止。
+        this.startTaskKeepAlive(taskId);
         const timer = window.setInterval(() => {
             const lastAlive = this.lastSeenAlive.get(taskId);
             if (!lastAlive) return;
@@ -3181,6 +3237,8 @@ export class DeconstructionScheduler {
     }
 
     private stopWatchdog(taskId: string): void {
+        // 任务级保活随 watchdog 一起停（缺陷 161）
+        this.stopTaskKeepAlive(taskId);
         const timer = this.watchdogTimers.get(taskId);
         if (timer) {
             window.clearInterval(timer);
@@ -3851,6 +3909,11 @@ export class DeconstructionScheduler {
             window.clearInterval(timer);
         }
         this.keepAliveTimers.clear();
+        this.keepAliveDepth.clear();
+        for (const timer of this.taskKeepAliveTimers.values()) {
+            window.clearInterval(timer);
+        }
+        this.taskKeepAliveTimers.clear();
         this.lastProgressAt.clear();
 
         for (const timer of this.heartbeatTimers.values()) {

@@ -35,6 +35,7 @@ import { DeconstructionScheduler } from '@/engine/deconstruction-scheduler';
 type StallInternals = {
     lastSeenAlive: Map<string, number>;
     lastProgressAt: Map<string, number>;
+    keepAliveDepth: Map<string, number>;
     keepAliveTimers: Map<string, number>;
     startKeepAlive(taskId: string): void;
     stopKeepAlive(taskId: string): void;
@@ -44,6 +45,7 @@ function makeScheduler(): StallInternals {
     const scheduler = Object.create(DeconstructionScheduler.prototype) as unknown as StallInternals;
     scheduler.lastSeenAlive = new Map();
     scheduler.lastProgressAt = new Map();
+        scheduler.keepAliveDepth = new Map();
     scheduler.keepAliveTimers = new Map();
     return scheduler;
 }

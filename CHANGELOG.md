@@ -613,6 +613,14 @@
 - **回归测试**：新增 `tests/unit/ui/character-batch-generation.test.ts` 4 条（分批常量/逐批参数/失败诊断/原始输出留存）、`tests/unit/shared/model-timeout-sensenova.test.ts` 4 条（6.7/6.8 为 300s、未知模型走默认、已登记短超时不受影响）。
 - **运行时验证**：真实向导逐步执行——新建项目（题材校验生效）→ 世界观生成成功（9 模块，真实 AI，11,380 字）→ 设定库成功（8 模块）→ 文笔风格（需点「应用预设」再保存，保存后 748 字且向导标 ✅）→ 实体生成（分批文案「正在生成第 1/3 批」生效；受缺陷 88/89 影响未能产出人物）→ 全书规划（缺陷 89）。全程 `dev:errors` / `dev:console level=error` 无错误。
 
+### 第242轮：分块纯统计 Worker 化 + 向量合并后单次（AR77 第八阶段，2026-12-08）
+
+- **（缺陷 156，P1，已修）LLM 开启时全部维度走主线程，修好的 Worker 零利用率**。上一轮修好 Worker 后重跑 517 万字《莽荒纪》实测 `totalWorkers: 0`、`msg="technique 向量增强中..."`、11.8 分钟卡在 27%。根因是两层叠加：`llmEnhancer` 非空把 8 维全判「需增强」+ `vectorEnabled` 走 `useVector` 分块分支而该分支每块都调 `analyzeWithVector`（统计与向量耦合，向量需主线程 `VectorEnhancer`）。**真正瓶颈是向量**：对每段每条技法示例单独 embedding，101 块 × 数十条 = 数千次 HTTP 串行等待，这才是 77 分钟的来源。
+- **修复**：①6 个 deconstructor 拆出 `enhanceWithVector(baseResult, text)`（只做向量），`analyzeWithVector` 保留为薄包装；②分块路径改两段——块级纯统计走 Worker、combine 后向量只做一次，请求量从「块数×每块示例数」降到「合并后示例数」；③`getVectorEnhancer(dimension)` 暴露合并后增强入口。
+- **真实运行时证据**：`workerCalls` 0 → **202+**、`totalWorkers` 0 → **2**、`inPhase` false → **true**、6.5 分钟进度从「卡死 27%」变为「32.2% 持续推进」。
+- **（缺陷 160，P1，已修）combine 后的 LLM 增强无进度、无上限**。517 万字卡在 technique 维度 77 分钟期间 `elapsed` 冻结（分块每块都 emit，冻结说明已离开分块循环），而该段没有任何进度回调也没有本层超时。修复：加 `onEnhanceProgress`（进入/完成/超时各一次）+ `ENHANCE_TIMEOUT_MS=600000` 兜底，超时降级纯统计不阻塞拆解。
+- **（缺陷 161，P0，已修）收尾阶段无保活，88% 被 watchdog 杀**。修完 156 后全本拆解 68 分钟到 88%，8 维全部完成，然后 `task.status=failed`、`error="任务心跳超时，可能已中断"`。根因：157 的 keepAlive 加在维度循环内，维度结束就停；而 `runZhuquePostCheck` / `flushBatchWrites` / 报告写入都不调用 `emitProgress`，心跳停止 → 120 秒后判中断。修复：①任务级保活随 `startWatchdog` 启停，覆盖全过程；②任务级保活同时刷 `lastProgressAt`（收尾阶段在干活只是无 progress 事件，否则会被 `STALL_TIMEOUT` 判死锁）；③`keepAliveDepth` 引用计数，避免维度结束误停任务级定时器。**实测：修复后 completed 100%，77 分钟跑完全部 8 维 + 收尾**（修复前死在 88%）。
+- **架构限制（如实记录）**：向量增强仍需主线程——`VectorEnhancer` 持有 EmbeddingProvider（HTTP 客户端 + 限流 + 缓存），无法随 Worker bundle 打包。彻底 Worker 化需把 provider 配置（含密钥）序列化进 Worker，安全与复杂度代价高。本轮取收益最大、风险最低的一步：请求量降一个数量级。
 ### 第241轮：磁盘 Worker 跨源失败 → 内联 Blob 回退 + ETA 按步骤外推（AR77 第七阶段，2026-12-08）
 
 - **（缺陷 148，P1，已修）Worker 从来没跑起来**。133 分钟的全量拆解全程主线程，`workers.length` 恒为 0。真实运行时实证根因：`adapter.getResourcePath()` 返回 `app://<vault-hash>/D:/…/workers/deconstruction-worker.js`，而插件页面 origin 是 `app://obsidian.md` —— **跨源**，`new Worker(url)` 抛 `Script at 'app://…' cannot be accessed from origin 'app://obsidian.md'`。去掉 `?cache-bust` 同样失败，所以与缓存串/中文编码都无关，是 `app://` 两个 origin 的隔离。

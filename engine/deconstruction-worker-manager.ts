@@ -77,6 +77,16 @@ export class DeconstructionWorkerManager {
     private useWorkerMode: boolean = false;
     private destroyed: boolean = false;
     private enhancementBypassLogged = false;
+    /**
+     * 分块统计阶段计数（AR77 缺陷 156）。
+     *
+     * 分块路径（`SchedulerSegmentIntegration.analyzeWithSegments`）在循环期间
+     * 自增；此期间即使注入了 `llmEnhancer` 也让任务走 Worker，因为
+     * **分块执行的是纯统计**，LLM 增强由调用方在 combine 之后单独做。
+     *
+     * 用计数器而非布尔：并发维度可能重叠进入/退出，布尔会互相覆盖。
+     */
+    private segmentStatsPhaseDepth = 0;
 
     constructor(
         vectorEnhancer?: VectorEnhancer,
@@ -294,6 +304,74 @@ export class DeconstructionWorkerManager {
         const result = await fn();
         onProgress?.(100, `${taskName}完成`);
         return result;
+    }
+
+    /**
+     * 进入分块统计阶段（AR77 缺陷 156）。
+     *
+     * 此阶段内的维度任务即使开启了 LLM 增强也走 Worker：
+     * 分块执行的是纯统计，LLM 增强由调用方在 combine 之后做。
+     * 必须与 `endSegmentStatsPhase()` 成对调用（建议 try/finally）。
+     */
+    beginSegmentStatsPhase(): void {
+        this.segmentStatsPhaseDepth += 1;
+        if (this.segmentStatsPhaseDepth === 1) {
+            // 分块统计已接管重活：之前那条「LLM 增强→改主线程」的提示不再成立，
+            // 下次若真的退回主线程（如向量维度）需要重新提示。
+            this.enhancementBypassLogged = false;
+        }
+    }
+
+    /**
+     * 退出分块统计阶段（AR77 缺陷 156）。
+     */
+    endSegmentStatsPhase(): void {
+        this.segmentStatsPhaseDepth = Math.max(0, this.segmentStatsPhaseDepth - 1);
+    }
+
+    /**
+     * 当前是否处于分块统计阶段。
+     * @returns 布尔值
+     */
+    isInSegmentStatsPhase(): boolean {
+        return this.segmentStatsPhaseDepth > 0;
+    }
+
+    /**
+     * 取「合并后向量增强」入口（AR77 缺陷 156）。
+     *
+     * 分块路径把逐块纯统计交给 Worker 之后，向量增强只在 combine 之后做一次。
+     * 本方法返回该维度的 `enhanceWithVector` 闭包；没有向量逻辑的维度返回 null。
+     *
+     * 返回的闭包接收 `(combinedResult, sampleText)`，第二个参数用于语义分析的
+     * 上下文（传抽样文本即可，不必传全书）。
+     *
+     * @param dimension - 维度名
+     * @returns 增强闭包；该维度无向量逻辑时 null
+     */
+    getVectorEnhancer<T = unknown>(
+        dimension: DeconstructDimension,
+    ): ((result: T, sampleText: string) => Promise<T>) | null {
+        const wrap = <R>(fn: (result: R, text: string) => Promise<R>) =>
+            async (result: T, sampleText: string): Promise<T> => fn(result as unknown as R, sampleText) as unknown as Promise<T>;
+
+        switch (dimension) {
+            case 'style':
+                return this.styleDeconstructor ? wrap(this.styleDeconstructor.enhanceWithVector.bind(this.styleDeconstructor)) : null;
+            case 'rhythm':
+                return this.rhythmDeconstructor ? wrap(this.rhythmDeconstructor.enhanceWithVector.bind(this.rhythmDeconstructor)) : null;
+            case 'technique':
+                return this.techniqueDeconstructor ? wrap(this.techniqueDeconstructor.enhanceWithVector.bind(this.techniqueDeconstructor)) : null;
+            case 'structure':
+                return this.structureDeconstructor ? wrap(this.structureDeconstructor.enhanceWithVector.bind(this.structureDeconstructor)) : null;
+            case 'character':
+                return this.characterDeconstructor ? wrap(this.characterDeconstructor.enhanceWithVector.bind(this.characterDeconstructor)) : null;
+            case 'foreshadow':
+                return this.foreshadowDeconstructor ? wrap(this.foreshadowDeconstructor.enhanceWithVector.bind(this.foreshadowDeconstructor)) : null;
+            default:
+                // commercial / readability 没有向量增强逻辑
+                return null;
+        }
     }
 
     /**
@@ -582,11 +660,26 @@ export class DeconstructionWorkerManager {
         return this.executeTask('deconstruct:readability:vector', text, onProgress);
     }
 
+    /**
+     * 执行维度任务（Worker 优先，必要时降级主线程）。
+     *
+     * @param taskType - 任务类型
+     * @param text - 文本内容
+     * @param onProgress - 进度回调
+     * @param signal - 中止信号
+     * @param options - 执行选项
+     * @param options.allowWorkerWhenLlm
+     *   AR77 缺陷 156：分块统计路径传 `true` —— Worker 执行的本来就是纯统计
+     *   （Worker bundle 没有 llmEnhancer），LLM 增强由主线程在 combine 之后做。
+     *   旧实现只要 `llmEnhancer` 非空就把**全部维度**赶回主线程，
+     *   导致 517 万字 technique 维度 101 块纯统计在主线程硬跑 77 分钟。
+     */
     private executeTask<T>(
         taskType: string,
         text: string,
         onProgress?: (progress: number, message?: string) => void,
         signal?: AbortSignal,
+        options?: { allowWorkerWhenLlm?: boolean },
     ): CancelablePromise<T> {
         if (this.destroyed) {
             const promise = Promise.reject(new Error('DeconstructionWorkerManager has been destroyed')) as CancelablePromise<T>;
@@ -596,12 +689,20 @@ export class DeconstructionWorkerManager {
 
         // Worker 是独立 bundle：vectorEnhancer / LLMEnhancer 无法随主线程实例进入。
         // - 向量任务（*:vector）需要主线程的 VectorEnhancer
-        // - 启用 LLM 增强时所有任务都需要主线程
-        const needsEnhancement = Boolean(this.llmEnhancer)
-            || (taskType.endsWith(':vector') && Boolean(this.vectorEnhancer));
+        // - 启用 LLM 增强时，**分块统计路径**仍可走 Worker（缺陷 156）
+        //
+        // 缺陷 156 修复：旧实现是 `Boolean(this.llmEnhancer) || ...`，只要 LLM 开着
+        // 就把全部 8 维赶回主线程。但 Worker bundle 里根本没有 llmEnhancer，
+        // `deconstruct:*` 一直是纯统计；LLM 增强实际发生在主线程的
+        // `SchedulerSegmentIntegration.enhanceWithLLMIfNeeded`（combine 之后）。
+        // 所以分块阶段完全可以让 Worker 做重活。
+        const vectorNeedsMain = taskType.endsWith(':vector') && Boolean(this.vectorEnhancer);
+        const inSegmentStats = this.segmentStatsPhaseDepth > 0 || options?.allowWorkerWhenLlm === true;
+        const llmNeedsMain = Boolean(this.llmEnhancer) && !inSegmentStats;
+        const needsEnhancement = llmNeedsMain || vectorNeedsMain;
         if (needsEnhancement && this.useWorkerMode && !this.enhancementBypassLogged) {
             this.enhancementBypassLogged = true;
-            const why = this.llmEnhancer ? 'LLM 增强' : '向量增强';
+            const why = vectorNeedsMain ? '向量增强' : 'LLM 增强';
             log.info(`[DeconstructionWorkerManager] ${why}已启用，Worker 降级为主线程执行以保留增强结果`);
             // 2026-11-25：改为用户可见提示。此前只 log.info，用户不知道已降级，
             // 大文件（数十万字）拆解时界面卡死却找不到原因。

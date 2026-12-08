@@ -32,6 +32,7 @@ import { DeconstructionScheduler } from '@/engine/deconstruction-scheduler';
 type SchedulerInternals = {
     lastSeenAlive: Map<string, number>;
     lastProgressAt: Map<string, number>;
+    keepAliveDepth: Map<string, number>;
     keepAliveTimers: Map<string, number>;
     startKeepAlive(taskId: string): void;
     stopKeepAlive(taskId: string): void;
@@ -49,6 +50,7 @@ describe('AR77 缺陷 157：维度执行期间保活，watchdog 不误杀', () =
         const scheduler = Object.create(DeconstructionScheduler.prototype) as unknown as SchedulerInternals;
         scheduler.lastSeenAlive = new Map();
         scheduler.lastProgressAt = new Map();
+        scheduler.keepAliveDepth = new Map();
         scheduler.keepAliveTimers = new Map();
         const taskId = 'task-keepalive';
 
@@ -80,25 +82,34 @@ describe('AR77 缺陷 157：维度执行期间保活，watchdog 不误杀', () =
         const scheduler = Object.create(DeconstructionScheduler.prototype) as unknown as SchedulerInternals;
         scheduler.keepAliveTimers = new Map();
         scheduler.lastProgressAt = new Map();
+        scheduler.keepAliveDepth = new Map();
         expect(() => scheduler.stopKeepAlive('nope')).not.toThrow();
         expect(() => scheduler.stopKeepAlive('nope')).not.toThrow();
     });
 
-    it('重复 startKeepAlive 不会叠加定时器（旧定时器被清掉）', () => {
+    it('重复 startKeepAlive 用引用计数，不叠加定时器也不误停任务级保活', () => {
         const scheduler = Object.create(DeconstructionScheduler.prototype) as unknown as SchedulerInternals;
         scheduler.lastSeenAlive = new Map();
         scheduler.lastProgressAt = new Map();
+        scheduler.keepAliveDepth = new Map();
         scheduler.keepAliveTimers = new Map();
         const taskId = 'task-dup';
 
+        // 缺陷 161：任务级与维度级保活会重叠，改为引用计数。
+        // 第二次 start 复用同一个定时器（depth=2），只有两次 stop 才真正清掉。
         scheduler.startKeepAlive(taskId);
         const firstTimer = scheduler.keepAliveTimers.get(taskId);
         scheduler.startKeepAlive(taskId);
         const secondTimer = scheduler.keepAliveTimers.get(taskId);
 
-        expect(secondTimer).not.toBe(firstTimer);
+        expect(secondTimer).toBe(firstTimer);
         expect(scheduler.keepAliveTimers.size).toBe(1);
+        expect(scheduler.keepAliveDepth.get(taskId)).toBe(2);
 
-        scheduler.stopKeepAlive(taskId);
+        scheduler.stopKeepAlive(taskId); // depth 2→1，定时器仍在
+        expect(scheduler.keepAliveTimers.has(taskId)).toBe(true);
+
+        scheduler.stopKeepAlive(taskId); // depth 1→0，真正清掉
+        expect(scheduler.keepAliveTimers.has(taskId)).toBe(false);
     });
 });

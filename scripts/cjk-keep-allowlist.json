@@ -260,6 +260,11 @@
       "path": "shared/corpus-unit.ts",
       "reason": "语料提示词块的标题与字段标签（【语料参考：】/说话方式/决策模式等）——直接拼进提示词给模型看，属 ai-prompt",
       "reclassifiedAs": "ai-prompt"
+    },
+    {
+      "path": "engine/scheduler-segment-integration.ts",
+      "reason": "维度进度消息（「统计第 N 段处理中」等），经 onSegmentProgress/onOverallProgress 上报给进度条；与既有「处理中...」同类，属运行时状态文本而非界面静态文案",
+      "reclassifiedAs": "log-message"
     }
   ],
   "triage": [

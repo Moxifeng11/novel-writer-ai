@@ -3784,3 +3784,104 @@ watchdog 增加第二条判据：心跳新鲜但 `lastProgressAt` 超过 `STALL_
 **ocard 教训**：修「误杀」不能只加保活，必须同时保留「真卡死」的识别能力。两个缺陷是同一枚硬币的两面，157 和 159 必须一起存在才算修对。
 
 **仍未解决（缺陷 156）**：全本拆解在 `llmEnabled: true` 下仍全程主线程，`activeWorkers: 0`；且 combine 之后的 `enhanceWithLLMIfNeeded` 没有任何进度回调，是 77 分钟停滞的直接位置——即使加了 15 分钟死锁判定，用户仍会白等 15 分钟。真正的修法是给该阶段加进度与超时。
+## 第十一阶段：分块纯统计 Worker 化 + 向量合并后单次（AR77 第八阶段，2026-12-08）
+
+### 156（P1，已修）LLM 开启时全部维度走主线程 —— 修好的 Worker 零利用率
+
+**上一轮遗留的判断**：`needsEnhancement = Boolean(llmEnhancer) || ...` 让 8 个维度全走主线程。
+
+**本轮实测确认的全部真相**（517 万字《莽荒纪》，`llmEnabled: true` + `vectorEnabled: true`）：
+
+```
+stats = { totalWorkers: 0, activeWorkers: 0, idleWorkers: 0, queuedTasks: 0 }
+msg   = "technique 向量增强中..."   ← 卡在 27%，11.8 分钟不动
+```
+
+Worker 池**根本没建**。两个原因叠加：
+
+1. `llmEnhancer` 非空 → 全部维度判「需增强」；
+2. `vectorEnabled: true` → 走 `useVector` 分块分支，而该分支每块都调
+   `analyzeWithVector`（统计 + 向量耦合），向量需要主线程 `VectorEnhancer`。
+
+**真正瓶颈是向量，不是 LLM**：
+
+- 向量增强对**每段的每条技法示例**单独做 embedding；
+- 517 万字 = 101 块 × 每块数十条示例 → **数千次 HTTP 请求串行等待**；
+- 这就是 77 分钟的来源。LLM 只是又叠加了一层主线程依赖。
+
+**修复（三层）**：
+
+1. **拆分向量入口**（6 个 deconstructor）
+   - 新增 `enhanceWithVector(baseResult, text)`：只做向量，接收已有统计结果；
+   - `analyzeWithVector` 保留为 `analyze() → enhanceWithVector()` 的薄包装
+     （非分块路径与其它调用方行为不变）。
+2. **分块路径改两段**
+   - 块级：只跑**纯统计** → 走 Worker（`beginSegmentStatsPhase` 期间即使有
+     `llmEnhancer` 也用 Worker，因为 Worker bundle 本来就没有增强器）；
+   - combine 后：`getVectorEnhancer(dimension)` 拿到闭包，**向量增强只做一次**。
+   - 向量请求量从「块数 × 每块示例数」降到「合并后示例数」。
+3. **缺陷 160：增强阶段不再静默**
+   - `onEnhanceProgress` 回调（进入/完成/超时），UI 不再停在分块最后一条；
+   - `ENHANCE_TIMEOUT_MS = 600000`（10 分钟）兜底，超时降级纯统计，不无限等。
+
+**真实运行时证据**（同一本书、同一配置、修复后）：
+
+| 指标 | 修复前 | 修复后 |
+|---|---|---|
+| `workerCalls` | 0 | **202+（持续增长）** |
+| `totalWorkers` | 0 | **2** |
+| `inPhase`（分块统计阶段） | false | **true** |
+| 6.5 分钟进度 | 卡死 27%（「向量增强中」） | **32.2%，持续推进** |
+
+**架构说明（为什么不能更彻底）**：
+
+向量增强仍需主线程 —— `VectorEnhancer` 持有 `EmbeddingProvider`（HTTP 客户端 +
+限流器 + 缓存），无法随 Worker bundle 打包。要彻底 Worker 化需要把 provider
+配置序列化进 Worker（含密钥），安全与复杂度代价都高。本轮的做法是
+**把请求量从 O(块数×示例数) 降到 O(示例数)**，这是收益最大且风险最低的一步。
+
+**仍未解决**：commercial / readability 没有向量逻辑，`getVectorEnhancer` 返回
+null，分块路径会跳过向量（正确行为）。LLM 增强仍在主线程（每维一次，量级小）。
+
+### 161（P0，已修）收尾阶段无保活，88% 被 watchdog 杀
+
+**真实现象**（修复 156 后全本拆解）：68 分钟跑到 88%，8 个维度全部完成，然后：
+
+```
+task.status = failed
+task.error  = "任务心跳超时，可能已中断"
+book.breakdownStatus = interrupted
+```
+
+死在**收尾阶段**——最接近成功的地方。
+
+**根因**：缺陷 157 的 keepAlive 加在 `processDimension` 内部（维度循环），
+维度全部结束就 `finally { stopKeepAlive }`。但维度循环之后还有
+`runZhuquePostCheck`（外部 API）、`flushBatchWrites`、报告写入——这些阶段
+不调用 `emitProgress`，心跳停止刷新，120 秒后被判中断。
+
+**修复**（两层）：
+
+1. **任务级保活**：`startWatchdog` 里一并 `startTaskKeepAlive(taskId)`，
+   `stopWatchdog` 里停止。覆盖从任务开始到终态的全过程。
+2. **任务级保活要刷进度戳**：收尾阶段确实在工作、只是没有 progress 事件。
+   若只刷 `lastSeenAlive`，15 分钟后会被 `STALL_TIMEOUT` 判死锁（缺陷 159 的判据）。
+   所以任务级保活用独立定时器，同时刷新 `lastSeenAlive` 与 `lastProgressAt`。
+3. **引用计数**：任务级与维度级保活会重叠，`keepAliveDepth` 确保维度结束
+   不会误停任务级定时器。
+
+**真实运行时验证**（同一本书、同一配置）：
+
+| 轮次 | 结果 | 说明 |
+|---|---|---|
+| 修复 156 后 | **failed @ 88%** | `任务心跳超时`，收尾阶段被杀 |
+| 修复 161 后 | **completed 100%，77 分钟** | 跨过 88% 跑完全部 8 维 + 收尾 |
+
+**三轮修复的完整收益链**：
+
+| 阶段 | Worker | 结果 |
+|---|---|---|
+| AR77 第五阶段（基线） | 0 | 133 分钟，全主线程 |
+| + 缺陷 148（Worker 能加载） | 1 | 仍主线程（LLM 全维降级） |
+| + 缺陷 156/160（分块 Worker + 向量合并） | 2，707 次调用 | 88% 时被 watchdog 杀 |
+| + 缺陷 161（任务级保活） | 2，707 次调用 | **completed 100%，77 分钟** |

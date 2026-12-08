@@ -24,6 +24,7 @@ import { IncrementalResultAggregator, PartialResult, type AnalysisResult } from 
 import type { DeconstructionWorkerManager, DeconstructDimension } from './deconstruction-worker-manager';
 import type { LLMEnhancer } from './llm-enhancer';
 import type { LLMEnhanceDimension } from './llm-prompts';
+import { createLogger } from '@/shared/logger';
 
 /**
  * 调度器分段选项列表结构定义。
@@ -36,8 +37,17 @@ export interface SchedulerSegmentOptions {
     llmEnabled?: boolean;
     onSegmentProgress?: (dimension: DeconstructDimension, segmentIndex: number, totalSegments: number, segmentProgress: number) => void;
     onOverallProgress?: (dimension: DeconstructDimension, progress: number, message: string) => void;
+    /**
+     * LLM 增强阶段的进度回调（AR77 缺陷 160）。
+     *
+     * combine 之后的增强此前完全静默：517 万字书卡在这里 77 分钟，
+     * 界面停在分块进度最后一条不动。这里至少告知「正在做 LLM 增强」。
+     */
+    onEnhanceProgress?: (dimension: DeconstructDimension, message: string) => void;
     onPartialResult?: (result: PartialResult) => void;
 }
+
+const log = createLogger('SchedulerSegmentIntegration');
 
 /**
  * SchedulerSegmentIntegration 类。
@@ -120,22 +130,71 @@ export class SchedulerSegmentIntegration {
         const totalSegs = breakdown.estimateSegments(text);
 
         if (useVector) {
-            return breakdown.run<T>(
-                text,
-                async (segment) => {
-                    return await this.processSingleSegmentPipeline<T>(dimension, segment, options, aggregator);
-                },
-                async (results) => {
-                    const combined = this.combineResults<T>(results, dimension);
-                    // 2026-11-28 修真实缺陷（无界 prompt）：合并后的 LLM 增强此前拿
-                    // **整本书文本**——llm-prompts 对 ${text} 无上限插值，千万字
-                    // 书会生成 1000 万字 prompt（上下文必炸）。改为抽样。
-                    const enhanced = await this.enhanceWithLLMIfNeeded(dimension, sampleTextForLLM(text), combined, options, signal);
-                    aggregator.markDimensionComplete(dimension);
-                    return enhanced;
-                },
-                signal,
-            );
+            // AR77 缺陷 156：分块阶段只做**纯统计**（走 Worker，不阻塞 UI），
+            // 向量增强改为 combine 之后**做一次**。
+            //
+            // 旧实现每块都调 `processSingleSegmentPipeline` → `analyzeWithVector`，
+            // 即「每块统计 + 每块向量」。517 万字 = 101 块 × 每块数十条示例
+            // → 数千次 embedding 请求串行等待，实测卡在 technique 维度 77 分钟。
+            //
+            // 现在：块级纯统计（Worker）+ 合并结果单次向量增强（请求量从
+            // 块数×示例数 降到 合并后示例数）。
+            const plainHandler = this.getDimensionHandler<T>(dimension, false);
+            if (!plainHandler) {
+                throw new Error(`不支持的维度: ${dimension}`);
+            }
+            // 可选能力：测试替身/旧实现可能没有 getVectorEnhancer，
+            // 缺失时跳过向量增强（等价于向量不可用，统计结果仍然正确）。
+            const vectorEnhancer = this.workerManager.getVectorEnhancer?.<T>(dimension) ?? null;
+
+            let combined: T;
+            let vectorResult: SegmentBreakdownResult<T> | undefined;
+            const beginPhase = this.workerManager.beginSegmentStatsPhase?.bind(this.workerManager);
+            const endPhase = this.workerManager.endSegmentStatsPhase?.bind(this.workerManager);
+            beginPhase?.();
+            try {
+                vectorResult = await breakdown.run<T>(
+                    text,
+                    async (segment) => {
+                        const result = await plainHandler(segment, (segProg) => {
+                            const overall = ((segment.index * 100 + segProg) / Math.max(1, totalSegs));
+                            options.onOverallProgress?.(
+                                dimension,
+                                overall * 0.7,
+                                `${dimension} 统计第 ${segment.index + 1} 段处理中...`,
+                            );
+                        });
+                        aggregator.addSegmentResult(dimension, result as unknown as AnalysisResult, segment.index, totalSegs);
+                        return result;
+                    },
+                    async (results) => {
+                        combined = this.combineResults<T>(results, dimension);
+                        return combined;
+                    },
+                    signal,
+                );
+            } finally {
+                endPhase?.();
+            }
+
+            // combine 之后：向量增强只做一次
+            let finalResult: T = combined!;
+            if (vectorEnhancer) {
+                options.onEnhanceProgress?.(dimension, `${dimension} 向量增强中...`);
+                try {
+                    finalResult = await vectorEnhancer(finalResult, sampleTextForLLM(text));
+                } catch (e) {
+                    log.warn(`[SchedulerSegmentIntegration] ${dimension} 合并后向量增强失败，使用统计结果`, e);
+                }
+            }
+
+            const enhanced = await this.enhanceWithLLMIfNeeded(dimension, sampleTextForLLM(text), finalResult, options, signal);
+            aggregator.markDimensionComplete(dimension);
+            return {
+                segments: vectorResult?.segments ?? [],
+                combinedResult: enhanced,
+                totalSegments: vectorResult?.totalSegments ?? totalSegs,
+            };
         }
 
         const handler = this.getDimensionHandler<T>(dimension, false);
@@ -143,26 +202,58 @@ export class SchedulerSegmentIntegration {
             throw new Error(`不支持的维度: ${dimension}`);
         }
 
-        return breakdown.run<T>(
-            text,
-            async (segment) => {
-                const result = await handler(segment, (segProg) => {
-                    const overall = ((segment.index * 100 + segProg) / Math.max(1, totalSegs));
-                    options.onOverallProgress?.(dimension, overall, `${dimension} 第 ${segment.index + 1} 段处理中...`);
-                });
+        // AR77 缺陷 156：纯统计分块阶段开启 Worker 模式。
+        //
+        // 这段循环跑的是逐段**纯统计**（Worker bundle 里本来就没有 llmEnhancer），
+        // 而 LLM 增强发生在 combine 之后的 `enhanceWithLLMIfNeeded`（主线程）。
+        // 旧实现只要设置了 llmEnhancer 就把整个维度赶回主线程，
+        // 517 万字的 technique 维度因此有 101 块纯统计在主线程硬跑 77 分钟。
+        //
+        // 只包「逐段扫描」：combine 与 LLM 增强仍在主线程（退出阶段后执行）。
+        let combined: T;
+        let breakdownResult: SegmentBreakdownResult<T> | undefined;
+        // 阶段开关是可选能力：测试替身/旧实现可能没有这两个方法，
+        // 缺失时退化为原行为（不影响正确性，只是不享受 Worker 加速）。
+        const beginPhase = this.workerManager.beginSegmentStatsPhase?.bind(this.workerManager);
+        const endPhase = this.workerManager.endSegmentStatsPhase?.bind(this.workerManager);
+        beginPhase?.();
+        try {
+            breakdownResult = await breakdown.run<T>(
+                text,
+                async (segment) => {
+                    const result = await handler(segment, (segProg) => {
+                        const overall = ((segment.index * 100 + segProg) / Math.max(1, totalSegs));
+                        options.onOverallProgress?.(dimension, overall, `${dimension} 第 ${segment.index + 1} 段处理中...`);
+                    });
 
-                aggregator.addSegmentResult(dimension, result as unknown as AnalysisResult, segment.index, totalSegs);
+                    aggregator.addSegmentResult(dimension, result as unknown as AnalysisResult, segment.index, totalSegs);
+                    return result;
+                },
+                async (results) => {
+                    // combine 是纯 CPU、无 IO，留在阶段内不阻塞（且能复用结果）
+                    combined = this.combineResults<T>(results, dimension);
+                    return combined;
+                },
+                signal,
+            );
+        } finally {
+            endPhase?.();
+        }
 
-                return result;
-            },
-            async (results) => {
-                const combined = this.combineResults<T>(results, dimension);
-                const enhanced = await this.enhanceWithLLMIfNeeded(dimension, sampleTextForLLM(text), combined, options, signal);
-                aggregator.markDimensionComplete(dimension);
-                return enhanced;
-            },
+        // 阶段外做 LLM 增强：需要主线程的 LLMEnhancer
+        const enhanced = await this.enhanceWithLLMIfNeeded(
+            dimension,
+            sampleTextForLLM(text),
+            combined!,
+            options,
             signal,
         );
+        aggregator.markDimensionComplete(dimension);
+        return {
+            segments: breakdownResult?.segments ?? [],
+            combinedResult: enhanced,
+            totalSegments: breakdownResult?.totalSegments ?? totalSegs,
+        };
     }
 
     private async processSingleSegmentPipeline<T>(
@@ -248,6 +339,19 @@ export class SchedulerSegmentIntegration {
         return (aggregator.getPartialResult(dimension)?.combinedResult ?? results[results.length - 1]) as unknown as T;
     }
 
+    /**
+     * LLM 增强的兜底超时（AR77 缺陷 160）。
+     *
+     * 真实故障：517 万字书在 technique 维度 combine 之后卡 77 分钟，
+     * `elapsed` 完全冻结——这段时间没有任何进度回调，也没有本层超时。
+     * `callAI` 虽有 per-request 超时（120s 默认），但重试/降级链叠加后
+     * 累计等待可能远超预期；若客户端内部某路径未正确应用超时则会无限等。
+     *
+     * 10 分钟依据：增强输入是抽样文本（≤16000 字）+ 小体积统计 JSON，
+     * 正常几秒到几十秒；10 分钟已极宽松。超时后降级纯统计，不阻塞拆解。
+     */
+    private static readonly ENHANCE_TIMEOUT_MS = 600000;
+
     private async enhanceWithLLMIfNeeded<T>(
         dimension: DeconstructDimension,
         text: string,
@@ -259,8 +363,41 @@ export class SchedulerSegmentIntegration {
             return result;
         }
 
-        const enhanced = await options.llmEnhancer.enhanceResult(result as Record<string, unknown>, text, this.mapToLLMDimension(dimension), undefined, signal);
-        return enhanced as T;
+        // 缺陷 160：进来先告知，避免界面停在分块进度最后一条不动
+        options.onEnhanceProgress?.(dimension, dimension + " LLM 增强中...");
+
+        const enhancePromise = options.llmEnhancer.enhanceResult(
+            result as Record<string, unknown>,
+            text,
+            this.mapToLLMDimension(dimension),
+            undefined,
+            signal,
+        );
+
+        // 缺陷 160：兜底超时，超时降级纯统计结果
+        let timeoutHandle: number | undefined;
+        const timeoutPromise = new Promise<"timeout">(resolve => {
+            timeoutHandle = window.setTimeout(
+                () => resolve("timeout"),
+                SchedulerSegmentIntegration.ENHANCE_TIMEOUT_MS,
+            );
+        });
+
+        try {
+            const outcome = await Promise.race([enhancePromise, timeoutPromise]);
+            if (outcome === "timeout") {
+                log.warn(
+                    "[SchedulerSegmentIntegration] " + dimension + " LLM 增强超过 "
+                    + (SchedulerSegmentIntegration.ENHANCE_TIMEOUT_MS / 60000) + " 分钟，降级为纯统计结果",
+                );
+                options.onEnhanceProgress?.(dimension, dimension + " LLM 增强超时，已使用统计结果");
+                return result;
+            }
+            options.onEnhanceProgress?.(dimension, dimension + " LLM 增强完成");
+            return outcome as T;
+        } finally {
+            if (timeoutHandle !== undefined) window.clearTimeout(timeoutHandle);
+        }
     }
 
     private mapToLLMDimension(dimension: DeconstructDimension): LLMEnhanceDimension {

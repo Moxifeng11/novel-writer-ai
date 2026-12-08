@@ -514,7 +514,21 @@ export class StyleDeconstructor {
     async analyzeWithVector(text: string, genreConfig?: GenreConfig, signal?: AbortSignal): Promise<StyleAnalysisResult> {
         const baseResult = await this.analyze(text, genreConfig, signal);
         await yieldToUI();
+        return await this.enhanceWithVector(baseResult, text);
+    }
 
+    /**
+     * 仅做向量增强（AR77 缺陷 156）。
+     *
+     * 与 `analyzeWithVector` 的差别：本方法接收**已有的统计结果**，不重跑统计。
+     * 分块路径据此把「逐块纯统计」交给 Worker，combine 之后再用本方法做一次
+     * 向量增强——请求量从「块数 × 每块示例数」降到「合并结果示例数」。
+     *
+     * @param baseResult - 已完成的纯统计结果
+     * @param text - 原文（向量语义分析需要上下文）
+     * @returns 增强后的结果；向量不可用时原样返回
+     */
+    async enhanceWithVector(baseResult: StyleAnalysisResult, text: string): Promise<StyleAnalysisResult> {
         if (!this.vectorEnhancer || !text || text.length === 0) {
             return baseResult;
         }

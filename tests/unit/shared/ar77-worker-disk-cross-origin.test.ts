@@ -38,6 +38,8 @@ class CrossOriginStrictWorker {
     static instances: CrossOriginStrictWorker[] = [];
     listeners = new Map<string, Set<(event: any) => void>>();
     terminated = false;
+    /** 握手是否已安排（只在真正有 message 监听者后才发，避免丢事件后干等 5s 超时） */
+    private handshakeScheduled = false;
 
     constructor(readonly url: string) {
         if (url.startsWith('app://')) {
@@ -49,14 +51,20 @@ class CrossOriginStrictWorker {
             throw new Error(`Unexpected worker url: ${url}`);
         }
         CrossOriginStrictWorker.instances.push(this);
-        // 立即握手：真实 Worker 是异步的，这里用微任务模拟
-        queueMicrotask(() => this.emit('message', { type: 'worker:ready' }));
     }
 
     addEventListener(type: string, listener: (event: any) => void): void {
         const set = this.listeners.get(type) ?? new Set();
         set.add(listener);
         this.listeners.set(type, set);
+        // 真实 Worker 在脚本执行后才发 worker:ready；这里等监听者挂上再发，
+        // 否则事件丢失会让 manager 空等 5s 超时，测试 teardown 时仍有悬着的 timer。
+        if (type === 'message' && !this.handshakeScheduled && !this.terminated) {
+            this.handshakeScheduled = true;
+            queueMicrotask(() => {
+                if (!this.terminated) this.emit('message', { type: 'worker:ready' });
+            });
+        }
     }
 
     removeEventListener(type: string, listener: (event: any) => void): void {
@@ -125,8 +133,6 @@ describe('AR77 缺陷 148：磁盘 Worker 跨源 → 内联 Blob 回退', () => 
         // 触发 spawn：executeTask 会把任务排进队列
         const task = manager.executeTask('deconstruct:style', { text: 'x' });
         const rejection = task.catch(() => undefined);
-        task.cancel();
-        await rejection;
         await tick();
         await tick();
         await tick();
@@ -138,6 +144,10 @@ describe('AR77 缺陷 148：磁盘 Worker 跨源 → 内联 Blob 回退', () => 
         // 磁盘被标记不可用：后续 spawn 不再尝试 app://
         expect(isDiskWorkerMarkedUnavailable()).toBe(true);
 
+        task.cancel();
+        await rejection;
+        // 等 worker 握手定时器清干净再销毁，避免 teardown 期还有异步日志
+        await tick();
         manager.destroy();
     });
 
