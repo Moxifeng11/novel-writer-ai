@@ -3885,3 +3885,85 @@ book.breakdownStatus = interrupted
 | + 缺陷 148（Worker 能加载） | 1 | 仍主线程（LLM 全维降级） |
 | + 缺陷 156/160（分块 Worker + 向量合并） | 2，707 次调用 | 88% 时被 watchdog 杀 |
 | + 缺陷 161（任务级保活） | 2，707 次调用 | **completed 100%，77 分钟** |
+## 第十二阶段：修复自引入的向量抽样回归 + 候选名噪声（AR77 第九阶段，2026-12-08）
+
+用户提问：「将架构限制改掉会降低生成质量吗。」复核后**发现上一轮我自己引入了一个质量回归**，
+并顺带查出两个存量输出质量问题。本阶段全部以真实输出验证。
+
+### 162（P1，已修）向量增强收到抽样文本，段落索引全部错位
+
+**这是我上一轮（缺陷 156）引入的回归。**
+
+缺陷 156 把分块路径改成「块级纯统计（Worker）+ combine 后向量一次」时，
+向量增强收到的是 `sampleTextForLLM(text)`——**≤1.6 万字的抽样**
+（首 8000 + 中 4000 + 尾 4000，中间带「……省略……」标记）。
+
+但三个维度内部按**全文坐标系**使用段落：
+
+| 维度 | 用法 | 抽样后的后果 |
+|---|---|---|
+| `foreshadow` | `paragraphs[f.firstAppearance.paragraphIndex]` | **绝对索引越界**，退化成名字兜底或取到无关段落 |
+| `rhythm` | `paragraphs[curve[i].paragraphIndex]` | 同上，情绪曲线与段落失配 |
+| `structure` | `splitParagraphs(text)` 切 15 段算起承转合；`chapter.startPosition * text.length` 切章节 | **段落/章节比例全错**，起承转合判定失真 |
+
+**实测证据**（30 万字样本）：`firstAppearance.paragraphIndex` 取到 141/330/1035，
+而抽样文本只有约 200 段 —— 索引全部越界。
+
+**修复**：
+
+- 每个 `enhanceWithVector(baseResult, text, fullText?)` 增加第三个参数 `fullText`；
+- `foreshadow` / `rhythm` / `style` 内部改用 `splitParagraphs(fullText ?? text)`；
+- `structure` 的三线结构与 QCCH 直接用 `fullText` 做比例切分；
+- `SchedulerSegmentIntegration` 分块路径把**全文**传进去（不再传抽样）；
+- 不传时退回 `text`（`analyzeWithVector` 旧路径里 text 就是全文，行为不变）。
+
+**真实运行时验证**（30 万字样本）：
+
+```
+起承转合：起 0–20%（章 0-14）/ 承 20–32%（16-24）/ 转 32–62%（26-49）/ 合 62–100%（51-81）
+章节单元 84 个，比例连续无断裂
+伏笔 24 条，paragraphIndex 141/330/1035 与 position 0.021/0.051/0.165 成比例
+```
+
+### 163（P2，已修）伏笔候选名带量词/结构助词
+
+真实输出里混着这些「实体名」：
+
+```
+传说中的      ← 4 字，通过了 name.length > 4 检查；且被判成 character 后
+                `filterNoiseForeshadows` 对 character 跳过名词上下文打分 → 完全免检
+两柄北冥剑    ← 正则 [一-龥]{1,4}剑 把数量词一起抠进来
+入阶的法宝    ← 带结构助词，核心词在后
+中的北冥剑    ← 切片残留
+入流的法宝
+```
+
+**修复原则：语法结构判定，不是名单**（换题材同样成立）：
+
+1. 以数量词开头（两/三/几 + 柄/件/把/本/枚…）→ 数量短语，不是名字；
+2. 含 `的/之/得` → 修饰结构；
+3. 以 `的/得/之/着/了` 结尾 → 修饰短语；
+4. 以「地」结尾需谨慎：`太古禁地` / `北方荒地` 是合法地点名，
+   只在**不以地点后缀结尾且长度 ≥ 4** 时判否。
+
+**真实效果**（30 万字样本）：24 条 → 19 条，噪声全清：
+
+| | 修复前 | 修复后 |
+|---|---|---|
+| 传说中的 | ❌ 在 | ✅ 剔除 |
+| 两柄北冥剑 / 入阶的法宝 / 入流的法宝 / 中的北冥剑 | ❌ 在 | ✅ 剔除 |
+| 女娲图 / 滴水经 / 赤明九天图 / 万里无踪符 / 纪宁 / 纪巫玉 / 尉迟雪 | ✅ | ✅ 保留 |
+
+**回归测试**：`ar77-foreshadow-paragraph-index` 5 条（含 structure QCCH 章节切分）、
+`ar77-foreshadow-candidate-noise` 6 条（含「禁地不被误杀」的保护用例）。
+全量 1275 文件通过。
+
+### 关于「结构算法」与「消费路径」的核实（用户明确要求）
+
+- **结构算法**：起承转合四段比例、章节范围、章节单元数在真实 30 万字样本上
+  全部合理且连续，未因本次改动发生偏移。
+- **消费路径**：`ForeshadowAnalysisResult` / `StructureAnalysisResult` 经
+  `saveAnalysisToMarkdown` 落盘到 `伏笔梳理.md` / `结构拆解.md`，
+  再由借用/规划/上下文模块读取（`plan-book-modal.ts` 的 `readForeshadowsSummary`、
+  `co-writing-view.ts` 的 `ForeshadowSnapshot`、`knowledge-detail-modal.ts` 等）。
+  产出物有实际下游，不是只写不读。

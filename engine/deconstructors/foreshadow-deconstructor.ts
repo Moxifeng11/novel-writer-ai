@@ -1438,6 +1438,26 @@ export class ForeshadowDeconstructor {
             }
             if (allNoiseChars) return false;
 
+            // AR77 缺陷 163（真实输出验证发现）：以结构助词结尾的短语不是实体名。
+            //
+            // 实测《莽荒纪》30 万字样本里「传说中的」被当成 character 伏笔落库，
+            // 而且因为 `f.type === 'character'` 会跳过名词上下文打分而免检通过。
+            //
+            // 这不是「名单」问题：中文里以「的/得/之/着/了」结尾的短语是修饰
+            // 结构（「传说中的」「传闻里的」），不可能是角色名/物品名/地名。
+            //
+            // 「地」单独排除：`禁地`/`荒地` 等是合法地点名词（既有测试
+            // 「保留名词性伏笔（…/禁地）」锁住了这一点），不能当结构助词。
+            if (/[的得之着了]$/.test(f.name)) return false;
+            // 「地」：`太古禁地` / `北方荒地` 等是地点名词（后接地点类后缀），
+            // 不能仅因以「地」结尾就判否。只有「地」不是地点后缀的一部分时才判否
+            // —— 这里的判据是「以地结尾且整体很像修饰短语」，保守起见只在
+            // 长度 ≥ 4 且不含常见地点后缀时判否。
+            if (/地$/.test(f.name) && f.name.length >= 4
+                && !/(禁地|荒地|宝地|福地|险地|绝地|营地|驻地|领地|阵地|大地|天地|土地|陆地|山地|高地|盆地|洼地|之地)$/.test(f.name)) {
+                return false;
+            }
+
             if (COMMON_NOISE_WORDS.has(f.name)) return false;
 
             // character 类型跳过名词上下文打分：角色名来自"对话标签/称谓"提取路径
@@ -1513,22 +1533,40 @@ export class ForeshadowDeconstructor {
     }
 
     /**
-     * 仅做向量增强（AR77 缺陷 156）。
+     * 仅做向量增强（AR77 缺陷 156 / 162）。
      *
      * 接收**已有的统计结果**，不重跑统计。分块路径据此把「逐块纯统计」
      * 交给 Worker，combine 之后再用本方法做一次向量增强。
      *
+     * ## 为什么需要 `paragraphs` 参数（缺陷 162）
+     *
+     * 本维度用 `firstAppearance.paragraphIndex` 去 `paragraphs[]` 取「埋设段落」，
+     * 再用「后半段段落」做翻牌区采样。这些索引是**相对全文**的（统计阶段在
+     * 全文上算出来）。若这里拿抽样文本重新 `splitParagraphs`，段数会远少于全文，
+     * 索引全部错位 → 语义向量算在无关文本上 → 伏笔类型/回收判断失真。
+     *
+     * 所以由调用方传入「能对得上索引的全文段落」，本方法不再自行切分。
+     * 未传入时退回按 `text` 切分（保持 `analyzeWithVector` 的旧行为等价）。
+     *
      * @param baseResult - 已完成的纯统计结果
-     * @param text - 原文（向量语义分析需要上下文）
+     * @param text - 原文（向量语义分析需要上下文；非分块路径与全文一致）
+     * @param fullText - 全文（必须与 `firstAppearance.paragraphIndex` 同源）
      * @returns 增强后的结果；向量不可用时原样返回
      */
-    async enhanceWithVector(baseResult: ForeshadowAnalysisResult, text: string): Promise<ForeshadowAnalysisResult> {
+    async enhanceWithVector(
+        baseResult: ForeshadowAnalysisResult,
+        text: string,
+        fullText?: string,
+    ): Promise<ForeshadowAnalysisResult> {
         if (!this.vectorEnhancer || !text || text.length === 0) {
             return baseResult;
         }
 
         try {
-            const paragraphs = splitParagraphs(text);
+            // 缺陷 162：优先用调用方传入的全文段落。
+            // 索引（firstAppearance.paragraphIndex）是统计阶段在**全文**上算的，
+            // 用抽样文本重新切分会段数不足、索引错位，导致向量算在无关段落上。
+            const paragraphs = splitParagraphs(fullText ?? text);
             if (paragraphs.length < 10) {
                 return baseResult;
             }
@@ -2098,6 +2136,19 @@ export class ForeshadowDeconstructor {
 
     private isPlausibleNoun(word: string): boolean {
         if (word.length < 2 || word.length > 8) return false;
+
+        // AR77 缺陷 163（真实输出验证发现）：正则 `[一-龥]{1,4}剑` 会把量词一起
+        // 抠进名字里。实测《莽荒纪》产出 `两柄北冥剑`、`入阶的法宝`、`中的北冥剑`
+        // —— 前者带数量词、后者带结构助词，都不是实体名本身。
+        //
+        // 用语法结构判定而非名单（换题材同样成立）。
+        // 注意「地」有歧义：`太古禁地`/`秘境之地` 里的「地」是地点后缀的一部分，
+        // 不是结构助词。所以只在「地」后面还有内容、或它明显是修饰语时才判否。
+        if (/^[两三四五六七八九十几数半][柄件把本枚颗张道口只头条]/.test(word)) return false;
+        // 结构助词判定：`的/之/得` 一律判否；`地` 有歧义（`太古禁地` 是地名），
+        // 只在不是常见地点后缀时才判否。
+        if (/[的之得]/.test(word)) return false;
+        if (word.includes('地') && !/地$/.test(word)) return false;
 
         if (this.surnameSet.has(word[0]) && word.length <= 3) {
             return false;

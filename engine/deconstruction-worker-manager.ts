@@ -343,17 +343,23 @@ export class DeconstructionWorkerManager {
      * 分块路径把逐块纯统计交给 Worker 之后，向量增强只在 combine 之后做一次。
      * 本方法返回该维度的 `enhanceWithVector` 闭包；没有向量逻辑的维度返回 null。
      *
-     * 返回的闭包接收 `(combinedResult, sampleText)`，第二个参数用于语义分析的
-     * 上下文（传抽样文本即可，不必传全书）。
+     * 返回的闭包接收 `(combinedResult, sampleText, fullText?)`。
+     *
+     * **第三个参数是缺陷 162 的关键**：foreshadow 维度用
+     * `firstAppearance.paragraphIndex` 去段落数组里取「埋设段落」，索引是
+     * 统计阶段在**全文**上算的。若只传抽样文本、让它自己切分，段数不足
+     * 会导致索引错位、向量算在无关段落上。所以分块路径必须把全文段落传进来。
      *
      * @param dimension - 维度名
      * @returns 增强闭包；该维度无向量逻辑时 null
      */
     getVectorEnhancer<T = unknown>(
         dimension: DeconstructDimension,
-    ): ((result: T, sampleText: string) => Promise<T>) | null {
-        const wrap = <R>(fn: (result: R, text: string) => Promise<R>) =>
-            async (result: T, sampleText: string): Promise<T> => fn(result as unknown as R, sampleText) as unknown as Promise<T>;
+    ): ((result: T, sampleText: string, fullText?: string) => Promise<T>) | null {
+        const wrap = <R>(fn: (result: R, text: string, fullText?: string) => Promise<R>) =>
+            async (result: T, sampleText: string, fullText?: string): Promise<T> => {
+                return fn(result as unknown as R, sampleText, fullText) as unknown as Promise<T>;
+            };
 
         switch (dimension) {
             case 'style':

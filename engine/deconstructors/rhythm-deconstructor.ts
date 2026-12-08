@@ -1365,9 +1365,10 @@ export class RhythmDeconstructor {
      *
      * @param baseResult - 已完成的纯统计结果
      * @param text - 原文（向量语义分析需要上下文）
+     * @param fullText - 全文；传入时替代抽样文本切段，保证段落索引/比例与全文一致（缺陷 162）
      * @returns 增强后的结果；向量不可用时原样返回
      */
-    async enhanceWithVector(baseResult: RhythmAnalysisResult, text: string): Promise<RhythmAnalysisResult> {
+    async enhanceWithVector(baseResult: RhythmAnalysisResult, text: string, fullText?: string): Promise<RhythmAnalysisResult> {
         if (!this.vectorEnhancer || baseResult.emotionCurve.length === 0) {
             return baseResult;
         }
@@ -1386,7 +1387,7 @@ export class RhythmDeconstructor {
 
         try {
             await yieldToUI();
-            enhancedResult = await this.enhanceEmotionIntensity(text, enhancedResult);
+            enhancedResult = await this.enhanceEmotionIntensity(text, enhancedResult, fullText);
         } catch (e) {
             log.warn('[RhythmDeconstructor] 情绪强度语义增强失败', e);
         }
@@ -1403,13 +1404,14 @@ export class RhythmDeconstructor {
 
     private async enhanceEmotionIntensity(
         text: string,
-        result: RhythmAnalysisResult
+        result: RhythmAnalysisResult,
+        fullText?: string,
     ): Promise<RhythmAnalysisResult> {
         const curve = result.emotionCurve;
         const enhancer = this.vectorEnhancer;
         if (!enhancer || curve.length < 3) return result;
 
-        const paragraphs = this.splitParagraphs(text);
+        const paragraphs = this.splitParagraphs(fullText ?? text);
         if (paragraphs.length === 0) return result;
 
         const MAX_SAMPLES = 50;

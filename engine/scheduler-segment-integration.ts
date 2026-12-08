@@ -182,7 +182,15 @@ export class SchedulerSegmentIntegration {
             if (vectorEnhancer) {
                 options.onEnhanceProgress?.(dimension, `${dimension} 向量增强中...`);
                 try {
-                    finalResult = await vectorEnhancer(finalResult, sampleTextForLLM(text));
+                    // 缺陷 162：foreshadow 用 firstAppearance.paragraphIndex 取段落，
+                    // 索引是统计阶段在**全文**上算的。传抽样文本会让它重新切出
+                    // 段数不足的数组、索引错位 → 向量算在无关段落上。
+                    // 所以这里额外传全文段落（只在需要的维度用得上，其它维度忽略）。
+                    finalResult = await vectorEnhancer(
+                        finalResult,
+                        sampleTextForLLM(text),
+                        text,
+                    );
                 } catch (e) {
                     log.warn(`[SchedulerSegmentIntegration] ${dimension} 合并后向量增强失败，使用统计结果`, e);
                 }

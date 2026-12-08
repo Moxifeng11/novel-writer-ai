@@ -526,9 +526,10 @@ export class StyleDeconstructor {
      *
      * @param baseResult - 已完成的纯统计结果
      * @param text - 原文（向量语义分析需要上下文）
+     * @param fullText - 全文；传入时替代抽样文本切段，保证段落索引/比例与全文一致（缺陷 162）
      * @returns 增强后的结果；向量不可用时原样返回
      */
-    async enhanceWithVector(baseResult: StyleAnalysisResult, text: string): Promise<StyleAnalysisResult> {
+    async enhanceWithVector(baseResult: StyleAnalysisResult, text: string, fullText?: string): Promise<StyleAnalysisResult> {
         if (!this.vectorEnhancer || !text || text.length === 0) {
             return baseResult;
         }
@@ -562,7 +563,7 @@ export class StyleDeconstructor {
 
         try {
             await yieldToUI();
-            enhancedResult = await this.enhanceNarrativeStyle(text, enhancedResult);
+            enhancedResult = await this.enhanceNarrativeStyle(text, enhancedResult, fullText);
         } catch (e) {
             log.warn('[StyleDeconstructor] 叙事风格向量增强失败', e);
         }
@@ -651,6 +652,7 @@ export class StyleDeconstructor {
 
         try {
             const beforePerspective = verifiedResult.narrativeStyle.perspective;
+            // 该分支在全文路径上（verifyXxxWithVector），text 即原文 → 不传全文段落
             verifiedResult = await this.enhanceNarrativeStyle(text, verifiedResult);
             const afterPerspective = verifiedResult.narrativeStyle.perspective;
             dimensionsVerified.push('叙事风格');
@@ -823,10 +825,22 @@ export class StyleDeconstructor {
         };
     }
 
-    private async enhanceNarrativeStyle(text: string, result: StyleAnalysisResult): Promise<StyleAnalysisResult> {
+    /**
+     * 叙事风格向量增强。
+     *
+     * @param text - 原文（抽样文本亦可，本方法只按比例均匀取段）
+     * @param result - 纯统计结果
+     * @param fullText - 全文；传入时优先用它切段，保证段落分布与全文一致
+     * @returns 增强后的结果
+     */
+    private async enhanceNarrativeStyle(
+        text: string,
+        result: StyleAnalysisResult,
+        fullText?: string,
+    ): Promise<StyleAnalysisResult> {
         if (!this.vectorEnhancer) return result;
 
-        const paragraphs = splitParagraphs(text);
+        const paragraphs = splitParagraphs(fullText ?? text);
         if (paragraphs.length < 5) return result;
 
         const sampleParagraphs: string[] = [];

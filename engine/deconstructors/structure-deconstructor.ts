@@ -424,9 +424,10 @@ export class StructureDeconstructor {
      *
      * @param baseResult - 已完成的纯统计结果
      * @param text - 原文（向量语义分析需要上下文）
+     * @param fullText - 全文；传入时替代抽样文本切段，保证段落索引/比例与全文一致（缺陷 162）
      * @returns 增强后的结果；向量不可用时原样返回
      */
-    async enhanceWithVector(baseResult: StructureAnalysisResult, text: string): Promise<StructureAnalysisResult> {
+    async enhanceWithVector(baseResult: StructureAnalysisResult, text: string, fullText?: string): Promise<StructureAnalysisResult> {
         if (!this.vectorEnhancer || !text || text.length === 0) {
             return baseResult;
         }
@@ -446,14 +447,14 @@ export class StructureDeconstructor {
 
         try {
             await yieldToUI();
-            enhancedResult.threeLineStructure = await this.enhanceThreeLineStructure(text, baseResult);
+            enhancedResult.threeLineStructure = await this.enhanceThreeLineStructure(text, baseResult, fullText);
         } catch (e) {
             log.warn('[StructureDeconstructor] 三线结构向量增强失败', e);
         }
 
         try {
             await yieldToUI();
-            enhancedResult.qcchSegments = await this.enhanceQCCHSegments(text, baseResult);
+            enhancedResult.qcchSegments = await this.enhanceQCCHSegments(text, baseResult, fullText);
         } catch (e) {
             log.warn('[StructureDeconstructor] 起承转合向量增强失败', e);
         }
@@ -468,11 +469,20 @@ export class StructureDeconstructor {
         return enhancedResult;
     }
 
+    /**
+     * 三线结构向量增强。
+     *
+     * @param text - 原文（抽样文本亦可）
+     * @param baseResult - 纯统计结果
+     * @param fullText - 全文；传入时优先用它切段，保证段落比例与全文一致
+     * @returns 三线结构判定
+     */
     private async enhanceThreeLineStructure(
         text: string,
-        baseResult: StructureAnalysisResult
+        baseResult: StructureAnalysisResult,
+        fullText?: string,
     ): Promise<ThreeLineStructure> {
-        const paragraphs = splitParagraphs(text);
+        const paragraphs = splitParagraphs(fullText ?? text);
         if (paragraphs.length < 5) return baseResult.threeLineStructure;
 
         const MAX_SEGMENTS = 50;
@@ -563,7 +573,8 @@ export class StructureDeconstructor {
 
     private async enhanceQCCHSegments(
         text: string,
-        baseResult: StructureAnalysisResult
+        baseResult: StructureAnalysisResult,
+        fullText?: string,
     ): Promise<QCCHSegment[]> {
         if (baseResult.qcchSegments.length === 0) return baseResult.qcchSegments;
 
@@ -576,9 +587,10 @@ export class StructureDeconstructor {
         let chapterPositions: number[] = [];
 
         for (const chapter of chapters) {
-            const startIdx = Math.floor(chapter.startPosition * text.length);
-            const endIdx = Math.floor(chapter.endPosition * text.length);
-            let chapterText = text.substring(startIdx, endIdx);
+            const source = fullText ?? text;
+            const startIdx = Math.floor(chapter.startPosition * source.length);
+            const endIdx = Math.floor(chapter.endPosition * source.length);
+            let chapterText = source.substring(startIdx, endIdx);
             if (chapterText.length > MAX_CHAPTER_CHARS) {
                 chapterText = chapterText.slice(0, MAX_CHAPTER_CHARS);
             }

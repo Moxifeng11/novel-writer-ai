@@ -613,6 +613,20 @@
 - **回归测试**：新增 `tests/unit/ui/character-batch-generation.test.ts` 4 条（分批常量/逐批参数/失败诊断/原始输出留存）、`tests/unit/shared/model-timeout-sensenova.test.ts` 4 条（6.7/6.8 为 300s、未知模型走默认、已登记短超时不受影响）。
 - **运行时验证**：真实向导逐步执行——新建项目（题材校验生效）→ 世界观生成成功（9 模块，真实 AI，11,380 字）→ 设定库成功（8 模块）→ 文笔风格（需点「应用预设」再保存，保存后 748 字且向导标 ✅）→ 实体生成（分批文案「正在生成第 1/3 批」生效；受缺陷 88/89 影响未能产出人物）→ 全书规划（缺陷 89）。全程 `dev:errors` / `dev:console level=error` 无错误。
 
+### 第243轮：修复向量抽样回归 + 伏笔候选名噪声（AR77 第九阶段，2026-12-08）
+
+用户提问「将架构限制改掉会降低生成质量吗」——复核后发现**上一轮我自己引入了一个质量回归**，并顺带查出两个存量输出质量问题。
+
+- **（缺陷 162，P1，已修）向量增强收到抽样文本，段落索引全部错位**。缺陷 156 把向量增强改成 combine 后单次执行时，传进去的是 `sampleTextForLLM(text)`（≤1.6 万字抽样，首 8000 + 中 4000 + 尾 4000）。但三个维度内部按**全文坐标系**用段落：foreshadow 用 `paragraphs[firstAppearance.paragraphIndex]`（绝对索引）、rhythm 用 `paragraphs[curve[i].paragraphIndex]`、structure 用 `splitParagraphs(text)` 切 15 段算起承转合 + `chapter.startPosition * text.length` 切章节。抽样让索引全部越界/比例全错，语义向量算在无关文本上。
+  **修复**：每个 `enhanceWithVector(baseResult, text, fullText?)` 增加第三参；foreshadow/rhythm/style 内部改 `splitParagraphs(fullText ?? text)`，structure 的三线结构与 QCCH 直接用 `fullText` 做比例切分；`SchedulerSegmentIntegration` 分块路径传全文（不再传抽样）。不传时退回 text（旧路径 text 即全文，行为不变）。
+  **真实验证**：30 万字样本起承转合 0–20% / 20–32% / 32–62% / 62–100%，章节范围连续（0-14 / 16-24 / 26-49 / 51-81），84 个章节单元；伏笔 24 条，`paragraphIndex` 141/330/1035 与 `position` 0.021/0.051/0.165 成比例。
+- **（缺陷 163，P2，已修）伏笔候选名带量词/结构助词**。真实输出混着 `传说中的`（4 字过长度检查，且被判 character 后跳过名词上下文打分而完全免检）、`两柄北冥剑`（正则把数量词一起抠进来）、`入阶的法宝`、`中的北冥剑`、`入流的法宝`。
+  **修复原则：语法结构判定而非名单**——①以数量词开头（两/三/几 + 柄/件/把/本/枚…）判否；②含 `的/之/得` 判否；③以 `的/得/之/着/了` 结尾判否；④以「地」结尾需谨慎（`太古禁地` 是合法地点名），只在非地点后缀且长度 ≥ 4 时判否。
+  **真实效果**：24 条 → 19 条，噪声全清；`女娲图`/`滴水经`/`赤明九天图`/`万里无踪符`/`纪宁`/`纪巫玉`/`尉迟雪` 全部保留。
+- **核实「结构算法」与「消费路径」**（用户明确要求）：结构算法在真实样本上比例连续、无偏移；产出经 `saveAnalysisToMarkdown` 落盘到 `伏笔梳理.md` / `结构拆解.md`，再由 `plan-book-modal.ts#readForeshadowsSummary`、`co-writing-view.ts` 的 `ForeshadowSnapshot`、`knowledge-detail-modal.ts` 等下游读取，有实际消费路径。
+
+**回归测试**：新增 `ar77-foreshadow-paragraph-index` 5 条（含 structure QCCH 章节切分）、`ar77-foreshadow-candidate-noise` 6 条（含「禁地不被误杀」保护用例）；全量 1275 文件通过。
+
 ### 第242轮：分块纯统计 Worker 化 + 向量合并后单次（AR77 第八阶段，2026-12-08）
 
 - **（缺陷 156，P1，已修）LLM 开启时全部维度走主线程，修好的 Worker 零利用率**。上一轮修好 Worker 后重跑 517 万字《莽荒纪》实测 `totalWorkers: 0`、`msg="technique 向量增强中..."`、11.8 分钟卡在 27%。根因是两层叠加：`llmEnhancer` 非空把 8 维全判「需增强」+ `vectorEnabled` 走 `useVector` 分块分支而该分支每块都调 `analyzeWithVector`（统计与向量耦合，向量需主线程 `VectorEnhancer`）。**真正瓶颈是向量**：对每段每条技法示例单独 embedding，101 块 × 数十条 = 数千次 HTTP 串行等待，这才是 77 分钟的来源。
