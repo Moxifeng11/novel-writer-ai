@@ -135,6 +135,14 @@ const DEFAULT_MAX_TOKENS = 2048;
 
 /** 角色校验每批候选数 */
 const VERIFY_BATCH_SIZE = 20;
+/**
+ * LLM 明确否定的判据阈值（AR77 缺陷 167）。
+ *
+ * LLM 给出低于此值的 `isCharacter` 视为「判定不是角色」，此时**不做统计加权**
+ * ——否则高出场次数的伪角色（势力名/界域名）会被统计置信度拉回阈值之上。
+ * 0.3 与 `buildCharacterVerifyPrompt` 里「拿不准时给低置信度（<=0.3）」一致。
+ */
+const VERIFY_NEGATIVE_THRESHOLD = 0.3;
 /** 称号抽取每批角色数 */
 const TITLE_BATCH_SIZE = 8;
 /** 缓存最大条目数 */
@@ -519,8 +527,19 @@ export class LLMEnhancer {
             const llmConfidence = Math.max(0, Math.min(1, result.isCharacter));
             const originalConfidence = candidate.confidence;
 
-            // 加权融合：LLM 置信度权重 0.6，原统计置信度权重 0.4
-            const blendedConfidence = originalConfidence * 0.4 + llmConfidence * 0.6;
+            // AR77 缺陷 167：LLM **明确否定**时不能加权回填。
+            //
+            // 旧实现一律 `原统计置信度 × 0.4 + LLM 置信度 × 0.6`：
+            // 伪角色（如「夏王朝」556 次出场 → 统计置信度 1.0）即便 LLM 判 0，
+            // 也得到 `1.0 × 0.4 + 0 × 0.6 = 0.40`，仍高于过滤阈值 0.35 → 照样落库。
+            // 这正是「人设报告里一直有 周围 / 白学宫 / 万象真 / 夏王朝」的直接原因。
+            //
+            // 判据：LLM 给出低于 VERIFY_NEGATIVE_THRESHOLD 的置信度视为「判定不是角色」，
+            // 此时直接采用 LLM 值——因为「一个词出现很多次」恰恰是势力名/界域名的特征，
+            // 不该成为留存的理由。
+            const blendedConfidence = llmConfidence < VERIFY_NEGATIVE_THRESHOLD
+                ? llmConfidence
+                : originalConfidence * 0.4 + llmConfidence * 0.6;
             const finalConfidence = Math.max(0.01, Math.min(0.99, blendedConfidence));
 
             return {

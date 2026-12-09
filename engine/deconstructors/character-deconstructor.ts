@@ -28,7 +28,7 @@ const log = createLogger('CharacterDeconstructor');
  * 校验器会把「明显不是人名」的候选 confidence 压到 0.2 以下；
  * 0.35 留出余量，避免把低频真实配角（如只出场 3 次的「张角羊」）误删。
  */
-const LLM_VERIFY_MIN_CONFIDENCE = 0.35;
+export const LLM_VERIFY_MIN_CONFIDENCE = 0.35;
 
 /**
  * 角色弧线。

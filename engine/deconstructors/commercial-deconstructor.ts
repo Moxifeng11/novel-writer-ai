@@ -1834,19 +1834,43 @@ export class CommercialDeconstructor {
 
     // 检测是否存在"第N章"格式：若存在则"节"为章内子单位（如紫川"第一章+第一节"层级），
     // 不应作为分章点；若不存在"章"只有"节"，则"节"作为顶级章节单位
-    const hasChapter = /^第[一二三四五六七八九十百千零\d]+章/m.test(text);
+    //
+    // AR77 缺陷 166（真实书稿暴露）：旧实现要求 `^第N章` 严格在**行首**，
+    // 但导出工具常在目录行前加标记——实测 517 万字书稿的分章行是
+    // `章节目录 第一章 地府`，于是 `^第` 一个都匹配不到（1580 章 → 0 章），
+    // 连带「各章详情」三章字数全为 0。
+    //
+    // 修法（不用白名单）：允许章节标记前有**短前缀**，但整行必须像**标题行**
+    // ——不含句读/引号且长度受限。这样既能容纳导出前缀，又能排除正文里
+    // 偶然出现的「第N章」（实测有 `    "就这。"黑牙指...第N章...` 这类句子）。
+    const CHAPTER_LINE_MAX = 40;
+    const hasChapter = /^[^\n]{0,12}第[一二三四五六七八九十百千零\d]+章/m.test(text);
     const unitChars = hasChapter ? '章部卷回折' : '章节部卷回折';
-    const chapterRegex = new RegExp(`^第[一二三四五六七八九十百千零\\d]+[${unitChars}]`, 'gm');
+    const chapterRegex = new RegExp(`^[^\\n]{0,12}第[一二三四五六七八九十百千零\\d]+[${unitChars}]`, 'gm');
 
     let match;
     let index = 0;
 
     while ((match = chapterRegex.exec(text)) !== null) {
+      const lineStart = text.lastIndexOf('\n', match.index) + 1;
+      const lineEndRaw = text.indexOf('\n', match.index);
+      const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw;
+      const headingLine = text.slice(lineStart, lineEnd).trim();
+
+      // 标题行判据：够短、且不含句子标点/引号（排除正文提及）
+      if (headingLine.length > CHAPTER_LINE_MAX) continue;
+      if (/[。！？；，、“”"'’]/.test(headingLine)) continue;
+
+      // 章节起始位置取「第」的位置，而不是前缀起点——
+      // 这样章节文本不含「章节目录 」这类导出标记。
+      const headingOffset = match[0].indexOf('第');
+      const chapterStart = match.index + (headingOffset >= 0 ? headingOffset : 0);
+
       if (chapters.length > 0) {
-        chapters[chapters.length - 1].endIndex = match.index;
+        chapters[chapters.length - 1].endIndex = chapterStart;
       }
       chapters.push({
-        startIndex: match.index,
+        startIndex: chapterStart,
         endIndex: text.length,
         index: index++
       });

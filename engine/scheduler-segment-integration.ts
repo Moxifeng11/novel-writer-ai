@@ -24,6 +24,8 @@ import { IncrementalResultAggregator, PartialResult, type AnalysisResult } from 
 import type { DeconstructionWorkerManager, DeconstructDimension } from './deconstruction-worker-manager';
 import type { LLMEnhancer } from './llm-enhancer';
 import type { LLMEnhanceDimension } from './llm-prompts';
+import type { CharacterCandidate } from './types/analysis-suggestion';
+import { LLM_VERIFY_MIN_CONFIDENCE } from './deconstructors/character-deconstructor';
 import { createLogger } from '@/shared/logger';
 
 /**
@@ -183,8 +185,30 @@ export class SchedulerSegmentIntegration {
                 endPhase?.();
             }
 
-            // combine 之后：向量增强只做一次
+            // combine 之后：先做 LLM 角色校验（缺陷 167），再做向量增强。
+            //
+            // AR77 缺陷 167：`character-deconstructor.analyze()` 内部的
+            // `verifyCharactersWithLLM` 依赖 `this.llmEnhancer`，但分块统计现在跑在
+            // Worker 里（bundle 不含增强器），于是**校验被静默跳过** ——
+            // 实测人设报告仍产出「周围/白学宫/万象真/夏王朝」这类伪角色。
+            //
+            // 校验挪到这里做：combine 后的名单是全局的，只需一次 LLM 调用，
+            // 且在主线程（持有 llmEnhancer）。
             let finalResult: T = combined!;
+            if (dimension === 'character' && options.llmEnabled && options.llmEnhancer) {
+                options.onEnhanceProgress?.(dimension, `${dimension} 角色名 LLM 校验中...`);
+                try {
+                    finalResult = await this.verifyCombinedCharacters<T>(
+                        finalResult,
+                        sampleTextForLLM(text),
+                        options.llmEnhancer,
+                    );
+                } catch (e) {
+                    log.warn('[SchedulerSegmentIntegration] 合并后角色名 LLM 校验失败，保留统计结果', e);
+                }
+            }
+
+            // 向量增强只做一次
             if (vectorEnhancer) {
                 options.onEnhanceProgress?.(dimension, `${dimension} 向量增强中...`);
                 try {
@@ -256,11 +280,29 @@ export class SchedulerSegmentIntegration {
             endPhase?.();
         }
 
-        // 阶段外做 LLM 增强：需要主线程的 LLMEnhancer
+        // 阶段外做 LLM 增强：需要主线程的 LLMEnhancer。
+        //
+        // 缺陷 167：角色维度要先做一次「人名校验」再进通用增强——
+        // 分块统计跑在 Worker 里（无 llmEnhancer），`analyze()` 内部那份校验
+        // 被静默跳过，实测伪角色（周围/白学宫/万象真/夏王朝）全部落库。
+        let beforeEnhance: T = combined!;
+        if (dimension === 'character' && options.llmEnabled && options.llmEnhancer) {
+            options.onEnhanceProgress?.(dimension, `${dimension} 角色名 LLM 校验中...`);
+            try {
+                beforeEnhance = await this.verifyCombinedCharacters<T>(
+                    beforeEnhance,
+                    sampleTextForLLM(text),
+                    options.llmEnhancer,
+                );
+            } catch (e) {
+                log.warn('[SchedulerSegmentIntegration] 合并后角色名 LLM 校验失败，保留统计结果', e);
+            }
+        }
+
         const enhanced = await this.enhanceWithLLMIfNeeded(
             dimension,
             sampleTextForLLM(text),
-            combined!,
+            beforeEnhance,
             options,
             signal,
         );
@@ -362,6 +404,82 @@ export class SchedulerSegmentIntegration {
      * @param results - 各块的统计结果（按块序排列）
      * @param totalBlocks - 块总数
      */
+    /**
+     * 对合并后的角色名单做一次 LLM 校验（AR77 缺陷 167）。
+     *
+     * 为什么需要：`character-deconstructor.analyze()` 内部本就有
+     * `verifyCharactersWithLLM`，但它依赖实例上的 `llmEnhancer`。分块统计跑在
+     * Worker 里（bundle 不含增强器），于是校验被静默跳过——实测人设报告里
+     * 「周围（方位词）/ 白学宫（机构）/ 万象真（碎片）/ 夏王朝（势力）」
+     * 全部落库。
+     *
+     * 挪到 combine 之后做有两个好处：名单是全局的（一次调用覆盖全部候选），
+     * 且在主线程（持有 llmEnhancer）。
+     *
+     * 只做**过滤与去重**，不改动统计字段（出场次数等仍来自纯统计）。
+     * 校验失败时原样返回（拆解不能因校验调用失败而崩）。
+     *
+     * @param result - 合并后的角色分析结果
+     * @param textSample - 文本样本（校验器判断「是不是人名」用）
+     * @param enhancer - LLM 增强器
+     * @returns 过滤后的结果
+     */
+    private async verifyCombinedCharacters<T>(
+        result: T,
+        textSample: string,
+        enhancer: LLMEnhancer,
+    ): Promise<T> {
+        const shaped = result as unknown as {
+            characters?: Array<Record<string, unknown> & { name?: string; appearanceCount?: number }>;
+            stats?: Record<string, number>;
+        };
+        const characters = shaped?.characters;
+        if (!Array.isArray(characters) || characters.length === 0) return result;
+
+        const candidates: CharacterCandidate[] = characters.map((c, idx) => ({
+            name: String(c.name ?? ''),
+            aliases: [],
+            confidence: Math.min(1, Number(c.appearanceCount ?? 0) / 100),
+            source: 'rule' as const,
+            evidence: [],
+            mentionCount: Number(c.appearanceCount ?? 0),
+            firstAppearance: idx / Math.max(1, characters.length),
+            lastAppearance: idx / Math.max(1, characters.length),
+        })).filter(c => c.name.length > 0);
+
+        if (candidates.length === 0) return result;
+
+        const verified = await enhancer.verifyCharactersWithLLM(candidates, textSample);
+        const keep = new Set(
+            verified
+                .filter(v => (v.confidence ?? 0) >= LLM_VERIFY_MIN_CONFIDENCE)
+                .map(v => v.name),
+        );
+
+        // 全部被判掉时不采纳（宁可保留统计结果也不清空名单——
+        // 空名单会让下游关系网/弧线全部失效）
+        if (keep.size === 0 || keep.size === candidates.length) return result;
+
+        const filtered = characters.filter(c => keep.has(String(c.name ?? '')));
+        const kept = new Set(filtered.map(c => String(c.name ?? '')));
+        const removed = candidates.map(c => c.name).filter(name => !kept.has(name));
+        if (removed.length > 0) {
+            log.info(
+                `[SchedulerSegmentIntegration] 合并后角色校验剔除 ${removed.length} 个伪角色：`
+                + removed.slice(0, 12).join('、'),
+            );
+        }
+
+        const next = { ...shaped, characters: filtered } as unknown as {
+            characters: unknown[];
+            stats?: { totalCharacters?: number };
+        };
+        if (next.stats && typeof next.stats.totalCharacters === 'number') {
+            next.stats.totalCharacters = filtered.length;
+        }
+        return next as unknown as T;
+    }
+
     private normalizeSegmentPositions(results: Array<Record<string, unknown>>, totalBlocks: number): void {
         const blocks = Math.max(1, totalBlocks);
         for (let index = 0; index < results.length; index += 1) {
