@@ -1585,7 +1585,32 @@ export class CharacterDeconstructor {
             const longer = nameA.length > nameB.length ? nameA : nameB;
             if (longer.startsWith(shorter) || longer.endsWith(shorter)) {
                 const minLen = Math.min(nameA.length, nameB.length);
-                if (minLen >= 2) {
+                // AR77 缺陷 169（真实输出发现）：前缀/后缀相同 ≠ 同一个人。
+                //
+                // 旧实现只要 `minLen >= 2` 就判同人，于是「纪宁」与「纪宁连」
+                // （切片）被判为同一角色，合并时把 `纪宁连`、`纪宁点头`、`纪宁急切`
+                // 等几十个切片段当成纪宁的别名写进报告。
+                //
+                // 收紧判据：包含关系成立时，还要求**短名是多字完整姓名**
+                // （至少 2 字且长名只比短名多 1 字，即「纪宁」vs「纪宁儿」这种
+                // 一字之差才可能是简称/尊称）。多出 2 字以上通常是切片。
+                //
+                // AR77 缺陷 169 续：即便只差 1 字，「纪宁连」「纪宁喝」这类
+                // 「名字 + 动词/助词」的切片段仍会被判同人。所以再加一道
+                // **独立出现校验**：真正的别名（外号/尊称）会在文中独立作为
+                // 指代出现；切片只出现在主名紧邻处。
+                if (minLen >= 2 && longer.length - shorter.length === 1) {
+                    const extraChar = longer.slice(shorter.length);
+                    // 多出的字若是动词/助词/方位词，几乎必然是切片
+                    if (VERB_PREFIX_CHARS.has(extraChar) || VERB_SUFFIX_CHARS.has(extraChar)) {
+                        return false;
+                    }
+                    // 独立出现校验（关键判据）：真别名会在文中**独立**作为指代出现，
+                    // 切片只出现在主名紧邻处。这里统计「长名出现时前一个字不是短名
+                    // 末字」的次数占比——切片几乎为 0，真别名显著大于 0。
+                    if (!this.appearsIndependently(text, shorter, longer)) {
+                        return false;
+                    }
                     return true;
                 }
             }
@@ -1614,8 +1639,13 @@ export class CharacterDeconstructor {
             }
         }
 
+        // AR77 缺陷 169：相似度判据同样要收紧。
+        // 「纪宁」与「纪宁连」的字符相似度是 2/3 ≈ 0.67，旧阈值 0.6 会命中；
+        // 再叠加「共现 < 0.1」的条件就判成同一个人 —— 这是切片被吞进别名的第二条路径。
+        // 提到 0.85：只有「纪宁」vs「纪宁儿」（差 1 字）这类才够格。
+        // 真正的别名（外号/尊称）应走上面的显式句式正则，不靠字符相似度猜。
         const similarity = this.calculateNameSimilarity(nameA, nameB);
-        if (similarity >= 0.6) {
+        if (similarity >= 0.85) {
             const cooc = this.calculateSimpleCooccurrence(text, nameA, nameB);
             if (cooc < 0.1) {
                 return true;
@@ -1922,21 +1952,64 @@ export class CharacterDeconstructor {
         return totalA > 0 ? coCount / totalA : 0;
     }
 
+    /**
+     * 判定两个角色之间的关系类型。
+     *
+     * ## AR77 缺陷 170（真实输出发现）：共现窗口判据会把关系套错人
+     *
+     * 旧实现：A 与 B 在 150 字窗口内共现、且窗口里出现过亲属词，就判成该关系。
+     * 但「窗口里出现父亲」完全不代表「A 是 B 的父亲」。实测真实书稿产出的
+     * 30 条关系里 **12 条「父亲」+ 9 条「母亲」**，而书里根本没有这么多亲子对——
+     * 典型误判：
+     * ```
+     * 「这是你白叔，是你父亲的生死兄弟」  纪宁 + 白叔 + 父亲 → 被判「纪宁-白叔：父亲」
+     * 「母亲，还有你白叔，会在上面看着你」 纪宁 + 白叔 + 母亲 → 被判「纪宁-白叔：母亲」
+     * ```
+     *
+     * ## 现在的判据：看**句法邻近**
+     *
+     * 亲属词必须与其中一个名字**紧邻**（中间只隔 0–4 个字符），才算这两个人之间的
+     * 关系。这样「你父亲」指代的是说话对象/主语，「你白叔」不会抢走「父亲」。
+     *
+     * 判据仍是通用的（不依赖具体人名/题材）：靠「亲属词紧邻名字」这个中文
+     * 结构事实，而不是靠窗口共现。
+     *
+     * @param text - 全文
+     * @param nameA - 角色 A
+     * @param nameB - 角色 B
+     * @returns 关系类型；无紧邻证据时 null
+     */
     private detectRelationType(text: string, nameA: string, nameB: string): string | null {
-        const contextWindow = 150;
+        const SENTENCE_PUNCT = /[。！？；\n]/;
+        const MAX_GAP = 4;
         let idx = 0;
 
         while ((idx = text.indexOf(nameA, idx)) !== -1) {
-            const start = Math.max(0, idx - contextWindow);
-            const end = Math.min(text.length, idx + nameA.length + contextWindow);
-            const context = text.substring(start, end);
+            // 取**句子**边界（不跨标点），确保关系词归属的是一句话
+            let sentenceStart = idx;
+            while (sentenceStart > 0 && !SENTENCE_PUNCT.test(text[sentenceStart - 1])) {
+                sentenceStart -= 1;
+            }
+            let sentenceEnd = idx + nameA.length;
+            while (sentenceEnd < text.length && !SENTENCE_PUNCT.test(text[sentenceEnd])) {
+                sentenceEnd += 1;
+            }
+            const sentence = text.slice(sentenceStart, sentenceEnd);
 
-            if (context.includes(nameB)) {
-                for (const rel of RELATION_KEYWORDS) {
-                    for (const word of rel.words) {
-                        if (context.includes(word)) {
-                            return rel.type;
-                        }
+            if (!sentence.includes(nameB)) {
+                idx += nameA.length;
+                continue;
+            }
+
+            for (const rel of RELATION_KEYWORDS) {
+                for (const word of rel.words) {
+                    // 关键：关系词必须与**两个名字都紧邻**（各自中间至多 MAX_GAP 个
+                    // 非标点字符）。只看「其中一个名字与关系词相邻」会把
+                    // 「纪宁的父亲是纪一川，母亲是尉迟雪」里的「母亲」错配给
+                    // 纪宁-纪一川这一对（缺陷 170 的第二形态）。
+                    if (this.isAdjacent(sentence, word, nameA, MAX_GAP)
+                        && this.isAdjacent(sentence, word, nameB, MAX_GAP)) {
+                        return rel.type;
                     }
                 }
             }
@@ -1944,6 +2017,74 @@ export class CharacterDeconstructor {
         }
 
         return null;
+    }
+
+    /**
+     * 判断「关系词」与「名字」在文本中是否紧邻。
+     *
+     * 允许 `关系词 + 名字`（父亲纪一川）或 `名字 + 关系词`（纪宁的父亲）
+     * 两种顺序，中间至多 `maxGap` 个字符且不含句子标点。
+     *
+     * @param context - 句子级上下文
+     * @param relationWord - 亲属/关系词
+     * @param name - 角色名
+     * @param maxGap - 允许的最大间隔字符数
+     * @returns 是否紧邻
+     */
+    /**
+     * 判断长名是否在文中「独立出现」过（AR77 缺陷 169）。
+     *
+     * ## 为什么需要
+     *
+     * 「纪宁」与「纪宁连」只差一字，包含关系判据会认为可能是简称/尊称。
+     * 但「纪宁连」是「纪宁连退数步」这类句子的切片——它**从不独立出现**，
+     * 总跟在主名后面。而真别名（如「宁儿」「纪兄」）会在别处独立指代。
+     *
+     * ## 判据
+     *
+     * 统计长名出现的位置，检查**长名起点前一个字是否构成短名的一部分**：
+     * - 若前一个字不在短名里 → 该次是独立出现；
+     * - 独立出现次数占长名总出现次数的比例 ≥ 10% 才认为是真别名。
+     *
+     * 切片（纪宁连）永远紧跟在「纪宁」后，前一个字是「宁」→ 独立率 0%。
+     *
+     * @param text - 全文
+     * @param shorter - 短名（主名）
+     * @param longer - 长名（候选别名）
+     * @returns 长名是否独立出现过
+     */
+    private appearsIndependently(text: string, shorter: string, longer: string): boolean {
+        const shorterChars = new Set(shorter.split(''));
+        let total = 0;
+        let independent = 0;
+        let idx = 0;
+        while ((idx = text.indexOf(longer, idx)) !== -1) {
+            total += 1;
+            const prevChar = idx > 0 ? text[idx - 1] : '';
+            // AR77 缺陷 169 续（真实数据验证）：切片常出现在**句子/引号开头**
+            // 的主语位置，此时前一个字是标点而非短名末字。实测「纪宁连」的
+            // 5 次出现全部是 `"黑伯。"纪宁连喊道` / `"母亲。"纪宁连道` 这类形态——
+            // 只查「前一字是不是短名成员」会把它们全判成独立出现。
+            //
+            // 所以这里追加一条：前一个字是**标点或空白**时，也不算独立出现。
+            // 真别名出现在句首同样是合法的，但它还必须在**句中**独立出现过
+            //（前一个是普通汉字且不属于短名），才够格。
+            const isWordChar = /[\u4e00-\u9fa5]/.test(prevChar) && !shorterChars.has(prevChar);
+            if (isWordChar) {
+                independent += 1;
+            }
+            idx += longer.length;
+        }
+        if (total === 0) return false;
+        return independent / total >= 0.1;
+    }
+
+    private isAdjacent(context: string, relationWord: string, name: string, maxGap: number): boolean {
+        const patterns = [
+            new RegExp(`${this.escapeRegExp(relationWord)}[^。！？；，,、\\n]{0,${maxGap}}${this.escapeRegExp(name)}`),
+            new RegExp(`${this.escapeRegExp(name)}[^。！？；，,、\\n]{0,${maxGap}}${this.escapeRegExp(relationWord)}`),
+        ];
+        return patterns.some(p => p.test(context));
     }
 
     private analyzeCharacterArcs(text: string, characters: Character[], totalLength: number): void {
