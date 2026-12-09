@@ -66,7 +66,8 @@ function readKind(text) {
     const match = /<!--\s*report-kind:\s*([a-z]+)\s*-->/.exec(text);
     if (!match) return null;
     const kind = match[1];
-    return kind === 'structure' || kind === 'foreshadow' ? kind : null;
+    const VALID = ['structure', 'foreshadow', 'character', 'technique', 'readability', 'commercial'];
+    return VALID.includes(kind) ? kind : null;
 }
 
 /**

@@ -18,7 +18,7 @@ export interface QcchRow {
 }
 
 /** 报告类型 */
-export type ReportKind = 'structure' | 'foreshadow';
+export type ReportKind = 'structure' | 'foreshadow' | 'character' | 'technique' | 'readability' | 'commercial';
 
 /** validateReport 入参 */
 export interface ValidateReportInput {
@@ -44,4 +44,14 @@ export function parseWorldbuildingNames(markdown: string): string[];
 export function validateWorldbuildingNames(names: string[]): string[];
 export function parseForeshadowNames(markdown: string): string[];
 export function validateForeshadowNames(names: string[]): string[];
+export function parseSectionNumber(markdown: string, sectionTitle: string, label: string): number | null;
+export function parseCharacterRanking(markdown: string): Array<{ rank: number; name: string; grade: string; score: number }>;
+export function validateCharacterReport(markdown: string): string[];
+export function parseCategoryDistribution(markdown: string): Array<{ category: string; count: number }>;
+export function parseTechniqueRanking(markdown: string): Array<{ rank: number; name: string; occurrences: number; confidence: number; quality: number }>;
+export function validateTechniqueReport(markdown: string): string[];
+export function parseChapterDetails(markdown: string): Array<{ chapter: string; wordCount: number }>;
+export function validateCommercialReport(markdown: string): string[];
+export function parseReadabilityDimensions(markdown: string): Array<{ name: string; score: number }>;
+export function validateReadabilityReport(markdown: string): string[];
 export function validateReport(input: ValidateReportInput): string[];

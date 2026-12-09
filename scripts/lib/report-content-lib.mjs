@@ -404,9 +404,382 @@ export function validateReport({ name, markdown, kind }) {
 
         problems.push(...validateWorldbuildingNames(worldbuildingNames));
         problems.push(...validateForeshadowNames(foreshadowNames));
+    } else if (kind === 'character') {
+        problems.push(...validateCharacterReport(text));
+    } else if (kind === 'technique') {
+        problems.push(...validateTechniqueReport(text));
+    } else if (kind === 'readability') {
+        problems.push(...validateReadabilityReport(text));
+    } else if (kind === 'commercial') {
+        problems.push(...validateCommercialReport(text));
     } else {
         problems.push(`${name}: 未知报告类型「${kind}」`);
     }
 
     return problems.map(problem => `${name}: ${problem}`);
+}
+// ============================================================
+// 6. 人设提取 / 写作技巧 / 可读性 / 商业价值 的判据（2026-12-09 扩展）
+//
+// 设计原则同前：只做**能机械判定且换题材成立**的自洽性检查。
+// 「这个名词是否真角色」这类语义判定不在此做（交给 LLM 校验路径）；
+// 这里抓的是「数字自相矛盾」「表头写了却全是 0」「分布之和 ≠ 总数」。
+// ============================================================
+
+/**
+ * 从报告某个小节里读一个数值字段（如「总人物数：**922**」）。
+ *
+ * @param {string} markdown - 报告全文
+ * @param {string} sectionTitle - 小节标题（含 ##）
+ * @param {string} label - 字段名
+ * @returns {number | null} 数值；未找到返回 null
+ */
+export function parseSectionNumber(markdown, sectionTitle, label) {
+    const lines = String(markdown ?? '').split(/\r?\n/);
+    const start = lines.findIndex(l => l.includes(sectionTitle));
+    if (start < 0) return null;
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(escaped + '\\s*[:：]\\s*\\**\\s*(-?\\d+(?:\\.\\d+)?)');
+    for (let i = start + 1; i < lines.length; i += 1) {
+        if (/^##\s/.test(lines[i].trim())) break;
+        const match = re.exec(lines[i]);
+        if (match) return Number(match[1]);
+    }
+    return null;
+}
+
+/**
+ * 解析「角色重要度排行」表。
+ *
+ * 列序：排名 | 姓名 | 分级 | 综合得分 | 出场占比 | 对话占比 | 剧情推动 | 关系中心 | 视角占比
+ *
+ * @param {string} markdown - 报告全文
+ * @returns {Array<{rank: number, name: string, grade: string, score: number}>}
+ */
+export function parseCharacterRanking(markdown) {
+    const lines = String(markdown ?? '').split(/\r?\n/);
+    const start = lines.findIndex(l => l.includes('## 角色重要度排行'));
+    if (start < 0) return [];
+
+    const rows = [];
+    let sawHeader = false;
+    for (let i = start + 1; i < lines.length; i += 1) {
+        const line = lines[i];
+        if (/^##\s/.test(line.trim())) break;
+        if (isTableSeparator(line)) { sawHeader = true; continue; }
+        if (!sawHeader) continue;
+        const cells = parseTableRow(line);
+        if (!cells || cells.length < 4) continue;
+        if (!/^\d+$/.test(cells[0])) continue;
+        rows.push({
+            rank: Number(cells[0]),
+            name: cells[1],
+            grade: cells[2],
+            score: Number(cells[3]),
+        });
+    }
+    return rows;
+}
+
+/**
+ * 校验人设提取报告的自洽性。
+ *
+ * 判据：
+ * 1. 排行表非空（解析 0 条 = 校验无意义，按失败）；
+ * 2. 排名从 1 连续递增；
+ * 3. 姓名不重复（同人出现两次 = 合并缺陷）；
+ * 4. 综合得分在 0–100；
+ * 5. 得分随排名单调不增（第 10 名高于第 1 名 = 排序失效）；
+ * 6. 「人物统计」的主角数量与排行表 grade=主角 行数一致；
+ * 7. 总人物数不小于排行表行数。
+ *
+ * @param {string} markdown - 报告全文
+ * @returns {string[]} 问题列表
+ */
+export function validateCharacterReport(markdown) {
+    const problems = [];
+    const rows = parseCharacterRanking(markdown);
+
+    if (rows.length === 0) {
+        return ['人设报告「角色重要度排行」未解析到任何行（缺表 / 格式变化 / 校验无意义，按失败处理）'];
+    }
+
+    for (let i = 0; i < rows.length; i += 1) {
+        if (rows[i].rank !== i + 1) {
+            problems.push(`排行表第 ${i + 1} 行排名为 ${rows[i].rank}，应为 ${i + 1}（排名不连续）`);
+        }
+    }
+
+    const seen = new Map();
+    for (const row of rows) seen.set(row.name, (seen.get(row.name) ?? 0) + 1);
+    const duplicates = [...seen.entries()].filter(([, c]) => c > 1);
+    if (duplicates.length > 0) {
+        problems.push(`排行表姓名重复 ${duplicates.length} 个：${duplicates.slice(0, 5).map(([n, c]) => `「${n}」×${c}`).join('、')}`);
+    }
+
+    const outOfRange = rows.filter(r => !Number.isFinite(r.score) || r.score < 0 || r.score > 100);
+    if (outOfRange.length > 0) {
+        problems.push(`综合得分超出 0–100 的 ${outOfRange.length} 行：${outOfRange.slice(0, 3).map(r => `${r.name}=${r.score}`).join('、')}`);
+    }
+
+    for (let i = 1; i < rows.length; i += 1) {
+        if (rows[i].score > rows[i - 1].score + 1e-6) {
+            problems.push(
+                `第 ${i + 1} 名 ${rows[i].name}（${rows[i].score}）高于第 ${i} 名 ${rows[i - 1].name}（${rows[i - 1].score}）—— 排序失效`
+            );
+            break;
+        }
+    }
+
+    const protagonists = rows.filter(r => r.grade === '主角').length;
+    const declaredProtagonists = parseSectionNumber(markdown, '## 人物统计', '主角数量');
+    if (declaredProtagonists !== null && protagonists > 0 && declaredProtagonists !== protagonists) {
+        problems.push(`「人物统计」写主角 ${declaredProtagonists} 个，但排行表里有 ${protagonists} 个 grade=主角`);
+    }
+
+    const totalCharacters = parseSectionNumber(markdown, '## 人物统计', '总人物数');
+    if (totalCharacters !== null && totalCharacters < rows.length) {
+        problems.push(`「人物统计」写总人物数 ${totalCharacters}，却少于排行表行数 ${rows.length}`);
+    }
+
+    return problems;
+}
+
+/**
+ * 解析「分类分布」表（分类 → 数量）。
+ *
+ * @param {string} markdown - 报告全文
+ * @returns {Array<{category: string, count: number}>}
+ */
+export function parseCategoryDistribution(markdown) {
+    const lines = String(markdown ?? '').split(/\r?\n/);
+    const start = lines.findIndex(l => l.includes('## 分类分布'));
+    if (start < 0) return [];
+
+    const rows = [];
+    let sawHeader = false;
+    for (let i = start + 1; i < lines.length; i += 1) {
+        const line = lines[i];
+        if (/^##\s/.test(line.trim())) break;
+        if (isTableSeparator(line)) { sawHeader = true; continue; }
+        if (!sawHeader) continue;
+        const cells = parseTableRow(line);
+        if (!cells || cells.length < 2) continue;
+        const count = Number(cells[1]);
+        if (!Number.isFinite(count)) continue;
+        rows.push({ category: cells[0], count });
+    }
+    return rows;
+}
+
+/**
+ * 解析「Top N 最常用技巧」表。
+ *
+ * 列序：排名 | 技巧名称 | 分类 | 出现次数 | 置信度 | 质量分 | 题材权重
+ *
+ * @param {string} markdown - 报告全文
+ * @returns {Array<{rank: number, name: string, occurrences: number, confidence: number, quality: number}>}
+ */
+export function parseTechniqueRanking(markdown) {
+    const lines = String(markdown ?? '').split(/\r?\n/);
+    const start = lines.findIndex(l => /^##\s*Top\s*\d*\s*最常用技巧/.test(l.trim()));
+    if (start < 0) return [];
+
+    const rows = [];
+    let sawHeader = false;
+    for (let i = start + 1; i < lines.length; i += 1) {
+        const line = lines[i];
+        if (/^##\s/.test(line.trim())) break;
+        if (isTableSeparator(line)) { sawHeader = true; continue; }
+        if (!sawHeader) continue;
+        const cells = parseTableRow(line);
+        if (!cells || cells.length < 4) continue;
+        if (!/^\d+$/.test(cells[0])) continue;
+        const confidence = parsePercent(cells[4] ?? '');
+        const quality = parsePercent(cells[5] ?? '');
+        rows.push({
+            rank: Number(cells[0]),
+            name: cells[1],
+            occurrences: Number(cells[3]),
+            confidence: confidence === null ? NaN : confidence,
+            quality: quality === null ? NaN : quality,
+        });
+    }
+    return rows;
+}
+
+/**
+ * 校验写作技巧报告的自洽性。
+ *
+ * 判据：
+ * 1. Top 技巧表非空；
+ * 2. 排名从 1 连续；
+ * 3. 出现次数为正整数（0/负数 = 统计没跑）；
+ * 4. 置信度 / 质量分在 0–100；
+ * 5. 分类分布之和 ≥ Top 表条数（分布与列表脱节 = 汇总缺陷）。
+ *
+ * @param {string} markdown - 报告全文
+ * @returns {string[]} 问题列表
+ */
+export function validateTechniqueReport(markdown) {
+    const problems = [];
+    const rows = parseTechniqueRanking(markdown);
+
+    if (rows.length === 0) {
+        return ['写作技巧报告「Top 最常用技巧」未解析到任何行（缺表 / 格式变化 / 校验无意义，按失败处理）'];
+    }
+
+    for (let i = 0; i < rows.length; i += 1) {
+        if (rows[i].rank !== i + 1) {
+            problems.push(`技巧表第 ${i + 1} 行排名为 ${rows[i].rank}，应为 ${i + 1}`);
+        }
+    }
+
+    const zeroOccurrences = rows.filter(r => !Number.isFinite(r.occurrences) || r.occurrences <= 0);
+    if (zeroOccurrences.length > 0) {
+        problems.push(
+            `出现次数 ≤ 0 的技巧 ${zeroOccurrences.length} 个：${zeroOccurrences.slice(0, 3).map(r => `${r.name}=${r.occurrences}`).join('、')}`
+        );
+    }
+
+    const badConfidence = rows.filter(r => !Number.isFinite(r.confidence) || r.confidence < 0 || r.confidence > 100);
+    if (badConfidence.length > 0) {
+        problems.push(`置信度超出 0–100 的 ${badConfidence.length} 个：${badConfidence.slice(0, 3).map(r => r.name).join('、')}`);
+    }
+
+    const badQuality = rows.filter(r => Number.isFinite(r.quality) && (r.quality < 0 || r.quality > 100));
+    if (badQuality.length > 0) {
+        problems.push(`质量分超出 0–100 的 ${badQuality.length} 个：${badQuality.slice(0, 3).map(r => r.name).join('、')}`);
+    }
+
+    const distribution = parseCategoryDistribution(markdown);
+    if (distribution.length > 0) {
+        const sum = distribution.reduce((acc, r) => acc + r.count, 0);
+        if (sum > 0 && sum < rows.length) {
+            problems.push(`分类分布之和 ${sum} 小于 Top 表条数 ${rows.length}（分布统计与列表脱节）`);
+        }
+    }
+
+    return problems;
+}
+
+/**
+ * 解析「各章详情」表（章节 | 字数 | 冲突密度 | 钩子强度 | 备注）。
+ *
+ * @param {string} markdown - 报告全文
+ * @returns {Array<{chapter: string, wordCount: number}>}
+ */
+export function parseChapterDetails(markdown) {
+    const lines = String(markdown ?? '').split(/\r?\n/);
+    const start = lines.findIndex(l => l.includes('### 各章详情'));
+    if (start < 0) return [];
+
+    const rows = [];
+    let sawHeader = false;
+    for (let i = start + 1; i < lines.length; i += 1) {
+        const trimmed = lines[i].trim();
+        if (/^#{1,3}\s/.test(trimmed)) break;
+        if (isTableSeparator(lines[i])) { sawHeader = true; continue; }
+        if (!sawHeader) continue;
+        const cells = parseTableRow(lines[i]);
+        if (!cells || cells.length < 2) continue;
+        if (!cells[0].includes('章')) continue;
+        rows.push({ chapter: cells[0], wordCount: Number(cells[1]) });
+    }
+    return rows;
+}
+
+/**
+ * 校验商业价值报告的自洽性。
+ *
+ * 判据（真实坏数据直接检验）：
+ * 1. 「各章详情」非空；
+ * 2. **章节字数不得全为 0** —— 实测真实 73 万字书稿的报告里三章字数全 0，
+ *    这是「统计没跑就渲染」的典型形态；
+ * 3. 章节字数为负（非法值）。
+ *
+ * @param {string} markdown - 报告全文
+ * @returns {string[]} 问题列表
+ */
+export function validateCommercialReport(markdown) {
+    const problems = [];
+    const rows = parseChapterDetails(markdown);
+
+    if (rows.length === 0) {
+        return ['商业价值报告「各章详情」未解析到任何行（缺表 / 格式变化 / 校验无意义，按失败处理）'];
+    }
+
+    if (rows.every(r => !Number.isFinite(r.wordCount) || r.wordCount === 0)) {
+        problems.push(
+            `「各章详情」${rows.length} 章的字数全为 0 —— 章节统计没有真正执行（真实书稿不可能每章 0 字）`
+        );
+    }
+
+    const negative = rows.filter(r => Number.isFinite(r.wordCount) && r.wordCount < 0);
+    if (negative.length > 0) {
+        problems.push(`章节字数为负的 ${negative.length} 章：${negative.slice(0, 3).map(r => r.chapter).join('、')}`);
+    }
+
+    return problems;
+}
+
+/**
+ * 解析「六维检测」（维度名 → 分数）。
+ *
+ * @param {string} markdown - 报告全文
+ * @returns {Array<{name: string, score: number}>}
+ */
+export function parseReadabilityDimensions(markdown) {
+    const lines = String(markdown ?? '').split(/\r?\n/);
+    const start = lines.findIndex(l => l.includes('### 六维检测'));
+    if (start < 0) return [];
+
+    const rows = [];
+    for (let i = start + 1; i < lines.length; i += 1) {
+        const trimmed = lines[i].trim();
+        if (/^#{2,3}\s/.test(trimmed)) break;
+        const match = /^-\s*\*\*([^*]+)\*\*\s*[:：]\s*(-?\d+(?:\.\d+)?)\s*分/.exec(trimmed);
+        if (match) rows.push({ name: match[1].trim(), score: Number(match[2]) });
+    }
+    return rows;
+}
+
+/**
+ * 校验可读性报告的自洽性。
+ *
+ * 判据：
+ * 1. 六维检测至少解析到 3 个维度（少于此 = 报告残缺）；
+ * 2. 每维分数在 0–100；
+ * 3. 各维分数不得全为 0（全 0 = 检测没跑）；
+ * 4. 「AI 痕迹率」在 0–100。
+ *
+ * @param {string} markdown - 报告全文
+ * @returns {string[]} 问题列表
+ */
+export function validateReadabilityReport(markdown) {
+    const problems = [];
+    const dims = parseReadabilityDimensions(markdown);
+
+    if (dims.length < 3) {
+        return [`可读性报告「六维检测」只解析到 ${dims.length} 个维度（应 ≥ 3；报告残缺或格式变化）`];
+    }
+
+    const outOfRange = dims.filter(d => !Number.isFinite(d.score) || d.score < 0 || d.score > 100);
+    if (outOfRange.length > 0) {
+        problems.push(`维度分数超出 0–100：${outOfRange.slice(0, 3).map(d => `${d.name}=${d.score}`).join('、')}`);
+    }
+
+    if (dims.every(d => d.score === 0)) {
+        problems.push('六维检测的分数全为 0 —— 检测没有真正执行');
+    }
+
+    const rateMatch = /AI\s*痕迹率\s*[:：]\s*\**\s*(-?\d+(?:\.\d+)?)/.exec(String(markdown ?? ''));
+    if (rateMatch) {
+        const rate = Number(rateMatch[1]);
+        if (rate < 0 || rate > 100) {
+            problems.push(`AI 痕迹率 ${rate} 超出 0–100`);
+        }
+    }
+
+    return problems;
 }

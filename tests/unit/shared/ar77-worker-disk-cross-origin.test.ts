@@ -95,8 +95,15 @@ function resetAll(): void {
 }
 
 describe('AR77 缺陷 148：磁盘 Worker 跨源 → 内联 Blob 回退', () => {
-    afterEach(() => {
+    afterEach(async () => {
+        // 先把在途的微任务/定时器回调跑完，再清理全局替身。
+        // 否则 manager 内部排队的日志会在 vitest teardown 后才到达，
+        // 触发 "EnvironmentTeardownError: Closing rpc while onUserConsoleLog was pending"。
+        await tick();
+        await tick();
         resetAll();
+        // 再让一轮，确保 reset 本身没留下待执行回调
+        await tick();
     });
 
     it('ensureInlineWorkerUrl 未预热也能按需解压出 Blob URL（旧实现永远 null）', async () => {
