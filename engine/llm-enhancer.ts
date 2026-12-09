@@ -21,6 +21,7 @@ import {
     type LLMEnhanceDimension,
     buildCharacterVerifyPrompt,
     buildTitleAliasPrompt,
+    buildRelationTypePrompt,
     type CharacterVerifyResult,
     type TitleAliasResult,
 } from './llm-prompts';
@@ -145,6 +146,8 @@ const VERIFY_BATCH_SIZE = 20;
 const VERIFY_NEGATIVE_THRESHOLD = 0.3;
 /** 称号抽取每批角色数 */
 const TITLE_BATCH_SIZE = 8;
+/** 关系判定每批角色对数（16 对 ≈ 32 个名字 + 上下文，输出量可控） */
+const RELATION_BATCH_SIZE = 16;
 /** 缓存最大条目数 */
 const MAX_CACHE_SIZE = 500;
 
@@ -188,12 +191,14 @@ export class LLMEnhancer {
     private options: LLMEnhancerOptions;
     private verifyCache: Map<string, CacheEntry<CharacterVerifyResult[]>>;
     private titleCache: Map<string, CacheEntry<TitleAliasResult[]>>;
+    private relationCache: Map<string, CacheEntry<Array<{ index: number; relation: string; confidence: number }>>>;
 
     constructor(caller: LLMCaller, options?: LLMEnhancerOptions) {
         this.caller = caller;
         this.options = options ?? {};
         this.verifyCache = new Map();
         this.titleCache = new Map();
+        this.relationCache = new Map();
     }
 
     /**
@@ -729,5 +734,95 @@ export class LLMEnhancer {
                 return fullText.slice(0, MAX_CHARS);
             }
         }
+    }
+    /**
+     * 用 LLM 判定角色对之间的关系类型（AR77 缺陷 171）。
+     *
+     * ## 为什么交给 LLM
+     *
+     * 规则版（词与两名字紧邻）把「父亲」从 12 条降到 2 条，但**并列句识别不出**：
+     * `纪宁的父亲是纪一川，母亲是尉迟雪。` 里「母亲」与「纪宁」隔着逗号，
+     * 被判 null。而中文的关系表达方式无穷多（「乃其生父」「正是家母」「结拜兄弟」
+     * 「师徒名分」），任何规则表都补不全 —— 这属于语义理解。
+     *
+     * ## 分工
+     *
+     * 调用方（`character-deconstructor`）用共现频率筛出**值得判定的对**，
+     * 只把这些对送进来，避免 O(n²) 全量请求。
+     *
+     * @param pairs - 待判定角色对（含名称与共现上下文片段）
+     * @returns index → { relation, confidence }；解析失败返回空 Map（调用方降级到规则）
+     */
+    async classifyRelationsWithLLM(
+        pairs: Array<{ a: string; b: string; contexts: string[] }>,
+    ): Promise<Map<number, { relation: string; confidence: number }>> {
+        const out = new Map<number, { relation: string; confidence: number }>();
+        if (!Array.isArray(pairs) || pairs.length === 0) return out;
+
+        const VALID = new Set(['父亲', '母亲', '师父', '徒弟', '师兄', '朋友', '敌人', '恋人', '亲人', '互动']);
+
+        for (let offset = 0; offset < pairs.length; offset += RELATION_BATCH_SIZE) {
+            const batch = pairs.slice(offset, offset + RELATION_BATCH_SIZE);
+            const cacheKey = this.simpleHash(
+                batch.map(p => `${p.a}|${p.b}|${(p.contexts || []).join('')}`).join('::'),
+            );
+            const cached = this.getFromCache(this.relationCache, cacheKey);
+            if (cached) {
+                for (const item of cached) {
+                    const globalIndex = offset + item.index - 1;
+                    out.set(globalIndex, { relation: item.relation, confidence: item.confidence });
+                }
+                continue;
+            }
+
+            const { systemPrompt, userPrompt } = buildRelationTypePrompt(batch);
+            let response: { content: string; error?: string };
+            try {
+                response = await this.caller.callAI(
+                    systemPrompt,
+                    userPrompt,
+                    this.options.llmModel,
+                    this.options.temperature ?? DEFAULT_TEMPERATURE,
+                    this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                    this.options.callOptions,
+                );
+            } catch (e) {
+                log.warn('[LLMEnhancer] 关系判定调用异常，本批降级:', e);
+                continue;
+            }
+
+            if (response.error) {
+                log.warn(`[LLMEnhancer] 关系判定返回错误（${response.error}），本批降级`);
+                continue;
+            }
+
+            const parsed = this.parseJSONResponse<Array<{
+                index: number;
+                relation: string;
+                confidence: number;
+            }>>(response.content);
+            if (!Array.isArray(parsed)) {
+                log.warn('[LLMEnhancer] 关系判定返回无法解析为 JSON 数组，本批降级');
+                continue;
+            }
+
+            const normalized = parsed
+                .filter(item => item && Number.isFinite(item.index) && typeof item.relation === 'string')
+                .map(item => ({
+                    index: Number(item.index),
+                    relation: VALID.has(item.relation) ? item.relation : '互动',
+                    confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0)),
+                }));
+
+            this.setInCache(this.relationCache, cacheKey, normalized);
+            for (const item of normalized) {
+                const globalIndex = offset + item.index - 1;
+                if (globalIndex >= 0 && globalIndex < pairs.length) {
+                    out.set(globalIndex, { relation: item.relation, confidence: item.confidence });
+                }
+            }
+        }
+
+        return out;
     }
 }

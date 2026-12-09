@@ -651,7 +651,7 @@ export class CharacterDeconstructor {
         }
         await yieldToUI();
 
-        const relations = this.analyzeRelations(text, characters, totalLength);
+        const relations = await this.analyzeRelations(text, characters, totalLength);
 
         this.analyzeCharacterArcs(text, characters, totalLength);
         await yieldToUI();
@@ -1880,15 +1880,47 @@ export class CharacterDeconstructor {
         return bestChar;
     }
 
-    private analyzeRelations(
+    /**
+     * 构建角色关系网。
+     *
+     * ## AR77 缺陷 171：关系类型改为 LLM 判定
+     *
+     * 规则版（`detectRelationType`：词与两名字紧邻）在真实书稿上把「父亲」
+     * 从 12 条降到 2 条，但**并列句识别不出**：
+     * `纪宁的父亲是纪一川，母亲是尉迟雪。` 里「母亲」与「纪宁」隔着逗号 → null。
+     * 而中文关系表达无穷多（「乃其生父」「正是家母」「结拜兄弟」），
+     * 规则表补不全——这是语义判断。
+     *
+     * ## 分工
+     *
+     * - **规则**筛出候选对（共现率 > 阈值，或规则命中关系词），避免 O(n²) 全量送检；
+     * - **LLM** 判定候选对的具体关系（批量化，每批 {@link RELATION_BATCH_SIZE} 对）；
+     * - LLM 不可用/失败时**降级到规则结果**，不阻塞拆解。
+     *
+     * @param text - 全文
+     * @param characters - 角色列表
+     * @param totalLength - 全文长度
+     * @returns 关系列表
+     */
+    private async analyzeRelations(
         text: string,
         characters: Character[],
         totalLength: number
-    ): CharacterRelation[] {
+    ): Promise<CharacterRelation[]> {
         const relations: CharacterRelation[] = [];
         const relationSet = new Set<string>();
 
         if (characters.length < 2) return relations;
+
+        // ── 第一遍：规则筛候选对 + 规则关系 ──
+        type Candidate = {
+            a: Character;
+            b: Character;
+            ruleRelation: string | null;
+            contexts: string[];
+        };
+        const candidates: Candidate[] = [];
+        const coOccurrence = new Map<string, number>();
 
         for (let i = 0; i < characters.length; i++) {
             for (let j = i + 1; j < characters.length; j++) {
@@ -1896,33 +1928,72 @@ export class CharacterDeconstructor {
                 const charB = characters[j];
 
                 const coOccurrenceScore = this.calculateCoOccurrence(text, charA.name, charB.name, totalLength);
-                const relationType = this.detectRelationType(text, charA.name, charB.name);
+                const ruleRelation = this.detectRelationType(text, charA.name, charB.name);
+                coOccurrence.set(`${charA.id}_${charB.id}`, coOccurrenceScore);
 
-                if (coOccurrenceScore > 0.01 || relationType) {
-                    const weight = this.clamp01(coOccurrenceScore * 5 + (relationType ? 0.3 : 0));
-                    const key = `${charA.id}_${charB.id}`;
-
-                    if (!relationSet.has(key)) {
-                        relationSet.add(key);
-                        relations.push({
-                            fromId: charA.id,
-                            toId: charB.id,
-                            type: relationType || '互动',
-                            weight: this.round2(weight)
-                        });
-
-                        charA.relationships.push({
-                            targetId: charB.id,
-                            targetName: charB.name,
-                            type: relationType || '互动'
-                        });
-                        charB.relationships.push({
-                            targetId: charA.id,
-                            targetName: charA.name,
-                            type: relationType || '互动'
-                        });
-                    }
+                // 只把「值得判定」的对送去 LLM：明显共现（> 0.01）或规则已命中
+                if (coOccurrenceScore > 0.01 || ruleRelation) {
+                    candidates.push({
+                        a: charA,
+                        b: charB,
+                        ruleRelation,
+                        contexts: this.collectPairContexts(text, charA.name, charB.name),
+                    });
                 }
+            }
+        }
+
+        // ── 第二遍：LLM 判定（有增强器时） ──
+        const llmRelations = new Map<number, { relation: string; confidence: number }>();
+        const RELATION_LLM_MIN_CONFIDENCE = 0.3;
+        if (this.llmEnhancer && candidates.length > 0) {
+            try {
+                const judged = await this.llmEnhancer.classifyRelationsWithLLM(
+                    candidates.map(c => ({ a: c.a.name, b: c.b.name, contexts: c.contexts })),
+                );
+                for (const [index, value] of judged) {
+                    llmRelations.set(index, value);
+                }
+                log.info(
+                    `[CharacterDeconstructor] LLM 关系判定：${judged.size}/${candidates.length} 对返回结果`,
+                );
+            } catch (e) {
+                log.warn('[CharacterDeconstructor] LLM 关系判定失败，降级到规则结果:', e);
+            }
+        }
+
+        // ── 第三遍：合并（LLM 优先，规则兜底） ──
+        for (let index = 0; index < candidates.length; index++) {
+            const cand = candidates[index];
+            const llm = llmRelations.get(index);
+            let relationType: string | null = cand.ruleRelation;
+            if (llm && llm.confidence >= RELATION_LLM_MIN_CONFIDENCE) {
+                relationType = llm.relation;
+            }
+
+            const coOccurrenceScore = coOccurrence.get(`${cand.a.id}_${cand.b.id}`) ?? 0;
+            const weight = this.clamp01(coOccurrenceScore * 5 + (relationType ? 0.3 : 0));
+            const key = `${cand.a.id}_${cand.b.id}`;
+
+            if (!relationSet.has(key)) {
+                relationSet.add(key);
+                relations.push({
+                    fromId: cand.a.id,
+                    toId: cand.b.id,
+                    type: relationType || '互动',
+                    weight: this.round2(weight)
+                });
+
+                cand.a.relationships.push({
+                    targetId: cand.b.id,
+                    targetName: cand.b.name,
+                    type: relationType || '互动'
+                });
+                cand.b.relationships.push({
+                    targetId: cand.a.id,
+                    targetName: cand.a.name,
+                    type: relationType || '互动'
+                });
             }
         }
 
@@ -1979,6 +2050,36 @@ export class CharacterDeconstructor {
      * @param nameB - 角色 B
      * @returns 关系类型；无紧邻证据时 null
      */
+    /**
+     * 收集两个角色共现的上下文片段（供 LLM 判定关系用）。
+     *
+     * 只取「两名字同时出现」的句子（最多 2 句、每句 ≤120 字）——
+     * 足够 LLM 判断称谓归属，又不会把整本书塞进 prompt。
+     *
+     * @param text - 全文
+     * @param nameA - 角色 A
+     * @param nameB - 角色 B
+     * @returns 上下文片段数组
+     */
+    private collectPairContexts(text: string, nameA: string, nameB: string): string[] {
+        const contexts: string[] = [];
+        const MAX_CONTEXTS = 2;
+        let idx = 0;
+
+        while ((idx = text.indexOf(nameA, idx)) !== -1 && contexts.length < MAX_CONTEXTS) {
+            let sentenceStart = idx;
+            while (sentenceStart > 0 && !/[。！？；\n]/.test(text[sentenceStart - 1])) sentenceStart -= 1;
+            let sentenceEnd = idx + nameA.length;
+            while (sentenceEnd < text.length && !/[。！？；\n]/.test(text[sentenceEnd])) sentenceEnd += 1;
+            const sentence = text.slice(sentenceStart, sentenceEnd);
+            if (sentence.includes(nameB) && !contexts.includes(sentence)) {
+                contexts.push(sentence.slice(0, 120));
+            }
+            idx += nameA.length;
+        }
+        return contexts;
+    }
+
     private detectRelationType(text: string, nameA: string, nameB: string): string | null {
         const SENTENCE_PUNCT = /[。！？；\n]/;
         const MAX_GAP = 4;

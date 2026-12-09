@@ -265,6 +265,16 @@
       "path": "engine/scheduler-segment-integration.ts",
       "reason": "维度进度消息（「统计第 N 段处理中」等），经 onSegmentProgress/onOverallProgress 上报给进度条；与既有「处理中...」同类，属运行时状态文本而非界面静态文案",
       "reclassifiedAs": "log-message"
+    },
+    {
+      "path": "engine/llm-prompts.ts",
+      "reason": "发给 LLM 的提示词正文（system/user prompt 模板）。中文是给模型的指令与示例，不是界面文案，必须保留中文才能保证模型理解质量",
+      "reclassifiedAs": "ai-prompt"
+    },
+    {
+      "path": "engine/llm-enhancer.ts",
+      "reason": "（a）提示词构造与 LLM 交互层的日志文案——run-time 诊断信息，不展示为界面静态文案；（b）本文件与 llm-prompts 同属 AI 交互层",
+      "reclassifiedAs": "log-message"
     }
   ],
   "triage": [
