@@ -2435,8 +2435,6 @@ export class ForeshadowDeconstructor {
             }
         }
 
-        const emphasisMultiplier = emphasisScore > 0 ? 2.0 : 1.0;
-
         let prefixEmphasisScore = 0;
         const prefixPatterns = ['这就是', '那便是', '此乃', '正是那', '就是那', '这是', '那是'];
         const nameIdx = firstPara.indexOf(name);
@@ -2473,7 +2471,16 @@ export class ForeshadowDeconstructor {
 
         const baseImportance = 0.25 * countScore + 0.25 * spanScore + 0.2 * emphasisScore + 0.15 * earlyAppearanceScore + 0.15 * resolutionScore;
 
-        const adjustedImportance = baseImportance * emphasisMultiplier * (1 + prefixEmphasisScore * 0.2) * typeWeight;
+        // AR77 缺陷 168（真实输出发现）：旧实现是**连乘**——
+        //   adjusted = base × emphasisMultiplier(2.0) × (1 + prefix×0.2) × typeWeight(1.2)
+        // 一本书里绝大多数高频伏笔都能满足 count≥20、跨全书、首段有强调词、
+        // 类型权重 1.2，于是 `1.0 × 2.0 × 1.0 × 1.2 = 2.4` 被 clamp 成 1.0 ——
+        // 实测前 16 条重要程度全部是 100%，完全失去区分度。
+        //
+        // 改为**有界加成**：强调/前缀/类型权重以「最多把 base 抬到 1.0」的方式叠加，
+        // 保留相对高低。base 本身已含 5 项加权，足以区分。
+        const boost = 1 + (emphasisScore > 0 ? 0.15 : 0) + (prefixEmphasisScore * 0.05);
+        const adjustedImportance = Math.min(1, baseImportance * boost * typeWeight);
 
         return this.clamp01(adjustedImportance);
     }

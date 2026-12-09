@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 380 | 157574 | 2054 | 1588 | 77% |
+| `engine/` | 380 | 157604 | 2054 | 1588 | 77% |
 | `services/` | 71 | 21728 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -164,10 +164,10 @@
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 3956 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 832 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 4150 | 15 | 15 |
+| `engine/deconstructors/character-deconstructor.ts` | 4173 | 15 | 15 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2076 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
-| `engine/deconstructors/foreshadow-deconstructor.ts` | 4145 | 17 | 17 |
+| `engine/deconstructors/foreshadow-deconstructor.ts` | 4152 | 17 | 17 |
 | `engine/deconstructors/readability-deconstructor.ts` | 999 | 7 | 7 |
 | `engine/deconstructors/rhythm-deconstructor.ts` | 2904 | 21 | 21 |
 | `engine/deconstructors/structure-deconstructor.ts` | 1883 | 12 | 12 |

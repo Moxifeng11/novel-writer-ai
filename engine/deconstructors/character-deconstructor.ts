@@ -2198,11 +2198,25 @@ export class CharacterDeconstructor {
         const totalPerspective = this.countTotalPerspective(text, characters);
         const totalMentions = characters.reduce((sum, c) => sum + c.mentionCount, 0);
 
+        // AR77 缺陷 168：剧情推动分改为**相对归因**。
+        //
+        // 旧实现 `Math.min(hitCount / 50, 1)` 硬编码饱和：命中 50 次就满分，
+        // 于是主角（2606 次提及）和配角（458 次）都拿 100，完全没有区分度。
+        // 现在先统计全体角色的剧情关键词命中数，再以**最大值**为分母归一化——
+        // 第一名 100，其余按真实比例递减。
+        const keyEventCounts = new Map<string, number>();
+        for (const char of characters) {
+            keyEventCounts.set(char.name, this.countPlotKeywordHits(text, char.name));
+        }
+        const maxKeyEvents = Math.max(1, ...keyEventCounts.values());
+
         for (const char of characters) {
             const appearanceFrequency = totalMentions > 0 ? char.mentionCount / totalMentions : 0;
             const dialogueCount = this.countCharacterDialogues(text, char.name);
             const dialogueRatio = totalDialogues > 0 ? dialogueCount / totalDialogues : 0;
-            const plotDrivingScore = this.calculatePlotDrivingScore(text, char, totalLength);
+            const keyEventCount = keyEventCounts.get(char.name) ?? 0;
+            char.keyEventCount = keyEventCount;
+            const plotDrivingScore = keyEventCount / maxKeyEvents;
             const relationshipCentrality = this.calculateRelationshipCentrality(char, relations, characters);
             const perspectiveCount = this.countCharacterPerspective(text, char.name);
             const perspectiveRatio = totalPerspective > 0 ? perspectiveCount / totalPerspective : 0;
@@ -2278,7 +2292,17 @@ export class CharacterDeconstructor {
         return count;
     }
 
-    private calculatePlotDrivingScore(text: string, char: Character, totalLength: number): number {
+    /**
+     * 统计角色在剧情关键词上下文中的命中次数（AR77 缺陷 168）。
+     *
+     * 只返回**原始次数**，归一化交给调用方按「全体角色最大值」做——
+     * 旧实现 `Math.min(hitCount / 50, 1)` 硬编码饱和，主角与配角都撞 100。
+     *
+     * @param text - 全文
+     * @param name - 角色名
+     * @returns 命中次数（非负整数）
+     */
+    private countPlotKeywordHits(text: string, name: string): number {
         const plotKeywords = [
             '决定', '计划', '命令', '带领', '发起', '阻止', '成功', '失败',
             '杀死', '击败', '战胜', '拯救', '帮助', '背叛', '复仇', '突破',
@@ -2293,15 +2317,14 @@ export class CharacterDeconstructor {
                 const start = Math.max(0, idx - contextWindow);
                 const end = Math.min(text.length, idx + keyword.length + contextWindow);
                 const context = text.substring(start, end);
-                if (context.includes(char.name)) {
+                if (context.includes(name)) {
                     hitCount++;
                 }
                 idx += keyword.length;
             }
         }
 
-        char.keyEventCount = hitCount;
-        return Math.min(hitCount / 50, 1);
+        return hitCount;
     }
 
     private calculateRelationshipCentrality(

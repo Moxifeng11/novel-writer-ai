@@ -27,6 +27,8 @@
  * 与单测共用。
  */
 
+import { checkSaturation, parseNumericColumn } from './report-content-saturation.mjs';
+
 /** 允许的起承转合段落名 */
 const QCCH_TYPES = new Set(['起', '承', '转', '合']);
 
@@ -367,6 +369,7 @@ export function validateForeshadowNames(names) {
         problems.push(`伏笔条目含结构助词 ${particleInside.length} 个：${particleInside.slice(0, 5).join('、')}`);
     }
 
+
     return problems;
 }
 
@@ -404,10 +407,33 @@ export function validateReport({ name, markdown, kind }) {
 
         problems.push(...validateWorldbuildingNames(worldbuildingNames));
         problems.push(...validateForeshadowNames(foreshadowNames));
+        // 缺陷 168 防线：重要程度不得饱和（修复前 16/20 条都是 100%）
+        problems.push(...checkSaturation(
+            parseNumericColumn(text, { sectionPattern: '^##\\s*伏笔列表', columnLabel: '重要程度' }),
+            { label: '伏笔「重要程度」', maxValue: 100 },
+        ));
     } else if (kind === 'character') {
         problems.push(...validateCharacterReport(text));
+        // 缺陷 168 防线：综合得分与关键子项不得饱和
+        problems.push(...checkSaturation(
+            parseNumericColumn(text, { sectionPattern: '^##\\s*角色重要度排行', columnLabel: '综合得分' }),
+            { label: '角色「综合得分」', maxValue: 100 },
+        ));
+        problems.push(...checkSaturation(
+            parseNumericColumn(text, { sectionPattern: '^##\\s*角色重要度排行', columnLabel: '剧情推动' }),
+            { label: '角色「剧情推动」', maxValue: 100 },
+        ));
     } else if (kind === 'technique') {
         problems.push(...validateTechniqueReport(text));
+        // 缺陷 168 防线：置信度不得饱和
+        problems.push(...checkSaturation(
+            parseNumericColumn(text, { sectionPattern: '^##\\s*Top\\s*\\d*\\s*最常用技巧', columnLabel: '置信度' }),
+            { label: '技巧「置信度」', maxValue: 100 },
+        ));
+        problems.push(...checkSaturation(
+            parseNumericColumn(text, { sectionPattern: '^##\\s*Top\\s*\\d*\\s*最常用技巧', columnLabel: '质量分' }),
+            { label: '技巧「质量分」', maxValue: 100 },
+        ));
     } else if (kind === 'readability') {
         problems.push(...validateReadabilityReport(text));
     } else if (kind === 'commercial') {
