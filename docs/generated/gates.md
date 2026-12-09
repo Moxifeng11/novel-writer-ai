@@ -49,6 +49,7 @@
 | `npm run check:release` | 发布资产/版本/tag/worker/模板嵌入一致性校验 |
 | `npm run check:release:notes` | — |
 | `npm run check:release:remote` | — |
+| `npm run check:report-content` | — |
 | `npm run check:review-warn` | — |
 | `npm run check:secrets` | — |
 | `npm run check:silent-failures` | 用户操作型静默失败检查 |
@@ -134,16 +135,17 @@
 31. npm run check:i18n
 32. npm run check:engine-msg
 33. npm run check:cjk-keep
-34. npm run check:changelog
-35. npm run check:docs
-36. npm run check:doc-anchors
-37. npm run check:standard-map
-38. npm run check:support-qr
-39. npm run check:workers-inline
-40. npm run check:agent-coverage
-41. npm run build
-42. npm run check:bundle
-43. npm run check:release
+34. npm run check:report-content
+35. npm run check:changelog
+36. npm run check:docs
+37. npm run check:doc-anchors
+38. npm run check:standard-map
+39. npm run check:support-qr
+40. npm run check:workers-inline
+41. npm run check:agent-coverage
+42. npm run build
+43. npm run check:bundle
+44. npm run check:release
 ```
 
 ## 说明
