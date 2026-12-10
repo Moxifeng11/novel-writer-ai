@@ -235,7 +235,17 @@ export interface RhythmAnalysisResult {
     plotStages: PlotStageSegment[];
     structureMatches: StructureMatch[];
     coolPoints: { position: number; type: string; intensity: number }[];
-    mainThreadSwitches: { position: number; type: 'main' | 'sub'; description: string }[];
+    mainThreadSwitches: {
+        position: number;
+        /**
+         * 主线/支线（AR77 缺陷 182）。
+         *
+         * 旧实现用 `Math.random() > 0.5` 决定，同一文本每次结果不同。
+         * 现按段落权重判定；信号不足时给 'unknown'，不猜。
+         */
+        type: 'main' | 'sub' | 'unknown';
+        description: string;
+    }[];
     hooks?: ChapterHook[];
     hookAnalysis?: HookAnalysisResult;
     tensionCurve?: TensionCurveResult;
@@ -333,6 +343,12 @@ const TENSION_KEYWORDS: Record<TensionEventType, string[]> = {
         '生死存亡', '背水一战', '破釜沉舟', '孤注一掷'
     ]
 };
+
+/** 主线判定：切换点前后各看多少段（AR77 缺陷 182） */
+const MAINLINE_LOOKAHEAD_PARAGRAPHS = 3;
+
+/** 主线判定：段落平均长度比阈值（≥1.3 或 ≤1/1.3 才算有信号） */
+const MAINLINE_WEIGHT_RATIO = 1.3;
 
 const SCENE_SWITCH_KEYWORDS = [
     '话说', '却说', '与此同时', '另一边', '此时', '此刻', '在那',
@@ -2295,14 +2311,42 @@ export class RhythmDeconstructor {
             .sort((a, b) => a.position - b.position);
     }
 
+    /**
+     * 检测主线/支线切换点（AR77 缺陷 182）。
+     *
+     * ## 旧实现的严重问题
+     *
+     * ```ts
+     * const isMain = Math.random() > 0.5;
+     * ```
+     *
+     * 用随机数决定「主线还是支线」，并直接写进《节奏分析.md》的切换点表格。
+     * 同一份文本每次拆解结论都不同 —— 这是把随机当结论，
+     * 比任何词表误判都严重（词表至少是可复现的）。
+     *
+     * ## 现在的判据
+     *
+     * `RhythmDeconstructor` 没有角色名来源（构造函数只收 vectorEnhancer），
+     * 所以「主角在场」这个最可靠的语义信号不可得。只用**可见的段落权重**：
+     * 切换点后 {@link MAINLINE_LOOKAHEAD_PARAGRAPHS} 段的平均长度
+     * 是否显著偏离切换点前的同样段数。
+     *
+     * 偏差不足 {@link MAINLINE_WEIGHT_RATIO} 一律判 `unknown`——
+     * 宁可如实说「无法判定」，也不用随机数编一个结论出来。
+     *
+     * @param paragraphs - 段落
+     * @param fullText - 全文
+     * @param totalLength - 全文长度
+     * @returns 切换点列表（type 可能为 unknown）
+     */
     private detectMainThreadSwitches(
         paragraphs: string[],
         fullText: string,
         totalLength: number
-    ): { position: number; type: 'main' | 'sub'; description: string }[] {
+    ): { position: number; type: 'main' | 'sub' | 'unknown'; description: string }[] {
         if (paragraphs.length < 5) return [];
 
-        const switches: { position: number; type: 'main' | 'sub'; description: string }[] = [];
+        const switches: { position: number; type: 'main' | 'sub' | 'unknown'; description: string }[] = [];
 
         for (let i = 1; i < paragraphs.length; i++) {
             const para = paragraphs[i].trim();
@@ -2319,16 +2363,42 @@ export class RhythmDeconstructor {
 
             if (isSwitch && totalLength > 0) {
                 const pos = fullText.indexOf(para) / totalLength;
-                const isMain = Math.random() > 0.5;
+                const type = this.classifySwitchType(paragraphs, i);
+                const typeLabel = type === 'main' ? '主线' : type === 'sub' ? '支线' : '主线/支线无法判定';
                 switches.push({
                     position: this.clamp01(pos),
-                    type: isMain ? 'main' : 'sub',
-                    description: `场景切换（${keyword}）：${isMain ? '主线' : '支线'}剧情`
+                    type,
+                    description: `场景切换（${keyword}）：${typeLabel}`
                 });
             }
         }
 
         return switches.slice(0, 15);
+    }
+
+    /**
+     * 按段落权重判断切换点属于主线还是支线（AR77 缺陷 182）。
+     *
+     * @param paragraphs - 段落
+     * @param switchIndex - 切换发生段落的索引
+     * @returns 'main' | 'sub' | 'unknown'
+     */
+    private classifySwitchType(
+        paragraphs: string[],
+        switchIndex: number,
+    ): 'main' | 'sub' | 'unknown' {
+        const before = paragraphs.slice(Math.max(0, switchIndex - MAINLINE_LOOKAHEAD_PARAGRAPHS), switchIndex);
+        const after = paragraphs.slice(switchIndex, switchIndex + MAINLINE_LOOKAHEAD_PARAGRAPHS);
+        const avg = (list: string[]): number =>
+            list.length === 0 ? 0 : list.reduce((sum, p) => sum + p.length, 0) / list.length;
+        const beforeAvg = avg(before);
+        const afterAvg = avg(after);
+        if (beforeAvg === 0 || afterAvg === 0) return 'unknown';
+
+        const ratio = afterAvg / beforeAvg;
+        if (ratio >= MAINLINE_WEIGHT_RATIO) return 'main';
+        if (ratio <= 1 / MAINLINE_WEIGHT_RATIO) return 'sub';
+        return 'unknown';
     }
 
     private calculateStats(
@@ -2596,7 +2666,8 @@ export class RhythmDeconstructor {
             lines.push('| 位置 | 类型 | 描述 |');
             lines.push('|------|------|------|');
             for (const s of result.mainThreadSwitches) {
-                lines.push(`| ${(s.position * 100).toFixed(1)}% | ${s.type === 'main' ? '主线' : '支线'} | ${s.description} |`);
+                const typeLabel = s.type === 'main' ? '主线' : s.type === 'sub' ? '支线' : '无法判定';
+                lines.push(`| ${(s.position * 100).toFixed(1)}% | ${typeLabel} | ${s.description} |`);
             }
         }
         lines.push('');
