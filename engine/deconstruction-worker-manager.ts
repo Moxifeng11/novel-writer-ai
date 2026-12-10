@@ -117,6 +117,7 @@ export class DeconstructionWorkerManager {
             this.styleDeconstructor.setLLMEnhancer(this.llmEnhancer);
             this.rhythmDeconstructor.setLLMEnhancer(this.llmEnhancer);
             this.characterDeconstructor.setLLMEnhancer(this.llmEnhancer);
+            this.techniqueDeconstructor.setLLMEnhancer(this.llmEnhancer);
             this.foreshadowDeconstructor.setLLMEnhancer(this.llmEnhancer);
         }
     }
@@ -408,6 +409,7 @@ export class DeconstructionWorkerManager {
             this.styleDeconstructor.setLLMEnhancer(this.llmEnhancer);
             this.rhythmDeconstructor.setLLMEnhancer(this.llmEnhancer);
             this.characterDeconstructor.setLLMEnhancer(this.llmEnhancer);
+            this.techniqueDeconstructor.setLLMEnhancer(this.llmEnhancer);
             this.foreshadowDeconstructor.setLLMEnhancer(this.llmEnhancer);
         }
     }
@@ -423,6 +425,7 @@ export class DeconstructionWorkerManager {
         this.styleDeconstructor?.setLLMEnhancer(optional);
         this.rhythmDeconstructor?.setLLMEnhancer(optional);
         this.characterDeconstructor?.setLLMEnhancer(optional);
+        this.techniqueDeconstructor?.setLLMEnhancer(optional);
         this.foreshadowDeconstructor?.setLLMEnhancer(optional);
     }
 

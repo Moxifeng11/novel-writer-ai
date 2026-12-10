@@ -8,6 +8,7 @@
 
 import { kbBookCharacterExtractionFile } from '@/shared/paths';
 import { isChineseChar } from '@/shared/text-utils';
+import { mineFrequentStrings } from './entity-mining';
 import { VectorEnhancer } from '@/engine/vector-enhancer';
 import { WebnovelKnowledgeBase, GenreConfig } from '@/shared/webnovel-knowledge-base';
 import { yieldToUI } from '@/shared/yield';
@@ -572,6 +573,11 @@ export class CharacterDeconstructor {
         const paragraphs = this.splitParagraphs(text);
 
         const nameCandidates = this.extractNameCandidates(text);
+        // AR77 缺陷 177：姓氏正则（SURNAMES 百家姓）对音译名完全失效——
+        // 实测西幻语料的 17 个「角色」里 16 个是切片（丁低声/石戒指/张卷轴），
+        // 而真实角色艾琳/瓦伦丁/约里克一个都没识别出来。
+        // 补漏：用高频串挖掘（缺陷 176 的能力）捞出姓氏表覆盖不到的候选。
+        await this.appendMinedNameCandidates(text, paragraphs, nameCandidates);
         const characterMentions = this.countCharacterMentions(text, nameCandidates);
         await yieldToUI();
 
@@ -956,6 +962,65 @@ export class CharacterDeconstructor {
             penalty += VERB_SUFFIX_PENALTY;
         }
         return penalty;
+    }
+
+    /**
+     * 用高频串挖掘补充人名校验候选（AR77 缺陷 177）。
+     *
+     * ## 为什么需要
+     *
+     * `extractNameCandidates` 用**姓氏表**（`SURNAMES` 百家姓）+ 中文人名启发式。
+     * 这对本土名字有效，对**音译名完全失效**：
+     *
+     * 实测西幻语料的人设输出 17 个「角色」，其中 16 个是切片：
+     * ```
+     * 丁低声 · 石戒指 · 张卷轴 · 丁皱眉 · 钟楼敲 · 金术士 · 文是第 · 丁抓住
+     * ```
+     * 而真实角色 `艾琳` / `瓦伦丁` / `约里克` **一个都没识别出来** ——
+     * 「艾」不在百家姓，「瓦」「约」也不是常见姓。
+     *
+     * ## 方案
+     *
+     * 复用缺陷 176 的高频串挖掘：统计全文 2–4 字串，让 LLM 挑出
+     * `kind === 'character'` 的项，并入候选池。与姓氏正则**互补**。
+     *
+     * 挖掘失败/无 LLM 时静默跳过（不阻塞拆解）。
+     *
+     * @param text - 全文
+     * @param paragraphs - 全文段落
+     * @param nameCandidates - 姓氏正则产出的候选（会被原地追加）
+     */
+    private async appendMinedNameCandidates(
+        text: string,
+        paragraphs: string[],
+        nameCandidates: string[],
+    ): Promise<void> {
+        if (!this.llmEnhancer) return;
+        try {
+            const mined = mineFrequentStrings(text, { maxCandidates: 200 });
+            if (mined.length === 0) return;
+
+            const existing = new Set(nameCandidates);
+            const fresh = mined.map(item => item.word).filter(word => !existing.has(word));
+            if (fresh.length === 0) return;
+
+            const verdicts = await this.llmEnhancer.mineEntitiesWithLLM(
+                fresh,
+                LLMEnhancer.buildContextForDimension('personality', text, paragraphs),
+            );
+            const names = verdicts.filter(v => v.kind === 'character').map(v => v.name);
+            if (names.length === 0) return;
+
+            for (const name of names) {
+                if (!nameCandidates.includes(name)) nameCandidates.push(name);
+            }
+            log.info(
+                `[CharacterDeconstructor] 高频串挖掘补充人名候选：${names.length} 个`
+                + `（${names.slice(0, 8).join('、')}）`,
+            );
+        } catch (e) {
+            log.warn('[CharacterDeconstructor] 高频串挖掘补充人名失败（跳过，不影响主流程）:', e);
+        }
     }
 
     private extractNameCandidates(text: string): string[] {

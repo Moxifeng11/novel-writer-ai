@@ -24,6 +24,7 @@ import {
     buildRelationTypePrompt,
     buildForeshadowTypePrompt,
     buildEntityMiningPrompt,
+    buildTechniqueVerifyPrompt,
     type CharacterVerifyResult,
     type TitleAliasResult,
 } from './llm-prompts';
@@ -202,6 +203,7 @@ export class LLMEnhancer {
     private relationCache: Map<string, CacheEntry<Array<{ index: number; relation: string; confidence: number }>>>;
     private entityTypeCache: Map<string, CacheEntry<Array<{ index: number; type: string; confidence: number }>>>;
     private entityMiningCache: Map<string, CacheEntry<Array<{ name: string; kind: string; confidence: number }>>>;
+    private techniqueVerifyCache: Map<string, CacheEntry<Array<{ index: number; exists: number; reason: string }>>>;
 
     constructor(caller: LLMCaller, options?: LLMEnhancerOptions) {
         this.caller = caller;
@@ -211,6 +213,7 @@ export class LLMEnhancer {
         this.relationCache = new Map();
         this.entityTypeCache = new Map();
         this.entityMiningCache = new Map();
+        this.techniqueVerifyCache = new Map();
     }
 
     /**
@@ -1003,5 +1006,88 @@ export class LLMEnhancer {
         }
 
         return found;
+    }
+    /**
+     * 复核技法识别结果（AR77 缺陷 178）。
+     *
+     * 规则靠关键词共现命中，最常见的误判是**同词不同义**：
+     * - 「系统」→ 科幻的计算机系统 / 悬疑的公安系统，被误判成「系统流」
+     * - 「笑」→ 冷笑/苦笑，被误判成「搞笑」
+     * - 「抱」→ 抱有希望，被误判成「甜宠」
+     *
+     * 这里只做**复核**（给定候选，判断是否真的存在），不让 LLM 自由发挥——
+     * 候选通常 5–15 个，成本可控，且保留规则的高召回。
+     *
+     * @param candidates - 规则产出的技法候选（名称 + 命中次数 + 置信度）
+     * @param sampleText - 原文片段
+     * @returns index → exists 置信度；解析失败返回空 Map（调用方保留规则结果）
+     */
+    async verifyTechniquesWithLLM(
+        candidates: Array<{ name: string; count: number; confidence: number }>,
+        sampleText: string,
+    ): Promise<Map<number, { exists: number; reason: string }>> {
+        const out = new Map<number, { exists: number; reason: string }>();
+        if (!Array.isArray(candidates) || candidates.length === 0) return out;
+
+        const cacheKey = this.simpleHash(
+            `tech::${candidates.map(c => c.name).join('|')}::${sampleText.slice(0, 200)}`,
+        );
+        const cached = this.getFromCache(this.techniqueVerifyCache, cacheKey);
+        if (cached) {
+            for (const item of cached) {
+                const index = item.index - 1;
+                if (index >= 0 && index < candidates.length) {
+                    out.set(index, { exists: item.exists, reason: item.reason });
+                }
+            }
+            return out;
+        }
+
+        const { systemPrompt, userPrompt } = buildTechniqueVerifyPrompt(candidates, sampleText);
+        let response: { content: string; error?: string };
+        try {
+            response = await this.caller.callAI(
+                systemPrompt,
+                userPrompt,
+                this.options.llmModel,
+                this.options.temperature ?? DEFAULT_TEMPERATURE,
+                this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                this.options.callOptions,
+            );
+        } catch (e) {
+            log.warn('[LLMEnhancer] 技法复核调用异常，保留规则结果:', e);
+            return out;
+        }
+        if (response.error) {
+            log.warn(`[LLMEnhancer] 技法复核返回错误（${response.error}），保留规则结果`);
+            return out;
+        }
+
+        const parsed = this.parseJSONResponse<Array<{
+            index: number;
+            exists: number;
+            reason: string;
+        }>>(response.content);
+        if (!Array.isArray(parsed)) {
+            log.warn('[LLMEnhancer] 技法复核返回无法解析为 JSON 数组，保留规则结果');
+            return out;
+        }
+
+        const normalized = parsed
+            .filter(item => item && Number.isFinite(item.index))
+            .map(item => ({
+                index: Number(item.index),
+                exists: Math.max(0, Math.min(1, Number(item.exists) || 0)),
+                reason: typeof item.reason === 'string' ? item.reason.slice(0, 40) : '',
+            }));
+
+        this.setInCache(this.techniqueVerifyCache, cacheKey, normalized);
+        for (const item of normalized) {
+            const index = item.index - 1;
+            if (index >= 0 && index < candidates.length) {
+                out.set(index, { exists: item.exists, reason: item.reason });
+            }
+        }
+        return out;
     }
 }

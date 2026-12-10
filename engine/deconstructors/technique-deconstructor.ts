@@ -16,6 +16,7 @@ import type { GenreConfig as FrameworkGenreConfig } from '@/engine/genre';
 import { yieldToUI } from '@/shared/yield';
 import { createLogger } from '@/shared/logger';
 import { writeVaultText } from '@/shared/file-system-port';
+import type { LLMEnhancer } from '@/engine/llm-enhancer';
 
 
 const log = createLogger('TechniqueDeconstructor');
@@ -472,6 +473,8 @@ const GENRE_DEPENDENT_PATTERNS: TechniquePattern[] = [
 export class TechniqueDeconstructor {
     private patternMap: Map<string, TechniquePattern>;
     private vectorEnhancer?: VectorEnhancer;
+    /** LLM 增强器（用于缺陷 178 的技法复核） */
+    private llmEnhancer?: LLMEnhancer;
     private knowledgeBase?: WebnovelKnowledgeBase;
     private genreId?: string;
     private genreConfig?: GenreConfig;
@@ -702,6 +705,102 @@ export class TechniqueDeconstructor {
     }
 
     /**
+     * 注入 LLM 增强器（用于技法复核，AR77 缺陷 178）。
+     *
+     * @param llmEnhancer - LLM 增强器；传 null/undefined 表示关闭复核
+     */
+    setLLMEnhancer(llmEnhancer?: LLMEnhancer | null): void {
+        this.llmEnhancer = llmEnhancer ?? undefined;
+    }
+
+    /**
+     * 复核技法识别结果（AR77 缺陷 178）。
+     *
+     * ## 为什么需要
+     *
+     * 技法靠**关键词共现**命中，最常见的误判是「同词不同义」：
+     * - 「系统」→ 科幻的计算机系统 / 悬疑的公安系统，被判成「系统流」
+     * - 「笑」→ 冷笑/苦笑，被判成「搞笑」
+     * - 「抱」→ 抱有希望，被判成「甜宠」
+     *
+     * 实测三个题材的 Top 1 全是「系统流」，全部误判。
+     *
+     * ## 做法
+     *
+     * 只**复核**（给定候选判断是否存在），不让 LLM 自由发挥——
+     * 候选 5–15 个，成本可控，且保留规则的高召回。
+     *  的技法被剔除。
+     *
+     * @param result - 技法分析结果（原地修改）
+     * @param text - 原文
+     */
+    private async verifyTechniquesIfEnabled(
+        result: TechniqueAnalysisResult,
+        text: string,
+    ): Promise<void> {
+        if (!this.llmEnhancer || result.techniques.length === 0) return;
+        const VERIFY_MIN_EXISTS = 0.4;
+        try {
+            const verdicts = await this.llmEnhancer.verifyTechniquesWithLLM(
+                result.techniques.map(t => ({
+                    name: t.name,
+                    count: t.count ?? 0,
+                    confidence: t.confidence ?? 0,
+                })),
+                // AR77 缺陷 178 修正：不能只给开头 1.2 万字！
+                // 技法是在**全文**上统计的，开头没出现 ≠ 全书没有。
+                // 首次实测只传开头 → LLM 把「悬念」也判 0（开头确实只有场景铺垫），
+                // 于是全书技法被清空。改为抽样覆盖首/中/尾。
+                sampleForTechniqueVerify(text),
+            );
+            if (verdicts.size === 0) return;
+
+            const kept = result.techniques.filter((_, index) => {
+                const verdict = verdicts.get(index);
+                if (!verdict) return true; // 未返回的候选按存在处理（保守）
+                return verdict.exists >= VERIFY_MIN_EXISTS;
+            });
+            const removed = result.techniques.length - kept.length;
+
+            // AR77 缺陷 178 保底（**仅在样本足够时生效**）。
+            //
+            // 传入技法 ≤ 2 个时不做任何保底：实测悬疑语料只有 1 个技法
+            // （「系统流」，LLM 判 exists=0「公安系统非金手指」），
+            // 保底会强制保留 1 个 → 误判铁定留下。
+            //
+            // 样本 ≥ 3 个时才用「保留 exists 最高的一半」——此时全丢更可疑
+            //（多半是采样与全文不匹配），但也绝不整体放弃复核。
+            const BACKOFF_MIN_COUNT = 3;
+            const MAX_REMOVE_RATIO = 0.5;
+            if (result.techniques.length >= BACKOFF_MIN_COUNT
+                && removed > result.techniques.length * MAX_REMOVE_RATIO) {
+                const keepCount = Math.max(1, Math.ceil(result.techniques.length * (1 - MAX_REMOVE_RATIO)));
+                const ranked = result.techniques
+                    .map((tech, index) => ({ tech, exists: verdicts.get(index)?.exists ?? 1 }))
+                    .sort((a, b) => b.exists - a.exists);
+                const survivors = ranked.slice(0, keepCount).map(item => item.tech);
+                log.warn(
+                    `[TechniqueDeconstructor] 技法复核要剔除 ${removed}/${result.techniques.length} 个`
+                    + `（超过一半，判定为不可靠），改为保留 exists 最高的 ${keepCount} 个`,
+                );
+                result.techniques = survivors;
+                return;
+            }
+
+            if (removed > 0) {
+                const removedNames = result.techniques
+                    .filter(t => !kept.includes(t))
+                    .map(t => t.name)
+                    .slice(0, 6);
+                log.info('[TechniqueDeconstructor] LLM 复核剔除误判技法：' + removedNames.join('、'));
+                result.techniques = kept;
+            }
+        } catch (e) {
+            log.warn('[TechniqueDeconstructor] 技法复核失败，保留规则结果:', e);
+        }
+    }
+
+    /**
      * 分析技法。
      *
      * @param text - 文本内容
@@ -918,6 +1017,11 @@ export class TechniqueDeconstructor {
             topTechniques,
             stats
         };
+
+        // AR77 缺陷 178：用 LLM 复核技法识别（剔除「同词不同义」误判）。
+        // 实测三个题材（西幻/科幻/悬疑）Top 1 全是「系统流」——关键词只有
+        // 「系统」命中（科幻=计算机系统、悬疑=公安系统），规则无法区分。
+        await this.verifyTechniquesIfEnabled(result, text);
 
         if (this.genreConfig) {
             result.genreId = this.genreConfig.id;
@@ -1817,4 +1921,24 @@ export class TechniqueDeconstructor {
         }
         return result.sort((a, b) => a.position - b.position);
     }
+}
+
+/**
+ * 技法复核用的全文采样（AR77 缺陷 178 修正）。
+ *
+ * 按「首 4k + 中 4k + 尾 4k」采样，覆盖首/中/尾——
+ * 只取开头会让 LLM 误判「全书没有该技法」。
+ *
+ * @param text - 全文
+ * @returns 抽样文本（≤12000 字）
+ */
+function sampleForTechniqueVerify(text: string): string {
+    const MAX = 12000;
+    const raw = String(text ?? '');
+    if (raw.length <= MAX) return raw;
+    const head = raw.slice(0, 4000);
+    const midStart = Math.floor(raw.length / 2) - 2000;
+    const mid = raw.slice(midStart, midStart + 4000);
+    const tail = raw.slice(-4000);
+    return `${head}\n……（中段省略）……\n${mid}\n……（后段省略）……\n${tail}`;
 }
