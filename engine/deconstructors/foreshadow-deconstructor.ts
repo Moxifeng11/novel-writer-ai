@@ -1334,13 +1334,61 @@ export class ForeshadowDeconstructor {
         const minAppearances = this.calculateMinAppearances(totalLength);
         const minParagraphs = Math.min(3, Math.max(2, Math.floor(paragraphs.length * 0.01)));
 
+        // ── AR77 缺陷 172：类型判定改为「规则初筛 + LLM 判定」──
+        //
+        // 旧实现是 7 层关键词/后缀匹配，实测同时**误判**（切片撞上后缀：
+        // 「这令」「持着北冥剑」「一百黑白丹」）与**漏判**（换题材后缀表失效）。
+        // 类型归属是语义判断，规则补不全。
+        //
+        // 这里先按频率筛出候选，再批量送 LLM；LLM 判 `other` 的候选直接剔除
+        //（普通名词/碎片/数量词短语）——这正是规则做不到的，它必须给每个候选
+        // 塞一个类型。
+        const passed: Array<{ name: string; appearances: Array<{ position: number; paragraphIndex: number }> }> = [];
         for (const [name, appearances] of nounAppearances) {
             if (appearances.length < minAppearances) continue;
-
             const uniqueParagraphs = new Set(appearances.map(a => a.paragraphIndex));
             if (uniqueParagraphs.size < minParagraphs) continue;
+            passed.push({ name, appearances });
+        }
 
-            const type = this.classifyForeshadowType(name, appearances, paragraphs);
+        // 只把高频候选送检（上限 120 个），避免把上千低频词全塞进 LLM
+        const TYPE_LLM_TOP_N = 120;
+        const TYPE_LLM_MIN_CONFIDENCE = 0.3;
+        const llmTypeVerdict = new Map<string, 'other' | ForeshadowType>();
+        if (this.llmEnhancer && passed.length > 0) {
+            const top = [...passed]
+                .sort((a, b) => b.appearances.length - a.appearances.length)
+                .slice(0, TYPE_LLM_TOP_N);
+            try {
+                const verdicts = await this.llmEnhancer.classifyEntityTypesWithLLM(
+                    top.map(item => ({
+                        name: item.name,
+                        contexts: item.appearances.slice(0, 2).map(app =>
+                            (paragraphs[app.paragraphIndex] || '').slice(0, 100),
+                        ),
+                    })),
+                );
+                for (const [index, verdict] of verdicts) {
+                    const name = top[index]?.name;
+                    if (!name || verdict.confidence < TYPE_LLM_MIN_CONFIDENCE) continue;
+                    llmTypeVerdict.set(name, verdict.type === 'other' ? 'other' : (verdict.type as ForeshadowType));
+                }
+                const dropped = [...llmTypeVerdict.values()].filter(t => t === 'other').length;
+                log.info(
+                    `[ForeshadowDeconstructor] LLM 实体类型判定：${verdicts.size}/${top.length} 个返回，`
+                    + `其中 ${dropped} 个判为非实体（将剔除）`,
+                );
+            } catch (e) {
+                log.warn('[ForeshadowDeconstructor] LLM 实体类型判定失败，降级到规则分类:', e);
+            }
+        }
+
+        for (const { name, appearances } of passed) {
+            // LLM 明确判「不是实体」→ 直接剔除（不进入伏笔列表）
+            if (llmTypeVerdict.get(name) === 'other') continue;
+
+            const type = llmTypeVerdict.get(name) as ForeshadowType | undefined
+                ?? this.classifyForeshadowType(name, appearances, paragraphs);
 
             const firstApp = appearances[0];
             const firstPara = paragraphs[firstApp.paragraphIndex] || '';

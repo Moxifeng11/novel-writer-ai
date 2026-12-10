@@ -22,6 +22,7 @@ import {
     buildCharacterVerifyPrompt,
     buildTitleAliasPrompt,
     buildRelationTypePrompt,
+    buildForeshadowTypePrompt,
     type CharacterVerifyResult,
     type TitleAliasResult,
 } from './llm-prompts';
@@ -148,6 +149,8 @@ const VERIFY_NEGATIVE_THRESHOLD = 0.3;
 const TITLE_BATCH_SIZE = 8;
 /** 关系判定每批角色对数（16 对 ≈ 32 个名字 + 上下文，输出量可控） */
 const RELATION_BATCH_SIZE = 16;
+/** 实体类型判定每批候选数 */
+const ENTITY_TYPE_BATCH_SIZE = 20;
 /** 缓存最大条目数 */
 const MAX_CACHE_SIZE = 500;
 
@@ -192,6 +195,7 @@ export class LLMEnhancer {
     private verifyCache: Map<string, CacheEntry<CharacterVerifyResult[]>>;
     private titleCache: Map<string, CacheEntry<TitleAliasResult[]>>;
     private relationCache: Map<string, CacheEntry<Array<{ index: number; relation: string; confidence: number }>>>;
+    private entityTypeCache: Map<string, CacheEntry<Array<{ index: number; type: string; confidence: number }>>>;
 
     constructor(caller: LLMCaller, options?: LLMEnhancerOptions) {
         this.caller = caller;
@@ -199,6 +203,7 @@ export class LLMEnhancer {
         this.verifyCache = new Map();
         this.titleCache = new Map();
         this.relationCache = new Map();
+        this.entityTypeCache = new Map();
     }
 
     /**
@@ -819,6 +824,94 @@ export class LLMEnhancer {
                 const globalIndex = offset + item.index - 1;
                 if (globalIndex >= 0 && globalIndex < pairs.length) {
                     out.set(globalIndex, { relation: item.relation, confidence: item.confidence });
+                }
+            }
+        }
+
+        return out;
+    }
+    /**
+     * 用 LLM 判定伏笔候选的实体类型（AR77 缺陷 172）。
+     *
+     * ## 与规则版的关系
+     *
+     * 规则版（`classifyForeshadowType`，7 层关键词/后缀）保留作为**降级路径**。
+     * 有 LLM 时以 LLM 结果为准；LLM 不可用/失败时退回规则。
+     *
+     * 特别地，LLM 判 `other` 的候选应当被**剔除**（普通名词/碎片/数量词短语），
+     * 这正是规则版做不到的——它必须给每个候选塞一个类型。
+     *
+     * @param items - 候选实体（名称 + 上下文片段）
+     * @returns index → { type, confidence }；解析失败返回空 Map（调用方降级到规则）
+     */
+    async classifyEntityTypesWithLLM(
+        items: Array<{ name: string; contexts: string[] }>,
+    ): Promise<Map<number, { type: string; confidence: number }>> {
+        const out = new Map<number, { type: string; confidence: number }>();
+        if (!Array.isArray(items) || items.length === 0) return out;
+
+        const VALID = new Set(['character', 'item', 'skill', 'setting', 'event', 'other']);
+
+        for (let offset = 0; offset < items.length; offset += ENTITY_TYPE_BATCH_SIZE) {
+            const batch = items.slice(offset, offset + ENTITY_TYPE_BATCH_SIZE);
+            const cacheKey = this.simpleHash(
+                batch.map(i => `${i.name}|${(i.contexts || []).join('')}`).join('::'),
+            );
+            const cached = this.getFromCache(this.entityTypeCache, cacheKey);
+            if (cached) {
+                for (const item of cached) {
+                    const globalIndex = offset + item.index - 1;
+                    if (globalIndex >= 0 && globalIndex < items.length) {
+                        out.set(globalIndex, { type: item.type, confidence: item.confidence });
+                    }
+                }
+                continue;
+            }
+
+            const { systemPrompt, userPrompt } = buildForeshadowTypePrompt(batch);
+            let response: { content: string; error?: string };
+            try {
+                response = await this.caller.callAI(
+                    systemPrompt,
+                    userPrompt,
+                    this.options.llmModel,
+                    this.options.temperature ?? DEFAULT_TEMPERATURE,
+                    this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                    this.options.callOptions,
+                );
+            } catch (e) {
+                log.warn('[LLMEnhancer] 实体类型判定调用异常，本批降级:', e);
+                continue;
+            }
+
+            if (response.error) {
+                log.warn(`[LLMEnhancer] 实体类型判定返回错误（${response.error}），本批降级`);
+                continue;
+            }
+
+            const parsed = this.parseJSONResponse<Array<{
+                index: number;
+                type: string;
+                confidence: number;
+            }>>(response.content);
+            if (!Array.isArray(parsed)) {
+                log.warn('[LLMEnhancer] 实体类型判定返回无法解析为 JSON 数组，本批降级');
+                continue;
+            }
+
+            const normalized = parsed
+                .filter(item => item && Number.isFinite(item.index) && typeof item.type === 'string')
+                .map(item => ({
+                    index: Number(item.index),
+                    type: VALID.has(item.type) ? item.type : 'other',
+                    confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0)),
+                }));
+
+            this.setInCache(this.entityTypeCache, cacheKey, normalized);
+            for (const item of normalized) {
+                const globalIndex = offset + item.index - 1;
+                if (globalIndex >= 0 && globalIndex < items.length) {
+                    out.set(globalIndex, { type: item.type, confidence: item.confidence });
                 }
             }
         }
