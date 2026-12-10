@@ -162,6 +162,27 @@ export interface WorldbuildingResult {
 }
 
 /**
+ * 世界观设定候选（召回到判定的中间态，AR77 缺陷 179）。
+ *
+ * 召回阶段允许噪声：候选来自固定关键词表（题材内）与高频串挖掘（题材外），
+ * 去留与最终类别由 LLM 判定。无 LLM 时按 `category`（关键词表分组）兜底。
+ */
+export interface WorldbuildingCandidate {
+    /** 设定名 */
+    name: string;
+    /** 关键词表分组给出的类别（LLM 可改写） */
+    category: WorldbuildingCategory;
+    /** 出现的段落索引（去重，升序），用于章节定位 */
+    positions: number[];
+    /** 全文命中总次数（与段落数不同：同一段可多次出现） */
+    hits: number;
+    /** 召回来源：关键词表 / 高频串挖掘 */
+    source: 'keyword' | 'mined';
+    /** LLM 判定为非设定时置 true */
+    dropped?: boolean;
+}
+
+/**
  * 设定密度分段统计。
  */
 export interface SettingDensitySegment {
@@ -415,7 +436,6 @@ const WORLDBUILDING_CATEGORY_LABELS: Record<WorldbuildingCategory, string> = {
 
 const SETTING_DENSITY_OVERLOAD_THRESHOLD = 20;
 const SETTING_DENSITY_NEW_SETTING_THRESHOLD = 10;
-const SETTING_DENSITY_PROXIMITY = 500;
 
 const SURNAMES = ['赵', '钱', '孙', '李', '周', '吴', '郑', '王', '冯', '陈',
     '褚', '卫', '蒋', '沈', '韩', '杨', '朱', '秦', '尤', '许',
@@ -1444,7 +1464,7 @@ export class ForeshadowDeconstructor {
         const qualityScore = this.calculateQualityScore({ foreshadows: filteredForeshadows, typeDistribution, stats, timeline });
 
         await yieldToUI();
-        const worldbuilding = this.extractWorldbuilding(text);
+        const worldbuilding = await this.extractWorldbuilding(text);
         await yieldToUI();
         const settingDensity = await this.analyzeSettingDensity(text);
 
@@ -3851,104 +3871,67 @@ export class ForeshadowDeconstructor {
 
     // ==================== 增强：世界观设定提取 ====================
 
-    /**
+/**
      * 抽取世界观设定。
+     *
+     * ## 两段式（AR77 缺陷 179）
+     *
+     * 旧实现完全由 `WORLDBUILDING_KEYWORDS` 固定关键词表驱动：候选 = 表内词，
+     * 类别 = 表所在分组。这导致两类真实错误：
+     *
+     * 1. **换题材抽不到**：西幻的魔杖/星舰、科幻的机甲不在表里，全书 0 条设定；
+     * 2. **把泛词/动词当设定**：莽荒纪实测「覆灭」「历史」「纪元」被判为历史类，
+     *    113 条里大半是重复与垃圾（缺陷 165 只修了重复，没修来源）。
+     *
+     * 现在的分工：
+     * - **召回**（同步）：关键词表 + 高频串挖掘 → 候选池（高召回，允许噪声）
+     * - **判断**（LLM）：`classifyWorldbuildingWithLLM` 逐个判定类别或剔除
+     * - **兜底**（无 LLM）：保留关键词表原逻辑，质量不退化
      *
      * @param text - 文本内容
      * @returns 结果
      */
-    extractWorldbuilding(text: string): WorldbuildingResult {
+    async extractWorldbuilding(text: string): Promise<WorldbuildingResult> {
         if (!text || text.length === 0) {
             return this.getEmptyWorldbuildingResult();
         }
 
         const totalLength = text.length;
+        const paragraphs = splitParagraphs(text);
         const allEntries: WorldbuildingEntry[] = [];
         const categoryDistribution = this.getEmptyCategoryDistribution();
 
-        const categories = Object.keys(WORLDBUILDING_KEYWORDS) as WorldbuildingCategory[];
+        // ---------- 召回阶段：关键词表（题材内的词） ----------
+        const keywordCandidates = this.collectKeywordCandidates(paragraphs);
 
-        for (const category of categories) {
-            const keywords = WORLDBUILDING_KEYWORDS[category];
-            const mentions: Array<{ keyword: string; position: number }> = [];
+        // ---------- 召回阶段：高频串（题材外的词，缺陷 179 新增） ----------
+        // 关键词表覆盖不到的音译/题材外设定（魔杖、星舰、机甲）只能从这里来。
+        // 失败不影响主流程：挖掘是补漏，不是必需路径。
+        const minedCandidates = await this.collectMinedWorldbuildingCandidates(
+            text, paragraphs, keywordCandidates,
+        );
 
-            for (const keyword of keywords) {
-                let idx = text.indexOf(keyword);
-                while (idx !== -1) {
-                    mentions.push({
-                        keyword,
-                        position: idx / totalLength
-                    });
-                    idx = text.indexOf(keyword, idx + keyword.length);
-                }
+        // ---------- 判断阶段：LLM 复核类别（有 LLM 时） ----------
+        const paragraphOffsets = this.computeParagraphOffsets(text, paragraphs);
+        const allCandidates = [...keywordCandidates, ...minedCandidates];
+        if (this.llmEnhancer && allCandidates.length > 0) {
+            await this.applyWorldbuildingLLMVerdicts(allCandidates, paragraphs);
+            for (const item of allCandidates) {
+                if (item.dropped) continue;
+                allEntries.push(this.buildWorldbuildingEntry(
+                    item.name, item.category, item.positions, item.hits, paragraphOffsets, totalLength,
+                ));
             }
-
-            if (mentions.length === 0) continue;
-
-            mentions.sort((a, b) => a.position - b.position);
-
-            const proximityInPosition = SETTING_DENSITY_PROXIMITY / totalLength;
-            const clusters: Array<{
-                keywords: Set<string>;
-                positions: number[];
-            }> = [];
-
-            for (const mention of mentions) {
-                const lastCluster = clusters[clusters.length - 1];
-                if (lastCluster) {
-                    const lastPos = lastCluster.positions[lastCluster.positions.length - 1];
-                    if (mention.position - lastPos <= proximityInPosition) {
-                        lastCluster.keywords.add(mention.keyword);
-                        lastCluster.positions.push(mention.position);
-                        continue;
-                    }
-                }
-                clusters.push({
-                    keywords: new Set([mention.keyword]),
-                    positions: [mention.position]
-                });
-            }
-
-            // AR77 缺陷 165：旧实现把聚簇里的关键词用 `/` 拼成一个名字
-            //（`观/草原`、`家族/观`），产生两类垃圾：
-            //   1. 同一组词换个顺序就成「另一个条目」（`观/家族` vs `家族/观`）；
-            //   2. 单字泛义词混进名字（实测 10 条「观」）。
-            //
-            // 正确做法：**簇内每个关键词各自成条**。簇只用来定位「这一段有哪些
-            // 设定词、各出现几次」，不该把多个实体捏成一个名字。
-            // 同名条目由后面的全局合并去重。
-            for (const cluster of clusters) {
-                for (const keyword of cluster.keywords) {
-                    if (keyword.length < 2) continue;
-                    // 该关键词在本簇内出现的次数（聚簇按位置邻近，次数即簇内命中数）
-                    const mentionCount = Math.max(
-                        1,
-                        Math.round(cluster.positions.length / Math.max(1, cluster.keywords.size)),
-                    );
-                    const firstPosition = cluster.positions[0];
-                    const chapterIndices = this.positionsToChapterIndices(cluster.positions);
-
-                    allEntries.push({
-                        category,
-                        name: keyword,
-                        description: `${WORLDBUILDING_CATEGORY_LABELS[category]}设定：${keyword}`,
-                        firstMention: this.clamp01(firstPosition),
-                        mentionCount,
-                        chapters: chapterIndices,
-                        relatedEntries: []
-                    });
-                    categoryDistribution[category]++;
-                }
+        } else {
+            // 无 LLM：退回关键词表原逻辑（保持旧行为，不引入回归）
+            for (const item of keywordCandidates) {
+                allEntries.push(this.buildWorldbuildingEntry(
+                    item.name, item.category, item.positions, item.hits, paragraphOffsets, totalLength,
+                ));
             }
         }
 
-        // AR77 缺陷 165（真实输出验证发现）：位置聚簇产出的是「这一段里出现了哪些
-        // 设定词」，但被直接当成「设定条目」输出，于是同一实体在不同段落被拆成多条。
-        // 实测《莽荒纪》报告里「草原」出现 7 次、「观」10 次，113 条里大半是重复。
-        //
-        // 这里按**名称全局合并**：同一 name 只保留一条，首次位置取最早、
-        // 提及次数累加、章节去重合并。聚簇仍然有意义（它负责把邻近的复合词
-        // 拼成一个名字，如「观/草原」），只是不该产生重复条目。
+        // 按名称全局合并（缺陷 165）：同一实体在不同段落只保留一条
         const mergedByName = new Map<string, WorldbuildingEntry>();
         for (const entry of allEntries) {
             const existing = mergedByName.get(entry.name);
@@ -3972,7 +3955,6 @@ export class ForeshadowDeconstructor {
         allEntries.push(...dedupedEntries);
 
         // 去重后按最终条目重算类别分布，避免与 totalEntries 不一致
-        // （否则报告头部写「共 104 条」而类别分布是按 456 条累加的）。
         for (const key of Object.keys(categoryDistribution) as WorldbuildingCategory[]) {
             categoryDistribution[key] = 0;
         }
@@ -3980,6 +3962,7 @@ export class ForeshadowDeconstructor {
             categoryDistribution[entry.category] += 1;
         }
 
+        const categories = Object.keys(WORLDBUILDING_KEYWORDS) as WorldbuildingCategory[];
         const coveredCategories = Object.values(categoryDistribution).filter(v => v > 0).length;
         const totalCategories = categories.length;
         const categoryCoverage = (coveredCategories / totalCategories) * 60;
@@ -3996,6 +3979,266 @@ export class ForeshadowDeconstructor {
             description
         };
     }
+
+    /**
+     * 候选（召回中间态）。
+     *
+     * `positions` 用段落索引记录，最后统一换算成字符位置比例，
+     * 避免挖掘路径与关键词路径各算一套坐标系。
+     */
+    private collectKeywordCandidates(
+        paragraphs: string[],
+    ): WorldbuildingCandidate[] {
+        const out: WorldbuildingCandidate[] = [];
+        const categories = Object.keys(WORLDBUILDING_KEYWORDS) as WorldbuildingCategory[];
+
+        for (const category of categories) {
+            const keywords = WORLDBUILDING_KEYWORDS[category];
+            for (const keyword of keywords) {
+                // 单字泛义词不是具名设定（缺陷 165 已证实「观」这类全是噪声）
+                if (keyword.length < 2) continue;
+                const positions = this.findParagraphPositions(paragraphs, keyword);
+                if (positions.length === 0) continue;
+                out.push({
+                    name: keyword,
+                    category,
+                    positions,
+                    hits: this.countOccurrences(paragraphs, keyword),
+                    source: 'keyword',
+                });
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 高频串候选补漏（缺陷 179）。
+     *
+     * 与 `mergeMinedEntities`（缺陷 176）同一套结构性判据，但目标不同：
+     * - 176 挖的是「叙事实体」（人物/物品/事件），供伏笔列表；
+     * - 这里挖的是「世界规则类设定」，供世界观设定列表。
+     *
+     * @param text - 全文
+     * @param paragraphs - 全文段落
+     * @param existing - 关键词表已产出的候选（用于去重）
+     * @returns 新增候选
+     */
+    private async collectMinedWorldbuildingCandidates(
+        text: string,
+        paragraphs: string[],
+        existing: WorldbuildingCandidate[],
+    ): Promise<WorldbuildingCandidate[]> {
+        if (!this.llmEnhancer) return [];
+
+        try {
+            const mined = mineFrequentStrings(text, { maxCandidates: 200 });
+            if (mined.length === 0) return [];
+
+            const existingNames = new Set(existing.map(c => c.name));
+            const fresh = mined.map(item => item.word).filter(word => !existingNames.has(word));
+            if (fresh.length === 0) return [];
+
+            const verdicts = await this.llmEnhancer.mineWorldbuildingWithLLM(
+                fresh,
+                LLMEnhancer.buildContextForDimension('foreshadow', text, paragraphs),
+            );
+            if (verdicts.length === 0) return [];
+
+            const out: WorldbuildingCandidate[] = [];
+            for (const verdict of verdicts) {
+                const category = verdict.category as WorldbuildingCategory;
+                if (!(category in WORLDBUILDING_KEYWORDS)) continue; // 防模型编类别
+                const positions = this.findParagraphPositions(paragraphs, verdict.name);
+                if (positions.length === 0) continue;
+                out.push({
+                    name: verdict.name,
+                    category,
+                    positions,
+                    hits: this.countOccurrences(paragraphs, verdict.name),
+                    source: 'mined',
+                });
+            }
+
+            if (out.length > 0) {
+                log.info(
+                    `[ForeshadowDeconstructor] 世界观设定高频串补漏：${out.length} 个关键词表未覆盖的设定`
+                    + `（${out.slice(0, 6).map(c => c.name).join('、')}…）`,
+                );
+            }
+            return out;
+        } catch (e) {
+            log.warn('[ForeshadowDeconstructor] 世界观设定挖掘失败（跳过，不影响主流程）:', e);
+            return [];
+        }
+    }
+
+    /**
+     * LLM 复核候选：定类别或剔除（缺陷 179）。
+     *
+     * 修正「关键词表把覆灭/历史/纪元当设定」这类**判断用名单**错误：
+     * 名单只负责召回（宁可多收），去留与归类交给 LLM。
+     *
+     * 判定失败时（LLM 不可用/解析失败）不清空候选，保留规则分类——
+     * 宁可留噪声，也不能让用户拿到空报告。
+     *
+     * @param candidates - 全部候选（原地标记 dropped / 改写 category）
+     * @param paragraphs - 全文段落（提供上下文）
+     */
+    private async applyWorldbuildingLLMVerdicts(
+        candidates: WorldbuildingCandidate[],
+        paragraphs: string[],
+    ): Promise<void> {
+        if (!this.llmEnhancer) return;
+
+        // 上限保护：候选可能上百，只送高频/前段命中的（低频词噪声大、价值低）
+        const WORLDBUILDING_LLM_TOP_N = 120;
+        const targets = [...candidates]
+            .sort((a, b) => b.positions.length - a.positions.length)
+            .slice(0, WORLDBUILDING_LLM_TOP_N);
+        const targetSet = new Set(targets);
+
+        try {
+            const verdicts = await this.llmEnhancer.classifyWorldbuildingWithLLM(
+                targets.map(item => ({
+                    name: item.name,
+                    contexts: item.positions
+                        .slice(0, 2)
+                        .map(idx => (paragraphs[idx] || '').slice(0, 120)),
+                })),
+            );
+            if (verdicts.size === 0) return; // 整体失败：保留规则分类
+
+            let dropped = 0;
+            let reclassified = 0;
+            for (const [index, verdict] of verdicts) {
+                const item = targets[index];
+                if (!item) continue;
+                // 低置信度不采信：保持规则结论（宁可少改）
+                if (verdict.confidence < 0.3) continue;
+                if (verdict.category === 'other') {
+                    item.dropped = true;
+                    dropped += 1;
+                    continue;
+                }
+                const next = verdict.category as WorldbuildingCategory;
+                if (!(next in WORLDBUILDING_KEYWORDS)) continue;
+                if (next !== item.category) {
+                    item.category = next;
+                    reclassified += 1;
+                }
+            }
+
+            log.info(
+                `[ForeshadowDeconstructor] LLM 世界观复核：${verdicts.size}/${targets.length} 个返回，`
+                + `剔除 ${dropped} 个非设定，改类 ${reclassified} 个`,
+            );
+        } catch (e) {
+            log.warn('[ForeshadowDeconstructor] LLM 世界观复核失败，保留规则分类:', e);
+        }
+
+        // 未被送检的候选保持规则结论（不因「没送检」而消失）
+        for (const item of candidates) {
+            if (targetSet.has(item)) continue;
+            item.dropped = item.dropped ?? false;
+        }
+    }
+
+    /**
+     * 在一个条目上补齐位置相关字段（提及次数 / 首次出现 / 涉及章节）。
+     *
+     * `positions` 是**段落索引**，这里换算成全文位置比例——
+     * 旧实现的 `idx / totalLength` 是字符位置，两套坐标系混用会让
+     * 「首次出现 51.4%」这类数字错位（缺陷 179 自查发现）。
+     *
+     * @param name - 设定名
+     * @param category - 类别
+     * @param positions - 段落索引列表
+     * @param paragraphOffsets - 每段在全文中的起始字符偏移
+     * @param totalLength - 全文长度
+     * @returns 条目
+     */
+    private buildWorldbuildingEntry(
+        name: string,
+        category: WorldbuildingCategory,
+        positions: number[],
+        hits: number,
+        paragraphOffsets: number[],
+        totalLength: number,
+    ): WorldbuildingEntry {
+        const sorted = [...positions].sort((a, b) => a - b);
+        const ratios = sorted.map(idx => {
+            const charPos = paragraphOffsets[idx] ?? 0;
+            return totalLength > 0 ? charPos / totalLength : 0;
+        });
+        const firstPosition = ratios.length > 0 ? ratios[0] : 0;
+        return {
+            category,
+            name,
+            description: `${WORLDBUILDING_CATEGORY_LABELS[category]}设定：${name}`,
+            firstMention: this.clamp01(firstPosition),
+            mentionCount: Math.max(1, hits),
+            chapters: this.positionsToChapterIndices(ratios),
+            relatedEntries: [],
+        };
+    }
+
+    /**
+     * 计算每段在全文中的起始字符偏移。
+     *
+     * @param text - 全文
+     * @param paragraphs - 全文段落
+     * @returns 与 paragraphs 等长的偏移数组
+     */
+    private computeParagraphOffsets(text: string, paragraphs: string[]): number[] {
+        const offsets: number[] = [];
+        let charOffset = 0;
+        for (const para of paragraphs) {
+            const start = text.indexOf(para, charOffset);
+            offsets.push(start < 0 ? charOffset : start);
+            charOffset = (start < 0 ? charOffset : start) + para.length;
+        }
+        return offsets;
+    }
+
+    /**
+     * 统计某个词在全文段落里的**总命中次数**（同一段多次出现也累加）。
+     *
+     * 与 `findParagraphPositions` 的区别：后者返回段落索引用于定位章节，
+     * 前者是「提及次数」——旧实现用全文 indexOf 计数，这里保持同一口径。
+     *
+     * @param paragraphs - 全文段落
+     * @param word - 目标词
+     * @returns 命中总次数
+     */
+    private countOccurrences(paragraphs: string[], word: string): number {
+        if (!word) return 0;
+        let total = 0;
+        for (const para of paragraphs) {
+            let idx = para.indexOf(word);
+            while (idx !== -1) {
+                total += 1;
+                idx = para.indexOf(word, idx + word.length);
+            }
+        }
+        return total;
+    }
+
+    /**
+     * 在全文段落里找某个词的段落索引（去重，保留出现顺序）。
+     *
+     * @param paragraphs - 全文段落
+     * @param word - 目标词
+     * @returns 段落索引列表
+     */
+    private findParagraphPositions(paragraphs: string[], word: string): number[] {
+        if (!word) return [];
+        const out: number[] = [];
+        for (let i = 0; i < paragraphs.length; i += 1) {
+            if (paragraphs[i].includes(word)) out.push(i);
+        }
+        return out;
+    }
+
 
     private getEmptyWorldbuildingResult(): WorldbuildingResult {
         return {

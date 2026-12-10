@@ -44,44 +44,44 @@ describe('AR77 缺陷 165：世界观设定条目去重', () => {
         return Array.from({ length: rounds }, () => block).join('\n\n');
     }
 
-    it('同一设定在多段出现只产出一条（草原不重复）', () => {
-        const result = deconstructor.extractWorldbuilding(buildText(6));
+    it('同一设定在多段出现只产出一条（草原不重复）', async () => {
+        const result = await deconstructor.extractWorldbuilding(buildText(6));
         const names = (result.entries ?? []).map(e => e.name);
         const duplicates = names.filter((n, i) => names.indexOf(n) !== i);
         expect(duplicates).toEqual([]);
         expect(result.totalEntries).toBe(new Set(names).size);
     });
 
-    it('条目名不含斜杠（不再拼 `观/草原`）', () => {
-        const result = deconstructor.extractWorldbuilding(buildText(6));
+    it('条目名不含斜杠（不再拼 `观/草原`）', async () => {
+        const result = await deconstructor.extractWorldbuilding(buildText(6));
         const withSlash = (result.entries ?? []).filter(e => e.name.includes('/'));
         expect(withSlash).toEqual([]);
     });
 
-    it('单字条目被丢弃（不再有「观」）', () => {
-        const result = deconstructor.extractWorldbuilding(buildText(6));
+    it('单字条目被丢弃（不再有「观」）', async () => {
+        const result = await deconstructor.extractWorldbuilding(buildText(6));
         const single = (result.entries ?? []).filter(e => e.name.length < 2);
         expect(single).toEqual([]);
     });
 
-    it('合并后提及次数累加（不是只保留一次）', () => {
-        const result = deconstructor.extractWorldbuilding(buildText(6));
+    it('合并后提及次数累加（不是只保留一次）', async () => {
+        const result = await deconstructor.extractWorldbuilding(buildText(6));
         const grassland = (result.entries ?? []).find(e => e.name === '草原');
         expect(grassland).toBeTruthy();
         // 每轮出现 2 次 × 6 轮 = 12
         expect(grassland!.mentionCount).toBeGreaterThanOrEqual(10);
     });
 
-    it('真实具名设定仍然保留（不误杀）', () => {
-        const result = deconstructor.extractWorldbuilding(buildText(6));
+    it('真实具名设定仍然保留（不误杀）', async () => {
+        const result = await deconstructor.extractWorldbuilding(buildText(6));
         const names = (result.entries ?? []).map(e => e.name);
         for (const expected of ['草原', '丛林', '城池', '山谷']) {
             expect(names, `应保留「${expected}」`).toContain(expected);
         }
     });
 
-    it('短文本（少于一轮）不崩，条目数合理', () => {
-        const result = deconstructor.extractWorldbuilding('他走过草原，远处是山脉。');
+    it('短文本（少于一轮）不崩，条目数合理', async () => {
+        const result = await deconstructor.extractWorldbuilding('他走过草原，远处是山脉。');
         expect(result.totalEntries).toBeGreaterThanOrEqual(1);
         expect((result.entries ?? []).every(e => e.name.length >= 2)).toBe(true);
     });

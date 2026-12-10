@@ -25,6 +25,8 @@ import {
     buildForeshadowTypePrompt,
     buildEntityMiningPrompt,
     buildTechniqueVerifyPrompt,
+    buildWorldbuildingMinePrompt,
+    buildWorldbuildingClassifyPrompt,
     type CharacterVerifyResult,
     type TitleAliasResult,
 } from './llm-prompts';
@@ -157,6 +159,12 @@ const ENTITY_TYPE_BATCH_SIZE = 20;
 const ENTITY_MINING_BATCH_SIZE = 25;
 /** 实体挖掘的最低采纳置信度（比类型判定更严：挖掘是从噪声池里捞，宁可漏） */
 const MINING_MIN_CONFIDENCE = 0.6;
+
+/** 世界观设定挖掘批量大小（AR77 缺陷 179） */
+const WORLDBUILDING_BATCH_SIZE = 25;
+
+/** 世界观设定挖掘最低置信度（AR77 缺陷 179） */
+const WORLDBUILDING_MIN_CONFIDENCE = 0.5;
 /** 缓存最大条目数 */
 const MAX_CACHE_SIZE = 500;
 
@@ -204,6 +212,8 @@ export class LLMEnhancer {
     private entityTypeCache: Map<string, CacheEntry<Array<{ index: number; type: string; confidence: number }>>>;
     private entityMiningCache: Map<string, CacheEntry<Array<{ name: string; kind: string; confidence: number }>>>;
     private techniqueVerifyCache: Map<string, CacheEntry<Array<{ index: number; exists: number; reason: string }>>>;
+    private worldbuildingMineCache: Map<string, CacheEntry<Array<{ name: string; category: string; confidence: number }>>>;
+    private worldbuildingClassifyCache: Map<string, CacheEntry<Array<{ index: number; category: string; confidence: number; reason: string }>>>;
 
     constructor(caller: LLMCaller, options?: LLMEnhancerOptions) {
         this.caller = caller;
@@ -214,6 +224,8 @@ export class LLMEnhancer {
         this.entityTypeCache = new Map();
         this.entityMiningCache = new Map();
         this.techniqueVerifyCache = new Map();
+        this.worldbuildingMineCache = new Map();
+        this.worldbuildingClassifyCache = new Map();
     }
 
     /**
@@ -1090,4 +1102,187 @@ export class LLMEnhancer {
         }
         return out;
     }
+    /**
+     * 从高频词串里挖世界观设定（AR77 缺陷 179）。
+     *
+     * 与 `mineEntitiesWithLLM` 的分工：
+     * - 后者挖**叙事实体**（人物/物品/功法/地点/事件），供伏笔维度用；
+     * - 本方法只挖**世界规则类设定**（力量体系/种族/地理/政治/经济/文化/宗教/历史/科技/组织）。
+     *
+     * 存在意义：修掉「候选只来自固定关键词表 → 换题材抽不到」这个结构性缺陷。
+     *
+     * @param candidates - 高频词串（频次降序）
+     * @param sampleText - 原文片段
+     * @returns 判为设定的项（name + category + confidence）
+     */
+    async mineWorldbuildingWithLLM(
+        candidates: string[],
+        sampleText: string,
+    ): Promise<Array<{ name: string; category: string; confidence: number }>> {
+        if (!Array.isArray(candidates) || candidates.length === 0) return [];
+
+        const VALID = new Set([
+            'geography', 'history', 'politics', 'economy', 'culture',
+            'religion', 'magic_system', 'race', 'technology', 'organization',
+        ]);
+        const found: Array<{ name: string; category: string; confidence: number }> = [];
+
+        for (let offset = 0; offset < candidates.length; offset += WORLDBUILDING_BATCH_SIZE) {
+            const batch = candidates.slice(offset, offset + WORLDBUILDING_BATCH_SIZE);
+            const cacheKey = this.simpleHash(`wbmine::${batch.join('|')}::${sampleText.slice(0, 200)}`);
+            const cached = this.getFromCache(this.worldbuildingMineCache, cacheKey);
+            if (cached) {
+                found.push(...cached);
+                continue;
+            }
+
+            const { systemPrompt, userPrompt } = buildWorldbuildingMinePrompt(batch, sampleText);
+            let response: { content: string; error?: string };
+            try {
+                response = await this.caller.callAI(
+                    systemPrompt,
+                    userPrompt,
+                    this.options.llmModel,
+                    this.options.temperature ?? DEFAULT_TEMPERATURE,
+                    this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                    this.options.callOptions,
+                );
+            } catch (e) {
+                log.warn('[LLMEnhancer] 世界观挖掘调用异常，本批跳过:', e);
+                continue;
+            }
+            if (response.error) {
+                log.warn(`[LLMEnhancer] 世界观挖掘返回错误（${response.error}），本批跳过`);
+                continue;
+            }
+
+            const parsed = this.parseJSONResponse<Array<{
+                name: string;
+                category: string;
+                confidence: number;
+            }>>(response.content);
+            if (!Array.isArray(parsed)) {
+                log.warn('[LLMEnhancer] 世界观挖掘返回无法解析为 JSON 数组，本批跳过');
+                continue;
+            }
+
+            // 只收模型明确判为设定的项，且 name 必须在原候选里（防幻觉）
+            const batchSet = new Set(batch);
+            const normalized = parsed
+                .filter(item => item && typeof item.name === 'string')
+                .filter(item => batchSet.has(item.name))
+                .map(item => ({
+                    name: item.name,
+                    category: VALID.has(item.category) ? item.category : 'other',
+                    confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0)),
+                }))
+                .filter(item => item.category !== 'other' && item.confidence >= WORLDBUILDING_MIN_CONFIDENCE);
+
+            this.setInCache(this.worldbuildingMineCache, cacheKey, normalized);
+            found.push(...normalized);
+        }
+
+        return found;
+    }
+
+    /**
+     * 复核并归类世界观设定候选（AR77 缺陷 179）。
+     *
+     * 规则版 `extractWorldbuilding` 有两个病：
+     * 1. **把动词/泛词当设定**（莽荒纪实测：「覆灭」「历史」「纪元」被判历史类）
+     * 2. **跨题材归错类**（同一个词在不同题材作用不同）
+     *
+     * 这里只做**复核 + 归类**，不让 LLM 自由发挥——候选来自规则召回，保留高召回，
+     * 由 LLM 定去留与类别。
+     *
+     * @param items - 候选（名称 + 上下文片段）
+     * @returns index → { category, confidence, reason }；解析失败返回空 Map（调用方降级到规则分类）
+     */
+    async classifyWorldbuildingWithLLM(
+        items: Array<{ name: string; contexts: string[] }>,
+    ): Promise<Map<number, { category: string; confidence: number; reason: string }>> {
+        const out = new Map<number, { category: string; confidence: number; reason: string }>();
+        if (!Array.isArray(items) || items.length === 0) return out;
+
+        const VALID = new Set([
+            'geography', 'history', 'politics', 'economy', 'culture',
+            'religion', 'magic_system', 'race', 'technology', 'organization', 'other',
+        ]);
+
+        for (let offset = 0; offset < items.length; offset += ENTITY_TYPE_BATCH_SIZE) {
+            const batch = items.slice(offset, offset + ENTITY_TYPE_BATCH_SIZE);
+            const cacheKey = this.simpleHash(
+                batch.map(i => `${i.name}|${(i.contexts || []).join('')}`).join('::'),
+            );
+            const cached = this.getFromCache(this.worldbuildingClassifyCache, cacheKey);
+            if (cached) {
+                for (const item of cached) {
+                    const globalIndex = offset + item.index - 1;
+                    if (globalIndex >= 0 && globalIndex < items.length) {
+                        out.set(globalIndex, {
+                            category: item.category,
+                            confidence: item.confidence,
+                            reason: item.reason,
+                        });
+                    }
+                }
+                continue;
+            }
+
+            const { systemPrompt, userPrompt } = buildWorldbuildingClassifyPrompt(batch);
+            let response: { content: string; error?: string };
+            try {
+                response = await this.caller.callAI(
+                    systemPrompt,
+                    userPrompt,
+                    this.options.llmModel,
+                    this.options.temperature ?? DEFAULT_TEMPERATURE,
+                    this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                    this.options.callOptions,
+                );
+            } catch (e) {
+                log.warn('[LLMEnhancer] 世界观归类调用异常，本批降级:', e);
+                continue;
+            }
+            if (response.error) {
+                log.warn(`[LLMEnhancer] 世界观归类返回错误（${response.error}），本批降级`);
+                continue;
+            }
+
+            const parsed = this.parseJSONResponse<Array<{
+                index: number;
+                category: string;
+                confidence: number;
+                reason: string;
+            }>>(response.content);
+            if (!Array.isArray(parsed)) {
+                log.warn('[LLMEnhancer] 世界观归类返回无法解析为 JSON 数组，本批降级');
+                continue;
+            }
+
+            const normalized = parsed
+                .filter(item => item && Number.isFinite(item.index))
+                .map(item => ({
+                    index: Number(item.index),
+                    category: VALID.has(item.category) ? item.category : 'other',
+                    confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0)),
+                    reason: typeof item.reason === 'string' ? item.reason.slice(0, 40) : '',
+                }));
+
+            this.setInCache(this.worldbuildingClassifyCache, cacheKey, normalized);
+            for (const item of normalized) {
+                const globalIndex = offset + item.index - 1;
+                if (globalIndex >= 0 && globalIndex < items.length) {
+                    out.set(globalIndex, {
+                        category: item.category,
+                        confidence: item.confidence,
+                        reason: item.reason,
+                    });
+                }
+            }
+        }
+
+        return out;
+    }
+
 }
