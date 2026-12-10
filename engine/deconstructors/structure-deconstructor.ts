@@ -199,6 +199,14 @@ const STRUCTURE_TYPE_REFERENCES = [
     { type: '短篇单篇结构', text: '单一场景 单一事件 篇幅短小 精炼集中' }
 ];
 
+/**
+ * 时间标记必须出现在段首多少字内才算叙事跳转（AR77 缺陷 191）。
+ *
+ * 太宽 → 比喻/对话提及混进来（「一如往昔」）；太窄 → 漏掉「那天夜里」这类
+ * 带少量修饰的写法。8 实测把《莽荒纪》前 50 万字的命中从 136 段压到 32 段。
+ */
+const NARRATIVE_MARKER_LEAD_WINDOW = 8;
+
 const ANALEPTIC_MARKERS = [
     '回忆', '往昔', '从前', '曾经', '那时', '当年', '多年前', '记忆中',
     '想起', '回想', '追溯', '追忆', '追思', '追念', '追怀', '追想',
@@ -1247,28 +1255,33 @@ export class StructureDeconstructor {
             const safeStart = paraStart === -1 ? charOffset : paraStart;
             const position = totalLength > 0 ? safeStart / totalLength : 0;
 
-            const analepticHits = this.countWordOccurrences(para, analepticSet);
-            const prolepticHits = this.countWordOccurrences(para, prolepticSet);
+            // AR77 缺陷 191：标记必须出现在**段落开头**才算叙事层的时间跳转。
+            //
+            // 旧实现只要段落任意位置命中就计一次，且按命中次数累加。
+            // 实测《莽荒纪》前 50 万字：任意位置命中 136 段，
+            // 段首 8 字内命中仅 32 段（收紧 76%）——噪声是
+            // 「一如往昔」「当年你初露峥嵘」这类比喻/对话提及，
+            // 它们不构成叙事层的闪回。同一段也只应算一次。
+            const analepticLead = this.findLeadingMarker(para, analepticSet);
+            const prolepticLead = this.findLeadingMarker(para, prolepticSet);
 
-            if (analepticHits > 0) {
-                analepticCount += analepticHits;
-                const matchedWord = this.findFirstMatch(para, ANALEPTIC_MARKERS);
+            if (analepticLead) {
+                analepticCount += 1;
                 const targetPosition = this.clamp01(position * 0.5);
                 flashbacks.push({
                     position: this.clamp01(position),
                     targetPosition,
-                    description: `倒叙：${matchedWord || '回忆性叙述'}`
+                    description: `倒叙：${analepticLead}`
                 });
             }
 
-            if (prolepticHits > 0) {
-                prolepticCount += prolepticHits;
-                const matchedWord = this.findFirstMatch(para, PROLEPTIC_MARKERS);
+            if (prolepticLead) {
+                prolepticCount += 1;
                 const targetPosition = this.clamp01((position + 1) / 2);
                 flashforwards.push({
                     position: this.clamp01(position),
                     targetPosition,
-                    description: `预叙：${matchedWord || '前瞻性叙述'}`
+                    description: `预叙：${prolepticLead}`
                 });
             }
 
@@ -1287,8 +1300,17 @@ export class StructureDeconstructor {
         }
 
         const totalMarkers = analepticCount + prolepticCount;
+        // AR77 缺陷 191：confidence 不能只看绝对命中数。
+        //
+        // 旧公式 `min(1, totalMarkers / 20)` 在 20 个标记后恒为 1 ——
+        // 30 万字的书有 39 个标记就给满信心，5 万字有 20 个也给满。
+        // 改为「每 10 万字的标记密度」，再映射到 0-1：
+        // 密度 ≥ 3/10 万字 视为高信心（这类书通常有大量明确闪回）。
+        const densityPer100k = totalLength > 0
+            ? (totalMarkers / totalLength) * 100_000
+            : 0;
         const orderConfidence = totalMarkers > 0
-            ? this.clamp01(Math.min(1, totalMarkers / 20))
+            ? this.clamp01(densityPer100k / 3)
             : 0.5;
 
         const durationDistribution: Record<NarrativeDuration, number> = {
@@ -1495,6 +1517,25 @@ export class StructureDeconstructor {
             if (DIALOGUE_CHARS.has(char)) count++;
         }
         return text.length > 0 ? count / text.length : 0;
+    }
+
+    /**
+     * 找段落**开头**的时间标记（AR77 缺陷 191）。
+     *
+     * 只有出现在段首（前 {@link NARRATIVE_MARKER_LEAD_WINDOW} 字内）的标记
+     * 才算叙事层的时间跳转；段中出现的「一如往昔」「当年你初露峥嵘」
+     * 是比喻或对话提及，不构成闪回。
+     *
+     * @param para - 段落文本
+     * @param wordSet - 标记词集合
+     * @returns 命中的标记词；无则 null
+     */
+    private findLeadingMarker(para: string, wordSet: Set<string>): string | null {
+        const head = para.slice(0, NARRATIVE_MARKER_LEAD_WINDOW);
+        for (const word of wordSet) {
+            if (head.includes(word)) return word;
+        }
+        return null;
     }
 
     private findFirstMatch(text: string, words: string[]): string | null {
