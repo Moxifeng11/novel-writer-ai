@@ -91,13 +91,41 @@ const RHYTHM_VERBS = [
   '跑', '追', '逃', '赶', '撞', '砸', '摔', '飞', '落', '起',
 ];
 
+/**
+ * 对话引号对（AR77 缺陷 181）。
+ *
+ * 旧实现用 `marker + '["「『]'` 匹配，只认直引号与角引号，
+ * **不认全角双引号 “”** —— 而那是网文的标准写法。
+ * 《莽荒纪》全本 63,983 处 “，旧实现只认出 1 处对白（漏 100%）。
+ */
+const DIALOGUE_QUOTE_PAIRS: Array<{ start: string; end: string }> = [
+  { start: '“', end: '”' },
+  { start: '「', end: '」' },
+  { start: '『', end: '』' },
+  { start: '"', end: '"' },
+];
+
+/**
+ * 对话归属动词（补充信号，不是必要判据）。
+ *
+ * 旧实现要求「动词紧跟引号」（`淡淡道["「『]`），遇到
+ * `淡淡道：“……”` 的冒号就断。这里只用于统计「有归属的对白比例」，
+ * 对话总量的主判据是引号对本身。
+ */
 const DIALOGUE_MARKERS = [
   '说', '道', '问', '答', '喊', '叫', '吼', '哭', '笑', '叹',
   '低语', '轻声', '沉声', '冷声道', '淡淡道', '缓缓道',
 ];
 
+/**
+ * 描写实词（AR77 缺陷 181）。
+ *
+ * 旧表前 10 条是「的/了/着/是/在/有/很/都/就/又」——全是虚词，
+ * 于是 `descRatio` 实际是**虚词密度**，却当「描写密度」用，
+ * 并与 ideal=12 比较。这里只留真正的描写性词汇。
+ * 虚词密度另有独立指标，不该冒名顶替描写密度。
+ */
 const DESCRIPTION_WORDS = [
-  '的', '了', '着', '是', '在', '有', '很', '都', '就', '又',
   '仿佛', '似乎', '好像', '犹如', '宛如', '如同', '一般', '一样',
 ];
 
@@ -443,9 +471,24 @@ export class WritingQualityEngine {
       actionCount += (text.match(new RegExp(word, 'g')) || []).length;
     }
 
+    // AR77 缺陷 181：对话以**引号对**为准，不再要求动词紧跟引号。
+    // 这样 “……”、淡淡道：“……”、以及无归属对白都能识别。
     let dialogueCount = 0;
+    for (const pair of DIALOGUE_QUOTE_PAIRS) {
+      let idx = 0;
+      while (idx < text.length) {
+        const openIdx = text.indexOf(pair.start, idx);
+        if (openIdx === -1) break;
+        const closeIdx = text.indexOf(pair.end, openIdx + 1);
+        if (closeIdx === -1) break;
+        dialogueCount += 1;
+        idx = closeIdx + 1;
+      }
+    }
+    // 归属动词作为补充信号（有多少对白带「said」标签），不参与总量
+    let attributedDialogueCount = 0;
     for (const marker of DIALOGUE_MARKERS) {
-      dialogueCount += (text.match(new RegExp(marker + '["「『]', 'g')) || []).length;
+      attributedDialogueCount += (text.match(new RegExp(marker, 'g')) || []).length;
     }
 
     let descCount = 0;
@@ -460,6 +503,12 @@ export class WritingQualityEngine {
     details.actionDensity = Math.round(actionRatio * 10) / 10;
     details.dialogueRatio = Math.round(dialogueRatio * 100) + '%';
     details.descriptionDensity = Math.round(descRatio * 10) / 10;
+    // 有归属词的对白占比（100% = 每句都有「说道」，0% = 全裸对话）
+    if (dialogueCount > 0) {
+      details.attributedDialogueRatio = Math.round(
+        Math.min(1, attributedDialogueCount / dialogueCount) * 100,
+      ) + '%';
+    }
 
     let paceVariety = 0;
     if (totalParagraphs >= 5) {

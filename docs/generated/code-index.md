@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 159748 | 2065 | 1599 | 77% |
+| `engine/` | 381 | 159837 | 2065 | 1599 | 77% |
 | `services/` | 71 | 21728 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -395,15 +395,15 @@
 | `engine/style-vector-store.ts` | 706 | 11 | 10 |
 | `engine/style/dynamic-injection-engine.ts` | 767 | 10 | 5 |
 | `engine/style/fingerprint-blender-v2.ts` | 645 | 6 | 1 |
-| `engine/style/fingerprint-migrator.ts` | 638 | 13 | 13 |
+| `engine/style/fingerprint-migrator.ts` | 639 | 13 | 13 |
 | `engine/style/fingerprint-selection.ts` | 101 | 5 | 5 |
-| `engine/style/style-dimensions-v2.ts` | 574 | 26 | 12 |
+| `engine/style/style-dimensions-v2.ts` | 582 | 26 | 12 |
 | `engine/style/style-distill-service.ts` | 146 | 6 | 6 |
-| `engine/style/style-features-v2.ts` | 2085 | 3 | 3 |
+| `engine/style/style-features-v2.ts` | 2115 | 3 | 3 |
 | `engine/style/style-intensity-engine.ts` | 365 | 9 | 3 |
 | `engine/style/style-sample-service.ts` | 227 | 8 | 7 |
 | `engine/style/style-vector-store-v2.ts` | 1088 | 6 | 1 |
-| `engine/style/v2-feature-section.ts` | 131 | 4 | 2 |
+| `engine/style/v2-feature-section.ts` | 132 | 4 | 2 |
 | `engine/style/v2-quantitative-extractor.ts` | 171 | 2 | 2 |
 | `engine/suggestion-manager.ts` | 305 | 1 | 1 |
 | `engine/synopsis-service.ts` | 222 | 3 | 1 |
@@ -418,7 +418,7 @@
 | `engine/volume-outline-summarizer.ts` | 272 | 2 | 2 |
 | `engine/world-state-snapshot.ts` | 199 | 6 | 6 |
 | `engine/writing-profile.ts` | 573 | 8 | 8 |
-| `engine/writing-quality-engine.ts` | 1383 | 14 | 13 |
+| `engine/writing-quality-engine.ts` | 1432 | 14 | 13 |
 | `engine/zhuque-detector.ts` | 259 | 5 | 2 |
 | `services/api-connectivity-service.ts` | 454 | 9 | 9 |
 | `services/assertion-context-service.ts` | 78 | 3 | 2 |

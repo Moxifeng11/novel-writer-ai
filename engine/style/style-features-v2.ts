@@ -135,8 +135,28 @@ const TURNING_POINT_WORDS = [
 ];
 
 /** 伏笔标记 */
+/**
+ * 真「伏笔提示」词（AR77 缺陷 180）。
+ *
+ * 旧表把 '...' / '……' 也算进来，于是《莽荒纪》3,655,346 汉字里
+ * 13,962 个对话省略号被当成 13,968 个「伏笔标记」，真伏笔词只占 5 个
+ * （99.96% 是标点）。省略号是**叙事省略/停顿**，不是伏笔。
+ *
+ * 保留的只有两类：
+ * - 作者显式批注标记（（注：/【注】/※/†）——这是「有人明确标了」
+ * - 文本里直说（伏笔/暗示/预示）——命中即事实，属高精度召回
+ */
 const FORESHADOWING_MARKERS = [
-    '...', '……', '（注：', '(注:', '【注】', '※', '†', '伏笔', '暗示', '预示',
+    '（注：', '(注:', '【注】', '※', '†', '伏笔', '暗示', '预示',
+];
+
+/**
+ * 叙事省略标记（原 FORESHADOWING_MARKERS 里的标点部分）。
+ *
+ * 单独成表以便诚实命名：它衡量的是「省略/停顿密度」，不改名为伏笔。
+ */
+const ELLIPSIS_MARKERS = [
+    '...', '……',
 ];
 
 /** 感官词 - 视觉 */
@@ -1219,13 +1239,19 @@ export class StyleFeaturesAnalyzerV2 {
         const turningCount = this.countKeywords(text, this.turningPointSet);
         const turningPointDensity = this.perThousand(turningCount, totalChars);
 
-        // 伏笔标记检测
+        // 伏笔提示检测（AR77 缺陷 180：只算真伏笔词与显式批注，不再把省略号算进来）
         let foreshadowingCount = 0;
         for (const marker of FORESHADOWING_MARKERS) {
-            const count = (text.split(marker).length - 1);
-            foreshadowingCount += count;
+            foreshadowingCount += text.split(marker).length - 1;
         }
         const foreshadowingMarkerCount = this.perThousand(foreshadowingCount, totalChars);
+
+        // 省略/停顿密度（与伏笔分开统计，命名诚实）
+        let ellipsisCount = 0;
+        for (const marker of ELLIPSIS_MARKERS) {
+            ellipsisCount += text.split(marker).length - 1;
+        }
+        const ellipsisMarkerCount = this.perThousand(ellipsisCount, totalChars);
 
         // 高潮分布：基于段落张力值（悬念词+冲突词+转折词密度）
         const climaxDistribution = this.calculateClimaxDistribution(paragraphs);
@@ -1242,6 +1268,7 @@ export class StyleFeaturesAnalyzerV2 {
             conflictFrequency,
             turningPointDensity,
             foreshadowingMarkerCount,
+            ellipsisMarkerCount,
             climaxDistribution,
             description,
             samples,
@@ -1295,8 +1322,11 @@ export class StyleFeaturesAnalyzerV2 {
         if (turning > 2) {
             parts.push(`转折频繁（${turning.toFixed(1)}/千字）`);
         }
-        if (foreshadowing > 1) {
-            parts.push('伏笔标记较多');
+        // 缺陷 180：旧阈值 1/千字 是按「省略号算伏笔」标定的；真伏笔词在
+        // 3,655,346 汉字里只有 5 处（0.001/千字）。阈值改为「有没有」，
+        // 并把结论说成「伏笔提示」而不是「伏笔标记」。
+        if (foreshadowing > 0) {
+            parts.push('有显式伏笔提示');
         }
         if (climax.late > 0.5) {
             parts.push('高潮集中于后段');
@@ -1844,7 +1874,7 @@ export class StyleFeaturesAnalyzerV2 {
             },
             tension: {
                 suspenseDensity: 0, conflictFrequency: 0, turningPointDensity: 0,
-                foreshadowingMarkerCount: 0, climaxDistribution: { early: 0, middle: 0, late: 0 },
+                foreshadowingMarkerCount: 0, ellipsisMarkerCount: 0, climaxDistribution: { early: 0, middle: 0, late: 0 },
                 description: '', samples: [], status: 'pending'
             },
             infoDensity: {

@@ -145,6 +145,7 @@ function createPendingTension(): TensionStats {
         conflictFrequency: 0,
         turningPointDensity: 0,
         foreshadowingMarkerCount: 0,
+        ellipsisMarkerCount: 0,
         climaxDistribution: { early: 0, middle: 0, late: 0 },
         description: '',
         samples: [],

@@ -209,8 +209,16 @@ export interface TensionStats {
     conflictFrequency: number;
     /** 转折句密度（每千字） */
     turningPointDensity: number;
-    /** 伏笔标记数（每千字） */
+    /**
+     * 伏笔提示数（每千字）。
+     *
+     * AR77 缺陷 180：**不含省略号**。旧口径把 '……' 也算伏笔，
+     * 《莽荒纪》3,655,346 汉字里 13,962 个对话省略号被当成 13,968 个伏笔标记。
+     * 只统计作者显式批注（（注：/【注】/※/†）与直说词（伏笔/暗示/预示）。
+     */
     foreshadowingMarkerCount: number;
+    /** 省略/停顿密度（每千字），原伏笔统计里的标点部分（AR77 缺陷 180 拆出） */
+    ellipsisMarkerCount: number;
     /** 高潮分布（章节位置占比，0-1） */
     climaxDistribution: { early: number; middle: number; late: number };
     // ── 定性描述 ──

@@ -59,7 +59,8 @@ export function summarizeV2Dimension(
         }
         case 'tension': {
             const d = dim as TensionStats;
-            return `悬念 ${d.suspenseDensity.toFixed(1)}/千字 · 冲突 ${d.conflictFrequency.toFixed(1)}/千字 · 转折 ${d.turningPointDensity.toFixed(1)}/千字 · 伏笔 ${d.foreshadowingMarkerCount.toFixed(1)}/千字 · 高潮 前${v2Pct(d.climaxDistribution.early)}/中${v2Pct(d.climaxDistribution.middle)}/后${v2Pct(d.climaxDistribution.late)}`;
+            // AR77 缺陷 180：伏笔与省略号分开报，避免把对话省略号当伏笔
+            return `悬念 ${d.suspenseDensity.toFixed(1)}/千字 · 冲突 ${d.conflictFrequency.toFixed(1)}/千字 · 转折 ${d.turningPointDensity.toFixed(1)}/千字 · 伏笔提示 ${d.foreshadowingMarkerCount.toFixed(2)}/千字 · 省略 ${d.ellipsisMarkerCount.toFixed(1)}/千字 · 高潮 前${v2Pct(d.climaxDistribution.early)}/中${v2Pct(d.climaxDistribution.middle)}/后${v2Pct(d.climaxDistribution.late)}`;
         }
         case 'infoDensity': {
             const d = dim as InfoDensityStats;

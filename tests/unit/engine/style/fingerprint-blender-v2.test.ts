@@ -92,6 +92,7 @@ function makeFeatures(overrides?: Partial<StyleFingerprintFeaturesV2>): StyleFin
             conflictFrequency: 1.5,
             turningPointDensity: 1,
             foreshadowingMarkerCount: 0.5,
+            ellipsisMarkerCount: 12.0,
             climaxDistribution: { early: 0.2, middle: 0.5, late: 0.3 },
             description: '张力适中。悬念设置得当。',
             samples: ['他不知道危险正在逼近。', '一切似乎另有隐情。'],
