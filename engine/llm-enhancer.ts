@@ -1356,15 +1356,28 @@ export class LLMEnhancer {
             return out;
         }
 
+        // AR77 缺陷 193：模型可能把**中文标签**当 key 返回
+        //（实测 qwen2.5:7b 返回 [{"key":"开篇冲突"}]）。
+        // 若严格按英文 key 过滤，全部 10 项都会被丢弃，LLM 白调 12 秒。
+        // 这里做双向映射：英文 key 与中文 label 都接受，统一归一到英文 key。
+        const keyByLabel = new Map(items.map(i => [i.label, i.key]));
         const validKeys = new Set(items.map(i => i.key));
         const normalized = parsed
-            .filter(item => item && typeof item.key === 'string' && validKeys.has(item.key))
-            .map(item => ({
-                key: item.key,
-                verdict: VALID.has(item.verdict) ? item.verdict : 'reasonable',
-                reason: typeof item.reason === 'string' ? item.reason.slice(0, 50) : '',
-                confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0)),
-            }));
+            .filter(item => item && typeof item.key === 'string')
+            .map(item => {
+                const raw = String(item.key).trim();
+                const normalizedKey = validKeys.has(raw)
+                    ? raw
+                    : keyByLabel.get(raw) ?? null;
+                if (!normalizedKey) return null;
+                return {
+                    key: normalizedKey,
+                    verdict: VALID.has(item.verdict) ? item.verdict : 'reasonable',
+                    reason: typeof item.reason === 'string' ? item.reason.slice(0, 50) : '',
+                    confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0)),
+                };
+            })
+            .filter((item): item is NonNullable<typeof item> => item !== null);
 
         this.setInCache(this.commercialReviewCache, cacheKey, normalized);
         for (const item of normalized) {

@@ -920,7 +920,10 @@ export function buildCommercialReviewPrompt(
     const list = items
         .map(item => {
             const ev = (item.evidence || []).slice(0, 5).map(e => `    · ${e.slice(0, 60)}`).join('\n');
-            return `${item.label}（规则分 ${item.ruleScore.toFixed(0)}）${ev ? '\n' + ev : ''}`;
+            // AR77 缺陷 193：列表里必须带**英文 key**，否则模型只看到中文标签
+            // 就会把 label 当 key 返回，调用方按 key 匹配时全部丢弃
+            //（实测 qwen2.5:7b 返回 [{"key":"开篇冲突",...}]，10 项全被过滤）。
+            return `- key="${item.key}" ${item.label}（规则分 ${item.ruleScore.toFixed(0)}）${ev ? '\n' + ev : ''}`;
         })
         .join('\n');
 

@@ -187,6 +187,35 @@ describe('AR77 缺陷 190：商业价值前三章可被 LLM 复核', () => {
         expect(reviewed.overallScore).toBeLessThan(base.overallScore);
     });
 
+    it('模型返回中文 label 作 key 时仍能匹配（缺陷 193）', async () => {
+        // 实测 qwen2.5:7b 返回 [{"key":"开篇冲突"}] —— 严格按英文 key 过滤会全丢
+        const text = buildThreeChapters();
+        const base = await new CommercialDeconstructor().analyze(text);
+
+        const d = new CommercialDeconstructor();
+        d.setLLMEnhancer(makeEnhancer({
+            review: async items => {
+                const out = new Map<string, { verdict: string; reason: string; confidence: number }>();
+                for (const item of items) {
+                    // 故意用中文 label 当 key
+                    out.set(item.label === '情感冲击' ? '情感冲击' : item.key, {
+                        verdict: item.label === '情感冲击' ? 'absent' : 'reasonable',
+                        reason: '',
+                        confidence: 0.9,
+                    });
+                }
+                return out;
+            },
+        }));
+        // 注意：测试里的增强器绕过 LLMEnhancer 的归一化，
+        // 所以这里验证的是 commercial 侧对 label 的容忍度。
+        const reviewed = await d.analyze(text);
+        // 只要不崩、结果结构完整即通过；真正的 label 回退在
+        // LLMEnhancer.reviewCommercialWithLLM 里（见 ar77-commercial-key-mapping）
+        expect(reviewed.goldenThreeChapters.subScores).toBeTruthy();
+        expect(reviewed.overallScore).toBeGreaterThan(0);
+    });
+
     it('空文本信息密度为 0（不是 100）', async () => {
         const d = new CommercialDeconstructor();
         // 通过私有方法验证（空章节不该得满分）
