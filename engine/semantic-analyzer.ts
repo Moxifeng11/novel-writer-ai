@@ -204,7 +204,6 @@ const SURNAMES = new Set([
     '江', '童', '颜', '郭', '梅', '盛', '刁', '钟',
 ]);
 
-const CULTIVATION_WORDS = new Set(['修炼', '修练', '修行', '修持']);
 
 /**
  * SemanticAnalyzer 类。
@@ -872,9 +871,15 @@ export class SemanticAnalyzer {
         const jaccard = intersection.size / union.size;
         similarity = Math.max(similarity, jaccard * 0.9);
 
-        if (CULTIVATION_WORDS.has(normA) && CULTIVATION_WORDS.has(normB)) {
-            similarity = Math.max(similarity, 0.85);
-        }
+        // AR77 缺陷 184：删除「修炼/修练/修行/修持 互相 0.85」的硬编码。
+        //
+        // 这四词共用「修」字，Jaccard 已经是 1/3 ≈ 0.33；把它们抬到 0.85
+        // 等于凭空保证「同义」，而它经 `calculateNameSimilarity` →
+        // `isSameCharacter`（阈值 0.85）可以直接触发**角色合并**：
+        // 「修炼」与「修行」会被当成同一个角色的两个别名。
+        //
+        // 同义判断本就不该由名单保证——真需要判同义，交给 LLM（已有
+        // `classifyRelationsWithLLM` 这条路），而不是埋一张 4 词表在这里。
 
         if (distance === 1 && maxLen >= 2) {
             similarity = Math.max(similarity, 0.75);

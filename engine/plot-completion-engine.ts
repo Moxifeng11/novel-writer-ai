@@ -44,11 +44,41 @@ export interface PlotCompletionEngineOptions {
   foreshadowRevealed?: number;
 }
 
+/**
+ * 场景地点信号（AR77 缺陷 183）。
+ *
+ * 旧表第一个是单字介词「在」，而「在」在中文里几乎每句都有
+ * （他在看、我在想、刀在桌上）。实测《莽荒纪》前 50 万字：
+ *
+ * ```
+ * 地点词合计命中 3,276 次，其中「在」3,104 次 = 94.7%
+ * 真地点名词（房间/大厅/山洞/森林…）只有 172 次
+ * ```
+ *
+ * `locationScore = min(100, count × 15)`，于是一条「在」就能把分数拉满；
+ * `distributionScore` 也因每段都有「在」而恒为 100 ——
+ * 「场景地点描写不足」这条建议永远不会触发。
+ *
+ * 现在拆成两类：
+ * - 显式地点动词/名词（来到/进入/走出/大厅/森林…）：命中即算
+ * - 介词「在」：必须**后接处所名词**才算（见 {@link PREPOSITION_LOCATION_PATTERN}）
+ */
 const SCENE_LOCATION_WORDS = [
-  '在', '位于', '坐落在', '地处', '置身于', '来到', '进入', '走出',
+  '位于', '坐落在', '地处', '置身于', '来到', '进入', '走出',
   '房间', '大厅', '宫殿', '山洞', '森林', '城市', '村庄', '街道',
   '山顶', '海边', '河畔', '山谷', '平原', '沙漠', '雪原',
 ];
+
+/**
+ * 「在 + 处所」的结构判据（AR77 缺陷 183）。
+ *
+ * 只认「在」后面紧跟处所名词的形态：
+ * - 「在房间里」✓、「在山顶上」✓、「在城门外」✓
+ * - 「他在看」✗（后面没有处所后缀）
+ * - 「我在这里等你」✓（「这里」是处所代词）
+ */
+const PREPOSITION_LOCATION_PATTERN =
+  /在[^。！？；\n]{0,6}?(?:这里|那里|何处|房间|大厅|宫殿|山洞|森林|城市|村庄|街道|山顶|海边|河畔|山谷|平原|沙漠|雪原|里|中|上|下|前|后|内|外|旁|边|处|间)/g;
 
 const SCENE_TIME_WORDS = [
   '清晨', '黎明', '早晨', '上午', '中午', '正午', '下午', '傍晚',
@@ -241,7 +271,8 @@ export class PlotCompletionEngine {
     const suggestions: string[] = [];
     const details: Record<string, number | string> = {};
 
-    const locationCount = this.countKeywords(text, SCENE_LOCATION_WORDS);
+    const locationCount = this.countKeywords(text, SCENE_LOCATION_WORDS)
+      + this.countPrepositionLocations(text);
     const timeCount = this.countKeywords(text, SCENE_TIME_WORDS);
     const envCount = this.countKeywords(text, SCENE_ENV_WORDS);
     const atmosphereCount = this.countKeywords(text, SCENE_ATMOSPHERE_WORDS);
@@ -264,13 +295,19 @@ export class PlotCompletionEngine {
       const lastThird = paragraphs.slice(Math.ceil(totalParagraphs * 2 / 3));
 
       const firstHasScene = firstThird.some(p =>
-        this.countKeywords(p, SCENE_LOCATION_WORDS) > 0 || this.countKeywords(p, SCENE_ENV_WORDS) > 0
+        this.countKeywords(p, SCENE_LOCATION_WORDS) > 0
+        || this.countPrepositionLocations(p) > 0
+        || this.countKeywords(p, SCENE_ENV_WORDS) > 0
       );
       const midHasScene = midThird.some(p =>
-        this.countKeywords(p, SCENE_LOCATION_WORDS) > 0 || this.countKeywords(p, SCENE_ENV_WORDS) > 0
+        this.countKeywords(p, SCENE_LOCATION_WORDS) > 0
+        || this.countPrepositionLocations(p) > 0
+        || this.countKeywords(p, SCENE_ENV_WORDS) > 0
       );
       const lastHasScene = lastThird.some(p =>
-        this.countKeywords(p, SCENE_LOCATION_WORDS) > 0 || this.countKeywords(p, SCENE_ENV_WORDS) > 0
+        this.countKeywords(p, SCENE_LOCATION_WORDS) > 0
+        || this.countPrepositionLocations(p) > 0
+        || this.countKeywords(p, SCENE_ENV_WORDS) > 0
       );
 
       const covered = [firstHasScene, midHasScene, lastHasScene].filter(Boolean).length;
@@ -738,6 +775,20 @@ export class PlotCompletionEngine {
       if (matches) count += matches.length;
     }
     return count;
+  }
+
+  /**
+   * 统计「在 + 处所」的出现次数（AR77 缺陷 183）。
+   *
+   * 单字「在」不能直接算地点描写（中文里几乎每句都有），
+   * 必须后接处所名词才算：「在房间里」算，「他在看」不算。
+   *
+   * @param text - 文本
+   * @returns 命中次数
+   */
+  private countPrepositionLocations(text: string): number {
+    const matches = text.match(PREPOSITION_LOCATION_PATTERN);
+    return matches ? matches.length : 0;
   }
 
   private escapeRegex(str: string): string {

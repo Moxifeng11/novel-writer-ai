@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 159908 | 2065 | 1599 | 77% |
+| `engine/` | 381 | 159964 | 2065 | 1599 | 77% |
 | `services/` | 71 | 21728 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -275,7 +275,7 @@
 | `engine/pending-body-service.ts` | 189 | 6 | 5 |
 | `engine/planning-combined.ts` | 242 | 9 | 7 |
 | `engine/planning-step-advance.ts` | 58 | 5 | 2 |
-| `engine/plot-completion-engine.ts` | 810 | 6 | 6 |
+| `engine/plot-completion-engine.ts` | 861 | 6 | 6 |
 | `engine/plot-divergence-engine.ts` | 954 | 8 | 8 |
 | `engine/plot-redundancy-checker.ts` | 129 | 4 | 4 |
 | `engine/preference-memory.ts` | 295 | 0 | 0 |
@@ -358,7 +358,7 @@
 | `engine/scene-visit-sync.ts` | 158 | 3 | 2 |
 | `engine/scheduler-segment-integration.ts` | 662 | 3 | 3 |
 | `engine/segment-aware-breakdown.ts` | 161 | 3 | 3 |
-| `engine/semantic-analyzer.ts` | 1342 | 5 | 5 |
+| `engine/semantic-analyzer.ts` | 1347 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
 | `engine/setting-consistency.ts` | 192 | 7 | 4 |
 | `engine/settlement-engine.ts` | 2437 | 3 | 3 |
