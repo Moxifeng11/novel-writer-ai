@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 380 | 158235 | 2056 | 1590 | 77% |
+| `engine/` | 380 | 158308 | 2056 | 1590 | 77% |
 | `services/` | 71 | 21728 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -171,7 +171,7 @@
 | `engine/deconstructors/readability-deconstructor.ts` | 999 | 7 | 7 |
 | `engine/deconstructors/rhythm-deconstructor.ts` | 2904 | 21 | 21 |
 | `engine/deconstructors/structure-deconstructor.ts` | 1883 | 12 | 12 |
-| `engine/deconstructors/style-deconstructor.ts` | 2350 | 14 | 14 |
+| `engine/deconstructors/style-deconstructor.ts` | 2411 | 14 | 14 |
 | `engine/deconstructors/technique-deconstructor.ts` | 1821 | 5 | 5 |
 | `engine/dimension-keywords.ts` | 458 | 9 | 9 |
 | `engine/distill-apply-service.ts` | 274 | 2 | 1 |
@@ -249,7 +249,7 @@
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
 | `engine/llm-enhancer.ts` | 922 | 8 | 4 |
-| `engine/llm-prompts.ts` | 548 | 9 | 5 |
+| `engine/llm-prompts.ts` | 560 | 9 | 5 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |

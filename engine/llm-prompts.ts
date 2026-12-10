@@ -142,10 +142,22 @@ function buildStylePrompt(text: string, _genreConfig?: GenreConfig, existing?: u
     return {
         systemPrompt: `${JSON_SYSTEM_PREFIX}
 
-任务：从小说片段中提炼写作风格特征。
-输出 JSON 结构：{"styleKeywords": string[], "rhetoricFeatures": string[]}
-- styleKeywords: 5-12 个风格关键词（如"白描"、"古风"、"快节奏"、"重抒情"）
-- rhetoricFeatures: 2-6 个修辞特征（如"比喻密集"、"对仗工整"、"夸张"")`,
+任务：从小说片段中判定写作风格。
+
+输出 JSON 结构：
+{"primaryStyle": string, "secondaryStyle": string, "confidence": number, "styleKeywords": string[], "rhetoricFeatures": string[]}
+
+- primaryStyle：主导风格（2-6 字，如"白描"、"古风"、"快节奏"、"重抒情"、"意识流"）
+- secondaryStyle：次要风格（同上；没有就给空字符串）
+- confidence：对 primaryStyle 的把握（0-1）
+- styleKeywords：5-12 个风格关键词（补充说明，不参与主判定）
+- rhetoricFeatures：2-6 个修辞特征（如"比喻密集"、"对仗工整"、"夸张"）
+
+## 判定要点
+
+1. primaryStyle 要能概括**整体行文倾向**，不是罗列所有特征。
+2. 依据句式长短、用词雅俗、节奏快慢、修辞密度、对话比例综合判断。
+3. 拿不准给低 confidence（<=0.4），不要硬给一个看似专业的标签。`,
         userPrompt: `小说片段：
 ${text}
 

@@ -613,6 +613,16 @@
 - **回归测试**：新增 `tests/unit/ui/character-batch-generation.test.ts` 4 条（分批常量/逐批参数/失败诊断/原始输出留存）、`tests/unit/shared/model-timeout-sensenova.test.ts` 4 条（6.7/6.8 为 300s、未知模型走默认、已登记短超时不受影响）。
 - **运行时验证**：真实向导逐步执行——新建项目（题材校验生效）→ 世界观生成成功（9 模块，真实 AI，11,380 字）→ 设定库成功（8 模块）→ 文笔风格（需点「应用预设」再保存，保存后 748 字且向导标 ✅）→ 实体生成（分批文案「正在生成第 1/3 批」生效；受缺陷 88/89 影响未能产出人物）→ 全书规划（缺陷 89）。全程 `dev:errors` / `dev:console level=error` 无错误。
 
+### 第250轮：风格维度的 LLM 结论终于被消费（AR77 第十六阶段，2026-12-10）
+
+- **（缺陷 173，P1，已修）风格维度的 LLM 结论从来没被消费**。`buildStylePrompt` 只让 LLM 输出 `styleKeywords` / `rhetoricFeatures`，而这两个字段在 `StyleAnalysisResult` 里**没有任何消费方**——`enhanceResult` 浅合并塞进结果后没人读。用户看到的 `overallStyle.primaryStyle` 一直是规则版（题材关键词命中 + confidence 硬给 1.0）。即：**LLM 每本书都跑一次风格增强、花了钱，结论写进死字段。**
+  **修复**：prompt 直接输出 `primaryStyle`/`secondaryStyle`/`confidence`；新增 `applyLlmOverallStyle` 合并进 `overallStyle`（LLM 优先，缺字段或 confidence<0.3 保留规则）；`styleScores` 保留规则分布。
+  **实测**（30 万字，3.5 秒）：primaryStyle `苍茫`（关键词）→ **`快节奏`**（LLM）、secondaryStyle 无 → **`白描`**、confidence `1`（硬给）→ **`0.72`**（LLM 自评）。
+- **取舍说明**：`determineStructureType` **不改**。它的输入是纯数字（卷/章数），规则判得比 LLM 更快更准，不存在语义歧义。用户「所有归类都用 LLM」的原则针对**语义判断**（是不是人名/什么关系/什么类型/什么风格），不是**计数映射**。
+- **踩坑记录**：第一次验证时 LLM 仍返回旧格式，原因是 `plugin:reload` 不替换已加载模块，需要 `app:reload` 完整重载（与仓库既有教训一致）。
+
+**回归测试**：新增 `ar77-style-overall-llm` 5 条；全量 1286 文件通过。
+
 ### 第249轮：伏笔类型判定改为 LLM（AR77 第十五阶段，2026-12-10）
 
 承接用户「所有归类都用 LLM」的要求，第二处判断题改造。

@@ -494,7 +494,14 @@ export class StyleDeconstructor {
         if (this.llmEnhancer) {
             try {
                 const contextText = LLMEnhancer.buildContextForDimension('style', text, paragraphs);
-                return await this.llmEnhancer.enhanceResult(result, contextText, 'style', resolvedGenreConfig, signal);
+                const enhanced = await this.llmEnhancer.enhanceResult(
+                    result,
+                    contextText,
+                    'style',
+                    resolvedGenreConfig,
+                    signal,
+                );
+                return this.applyLlmOverallStyle(enhanced, result.overallStyle);
             } catch (e) {
                 log.warn('[StyleDeconstructor] LLM 增强失败，使用纯统计结果', e);
                 return result;
@@ -502,6 +509,60 @@ export class StyleDeconstructor {
         }
 
         return result;
+    }
+
+    /**
+     * 把 LLM 给出的风格判定合并进 `overallStyle`（AR77 缺陷 173）。
+     *
+     * ## 缺陷背景
+     *
+     * `buildStylePrompt` 原本只输出 `styleKeywords` / `rhetoricFeatures`，
+     * 而这两个字段在 `StyleAnalysisResult` 里**没有任何消费方**——
+     * LLM 的风格结论写进结果但没人读，`overallStyle`（primaryStyle/
+     * secondaryStyle/confidence）永远是规则版的关键词频率。
+     *
+     * 现在 prompt 直接输出 `primaryStyle` / `secondaryStyle` / `confidence`，
+     * 这里把它们合并进 `overallStyle`：**LLM 有结论就用 LLM 的**，
+     * 缺字段或置信度过低时保留规则结果。
+     *
+     * @param enhanced - LLM 增强后的结果（可能带 primaryStyle 等顶层字段）
+     * @param fallback - 规则版 overallStyle（兜底）
+     * @returns 合并后的结果
+     */
+    private applyLlmOverallStyle(enhanced: StyleAnalysisResult, fallback: OverallStyle): StyleAnalysisResult {
+        const shaped = enhanced as StyleAnalysisResult & {
+            primaryStyle?: unknown;
+            secondaryStyle?: unknown;
+            confidence?: unknown;
+        };
+        const primaryStyle = typeof shaped.primaryStyle === 'string' ? shaped.primaryStyle.trim() : '';
+        if (!primaryStyle) {
+            // LLM 没给风格结论（或返回结构不含该字段）→ 保留规则结果
+            shaped.overallStyle = fallback;
+            return shaped;
+        }
+
+        const llmConfidence = typeof shaped.confidence === 'number'
+            ? this.clamp01(shaped.confidence)
+            : fallback.confidence;
+        // 置信度太低时仍保留规则结果，避免把 LLM 的猜测写成结论
+        if (llmConfidence < 0.3) {
+            shaped.overallStyle = fallback;
+            return shaped;
+        }
+
+        const secondaryStyle = typeof shaped.secondaryStyle === 'string' && shaped.secondaryStyle.trim()
+            ? shaped.secondaryStyle.trim()
+            : undefined;
+
+        shaped.overallStyle = {
+            primaryStyle,
+            secondaryStyle,
+            confidence: this.round2(llmConfidence),
+            // styleScores 保留规则版的分布（LLM 不产分布，只有主/次判定）
+            styleScores: fallback.styleScores,
+        };
+        return shaped;
     }
 
     /**

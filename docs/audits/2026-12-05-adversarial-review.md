@@ -4541,3 +4541,51 @@ LLM 判得非常干净——0.32 是**旧公式的加权产物**，不是 LLM �
 
 **回归测试**：`ar77-entity-type-llm` 8 条（`other` 枚举必须存在 /
 碎片、数量词、方位词三条判据 / 上下文截断）。
+### 173（P1，已修）风格维度的 LLM 结论从来没被消费——写进结果但没人读
+
+**真实现象**：`buildStylePrompt` 只让 LLM 输出：
+
+```json
+{"styleKeywords":["古风","武侠","简练","冷峻"],"rhetoricFeatures":["比喻","短句急促"]}
+```
+
+但这两个字段在 `StyleAnalysisResult` 里**没有任何消费方**——`enhanceResult`
+的浅合并把它们塞进结果对象，然后没人读。
+
+而用户真正看到的风格结论 `overallStyle.primaryStyle` 一直由规则版产出：
+
+```
+primaryStyle: "苍茫"      ← 题材关键词命中
+confidence: 1             ← 规则硬给 1.0（其实没有「把握」这个概念）
+```
+
+即：**LLM 每本书都跑了一次风格增强、花了钱，结论却写进一个死字段。**
+
+**修复**：
+
+1. prompt 直接输出 `primaryStyle` / `secondaryStyle` / `confidence`，
+   `styleKeywords` / `rhetoricFeatures` 降为补充字段（向后兼容）；
+2. 新增 `applyLlmOverallStyle`：把 LLM 结论合并进 `overallStyle`——
+   LLM 有结论就用 LLM 的；缺字段或 `confidence < 0.3` 时保留规则结果；
+3. `styleScores` 保留规则版分布（LLM 只产主/次判定，不产分布）。
+
+**真实运行时验证**（30 万字样本，3.5 秒）：
+
+| | 修复前 | 修复后 |
+|---|---|---|
+| primaryStyle | `苍茫`（题材关键词命中）| **`快节奏`**（LLM 判定）|
+| secondaryStyle | — | **`白描`** |
+| confidence | `1`（规则硬给）| **`0.72`**（LLM 自评）|
+
+**踩到的坑（记录下来）**：第一次验证时 LLM 仍返回旧格式，原因是
+`plugin:reload` 不替换已加载模块 —— 需要 `app:reload` 完整重载。
+这与仓库既有教训一致（「plugin:reload 不会替换已打开视图里的旧闭包」）。
+
+### 关于 `determineStructureType` 不改的判断（说明取舍）
+
+`determineStructureType` 按卷/章数量阈值判（3 卷 50 章 → 长篇多卷结构）。
+这一处的输入是**纯数字**，规则判得比 LLM 更快更准，且不存在语义歧义。
+**不值得改**——把机械判断交给 LLM 只会更慢更贵且更不稳。
+
+这与用户「所有归类都用 LLM」的原则不冲突：原则针对的是**语义判断**
+（是不是人名/什么关系/什么类型/什么风格），而不是**计数映射**。
