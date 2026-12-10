@@ -28,6 +28,7 @@ import {
     buildWorldbuildingMinePrompt,
     buildWorldbuildingClassifyPrompt,
     buildCommercialReviewPrompt,
+    buildRhythmReviewPrompt,
     type CharacterVerifyResult,
     type TitleAliasResult,
 } from './llm-prompts';
@@ -216,6 +217,7 @@ export class LLMEnhancer {
     private worldbuildingMineCache: Map<string, CacheEntry<Array<{ name: string; category: string; confidence: number }>>>;
     private worldbuildingClassifyCache: Map<string, CacheEntry<Array<{ index: number; category: string; confidence: number; reason: string }>>>;
     private commercialReviewCache: Map<string, CacheEntry<Array<{ key: string; verdict: string; reason: string; confidence: number }>>>;
+    private rhythmReviewCache: Map<string, CacheEntry<Array<{ kind: 'hook' | 'coolPoint'; index: number; verdict: 'confirmed' | 'reclassified' | 'absent'; newType: string; reason: string; confidence: number }>>>;
 
     constructor(caller: LLMCaller, options?: LLMEnhancerOptions) {
         this.caller = caller;
@@ -229,6 +231,7 @@ export class LLMEnhancer {
         this.worldbuildingMineCache = new Map();
         this.worldbuildingClassifyCache = new Map();
         this.commercialReviewCache = new Map();
+        this.rhythmReviewCache = new Map();
     }
 
     /**
@@ -1368,6 +1371,113 @@ export class LLMEnhancer {
             out.set(item.key, { verdict: item.verdict, reason: item.reason, confidence: item.confidence });
         }
         return out;
+    }
+
+    /**
+     * 复核节奏维度的钩子与爽点类型（AR77 缺陷 192）。
+     *
+     * ## 为什么需要
+     *
+     * `buildRhythmPrompt` 原本输出的 `events` / `pacing` 在
+     * `RhythmAnalysisResult` 里不存在、全仓无消费方——节奏维度
+     * 调了 LLM 却把结论扔掉（违反 R-T8）。
+     * 于是钩子类型、爽点类型这些「判断用」名单一条都没被复核。
+     *
+     * ## 本方法的输出对齐
+     *
+     * 返回的 key 直接对应 `HookAnalysisResult.hooks[].type` 与
+     * `coolPoints[].type`，调用方可原地写回，不会又变成死字段。
+     *
+     * @param hooks - 规则识别的钩子（章节号 + 类型 + 摘录）
+     * @param coolPoints - 规则识别的爽点（位置 + 类型 + 摘录）
+     * @param sampleText - 原文片段
+     * @returns 复核结论列表（kind + index + verdict + newType）
+     */
+    async reviewRhythmWithLLM(
+        hooks: Array<{ chapterIndex: number; type: string; excerpt: string }>,
+        coolPoints: Array<{ position: number; type: string; excerpt: string }>,
+        sampleText: string,
+    ): Promise<Array<{
+        kind: 'hook' | 'coolPoint';
+        index: number;
+        verdict: 'confirmed' | 'reclassified' | 'absent';
+        newType: string;
+        reason: string;
+        confidence: number;
+    }>> {
+        if (hooks.length === 0 && coolPoints.length === 0) return [];
+
+        const cacheKey = this.simpleHash(
+            `rhythm::${hooks.map(h => `${h.chapterIndex}:${h.type}`).join('|')}`
+            + `::${coolPoints.map(c => `${c.type}`).join('|')}`
+            + `::${sampleText.slice(0, 200)}`,
+        );
+        const cached = this.getFromCache(this.rhythmReviewCache, cacheKey);
+        if (cached) return cached;
+
+        const { systemPrompt, userPrompt } = buildRhythmReviewPrompt(hooks, coolPoints, sampleText);
+        let response: { content: string; error?: string };
+        try {
+            response = await this.caller.callAI(
+                systemPrompt,
+                userPrompt,
+                this.options.llmModel,
+                this.options.temperature ?? DEFAULT_TEMPERATURE,
+                this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                this.options.callOptions,
+            );
+        } catch (e) {
+            log.warn('[LLMEnhancer] 节奏复核调用异常，保留规则类型:', e);
+            return [];
+        }
+        if (response.error) {
+            log.warn(`[LLMEnhancer] 节奏复核返回错误（${response.error}），保留规则类型`);
+            return [];
+        }
+
+        const parsed = this.parseJSONResponse<Array<{
+            kind: string;
+            index: number;
+            verdict: string;
+            newType?: string;
+            reason?: string;
+            confidence?: number;
+        }>>(response.content);
+        if (!Array.isArray(parsed)) {
+            log.warn('[LLMEnhancer] 节奏复核返回无法解析为 JSON 数组，保留规则类型');
+            return [];
+        }
+
+        const VERDICTS = new Set(['confirmed', 'reclassified', 'absent']);
+        type RhythmVerdict = {
+            kind: 'hook' | 'coolPoint';
+            index: number;
+            verdict: 'confirmed' | 'reclassified' | 'absent';
+            newType: string;
+            reason: string;
+            confidence: number;
+        };
+        const allVerdicts: RhythmVerdict[] = parsed
+            .filter(item => item && Number.isFinite(item.index))
+            .map((item): RhythmVerdict => ({
+                kind: item.kind === 'coolPoint' ? 'coolPoint' : 'hook',
+                index: Number(item.index) - 1,
+                verdict: VERDICTS.has(String(item.verdict))
+                    ? (String(item.verdict) as RhythmVerdict['verdict'])
+                    : 'confirmed',
+                newType: typeof item.newType === 'string' ? item.newType.slice(0, 20) : '',
+                reason: typeof item.reason === 'string' ? item.reason.slice(0, 40) : '',
+                confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0)),
+            }));
+        const normalized = allVerdicts
+            .filter(item => {
+                // 越界保护
+                if (item.kind === 'hook') return item.index >= 0 && item.index < hooks.length;
+                return item.index >= 0 && item.index < coolPoints.length;
+            });
+
+        this.setInCache(this.rhythmReviewCache, cacheKey, normalized);
+        return normalized;
     }
 
 }

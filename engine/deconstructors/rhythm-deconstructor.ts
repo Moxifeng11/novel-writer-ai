@@ -1653,7 +1653,7 @@ export class RhythmDeconstructor {
 
         const stats = this.calculateStats(smoothedCurve, emotionPoints, coolPoints, hookAnalysis, tensionCurve);
 
-        const result: RhythmAnalysisResult = {
+        let result: RhythmAnalysisResult = {
             emotionCurve: smoothedCurve,
             emotionPoints,
             plotStages,
@@ -1672,6 +1672,12 @@ export class RhythmDeconstructor {
         // 可选 LLM 增强：仅在注入了 llmEnhancer 时调用，失败时优雅降级
         if (this.llmEnhancer) {
             try {
+                // AR77 缺陷 192：旧实现只调 enhanceResult，而 buildRhythmPrompt
+                // 输出 {events, pacing} 在 RhythmAnalysisResult 里不存在、全仓无消费方
+                //（违反 R-T8）。改为先做类型复核，结果**原地写回** hooks/coolPoints。
+                result = await this.reviewRhythmTypes(result, text);
+                await yieldToUI();
+
                 const contextText = LLMEnhancer.buildContextForDimension('rhythm', text, paragraphs);
                 const enhanced = await this.llmEnhancer.enhanceResult(result, contextText, 'rhythm', undefined, signal);
                 if ((enhanced as unknown as Record<symbol, unknown>)[LLM_DEGRADED]) {
@@ -2339,6 +2345,143 @@ export class RhythmDeconstructor {
      * @param totalLength - 全文长度
      * @returns 切换点列表（type 可能为 unknown）
      */
+    /**
+     * 用 LLM 复核钩子与爽点的**类型**，原地写回（AR77 缺陷 192）。
+     *
+     * ## 为什么必须写回
+     *
+     * 旧实现调 `enhanceResult(..., 'rhythm')`，但 `buildRhythmPrompt` 只输出
+     * `{events, pacing}` —— 这两个字段在 `RhythmAnalysisResult` 里不存在，
+     * 全仓也没有任何消费方。等于「调了 LLM、付了 token、把结论扔掉」。
+     *
+     * 本方法把复核结果直接改写 `hookAnalysis.hooks[].type` 与
+     * `coolPoints[].type`，保证产出有消费方。
+     *
+     * 判定档位：
+     * - `absent`：关键词是误命中，剔除该项
+     * - `reclassified`：类型判错，改用 `newType`
+     * - `confirmed`：保持
+     *
+     * 低置信度（< 0.5）与任何异常都不改动，保留规则结论。
+     *
+     * @param result - 规则结果
+     * @param text - 全文
+     * @returns 复核后的结果
+     */
+    private async reviewRhythmTypes(
+        result: RhythmAnalysisResult,
+        text: string,
+    ): Promise<RhythmAnalysisResult> {
+        if (!this.llmEnhancer) return result;
+        try {
+            const hooks = result.hookAnalysis?.hooks ?? [];
+            const coolPoints = result.coolPoints ?? [];
+            if (hooks.length === 0 && coolPoints.length === 0) return result;
+
+            const sampleText = text.slice(0, 6000);
+            const verdicts = await this.llmEnhancer.reviewRhythmWithLLM(
+                hooks.map(h => ({
+                    chapterIndex: h.chapterIndex,
+                    type: String(h.type),
+                    excerpt: (h as unknown as { excerpt?: string }).excerpt ?? '',
+                })),
+                coolPoints.map(c => ({
+                    position: c.position,
+                    type: String(c.type),
+                    excerpt: '',
+                })),
+                sampleText,
+            );
+            if (verdicts.length === 0) return result;
+
+            let removedHooks = 0;
+            let removedCool = 0;
+            let reclassified = 0;
+
+            // 先按 kind + index 收集改动，再一次性应用（避免边遍历边 splice）
+            const hookDrop = new Set<number>();
+            const coolDrop = new Set<number>();
+            const hookNewType = new Map<number, string>();
+            const coolNewType = new Map<number, string>();
+
+            for (const v of verdicts) {
+                if (v.confidence < 0.5) continue;
+                if (v.kind === 'hook') {
+                    if (v.verdict === 'absent') hookDrop.add(v.index);
+                    else if (v.verdict === 'reclassified' && v.newType) hookNewType.set(v.index, v.newType);
+                } else {
+                    if (v.verdict === 'absent') coolDrop.add(v.index);
+                    else if (v.verdict === 'reclassified' && v.newType) coolNewType.set(v.index, v.newType);
+                }
+            }
+
+            const nextHooks = hooks
+                .map((h, i) => {
+                    const t = hookNewType.get(i);
+                    return t ? { ...h, type: t as HookType } : h;
+                })
+                .filter((_, i) => !hookDrop.has(i));
+            removedHooks = hooks.length - nextHooks.length;
+            reclassified += hookNewType.size;
+
+            const nextCool = coolPoints
+                .map((c, i) => {
+                    const t = coolNewType.get(i);
+                    return t ? { ...c, type: t } : c;
+                })
+                .filter((_, i) => !coolDrop.has(i));
+            removedCool = coolPoints.length - nextCool.length;
+            reclassified += coolNewType.size;
+
+            if (removedHooks === 0 && removedCool === 0 && reclassified === 0) return result;
+
+            log.info(
+                `[RhythmDeconstructor] LLM 类型复核：钩子剔除 ${removedHooks}、爽点剔除 ${removedCool}、`
+                + `改类 ${reclassified}`,
+            );
+
+            // 重建 hookAnalysis 的派生字段（不能留旧值，否则内部不一致）
+            const nextHookAnalysis = result.hookAnalysis
+                ? this.recountHookAnalysis({ ...result.hookAnalysis, hooks: nextHooks })
+                : result.hookAnalysis;
+
+            return {
+                ...result,
+                hooks: nextHooks,
+                hookAnalysis: nextHookAnalysis,
+                coolPoints: nextCool,
+            };
+        } catch (e) {
+            log.warn('[RhythmDeconstructor] LLM 类型复核失败，保留规则结果:', e);
+            return result;
+        }
+    }
+
+    /**
+     * 钩子被增删改后重算派生统计（AR77 缺陷 192）。
+     *
+     * @param analysis - 原分析结果
+     * @returns 重算后的结果
+     */
+    private recountHookAnalysis(analysis: HookAnalysisResult): HookAnalysisResult {
+        const hooks = analysis.hooks;
+        const typeDistribution = { suspense: 0, foreshadow: 0, conflict: 0 } as Record<HookType, number>;
+        for (const h of hooks) {
+            if (h.type in typeDistribution) typeDistribution[h.type] += 1;
+        }
+        const totalChapters = analysis.totalChapters;
+        const hookRate = totalChapters > 0 ? hooks.length / totalChapters : 0;
+        const avgIntensity = hooks.length > 0
+            ? hooks.reduce((sum, h) => sum + (Number(h.intensity) || 0), 0) / hooks.length
+            : 0;
+        return {
+            ...analysis,
+            typeDistribution,
+            hookRate,
+            avgIntensity,
+        };
+    }
+
     private detectMainThreadSwitches(
         paragraphs: string[],
         fullText: string,

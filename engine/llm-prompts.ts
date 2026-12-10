@@ -974,3 +974,101 @@ ${list}
         userPrompt: '请按要求输出 JSON 数组。',
     };
 }
+
+/**
+ * buildRhythmReviewPrompt — 复核节奏维度的钩子与爽点类型（AR77 缺陷 192）
+ *
+ * ## 问题：调了 LLM 但没人读
+ *
+ * `buildRhythmPrompt` 原本只输出：
+ *
+ * ```json
+ * {"events": [{"description": "...", "type": "冲突"}], "pacing": "紧凑"}
+ * ```
+ *
+ * 这两个字段在 `RhythmAnalysisResult` 里**不存在**，全仓也**没有消费方**。
+ * 也就是说节奏维度调了 LLM、付了 token 钱、然后把结论扔了 ——
+ * 所有「判断用」名单（钩子类型 / 爽点类型 / 张力类型 / NRC 主导情绪）
+ * 一个都没被复核（违反 R-T8「LLM 输出必须有消费方」）。
+ *
+ * ## 本 prompt 的目标
+ *
+ * 对**规则已识别出的钩子与爽点**做类型复核，输出字段与
+ * `HookAnalysisResult.hooks[].type` / `coolPoints[].type` 对齐，
+ * 让结论能直接写回原结构。
+ *
+ * 典型误判（同词不同义）：
+ * - 「系统」在科幻是计算机系统，被规则判成「金手指悬念」
+ * - 「笑」在冷笑/苦笑里不是「爽点·搞笑」
+ * - 「战斗」在「内心的战斗」里不是「爽点·热血」
+ * - 「然而」只是转折连词，不一定是「钩子·转折悬念」
+ *
+ * @param hooks - 规则识别的章节钩子
+ * @param coolPoints - 规则识别的爽点
+ * @param sampleText - 原文片段（提供语境）
+ * @returns LLM prompt
+ */
+export function buildRhythmReviewPrompt(
+    hooks: Array<{ chapterIndex: number; type: string; excerpt: string }>,
+    coolPoints: Array<{ position: number; type: string; excerpt: string }>,
+    sampleText: string,
+): LLMPromptPair {
+    const hookList = hooks
+        .map((h, i) => `${i + 1}. [第${h.chapterIndex + 1}章] 规则判「${h.type}」｜${(h.excerpt || '').slice(0, 60)}`)
+        .join('\n');
+    const coolList = coolPoints
+        .map((c, i) => `${i + 1}. [${(c.position * 100).toFixed(1)}%] 规则判「${c.type}」｜${(c.excerpt || '').slice(0, 60)}`)
+        .join('\n');
+
+    return {
+        systemPrompt: `你是一个中文网文节奏分析专家。给定**规则识别的章节钩子与爽点**和原文片段，逐项复核它们的**类型是否判对了**。
+
+## 核心判据：区分「同词不同义」
+
+规则靠关键词共现判定，最常见的错误是**同一个词在本书里是另一个意思**：
+
+| 规则判的类型 | 关键词 | 误判场景 |
+|---|---|---|
+| 金手指悬念 | 系统 | 科幻的「计算机系统」、悬疑的「公安系统」 |
+| 爽点·搞笑 | 笑 | 「冷笑」「苦笑」不是搞笑 |
+| 爽点·热血 | 战斗 | 「内心的战斗」是比喻 |
+| 钩子·转折悬念 | 然而/但是 | 只是普通转折，没有留下悬念 |
+| 爽点·打脸 | 打脸 | 「打脸充胖子」不是逆袭打脸 |
+| 爽点·升级 | 突破 | 「突破防线」不是修为突破 |
+
+另外，**只是出现关键词但没有该类型应有的场面**也应判为 weak/absent。
+
+## 判定档位
+
+- **confirmed**：原文确实有该类型的典型场面，类型判对了
+- **reclassified**：有爽点/钩子，但**类型判错了**（请在 newType 给出正确类型）
+- **absent**：原文根本没有这个钩子/爽点（关键词是误命中，应当剔除）
+
+## 可选类型（reclassified 时用）
+
+钩子类型：\`suspense\`（悬念）\`foreshadow\`（伏笔）\`conflict\`（冲突）\`emotion\`（情绪）\`twist\`（转折）
+爽点类型：\`打脸\` \`升级\` \`装逼\` \`热血\` \`搞笑\` \`甜宠\` \`揭秘\`
+
+## 输出要求
+
+只输出 JSON 数组，不要解释或代码块。每项：
+- kind: "hook" | "coolPoint"
+- index: 序号（从 1 开始，对应下面清单）
+- verdict: "confirmed" | "reclassified" | "absent"
+- newType: verdict 为 reclassified 时的正确类型（其余留空字符串）
+- reason: 不超过 20 字
+- confidence: 0-1
+
+原文片段（节选）：
+${sampleText.slice(0, 3000)}
+
+待复核的章节钩子（共 ${hooks.length} 项）：
+${hookList || '（无）'}
+
+待复核的爽点（共 ${coolPoints.length} 项）：
+${coolList || '（无）'}
+
+请输出 JSON 数组：`,
+        userPrompt: '请按要求输出 JSON 数组。',
+    };
+}
