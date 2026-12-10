@@ -7,6 +7,7 @@
 
 import { kbBookForeshadowDBFile } from '@/shared/paths';
 import { isChineseChar, splitParagraphs } from '@/shared/text-utils';
+import { mineFrequentStrings } from './entity-mining';
 import { WebnovelKnowledgeBase, ForeshadowCategoryDef } from '@/shared/webnovel-knowledge-base';
 import { yieldToUI } from '@/shared/yield';
 import { WORLDVIEW_WORDS } from '@/engine/dimension-keywords';
@@ -1351,6 +1352,18 @@ export class ForeshadowDeconstructor {
             passed.push({ name, appearances });
         }
 
+        // ── AR77 缺陷 176：高频串挖掘补漏（跨题材）──
+        //
+        // 后缀正则（剑/刀/丹/经/法…）换题材就失效：西幻的「魔杖」、科幻的
+        // 「机甲」不在表里 → 根本抽不到候选 → LLM 也无从判定。这是
+        // 「提取得不到」而非「提取得不干净」。
+        //
+        // 补漏方式：统计全文高频 2–4 字中文串（结构性事实，不依赖题材），
+        // 让 LLM 从里面挑实体。与后缀候选**互补**，不是替代。
+        if (this.llmEnhancer) {
+            await this.mergeMinedEntities(nounAppearances, passed, text, paragraphs, totalLength);
+        }
+
         // 只把高频候选送检（上限 120 个），避免把上千低频词全塞进 LLM
         const TYPE_LLM_TOP_N = 120;
         const TYPE_LLM_MIN_CONFIDENCE = 0.3;
@@ -2068,6 +2081,97 @@ export class ForeshadowDeconstructor {
         }
 
         return nounMap;
+    }
+
+    /**
+     * 高频串挖掘补漏（AR77 缺陷 176）。
+     *
+     * ## 与后缀正则互补
+     *
+     * 后缀正则覆盖「撞了后缀的实体」；本方法覆盖「没撞后缀但在文中反复出现」的
+     * 实体（跨题材场景：魔杖/机甲/星舰/录音带…）。
+     *
+     * ## 实现
+     *
+     * 1. `mineFrequentStrings(text)` 统计高频 2–4 字串（滑动窗口，不依赖题材）；
+     * 2. 减掉已在 `nounAppearances` 里的；
+     * 3. 送 LLM 挑出实体（`mineEntitiesWithLLM`）；
+     * 4. 为每个新实体计算出现位置（段落索引 + 相对位置），并入候选池。
+     *
+     * 失败时静默跳过（补漏是增强，不是必需路径）。
+     *
+     * @param nounAppearances - 后缀正则产出的候选（会被原地补充）
+     * @param passed - 已通过频次/段落门槛的候选（会被原地补充）
+     * @param text - 全文
+     * @param paragraphs - 全文段落
+     * @param totalLength - 全文长度
+     */
+    private async mergeMinedEntities(
+        nounAppearances: Map<string, Array<{ position: number; paragraphIndex: number }>>,
+        passed: Array<{ name: string; appearances: Array<{ position: number; paragraphIndex: number }> }>,
+        text: string,
+        paragraphs: string[],
+        totalLength: number,
+    ): Promise<void> {
+        if (!this.llmEnhancer) return;
+
+        try {
+            const mined = mineFrequentStrings(text, { maxCandidates: 200 });
+            if (mined.length === 0) return;
+
+            // 只送「后缀正则没产出」的词，避免重复判定
+            const existing = new Set(nounAppearances.keys());
+            const fresh = mined.map(item => item.word).filter(word => !existing.has(word));
+            if (fresh.length === 0) return;
+
+            const verdicts = await this.llmEnhancer.mineEntitiesWithLLM(
+                fresh,
+                LLMEnhancer.buildContextForDimension('foreshadow', text, paragraphs),
+            );
+            if (verdicts.length === 0) return;
+
+            let added = 0;
+            for (const verdict of verdicts) {
+                if (nounAppearances.has(verdict.name)) continue;
+
+                // 计算出现位置（段落索引 + 相对位置），与后缀候选同一坐标系
+                const appearances: Array<{ position: number; paragraphIndex: number }> = [];
+                let charOffset = 0;
+                for (let i = 0; i < paragraphs.length; i += 1) {
+                    const para = paragraphs[i];
+                    const paraStart = text.indexOf(para, charOffset);
+                    if (paraStart < 0) break;
+                    let idx = paraStart;
+                    while ((idx = text.indexOf(verdict.name, idx)) !== -1 && idx < paraStart + para.length) {
+                        appearances.push({
+                            position: totalLength > 0 ? this.clamp01(idx / totalLength) : 0,
+                            paragraphIndex: i,
+                        });
+                        idx += verdict.name.length;
+                    }
+                    charOffset = paraStart + para.length;
+                }
+                if (appearances.length === 0) continue;
+
+                nounAppearances.set(verdict.name, appearances);
+
+                // 补漏结果同样要过「段落覆盖」门槛（避免只在单段出现的词）
+                const uniqueParagraphs = new Set(appearances.map(a => a.paragraphIndex));
+                if (uniqueParagraphs.size >= 2) {
+                    passed.push({ name: verdict.name, appearances });
+                }
+                added += 1;
+            }
+
+            if (added > 0) {
+                log.info(
+                    `[ForeshadowDeconstructor] 高频串挖掘补漏：${added} 个后缀正则未覆盖的实体`
+                    + `（${verdicts.slice(0, 8).map(v => v.name).join('、')}…）`,
+                );
+            }
+        } catch (e) {
+            log.warn('[ForeshadowDeconstructor] 高频串挖掘补漏失败（跳过，不影响主流程）:', e);
+        }
     }
 
     private extractNounsFromParagraph(para: string): string[] {

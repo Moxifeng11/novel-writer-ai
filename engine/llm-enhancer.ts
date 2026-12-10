@@ -23,6 +23,7 @@ import {
     buildTitleAliasPrompt,
     buildRelationTypePrompt,
     buildForeshadowTypePrompt,
+    buildEntityMiningPrompt,
     type CharacterVerifyResult,
     type TitleAliasResult,
 } from './llm-prompts';
@@ -151,6 +152,10 @@ const TITLE_BATCH_SIZE = 8;
 const RELATION_BATCH_SIZE = 16;
 /** 实体类型判定每批候选数 */
 const ENTITY_TYPE_BATCH_SIZE = 20;
+/** 实体挖掘每批词串数 */
+const ENTITY_MINING_BATCH_SIZE = 25;
+/** 实体挖掘的最低采纳置信度（比类型判定更严：挖掘是从噪声池里捞，宁可漏） */
+const MINING_MIN_CONFIDENCE = 0.6;
 /** 缓存最大条目数 */
 const MAX_CACHE_SIZE = 500;
 
@@ -196,6 +201,7 @@ export class LLMEnhancer {
     private titleCache: Map<string, CacheEntry<TitleAliasResult[]>>;
     private relationCache: Map<string, CacheEntry<Array<{ index: number; relation: string; confidence: number }>>>;
     private entityTypeCache: Map<string, CacheEntry<Array<{ index: number; type: string; confidence: number }>>>;
+    private entityMiningCache: Map<string, CacheEntry<Array<{ name: string; kind: string; confidence: number }>>>;
 
     constructor(caller: LLMCaller, options?: LLMEnhancerOptions) {
         this.caller = caller;
@@ -204,6 +210,7 @@ export class LLMEnhancer {
         this.titleCache = new Map();
         this.relationCache = new Map();
         this.entityTypeCache = new Map();
+        this.entityMiningCache = new Map();
     }
 
     /**
@@ -917,5 +924,84 @@ export class LLMEnhancer {
         }
 
         return out;
+    }
+    /**
+     * 从高频词串里挖出实体名（AR77 缺陷 176）。
+     *
+     * 与 `classifyEntityTypesWithLLM` 的区别：
+     * - 后者是**判定已有候选**的类型（候选来自后缀正则）；
+     * - 本方法是**从高频串里发现新候选**（覆盖后缀表外的题材，如魔杖/机甲）。
+     *
+     * 两者结果合并后，才构成完整的实体池。
+     *
+     * @param candidates - 高频词串（频次降序）
+     * @param sampleText - 原文片段（提供语境）
+     * @returns 判为实体的项（name + kind）
+     */
+    async mineEntitiesWithLLM(
+        candidates: string[],
+        sampleText: string,
+    ): Promise<Array<{ name: string; kind: string; confidence: number }>> {
+        if (!Array.isArray(candidates) || candidates.length === 0) return [];
+
+        const VALID = new Set(['character', 'item', 'skill', 'setting', 'event']);
+        const found: Array<{ name: string; kind: string; confidence: number }> = [];
+
+        for (let offset = 0; offset < candidates.length; offset += ENTITY_MINING_BATCH_SIZE) {
+            const batch = candidates.slice(offset, offset + ENTITY_MINING_BATCH_SIZE);
+            const cacheKey = this.simpleHash(`mine::${batch.join('|')}::${sampleText.slice(0, 200)}`);
+            const cached = this.getFromCache(this.entityMiningCache, cacheKey);
+            if (cached) {
+                found.push(...cached);
+                continue;
+            }
+
+            const { systemPrompt, userPrompt } = buildEntityMiningPrompt(batch, sampleText);
+            let response: { content: string; error?: string };
+            try {
+                response = await this.caller.callAI(
+                    systemPrompt,
+                    userPrompt,
+                    this.options.llmModel,
+                    this.options.temperature ?? DEFAULT_TEMPERATURE,
+                    this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                    this.options.callOptions,
+                );
+            } catch (e) {
+                log.warn('[LLMEnhancer] 实体挖掘调用异常，本批跳过:', e);
+                continue;
+            }
+            if (response.error) {
+                log.warn(`[LLMEnhancer] 实体挖掘返回错误（${response.error}），本批跳过`);
+                continue;
+            }
+
+            const parsed = this.parseJSONResponse<Array<{
+                name: string;
+                kind: string;
+                confidence: number;
+            }>>(response.content);
+            if (!Array.isArray(parsed)) {
+                log.warn('[LLMEnhancer] 实体挖掘返回无法解析为 JSON 数组，本批跳过');
+                continue;
+            }
+
+            // 只收模型明确判为实体的项，且 name 必须在原候选里（防幻觉）
+            const batchSet = new Set(batch);
+            const normalized = parsed
+                .filter(item => item && typeof item.name === 'string')
+                .filter(item => batchSet.has(item.name))
+                .map(item => ({
+                    name: item.name,
+                    kind: VALID.has(item.kind) ? item.kind : 'other',
+                    confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0)),
+                }))
+                .filter(item => item.kind !== 'other' && item.confidence >= MINING_MIN_CONFIDENCE);
+
+            this.setInCache(this.entityMiningCache, cacheKey, normalized);
+            found.push(...normalized);
+        }
+
+        return found;
     }
 }
