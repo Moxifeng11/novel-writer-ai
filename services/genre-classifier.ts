@@ -279,8 +279,25 @@ export class GenreClassifier {
       }
     }
 
-    const malePronoun = (text.match(/\b他\b/g) || []).length;
-    const femalePronoun = (text.match(/\b她\b/g) || []).length;
+    // 代词信号（AR77 缺陷 187）。
+    //
+    // 旧实现用 `\b他\b` / `\b她\b`，但 JS 的 `\b` 基于 `\w = [A-Za-z0-9_]`，
+    // 汉字不属于 `\w`，于是纯中文文本里这两个正则**永远匹配 0 次**：
+    //
+    // ```
+    // 《莽荒纪》前 20 万字：裸「他」774 次、「她」97 次
+    //                       \b他\b 命中 0、\b她\b 命中 0
+    // ```
+    //
+    // 代词权重 0.3/次全部丢失 —— 不是误算，是这条信号从未生效过。
+    //
+    // 中文没有词边界，只能用「先剔复合词、再数单字」的方式近似：
+    // 「其他 / 吉他 / 他们 / 她们 / 他人 / 他乡 / 他日」里的「他/她」不是人称代词。
+    // 注意不能只用 lookbehind `(?<!他们)` —— 那样「他们」自身的「他」仍会被数到。
+    const stripCompound = (text: string): string =>
+        text.replace(/其他|吉他|他们|她们|他人|他乡|他日/g, '');
+    const malePronoun = (stripCompound(text).match(/他/g) || []).length;
+    const femalePronoun = (stripCompound(text).match(/她/g) || []).length;
     maleScore += malePronoun * 0.3;
     femaleScore += femalePronoun * 0.3;
 

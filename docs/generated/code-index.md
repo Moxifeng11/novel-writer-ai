@@ -6,8 +6,8 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 160034 | 2065 | 1599 | 77% |
-| `services/` | 71 | 21728 | 310 | 214 | 69% |
+| `engine/` | 381 | 160064 | 2066 | 1600 | 77% |
+| `services/` | 71 | 21745 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
@@ -160,7 +160,7 @@
 | `engine/corpus/corpus-types.ts` | 58 | 4 | 1 |
 | `engine/craft-constraints.ts` | 84 | 5 | 5 |
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
-| `engine/cross-volume-outline-validator.ts` | 638 | 16 | 14 |
+| `engine/cross-volume-outline-validator.ts` | 668 | 17 | 15 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 3956 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 835 | 3 | 3 |
@@ -439,7 +439,7 @@
 | `services/file-tx.ts` | 308 | 2 | 1 |
 | `services/font-manager.ts` | 248 | 15 | 13 |
 | `services/four-check-store.ts` | 247 | 2 | 2 |
-| `services/genre-classifier.ts` | 856 | 2 | 2 |
+| `services/genre-classifier.ts` | 873 | 2 | 2 |
 | `services/genre-preference-memory.ts` | 378 | 3 | 3 |
 | `services/goal-service.ts` | 69 | 1 | 1 |
 | `services/id-registry-service.ts` | 170 | 1 | 1 |

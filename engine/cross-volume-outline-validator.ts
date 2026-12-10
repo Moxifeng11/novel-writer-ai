@@ -285,8 +285,38 @@ function extractCharacterStates(text: string): Map<string, string[]> {
     return map;
 }
 
-function hasSubplot(text: string): boolean {
-    return SUBLINE_MARKERS.some(marker => text.includes(marker));
+/**
+ * 判断本卷是否有支线（AR77 缺陷 188）。
+ *
+ * 旧实现 `SUBLINE_MARKERS.some(m => text.includes(m))` 是纯子串匹配，
+ * 「**本卷不设支线**」「无支线」「支线暂缓」都会命中「支线」→
+ * `hasSubplot = true` → 立刻触发两条误报：
+ *
+ * - critical「支线内容缺少与主线的因果连接」
+ * - warning「支线伏笔与主线关联薄弱」
+ *
+ * 而这两条会驱动 `ai-outline-generator` 的定向修复循环，白白烧掉多轮 AI 调用。
+ *
+ * 修法：命中标记后先看**它前面有没有否定**（不设/没有/无/暂不/不含/去掉）。
+ *
+ * @param text - 本卷大纲原文
+ * @returns 是否真的写了支线
+ */
+export function hasSubplot(text: string): boolean {
+    const NEGATION_BEFORE = /(?:不设|没有|无|暂不|不含|去掉|取消|省去|略去|暂无|不安排|不写)/;
+    // 否定也可能在标记之后：「支线暂缓」「支线先不写」
+    const NEGATION_AFTER = /^(?:暂缓|先不|不写|略过|跳过|省略|暂缺|不安排)/;
+    return SUBLINE_MARKERS.some(marker => {
+        const idx = text.indexOf(marker);
+        if (idx === -1) return false;
+        // 看标记前 8 个字（够覆盖「本卷不设」「本卷暂时没有」这类表述）
+        const prefix = text.slice(Math.max(0, idx - 8), idx);
+        if (NEGATION_BEFORE.test(prefix)) return false;
+        // 看标记后 4 个字（覆盖「支线暂缓」「支线先不写」）
+        const suffix = text.slice(idx + marker.length, idx + marker.length + 4);
+        if (NEGATION_AFTER.test(suffix)) return false;
+        return true;
+    });
 }
 
 function extractSubplotChapters(text: string): number[] {
