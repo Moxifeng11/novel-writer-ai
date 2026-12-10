@@ -355,8 +355,50 @@ const CONFIRM_WORDS = ['确认', '确认创建', '是', '好', '可以', '创建
 /**
  * 否定词：确认阶段必须先排除。CONFIRM_WORDS 含「是/好/可以」且 matchAny 是子串匹配，
  * 「不是这个」「不好，重新来」都会命中确认 → 规则引擎直接创建/覆盖项目。
+ *
+ * AR77 缺陷 186：**光靠补词补不完**。实测「不确认」「不确认创建」都不在
+ * 这张表里，而它们都包含确认词「确认」→ 子串匹配命中 → 直接建项目。
+ * 中文的否定有无限种写法（不确认 / 不太想 / 先不了 / 还是算了吧），
+ * 任何名单都会漏。所以真正的防线是 {@link hasNegationPrefix} 的**结构判据**，
+ * 这张表只作为补充的显式否定词。
  */
 const NEGATION_WORDS = ['不是', '不要', '不用', '不创建', '不好', '不行', '别', '取消', '算了', '重来', '重新', 'no', 'nope', 'cancel'];
+
+/**
+ * 否定前缀 / 否定修饰（AR77 缺陷 186 的结构判据）。
+ *
+ * 判断「这句话是不是在否定前面那个动词」，而不是「含不含某个否定词」：
+ * - 「不确认」「不确认创建」「不想创建」→ 否定
+ * - 「不太确认」→ 否定
+ * - 「确认」→ 不是否定
+ *
+ * 覆盖的形态（不穷举词，只穷举**否定语素的位置与类别**）：
+ * 1. 句首/词首否定副词：不、没、别、勿、莫、甭、未
+ * 2. 否定 + 程度副词：不太、不怎么、不大、不够
+ * 3. 否定 + 能愿动词：不想、不要、不能、不会、不敢、不愿、不必、不用
+ * 4. 句尾否定：不了、算了、再说吧
+ */
+const NEGATION_PREFIX_PATTERN =
+    /^(?:不|没|别|勿|莫|甭|未|否|非)|(?:不太|不怎么|不大|不够|不想|不要|不能|不会|不敢|不愿|不必|不用|不打算|暂时不|先不)|(?:不了|算了|再说吧|以后再说)\s*$/;
+
+/**
+ * 判断一句话是不是否定/拒绝（AR77 缺陷 186）。
+ *
+ * 与 `matchAny(raw, NEGATION_WORDS)` 的区别：后者是词表子串匹配，
+ * 本文是**结构判据**——看否定语素出现在哪、修饰什么，
+ * 因此「不确认」「不确认创建」这类名单外写法也能拦住。
+ *
+ * @param raw - 用户输入（已 trim）
+ * @returns 是否否定
+ */
+function hasNegationPrefix(raw: string): boolean {
+    const text = raw.trim();
+    if (!text) return false;
+    // 整句含否定语素且在句首 0-3 字内（「我不太确认」「还是先不吧」）
+    if (NEGATION_PREFIX_PATTERN.test(text)) return true;
+    // 否定语素紧跟确认动词（「不确认」「不要创建」「不想现在建」）
+    return /(?:不|没|别|勿|莫|甭|未)(?:太|怎么|大|够|想|要|能|会|敢|愿|必|用|打算)?(?:确认|创建|开始|继续|要了)/.test(text);
+}
 const MODIFY_WORDS = ['修改', '重新配置', '换一个', '重来'];
 
 function chip(label: string, value: string): AgentChip {
@@ -723,9 +765,12 @@ export class GuideAgentEngine {
                 this.push('好的，重新来一遍。', []);
                 return this.askNext();
             }
-            // 否定优先于确认：「不是这个」「不好，重新来」含确认词子串，
-            // 旧实现据此直接创建/覆盖项目。
-            if (this.matchAny(raw, NEGATION_WORDS)) {
+            // 否定优先于确认（AR77 缺陷 186）。
+            //
+            // 旧实现只查 NEGATION_WORDS 子串，实测「不确认」「不确认创建」
+            // 都不在表里 → 落到下面 CONFIRM_WORDS 分支 → 直接 buildIntent() 建项目。
+            // 现在先用结构判据 hasNegationPrefix 拦否定语素，再查词表。
+            if (hasNegationPrefix(raw) || this.matchAny(raw, NEGATION_WORDS)) {
                 this.pending = [...this.currentSlots()];
                 this.awaiting = 'slot';
                 this.push('好的，这次不创建。告诉我要修改哪一项，或重新描述你的需求。', []);

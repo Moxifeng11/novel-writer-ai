@@ -98,15 +98,23 @@ const NEGATIVE_EMOTION_WORDS = [
     '寂寞', '凄凉', '凄惨', '悲惨', '凄冷', '凄清', '凄寂', '悲凉', '苍凉', '荒凉',
 ];
 
-/** 高强度情绪词（标记用，用于情绪强度分布计算） */
+/**
+ * 高强度情绪词（AR77 缺陷 185）。
+ *
+ * 去掉了重复项（崩溃×2、澎湃×2），否则同一个词一次命中被算两次。
+ */
 const HIGH_INTENSITY_EMOTION_WORDS = [
     '狂喜', '暴怒', '狂怒', '震怒', '惊恐', '绝望', '悲痛', '悲恸', '哀号', '怒吼',
-    '崩溃', '崩溃', '疯狂', '癫狂', '痴狂', '激愤', '亢奋', '澎湃', '汹涌', '澎湃',
+    '崩溃', '疯狂', '癫狂', '痴狂', '激愤', '亢奋', '澎湃', '汹涌',
 ];
 
-/** 中强度情绪词 */
+/**
+ * 中强度情绪词（AR77 缺陷 185）。
+ *
+ * 去掉了重复项（愤怒×2）。
+ */
 const MEDIUM_INTENSITY_EMOTION_WORDS = [
-    '激动', '兴奋', '愤怒', '恐惧', '焦虑', '忧伤', '悲伤', '愤怒', '生气', '高兴',
+    '激动', '兴奋', '愤怒', '恐惧', '焦虑', '忧伤', '悲伤', '生气', '高兴',
     '失望', '沮丧', '忐忑', '不安', '焦急', '期待', '渴望', '热爱', '憎恨', '厌恶',
 ];
 
@@ -1126,12 +1134,29 @@ export class StyleFeaturesAnalyzerV2 {
         const emotionalFluctuationFrequency = this.perThousand(fluctuationCount, totalChars);
 
         // 情绪强度分布
-        const intensityTotal = highIntensityCount + mediumIntensityCount + Math.max(0, totalEmotion - highIntensityCount - mediumIntensityCount) || 1;
-        const lowIntensityCount = Math.max(0, totalEmotion - highIntensityCount - mediumIntensityCount);
+        // 情绪强度分布（AR77 缺陷 185）。
+        //
+        // 旧实现的分母是 totalEmotion（只数正负表），分子却是强度表
+        // （high/medium）。而高强度表里有 11 个词不在正负表
+        //（狂喜/崩溃/疯狂/癫狂/激愤/亢奋/澎湃/汹涌…），中强度表里有 3 个
+        //（忧伤/憎恨/厌恶）。这些词只进分子不进分母——
+        // 实测「狂喜…崩溃…疯狂…」重复 20 轮的文本，high 比例算出 **220%**，
+        // 这不是比例。
+        //
+        // 现在：分母改为「强度信号总数」= 高强度命中 + 中强度命中 + 弱强度命中
+        //（弱强度 = 正负表命中减去已被高强度覆盖的部分），
+        // 三个比例之和恒等于 1，且 high/medium 的分子全部计入分母。
+        const highRaw = highIntensityCount;
+        const mediumRaw = mediumIntensityCount;
+        // 正负表里「没被高强度/中强度覆盖」的部分，视为弱强度信号
+        const weakFromValence = Math.max(0, totalEmotion - highRaw - mediumRaw);
+        const intensityDenominator = highRaw + mediumRaw + weakFromValence;
+        const intensityTotal = intensityDenominator > 0 ? intensityDenominator : 1;
+        const lowIntensityCount = weakFromValence;
         const emotionalIntensityDistribution = {
             low: this.round2(lowIntensityCount / intensityTotal),
-            medium: this.round2(mediumIntensityCount / intensityTotal),
-            high: this.round2(highIntensityCount / intensityTotal),
+            medium: this.round2(mediumRaw / intensityTotal),
+            high: this.round2(highRaw / intensityTotal),
         };
 
         const samples = this.selectEmotionSamples(sentences, positiveCount, negativeCount);

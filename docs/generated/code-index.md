@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 159964 | 2065 | 1599 | 77% |
+| `engine/` | 381 | 160034 | 2065 | 1599 | 77% |
 | `services/` | 71 | 21728 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -40,7 +40,7 @@
 | `domains/short/harness-profile.ts` | 42 | 1 | 1 |
 | `domains/short/tool-catalog.ts` | 46 | 1 | 0 |
 | `engine/agent/agent-types.ts` | 937 | 28 | 22 |
-| `engine/agent/conversation-engine.ts` | 1267 | 1 | 1 |
+| `engine/agent/conversation-engine.ts` | 1312 | 1 | 1 |
 | `engine/agent/harness/agent-adapter.ts` | 83 | 2 | 1 |
 | `engine/agent/harness/agent-loop.ts` | 648 | 6 | 6 |
 | `engine/agent/harness/attachment-tools.ts` | 63 | 1 | 1 |
@@ -399,7 +399,7 @@
 | `engine/style/fingerprint-selection.ts` | 101 | 5 | 5 |
 | `engine/style/style-dimensions-v2.ts` | 582 | 26 | 12 |
 | `engine/style/style-distill-service.ts` | 146 | 6 | 6 |
-| `engine/style/style-features-v2.ts` | 2115 | 3 | 3 |
+| `engine/style/style-features-v2.ts` | 2140 | 3 | 3 |
 | `engine/style/style-intensity-engine.ts` | 365 | 9 | 3 |
 | `engine/style/style-sample-service.ts` | 227 | 8 | 7 |
 | `engine/style/style-vector-store-v2.ts` | 1088 | 6 | 1 |
