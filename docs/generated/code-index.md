@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 160064 | 2066 | 1600 | 77% |
+| `engine/` | 381 | 160153 | 2066 | 1600 | 77% |
 | `services/` | 71 | 21745 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -399,7 +399,7 @@
 | `engine/style/fingerprint-selection.ts` | 101 | 5 | 5 |
 | `engine/style/style-dimensions-v2.ts` | 582 | 26 | 12 |
 | `engine/style/style-distill-service.ts` | 146 | 6 | 6 |
-| `engine/style/style-features-v2.ts` | 2140 | 3 | 3 |
+| `engine/style/style-features-v2.ts` | 2229 | 3 | 3 |
 | `engine/style/style-intensity-engine.ts` | 365 | 9 | 3 |
 | `engine/style/style-sample-service.ts` | 227 | 8 | 7 |
 | `engine/style/style-vector-store-v2.ts` | 1088 | 6 | 1 |

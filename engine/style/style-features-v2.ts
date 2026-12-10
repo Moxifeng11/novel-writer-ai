@@ -118,13 +118,22 @@ const MEDIUM_INTENSITY_EMOTION_WORDS = [
     '失望', '沮丧', '忐忑', '不安', '焦急', '期待', '渴望', '热爱', '憎恨', '厌恶',
 ];
 
-/** 悬念/转折词 */
+/**
+ * 悬念词（AR77 缺陷 189）。
+ *
+ * 旧表混进了 11 个**转折连词**（然而/但是/可是/不过/只是/倒是/却/竟然/居然/岂料），
+ * 它们同时也在 `TURNING_POINT_WORDS` 里 → 同一个 token 被算两次：
+ * 一次抬高 `suspenseDensity`，一次抬高 `turningPointDensity`，
+ * 两者都进 `calculateClimaxDistribution` 的段落张力值。
+ *
+ * 转折归转折，悬念归悬念。这里只留真正的悬念信号：
+ * 突发性（突然/忽然/猛然）、悬念名词（谜团/秘密/玄机）、意外（想不到/没想到/谁知）。
+ */
 const SUSPENSE_WORDS = [
     '突然', '忽然', '猛然', '骤然', '陡然', '瞬间', '霎时', '刹那', '顷刻', '顿然',
-    '然而', '但是', '可是', '不过', '只是', '倒是', '却', '但', '可', '只是',
-    '竟然', '居然', '果不其然', '果真', '果然', '不出所料', '想不到', '没想到', '岂料', '谁知',
-    '谜', '谜团', '谜底', '秘密', '隐秘', '隐情', '隐情', '玄机', '蹊跷', '古怪',
-    '诡异', '可疑', '奇怪', '离奇', '奇特', '异常', '反常', '不对劲', '不对', '蹊跷',
+    '果不其然', '果真', '果然', '不出所料', '想不到', '没想到',
+    '谜', '谜团', '谜底', '秘密', '隐秘', '隐情', '玄机', '蹊跷', '古怪',
+    '诡异', '可疑', '奇怪', '离奇', '奇特', '异常', '反常', '不对劲', '不对',
 ];
 
 /** 冲突性词语 */
@@ -206,11 +215,41 @@ const GUSTATORY_WORDS = [
 ];
 
 /** 专有名词特征词（人名/地名等开头大写或带特定字） */
+/**
+ * 专名后缀（AR77 缺陷 189）。
+ *
+ * 旧实现直接数这 30 个**单字**出现次数当「专有名词数」，
+ * 于是「宗门」「大门」「国家」「城里」全部计入：
+ *
+ * ```
+ * 《莽荒纪》前 50 万字：单字朴素计数 4,718 次 = 13.3/千字
+ * 结论阈值是 > 5/千字 → 「专有名词密集」**恒定触发**
+ * ```
+ *
+ * 单字本身不是名字。真正的专名形态是「**某字 + 后缀**」，
+ * 且前缀不能是虚词/助词（「的山」「的城」不是名字）。
+ * 判定移至 {@link StyleFeaturesAnalyzerV2.countProperNouns}。
+ */
 const PROPER_NOUN_MARKERS = [
     '宗', '门', '派', '阁', '楼', '宫', '殿', '院', '堂', '庄',
     '国', '城', '镇', '村', '山', '河', '海', '湖', '谷', '林',
     '岛', '洲', '关', '峡', '原', '漠', '沙', '雪', '冰', '火',
 ];
+
+/**
+ * 专名前缀禁止的虚词/助词（AR77 缺陷 189）。
+ *
+ * 这些字出现在后缀前时，构成的是普通短语而非专名：
+ * - 「的山」「的城」「了门」→ 虚词 + 名词
+ * - 「一座城」「三座山」→ 数量词 + 名词
+ * - 「这座城」「那座山」→ 指示代词 + 名词
+ */
+const PROPER_NOUN_PREFIX_BLOCK = new Set([
+    '的', '了', '着', '是', '在', '和', '与', '也', '都', '就', '又', '很',
+    '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '几', '每',
+    '这', '那', '哪', '些', '个', '座', '条', '片', '只', '把', '张',
+    '他', '她', '它', '我', '你', '们', '谁', '啥', '大', '小', '老', '新',
+]);
 
 /** 设定植入词（解释性段落标志） */
 const SETTING_INJECTION_WORDS = [
@@ -1400,8 +1439,15 @@ export class StyleFeaturesAnalyzerV2 {
             ? Math.max(0, (totalChineseChars - functionCount) / totalChineseChars)
             : 0;
 
-        // 专有名词密度
-        const properNounCount = this.countKeywords(text, this.properNounSet);
+        // 专有名词密度（AR77 缺陷 189）
+        //
+        // 旧实现 `countKeywords(text, properNounSet)` 数的是**单字出现次数**，
+        // 「宗门」「大门」「国家」「城里」全部计入 ——
+        // 《莽荒纪》前 50 万字 4,718 次 = 13.3/千字，
+        // 而结论阈值是 > 5/千字 → 「专有名词密集」恒定触发。
+        //
+        // 改用名字形态判据：后缀前一个字必须是实词（不是虚词/数量词/代词）。
+        const properNounCount = this.countProperNouns(text);
         const properNounDensity = this.perThousand(properNounCount, totalChars);
 
         // 设定植入频率
@@ -1440,8 +1486,15 @@ export class StyleFeaturesAnalyzerV2 {
         } else {
             parts.push('信息密度适中');
         }
-        if (properNoun > 5) {
-            parts.push(`专有名词密集（${properNoun.toFixed(1)}/千字）`);
+        // 「专有名词密集」不再作为定性结论（AR77 缺陷 189）。
+        //
+        // 后缀判据能识别「青云宗/天墉城」这类具名，但也会命中
+        // 「医院 / 脑海 / 专门 / 头发」等通用词——实测《莽荒纪》前 50 万字
+        // 7.72/千字里约一半是这类噪声。既然如此，就不该给用户一个
+        // 「专有名词密集」的定性断言；密度数值本身保留（供趋势参考），
+        // 定性判断留给 LLM（`buildStylePrompt` 已有整体行文倾向的输出）。
+        if (properNoun > 20) {
+            parts.push(`专名类词素出现频繁（${properNoun.toFixed(1)}/千字，仅供参考）`);
         }
         if (setting > 2) {
             parts.push(`设定植入频繁（${setting.toFixed(1)}/千字）`);
@@ -1981,6 +2034,42 @@ export class StyleFeaturesAnalyzerV2 {
             if (start1 === start2 && start2 === start3 && isChineseChar(start1[0] || '')) {
                 count++;
             }
+        }
+        return count;
+    }
+
+    /**
+     * 统计「专有名词语义」的出现次数（AR77 缺陷 189）。
+     *
+     * 判据是**名字形态**，不是词表命中：
+     * 后缀（宗/门/城/山…）前面必须紧跟一个实词，且该字不能是
+     * 虚词 / 数量词 / 指示代词 / 人称代词。
+     *
+     * ```
+     * 「青云宗」「天墉城」「黑风寨」 → 算（实词 + 后缀）
+     * 「的城」「一座城」「这座山」「他的门」 → 不算
+     * ```
+     *
+     * 这是结构性判据，不依赖题材，也不需要 LLM。
+     *
+     * @param text - 文本
+     * @returns 专名形态命中数
+     */
+    private countProperNouns(text: string): number {
+        let count = 0;
+        const suffixes = this.properNounSet;
+        // 遍历每个汉字位置，看它本身是否是后缀、前一个字是否是实词
+        for (let i = 1; i < text.length; i += 1) {
+            const ch = text[i];
+            if (!suffixes.has(ch)) continue;
+            const prev = text[i - 1];
+            if (PROPER_NOUN_PREFIX_BLOCK.has(prev)) continue;
+            // 前一个字不能是另一个后缀字：「宫殿」「森林」「山河」是通用名词，
+            // 不是「X + 后缀」的具名形态（AR77 缺陷 189 自查）
+            if (suffixes.has(prev)) continue;
+            // 前一个字必须是汉字（排除标点/字母/数字）
+            if (!/[\u4e00-\u9fa5]/.test(prev)) continue;
+            count += 1;
         }
         return count;
     }
