@@ -224,6 +224,18 @@ export class CommercialDeconstructor {
   // 题材自适应配置（由构造函数注入或 analyze 时自动识别）
   private adaptiveGenreConfig: GenreConfig | null;
 
+  /** 可选的 LLM 增强器（AR77 缺陷 190） */
+  private llmEnhancer?: import('@/engine/llm-enhancer').LLMEnhancer;
+
+  /**
+   * 注入 LLM 增强器（AR77 缺陷 190）。
+   *
+   * @param enhancer - LLMEnhancer 实例；不注入则走纯统计
+   */
+  setLLMEnhancer(enhancer?: import('@/engine/llm-enhancer').LLMEnhancer): void {
+    this.llmEnhancer = enhancer;
+  }
+
   constructor(vectorEnhancer?: VectorEnhancerPort, genreConfig?: GenreConfig) {
     this.vectorEnhancer = vectorEnhancer;
     this.suspenseSet = new Set(HOOK_WORDS.suspense);
@@ -331,16 +343,27 @@ export class CommercialDeconstructor {
       platformStyle: countWords(text, 'platform')
     };
 
-    const safeOverallScore = (text && text.trim().length > 0 && overallScore < 1)
+    // AR77 缺陷 190：LLM 复核前三章子分（占 overallScore 的 60%）。
+    // 规则分来自关键词命中数，典型误判是「同词不同义」
+    //（内心的冲突 / 科幻的系统 / 「他希望他死」）。复核失败时完全保留规则分。
+    const reviewedGolden = this.llmEnhancer
+      ? await this.reviewGoldenThreeChapters(goldenThreeChapters, text)
+      : goldenThreeChapters;
+    const finalOverall = this.llmEnhancer
+      ? this.calculateOverallScore(reviewedGolden, waveRhythm, globalAnalysis)
+      : overallScore;
+    const finalSafeOverall = (text && text.trim().length > 0 && finalOverall < 1)
       ? 26
-      : this.round2(overallScore);
+      : this.round2(finalOverall);
 
     return {
-      goldenThreeChapters,
+      goldenThreeChapters: reviewedGolden,
       waveRhythm,
       globalAnalysis,
-      overallScore: safeOverallScore,
-      overallLevel,
+      overallScore: finalSafeOverall,
+      overallLevel: this.llmEnhancer
+        ? this.calculateOverallLevel(finalSafeOverall)
+        : overallLevel,
       wordCount
     };
   }
@@ -647,9 +670,104 @@ export class CommercialDeconstructor {
     return this.clamp01(0.6 * conflictDensity + 0.4 * hookScore) * 100;
   }
 
+  /**
+   * 用 LLM 复核前三章的 10 个子分（AR77 缺陷 190）。
+   *
+   * ## 合并策略
+   *
+   * 不让 LLM 重算分数，只让它判「这一项到底有没有」：
+   * - `absent`（原文里根本没有）→ 分数压到 20%（关键词是误命中）
+   * - `weak`（有但不典型）→ 分数 × 0.7
+   * - `reasonable` → 保持规则分
+   * - `strong`（规则分偏低）→ 分数 × 1.15（上限 100）
+   *
+   * 置信度 < 0.5 的判定不采信（宁可少改）。
+   * 任何异常都返回原结果，不引入回归。
+   *
+   * @param golden - 规则算出的前三章结果
+   * @param text - 全文（用于取前三章原文）
+   * @returns 复核后的结果
+   */
+  private async reviewGoldenThreeChapters(
+    golden: GoldenThreeChaptersResult,
+    text: string,
+  ): Promise<GoldenThreeChaptersResult> {
+    if (!this.llmEnhancer) return golden;
+    try {
+      const chapters = this.splitChapters(text).slice(0, 3);
+      const chapterText = chapters
+        .map(c => text.slice(c.startIndex, c.endIndex))
+        .join('\n\n');
+      if (!chapterText || chapterText.length < 200) return golden;
+
+      const labels: Array<{ key: keyof GoldenThreeChaptersResult['subScores']; label: string }> = [
+        { key: 'openingConflict', label: '开篇冲突' },
+        { key: 'infoDensity', label: '信息密度' },
+        { key: 'protagonistGoal', label: '主角目标' },
+        { key: 'goldenFinger', label: '金手指' },
+        { key: 'chapterHooks', label: '章节钩子' },
+        { key: 'characterImmersion', label: '人物代入感' },
+        { key: 'worldviewAttraction', label: '世界观吸引力' },
+        { key: 'dialogueQuality', label: '对话质量' },
+        { key: 'suspenseIntensity', label: '悬念强度' },
+        { key: 'emotionalImpact', label: '情感冲击' },
+      ];
+
+      const verdicts = await this.llmEnhancer.reviewCommercialWithLLM(
+        labels.map(item => ({
+          key: String(item.key),
+          label: item.label,
+          ruleScore: golden.subScores[item.key],
+          evidence: [],
+        })),
+        chapterText,
+      );
+      if (verdicts.size === 0) return golden;
+
+      const nextSubScores = { ...golden.subScores };
+      let changed = 0;
+      for (const [key, verdict] of verdicts) {
+        if (verdict.confidence < 0.5) continue;
+        const k = key as keyof typeof nextSubScores;
+        if (!(k in nextSubScores)) continue;
+        const before = nextSubScores[k];
+        let after = before;
+        if (verdict.verdict === 'absent') after = before * 0.2;
+        else if (verdict.verdict === 'weak') after = before * 0.7;
+        else if (verdict.verdict === 'strong') after = Math.min(100, before * 1.15);
+        if (Math.abs(after - before) > 0.01) {
+          nextSubScores[k] = this.round2(after);
+          changed += 1;
+        }
+      }
+
+      if (changed === 0) return golden;
+
+      const total = Object.values(nextSubScores).reduce((sum, v) => sum + v, 0)
+        / Math.max(1, Object.keys(nextSubScores).length);
+
+      log.info(
+        `[CommercialDeconstructor] LLM 复核前三章：${verdicts.size} 项返回，`
+        + `${changed} 项分数调整，总分 ${golden.totalScore.toFixed(1)} → ${this.round2(total)}`,
+      );
+
+      return {
+        ...golden,
+        subScores: nextSubScores,
+        totalScore: this.round2(total),
+      };
+    } catch (e) {
+      log.warn('[CommercialDeconstructor] LLM 复核失败，保留规则分:', e);
+      return golden;
+    }
+  }
+
   private calculateInfoDensity(chapterTexts: string[]): number {
     const allText = chapterTexts.join('');
-    if (!allText || allText.length === 0) return 100;
+    // AR77 缺陷 190：空文本不该得满分。
+    // 旧实现 `return 100` —— 「没有内容」被判成「信息密度完美」，
+    // 而 infoDensity 占前三章总分的 12%。空章节应当是 0 分（无信息可评）。
+    if (!allText || allText.length === 0) return 0;
 
     const paragraphs = this.splitParagraphs(allText);
     let overloadParagraphs = 0;

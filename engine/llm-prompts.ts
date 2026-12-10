@@ -882,3 +882,95 @@ ${list}
         userPrompt: '请按要求输出 JSON 数组。',
     };
 }
+
+/**
+ * buildCommercialReviewPrompt — 复核商业价值的关键子分（AR77 缺陷 190）
+ *
+ * ## 为什么需要
+ *
+ * `CommercialDeconstructor` 的 10 个子分**全部由关键词命中数算出**，
+ * 没有任何 LLM 复核，而 `overallScore` 里前三章占 60%。
+ *
+ * 实测《莽荒纪》前 30 万字：
+ *
+ * ```
+ * subScores: openingConflict 53.46 / infoDensity 100 / protagonistGoal 33.23
+ *            goldenFinger 41.15 / chapterHooks 54.16 / characterImmersion 48.45
+ *            worldviewAttraction 57.79 / dialogueQuality 25.16
+ *            suspenseIntensity 45.41 / emotionalImpact 19.69
+ * ```
+ *
+ * 这些数字用户看到的是「你的开篇冲突 53 分」「情感冲击 20 分」，
+ * 但它们只是「冲突词命中 45 次 × 权重」的产物。
+ *
+ * ## 分工
+ *
+ * 不让 LLM 重算分数（那会失去可解释性），只让它做**判定**：
+ * 「这一项到底有没有？」「理由是什么？」
+ * 再由代码把判定映射回分数，规则分与 LLM 判定取加权。
+ *
+ * @param items - 待复核的子分项（名称 + 规则分 + 命中证据）
+ * @param chapterText - 前三章原文（供 LLM 判断真实内容）
+ * @returns LLM prompt
+ */
+export function buildCommercialReviewPrompt(
+    items: Array<{ key: string; label: string; ruleScore: number; evidence: string[] }>,
+    chapterText: string,
+): LLMPromptPair {
+    const list = items
+        .map(item => {
+            const ev = (item.evidence || []).slice(0, 5).map(e => `    · ${e.slice(0, 60)}`).join('\n');
+            return `${item.label}（规则分 ${item.ruleScore.toFixed(0)}）${ev ? '\n' + ev : ''}`;
+        })
+        .join('\n');
+
+    return {
+        systemPrompt: `你是一个中文网文商业价值评估专家。给定一部小说的**前三章原文**和一份**规则算出的子分表**，逐项判断：**这个评分是否合理？**
+
+## 你的任务不是重算分数
+
+规则是用关键词命中数算分的，它的典型错误是**同词不同义**：
+- 「冲突」在「他内心的冲突」里不是开篇冲突
+- 「系统」在科幻里是计算机系统，不是金手指
+- 「任务」在悬疑里是办案任务，不是系统任务
+- 「希望」在「他希望他死」里不是正向情绪
+
+请判断**原文里是否真的有该要素的典型场面**，而不是关键词碰巧出现。
+
+## 十个子分项与判据
+
+| 子分 | 判据（必须有典型场面） |
+|---|---|
+| 开篇冲突 | 前 1 章有明确的对立/威胁/危机，读者能感到紧张 |
+| 信息密度 | 世界设定信息量适中（不堆砌、不空洞） |
+| 主角目标 | 主角有明确的、可执行的目标，且能看出动机 |
+| 金手指 | 有超常能力/系统/血脉/传承等机制，且已显露 |
+| 章节钩子 | 每章结尾有明确的悬念或转折驱使读者读下一章 |
+| 人物代入感 | 主角的心理/处境能让读者共情（不是只有动作描写） |
+| 世界观吸引力 | 世界设定有独特性/新鲜感（不是通用修仙模板） |
+| 对话质量 | 对话有信息量、有性格区分，不是纯寒暄或说明 |
+| 悬念强度 | 有明确的未解之谜/威胁，读者想知道答案 |
+| 情感冲击 | 有能引发情绪反应的情节（悲/怒/爽/暖），不是平铺直叙 |
+
+## 输出要求
+
+只输出 JSON 数组，不要解释或代码块。每项：
+- key: 子分项 key（原样返回）
+- verdict: "strong" | "reasonable" | "weak" | "absent"
+  - strong: 原文确实有典型场面，规则分可能偏低
+  - reasonable: 规则分大致合理
+  - weak: 有但不够典型，规则分偏高
+  - absent: 原文里根本没有该要素（关键词是误命中）
+- reason: 不超过 25 字，说明判断依据（要引用原文细节，不要空泛）
+- confidence: 0-1
+
+前三章原文（节选）：
+${chapterText.slice(0, 6000)}
+
+待复核的子分表（共 ${items.length} 项）：
+${list}
+
+请输出 JSON 数组：`,
+        userPrompt: '请按要求输出 JSON 数组。',
+    };
+}

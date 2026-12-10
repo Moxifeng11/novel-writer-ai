@@ -27,6 +27,7 @@ import {
     buildTechniqueVerifyPrompt,
     buildWorldbuildingMinePrompt,
     buildWorldbuildingClassifyPrompt,
+    buildCommercialReviewPrompt,
     type CharacterVerifyResult,
     type TitleAliasResult,
 } from './llm-prompts';
@@ -214,6 +215,7 @@ export class LLMEnhancer {
     private techniqueVerifyCache: Map<string, CacheEntry<Array<{ index: number; exists: number; reason: string }>>>;
     private worldbuildingMineCache: Map<string, CacheEntry<Array<{ name: string; category: string; confidence: number }>>>;
     private worldbuildingClassifyCache: Map<string, CacheEntry<Array<{ index: number; category: string; confidence: number; reason: string }>>>;
+    private commercialReviewCache: Map<string, CacheEntry<Array<{ key: string; verdict: string; reason: string; confidence: number }>>>;
 
     constructor(caller: LLMCaller, options?: LLMEnhancerOptions) {
         this.caller = caller;
@@ -226,6 +228,7 @@ export class LLMEnhancer {
         this.techniqueVerifyCache = new Map();
         this.worldbuildingMineCache = new Map();
         this.worldbuildingClassifyCache = new Map();
+        this.commercialReviewCache = new Map();
     }
 
     /**
@@ -1282,6 +1285,88 @@ export class LLMEnhancer {
             }
         }
 
+        return out;
+    }
+
+    /**
+     * 复核商业价值的关键子分（AR77 缺陷 190）。
+     *
+     * `CommercialDeconstructor` 的 10 个子分全部由关键词命中数算出，
+     * 占比 60% 的前三章总分**没有任何语义复核**。
+     * 典型误判是「同词不同义」——「内心的冲突」不算开篇冲突、
+     * 科幻的「系统」不是金手指、「他希望他死」不算正向情绪。
+     *
+     * 这里只做**判定**（strong/reasonable/weak/absent），不重算分数：
+     * 规则分与判定由调用方按权重合并，保留可解释性。
+     *
+     * @param items - 待复核子分（key + 中文名 + 规则分 + 命中证据）
+     * @param chapterText - 前三章原文
+     * @returns key → { verdict, reason, confidence }；解析失败返回空 Map（调用方保留规则分）
+     */
+    async reviewCommercialWithLLM(
+        items: Array<{ key: string; label: string; ruleScore: number; evidence: string[] }>,
+        chapterText: string,
+    ): Promise<Map<string, { verdict: string; reason: string; confidence: number }>> {
+        const out = new Map<string, { verdict: string; reason: string; confidence: number }>();
+        if (!Array.isArray(items) || items.length === 0) return out;
+
+        const VALID = new Set(['strong', 'reasonable', 'weak', 'absent']);
+        const cacheKey = this.simpleHash(
+            `comm::${items.map(i => `${i.key}:${i.ruleScore}`).join('|')}::${chapterText.slice(0, 200)}`,
+        );
+        const cached = this.getFromCache(this.commercialReviewCache, cacheKey);
+        if (cached) {
+            for (const item of cached) {
+                out.set(item.key, { verdict: item.verdict, reason: item.reason, confidence: item.confidence });
+            }
+            return out;
+        }
+
+        const { systemPrompt, userPrompt } = buildCommercialReviewPrompt(items, chapterText);
+        let response: { content: string; error?: string };
+        try {
+            response = await this.caller.callAI(
+                systemPrompt,
+                userPrompt,
+                this.options.llmModel,
+                this.options.temperature ?? DEFAULT_TEMPERATURE,
+                this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                this.options.callOptions,
+            );
+        } catch (e) {
+            log.warn('[LLMEnhancer] 商业价值复核调用异常，保留规则分:', e);
+            return out;
+        }
+        if (response.error) {
+            log.warn(`[LLMEnhancer] 商业价值复核返回错误（${response.error}），保留规则分`);
+            return out;
+        }
+
+        const parsed = this.parseJSONResponse<Array<{
+            key: string;
+            verdict: string;
+            reason: string;
+            confidence: number;
+        }>>(response.content);
+        if (!Array.isArray(parsed)) {
+            log.warn('[LLMEnhancer] 商业价值复核返回无法解析为 JSON 数组，保留规则分');
+            return out;
+        }
+
+        const validKeys = new Set(items.map(i => i.key));
+        const normalized = parsed
+            .filter(item => item && typeof item.key === 'string' && validKeys.has(item.key))
+            .map(item => ({
+                key: item.key,
+                verdict: VALID.has(item.verdict) ? item.verdict : 'reasonable',
+                reason: typeof item.reason === 'string' ? item.reason.slice(0, 50) : '',
+                confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0)),
+            }));
+
+        this.setInCache(this.commercialReviewCache, cacheKey, normalized);
+        for (const item of normalized) {
+            out.set(item.key, { verdict: item.verdict, reason: item.reason, confidence: item.confidence });
+        }
         return out;
     }
 
