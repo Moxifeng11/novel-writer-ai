@@ -131,6 +131,70 @@ P0：`writing-quality-engine.ts` 是唯一会变成**硬门禁并落盘**的名�
 | 187 | P1 | 中文代词信号从未生效 | 裸「他」774 次，`\b他\b` 命中 0 次 |
 | 188 | P1 | 「不设支线」触发 critical 烧 AI | 子串命中「支线」→ 驱动 `ai-outline-generator` 重写整卷 |
 | 189 | P2 | 张力三表 11 条重复计数 + 单字当专名 | 悬念∩转折 11 条；专名 13.34/千字，阈值 5 → 恒定报密集 |
+| 190 | P1 | commercial 零 LLM 复核（60% 总分名单直出）| `analyzeWithVector` 是空壳；前三章 10 子分全由关键词命中数算 |
+| 191 | P1 | 叙事顺序看段落任意位置命中 | 前 50 万字 136 段命中 → 段首仅 32 段（收紧 76%）；flashbacks 213→22 |
+| 192 | P1 | rhythm 的 LLM 输出是死字段（R-T8）| `buildRhythmPrompt` 只产 events/pacing，接口无此字段、全仓无消费方 |
+| 193 | P0 | 商业复核 LLM 结论被 key 不匹配全丢 | 注入后耗时 101ms→12.7s（真调了），但 10 子分一个没变；修复后 0/10→10/10，47.57→42.29 |
+
+## 3.5 真实运行时验收（2026-12-11，Ollama + 莽荒纪 12 万字）
+
+> 规矩要求「单测绿 ≠ 可交付」。本轮做了真实 Obsidian + 真实 LLM 验收，
+> 抓出一个单测测不到的缺陷（193）。
+
+### 环境
+
+- Obsidian 桌面端 4.98.0，插件已 `npm run build` + `disablePlugin`+`enablePluginAndSave` 硬重载
+- LLM 走本机 Ollama `qwen2.5:7b`（云端密钥锁定态的标准做法）
+- 文本：《莽荒纪》`写作知识库/莽荒纪/莽荒纪.txt` 前 12–30 万字
+- 验收后配置已恢复（`deepseek-flash` + `vectorEnabled: true`）
+
+### 结果
+
+| 维度 | 耗时 | 关键产出 | 结论 |
+|---|---|---|---|
+| commercial | 244ms（纯规则）/ 11.3s（含 LLM） | 前三章 47.57 → **42.29** | 缺陷 193 修复后 LLM 生效 |
+| rhythm | 1,982ms | 钩子 0、爽点若干 | 该文本切片无章末钩子（章末悬念词未命中） |
+| structure | 295ms | order=mixed，flashbacks 22 / flashforwards 17 | 缺陷 191 生效（原 213/243） |
+| foreshadow | 760ms | 伏笔 19、世界观 106 条 | 走纯规则（该实例未注入 LLM） |
+
+### 缺陷 193（P0，已修）LLM 结论被 key 不匹配全部丢弃
+
+```
+注入 LLM 后耗时 101ms → 12,702ms（确实调了 12 秒）
+但 10 个子分一个都没变（47.57 → 47.57）
+```
+
+根因：prompt 列表里只有中文 label，模型返回 `[{"key":"开篇冲突",...}]`，
+而代码用英文 key（`openingConflict`）过滤 → 全部丢弃。
+
+修复后：key 匹配 0/10 → **10/10**，总分 47.57 → **42.29**。
+LLM 判定合理（`goldenFinger: absent`「文中没有明显金手指」、
+`openingConflict: weak`「主要冲突在于纪宁被带到地府，后续发展不够明显」）。
+
+### 三个真实运行时陷阱（记录）
+
+1. **拆解默认走纯规则**：`deconstructionScheduler.llmEnhancer` 初始为空，
+   需 `ensureLlmEnhancer()` 触发；直接调 `analyze` 不会创建增强器。
+2. **本地模型被主动拒绝**：`looksLikeLocalModelName('qwen2.5:7b')` → true，
+   增强器不创建并弹降级提示。这是设计决策（本地 7B 结构化输出成功率低）。
+3. **`callAI` 不传 endpoint 会打到云端**：`callAI('qwen2.5:7b')` 报
+   「supported API model names are deepseek-flash…」——模型归属依赖
+   `resolveLlmCallOptions`，本地模型被拒后没有 callOptions。
+
+```mermaid
+flowchart LR
+  A[analyze text] --> B{llmEnhancer 注入?}
+  B -->|否| C[纯规则结论]
+  B -->|是| D[buildCommercialReviewPrompt]
+  D --> E[LLM 返回 key]
+  E --> F{key 是英文?}
+  F -->|是| G[匹配成功 → 调分]
+  F -->|否| H[keyByLabel 回退]
+  H -->|命中| G
+  H -->|未命中| I[丢弃 → 结论不变]
+```
+
+---
 
 ## 4. 待办（按优先级，尚未改造）
 
