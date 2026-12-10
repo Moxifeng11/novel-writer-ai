@@ -4589,3 +4589,68 @@ confidence: 1             ← 规则硬给 1.0（其实没有「把握」这个�
 
 这与用户「所有归类都用 LLM」的原则不冲突：原则针对的是**语义判断**
 （是不是人名/什么关系/什么类型/什么风格），而不是**计数映射**。
+### 174（P1，已修）四个维度共用「写作风格」prompt，产出语义错配的垃圾字段
+
+**真实现象**：
+
+```ts
+// 旧 mapToLLMDimension
+if (dimension === 'technique' || 'structure' || 'commercial' || 'readability') return 'style';
+```
+
+四个完全不同的维度都被塞进**写作风格** prompt。实测给 technique 维度
+（技法计数数据）喂 style prompt，LLM 返回：
+
+```json
+{"primaryStyle":"白描","secondaryStyle":"快节奏","confidence":0.42,
+ "styleKeywords":["短句","动作描写","简洁","武侠","数量具象","直白"]}
+```
+
+**全是写作风格，与技法毫无关系。** 这些字段被浅合并进技法结果对象，
+成为无人读取的垃圾字段（`styleKeywords` 在任何维度都没有消费方）。
+
+**修复**：只有 `style` / `rhythm` / `foreshadow` 走通用增强（它们有对应的
+结果字段消费）；其余维度**返回 null 表示跳过**：
+
+| 维度 | 处理 | 理由 |
+|---|---|---|
+| style | 增强（style prompt）| `overallStyle` 消费 |
+| rhythm | 增强（rhythm prompt）| `events`/`pacing` 消费 |
+| foreshadow | 增强（foreshadow prompt）| `llmForeshadowHints` 消费 |
+| character | **跳过** | 已有专属的人名校验 + 关系判定两个 LLM 调用 |
+| technique / structure / commercial / readability | **跳过** | 无专属 prompt，统计结果已充分 |
+
+跳过时**不发「增强中」进度**（避免 UI 误导用户以为在做增强）。
+
+**真实运行时验证**：
+
+| 维度 | 修复前 | 修复后 |
+|---|---|---|
+| technique | 结果里混入 `primaryStyle`/`styleKeywords` | `techKeys: ["techniques"]`，**无泄漏** |
+| style | 正常增强 | 仍正常（`primaryStyle`/`confidence` 都在）|
+
+### 175（P1，已修）character 维度错用「单角色人格」prompt
+
+**同源问题**：`buildPersonalityPrompt` 输出 `{ personality: string[], evidence: string[] }`，
+是**针对单个角色**的人格特征；而 character 维度传入的是整个
+`CharacterAnalysisResult`（含全部角色）。
+
+浅合并后 `result.personality` 成了**结果级字段**，但 `CharacterAnalysisResult`
+根本没有这个字段（`Character` 才有）——又是一次语义错配。
+
+**修复**：character 也从通用增强里移除（见上表）。
+
+### 三个从未被调用的 prompt（登记，未删）
+
+`buildGoalsPrompt` / `buildAbilitiesPrompt` / `buildGenrePrompt` 三个 prompt
+在代码里**没有任何调用方**（只有 `case` 分支）：
+
+| prompt | 输出字段 | 消费方 |
+|---|---|---|
+| goals | `shortTermGoals` / `longTermGoal` | **0 处** |
+| abilities | `abilities` / `categories` | 0 处（`abilities` 是 Character 级字段，非结果级）|
+| genre | `genreId` / `detectorSignals` / `keywords` | 0 处（`genre-detector.ts` 用关键词表，未接 LLM）|
+
+**判断**：不删（可能是未来要接的），但**登记为「未接入」**。
+`genre` 的**功能**有价值（题材自动识别），但当前 `genre-detector` 走关键词表——
+若要接，应按 171/172 的模式做「规则初筛 + LLM 判定 + 降级」。

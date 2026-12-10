@@ -51,7 +51,7 @@ describe('AR77 缺陷 160：LLM 增强的进度与超时', () => {
         const onEnhanceProgress = vi.fn();
         const result = { a: 1 };
 
-        const out = await integration.enhanceWithLLMIfNeeded('technique', 'txt', result, {
+        const out = await integration.enhanceWithLLMIfNeeded('style', 'txt', result, {
             llmEnabled: false,
             onEnhanceProgress,
         });
@@ -67,7 +67,7 @@ describe('AR77 缺陷 160：LLM 增强的进度与超时', () => {
             enhanceResult: vi.fn(async () => ({ a: 2 })),
         } as unknown as LLMEnhancer;
 
-        const out = await integration.enhanceWithLLMIfNeeded('technique', 'txt', { a: 1 }, {
+        const out = await integration.enhanceWithLLMIfNeeded('style', 'txt', { a: 1 }, {
             llmEnabled: true,
             llmEnhancer: enhancer,
             onEnhanceProgress,
@@ -87,7 +87,7 @@ describe('AR77 缺陷 160：LLM 增强的进度与超时', () => {
             enhanceResult: vi.fn(async () => { throw new Error('boom'); }),
         } as unknown as LLMEnhancer;
 
-        await expect(integration.enhanceWithLLMIfNeeded('technique', 'txt', { a: 1 }, {
+        await expect(integration.enhanceWithLLMIfNeeded('style', 'txt', { a: 1 }, {
             llmEnabled: true,
             llmEnhancer: enhancer,
         })).rejects.toThrow('boom');
@@ -106,7 +106,7 @@ describe('AR77 缺陷 160：LLM 增强的进度与超时', () => {
             enhanceResult: vi.fn(async () => enhancedResult),
         } as unknown as LLMEnhancer;
 
-        const out = await integration.enhanceWithLLMIfNeeded('technique', 'txt', { a: 1 }, {
+        const out = await integration.enhanceWithLLMIfNeeded('style', 'txt', { a: 1 }, {
             llmEnabled: true,
             llmEnhancer: enhancer,
         });

@@ -539,13 +539,21 @@ export class SchedulerSegmentIntegration {
             return result;
         }
 
+        // AR77 缺陷 174：没有专属 prompt 的维度不做 LLM 增强。
+        // 旧实现把 technique/structure/commercial/readability 全塞进 style prompt，
+        // 产出「写作风格关键词」并浅合并进这些维度的结果 —— 语义错配的垃圾字段。
+        const llmDimension = this.mapToLLMDimension(dimension);
+        if (!llmDimension) {
+            return result;
+        }
+
         // 缺陷 160：进来先告知，避免界面停在分块进度最后一条不动
         options.onEnhanceProgress?.(dimension, dimension + " LLM 增强中...");
 
         const enhancePromise = options.llmEnhancer.enhanceResult(
             result as Record<string, unknown>,
             text,
-            this.mapToLLMDimension(dimension),
+            llmDimension,
             undefined,
             signal,
         );
@@ -576,10 +584,50 @@ export class SchedulerSegmentIntegration {
         }
     }
 
-    private mapToLLMDimension(dimension: DeconstructDimension): LLMEnhanceDimension {
-        if (dimension === 'character') return 'personality';
-        if (dimension === 'technique' || dimension === 'structure' || dimension === 'commercial' || dimension === 'readability') return 'style';
-        return dimension;
+    /**
+     * 维度 → LLM 增强维度映射（AR77 缺陷 174）。
+     *
+     * ## 旧实现的问题
+     *
+     * ```ts
+     * if (dimension === 'technique' || 'structure' || 'commercial' || 'readability') return 'style';
+     * ```
+     *
+     * 四个完全不同的维度都被塞进**写作风格** prompt。实测给 technique 维度
+     * （技法计数数据）喂 style prompt，LLM 返回：
+     * ```
+     * { primaryStyle: "白描", styleKeywords: ["短句","动作描写","简洁","武侠"] }
+     * ```
+     * —— 全是写作风格，与技法毫无关系。这些字段被浅合并进技法结果对象，
+     * 成为**无人读取的垃圾字段**（`styleKeywords` 在任何维度都没有消费方）。
+     *
+     * ## 现在
+     *
+     * 这四个维度**没有专属 prompt，且统计结果已足够充分**
+     * （技法有计数+置信度+质量分、结构有单元树、商业有十项评分、可读性有六维）。
+     * 与其用错 prompt 污染结果，不如**不做 LLM 增强**——返回 null 表示跳过。
+     *
+     * 将来若为它们写专属 prompt，在这里加分支即可。
+     *
+     * @param dimension - 拆解维度
+     * @returns LLM 增强维度；null = 该维度不做 LLM 增强
+     */
+    private mapToLLMDimension(dimension: DeconstructDimension): LLMEnhanceDimension | null {
+        // AR77 缺陷 175：character 维度也不能走 personality prompt。
+        //
+        // `buildPersonalityPrompt` 输出 `{ personality: string[], evidence: string[] }`，
+        // 是**针对单个角色**的人格特征；而 character 维度传入的是整个
+        // `CharacterAnalysisResult`（含全部角色）。浅合并后 `result.personality`
+        // 成了结果级字段，但 `CharacterAnalysisResult` 根本没有这个字段
+        //（`Character` 才有）——又是一次语义错配。
+        //
+        // character 维度已有人名 LLM 校验（verifyCharactersWithLLM）与关系判定
+        //（classifyRelationsWithLLM）两个**专属**调用，不需要这个通用增强。
+        if (dimension === 'style') return 'style';
+        if (dimension === 'rhythm') return 'rhythm';
+        if (dimension === 'foreshadow') return 'foreshadow';
+        // character / technique / structure / commercial / readability：跳过通用增强
+        return null;
     }
 
 }

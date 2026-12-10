@@ -613,6 +613,18 @@
 - **回归测试**：新增 `tests/unit/ui/character-batch-generation.test.ts` 4 条（分批常量/逐批参数/失败诊断/原始输出留存）、`tests/unit/shared/model-timeout-sensenova.test.ts` 4 条（6.7/6.8 为 300s、未知模型走默认、已登记短超时不受影响）。
 - **运行时验证**：真实向导逐步执行——新建项目（题材校验生效）→ 世界观生成成功（9 模块，真实 AI，11,380 字）→ 设定库成功（8 模块）→ 文笔风格（需点「应用预设」再保存，保存后 748 字且向导标 ✅）→ 实体生成（分批文案「正在生成第 1/3 批」生效；受缺陷 88/89 影响未能产出人物）→ 全书规划（缺陷 89）。全程 `dev:errors` / `dev:console level=error` 无错误。
 
+### 第251轮：维度与 prompt 语义匹配（AR77 第十七阶段，2026-12-10）
+
+接 173 的线索核查「还有哪些 LLM 结论写进死字段」，查出两处语义错配。
+
+- **（缺陷 174，P1，已修）四个维度共用「写作风格」prompt**。旧 `mapToLLMDimension` 把 `technique`/`structure`/`commercial`/`readability` 全映射到 `style`。实测给 technique 维度（技法计数）喂 style prompt，LLM 返回 `primaryStyle:"白描"` + `styleKeywords:["短句","动作描写"]` —— 全是写作风格，与技法毫无关系，浅合并后成为无人读取的垃圾字段（`styleKeywords` 在任何维度都没消费方）。
+  **修复**：只有 style/rhythm/foreshadow 走通用增强（有对应结果字段消费）；其余维度返回 null 跳过，且**不发「增强中」进度**（避免 UI 误导）。
+  **实测**：technique 结果 `techKeys: ["techniques"]`、无泄漏；style 仍正常增强。
+- **（缺陷 175，P1，已修）character 维度错用「单角色人格」prompt**。`buildPersonalityPrompt` 输出单角色的 `{personality, evidence}`，而 character 维度传入整个 `CharacterAnalysisResult`；合并后 `result.personality` 成了结果级字段，但该类型根本没这个字段（`Character` 才有）。修复：character 也从通用增强移除（它已有专属的人名校验 + 关系判定两个 LLM 调用）。
+- **三个从未被调用的 prompt（登记未删）**：`buildGoalsPrompt` / `buildAbilitiesPrompt` / `buildGenrePrompt` 没有任何调用方——`shortTermGoals`/`longTermGoal` 消费方 0 处，`genre` 的 `genre-detector.ts` 仍走关键词表。判断：不删（未来可能接），登记为「未接入」；若要接 genre 应按 171/172 模式做「规则初筛 + LLM 判定 + 降级」。
+
+**回归测试**：新增 `ar77-dimension-prompt-mismatch` 8 条（有专属 prompt 的三维仍增强 / 五个维度跳过 / 跳过不发进度 / 未开 LLM 不调用）；全量 1287 文件通过。
+
 ### 第250轮：风格维度的 LLM 结论终于被消费（AR77 第十六阶段，2026-12-10）
 
 - **（缺陷 173，P1，已修）风格维度的 LLM 结论从来没被消费**。`buildStylePrompt` 只让 LLM 输出 `styleKeywords` / `rhetoricFeatures`，而这两个字段在 `StyleAnalysisResult` 里**没有任何消费方**——`enhanceResult` 浅合并塞进结果后没人读。用户看到的 `overallStyle.primaryStyle` 一直是规则版（题材关键词命中 + confidence 硬给 1.0）。即：**LLM 每本书都跑一次风格增强、花了钱，结论写进死字段。**
