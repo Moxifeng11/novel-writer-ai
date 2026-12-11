@@ -222,6 +222,62 @@ const SCENE_TYPE_KEYWORDS: Record<SceneCategory, string[]> = {
     unknown: [],
 };
 
+/**
+ * 把各种场景类型写法归一成 `getSceneRhythmAdvice` 的 map 键（AR77 缺陷 227）。
+ *
+ * ## 为什么需要
+ *
+ * 本仓同时存在三套场景类型写法，互不相通：
+ *
+ * | 来源 | 写法 | 取值 |
+ * |---|---|---|
+ * | `co-writer-engine.detectSceneType` | 中文 | 战斗 / 情感 / 对话 / 悬疑 |
+ * | `knowledge-injector.SceneCategory` | 英文枚举 | battle / daily / emotion / suspense / transition / climax / unknown |
+ * | `outline-to-text-expander` | 英文 | climax |
+ *
+ * 而 `getSceneRhythmAdvice` 的 map 用中文键。实测后果：
+ * - `detectSceneType` 返回「悬疑」→ map 里没有该键 → **静默返回空串**
+ * - `outline-to-text-expander` 传 `'climax'` → 同样查不到
+ *
+ * 本函数把三种写法都映射到统一的中文键；无法识别时返回 null
+ * （调用方据此跳过，而不是查一个不存在的键）。
+ *
+ * @param sceneType - 任意来源的场景类型
+ * @returns 归一后的中文键；无法识别返回 null
+ * @example
+ * ```ts
+ * normalizeSceneTypeKey('climax');   // '高潮'
+ * normalizeSceneTypeKey('悬疑');      // '悬疑'
+ * normalizeSceneTypeKey('battle');   // '战斗'
+ * normalizeSceneTypeKey('');         // null
+ * ```
+ */
+function normalizeSceneTypeKey(sceneType: string): string | null {
+    const raw = String(sceneType || '').trim();
+    if (!raw) return null;
+
+    // 英文枚举 → 中文键
+    const ENGLISH_MAP: Record<string, string> = {
+        battle: '战斗',
+        daily: '日常',
+        emotion: '情感',
+        suspense: '悬疑',
+        transition: '过渡',
+        climax: '高潮',
+        unknown: '',
+    };
+    const lower = raw.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(ENGLISH_MAP, lower)) {
+        return ENGLISH_MAP[lower] || null;
+    }
+
+    // 已是中文键则原样返回
+    const CJK_KEYS = ['战斗', '对话', '描写', '过渡', '高潮', '铺垫', '情感', '悬疑', '日常'];
+    if (CJK_KEYS.includes(raw)) return raw;
+
+    return null;
+}
+
 const TECHNIQUE_LIBRARY: Record<string, string> = {
     '伏笔': '在叙述中提前埋下看似不起眼的细节，后续揭示其重要意义',
     '铺垫': '通过环境描写、人物状态等为后续情节做准备',
@@ -1669,9 +1725,11 @@ export class KnowledgeInjector {
             '高潮': '高潮场景节奏要最快，短句密集，冲突激烈，情绪张力拉满',
             '铺垫': '铺垫场景节奏可稍缓，看似不经意地埋下伏笔，为后续剧情做准备',
             '情感': '情感场景节奏可放慢，给人物和读者留出感受的空间，注重细节描写',
+            '悬疑': '悬疑场景节奏要张弛有度，用信息差制造不安，线索逐个抛出但不要一次交代完',
         };
 
-        return adviceMap[sceneType] || '';
+        const key = normalizeSceneTypeKey(sceneType);
+        return key ? (adviceMap[key] || '') : '';
     }
 
     private async buildTechniqueInjection(profile: WritingProfile, context: InjectionContext, strength: number): Promise<string> {

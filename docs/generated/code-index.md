@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 162461 | 2073 | 1607 | 78% |
+| `engine/` | 381 | 162519 | 2073 | 1607 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 313 | 64677 | 2696 | 2048 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -236,7 +236,7 @@
 | `engine/image-generation-service.ts` | 155 | 4 | 2 |
 | `engine/incremental-result-aggregator.ts` | 1708 | 3 | 3 |
 | `engine/knowledge-base-config.ts` | 524 | 5 | 5 |
-| `engine/knowledge-injector.ts` | 2318 | 13 | 7 |
+| `engine/knowledge-injector.ts` | 2376 | 13 | 7 |
 | `engine/knowledge-tags.ts` | 630 | 2 | 2 |
 | `engine/knowledge-to-fingerprint-converter.ts` | 345 | 1 | 1 |
 | `engine/knowledge-usage.ts` | 132 | 4 | 4 |

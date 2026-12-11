@@ -941,6 +941,86 @@ preWritingReminder / connectionCheck），加上动态生成的 perspective 共 
 
 ---
 
+## 14. 第二十二阶段续五：场景类型三套体系互不匹配（缺陷 227）
+
+### 14.1 现象
+
+本仓同时存在三套「场景类型」写法，互不相通：
+
+| 来源 | 写法 | 取值 |
+|---|---|---|
+| `co-writer-engine.detectSceneType` | 中文 | 战斗 / 情感 / 对话 / 悬疑 |
+| `knowledge-injector.SceneCategory` | 英文枚举 | battle / daily / emotion / suspense / transition / climax / unknown |
+| `outline-to-text-expander` | 英文 | climax |
+
+而 `knowledge-injector.getSceneRhythmAdvice` 的 map 用中文键，且只有
+战斗 / 对话 / 描写 / 过渡 / 高潮 / 铺垫 / 情感 七个。
+
+### 14.2 断裂点（静态分析确认）
+
+```
+engine 能产出但 advice 没有: [ '悬疑' ]
+advice 有但 engine 永不产出: [ '描写', '过渡', '高潮', '铺垫' ]
+英文 SceneCategory ∩ 中文 advice map = ∅
+```
+
+后果：
+- `detectSceneType` 返回「悬疑」→ `getSceneRhythmAdvice` **静默返回空串**
+- `outline-to-text-expander` 传 `'climax'` → 同样查不到
+- advice map 里 4 个键永远不会被命中（死条目）
+
+### 14.3 修复
+
+在 `knowledge-injector.ts` 新增 `normalizeSceneTypeKey(sceneType)`：
+
+| 输入 | 输出 |
+|---|---|
+| `'climax'` | `'高潮'` |
+| `'battle'` | `'战斗'` |
+| `'悬疑'` | `'悬疑'` |
+| `'unknown'` / `''` / 无法识别 | `null` |
+
+`getSceneRhythmAdvice` 改为先归一再查表：
+
+```ts
+const key = normalizeSceneTypeKey(sceneType);
+return key ? (adviceMap[key] || '') : '';
+```
+
+并补上缺失的「悬疑」条目。
+
+### 14.4 真实运行时验收（2026-12-12）
+
+调用 `knowledgeInjector.getSceneRhythmAdvice`：
+
+| 输入 | 修复前 | 修复后 |
+|---|---|---|
+| `'悬疑'` | **空串** | 「悬疑场景节奏要张弛有度，用信息差制造不安，线索逐个抛出但不要一次交代完」 |
+| `'climax'` | **空串** | 「高潮场景节奏要最快，短句密集，冲突激烈，情绪张力拉满」 |
+| `'battle'` | 空串 | 「战斗场景节奏要快，多用短句…」 |
+| `'情感'` | 有值 | 有值（不变） |
+| `'unknown'` / `''` | 空串 | 空串（正确） |
+
+`obsidian dev:errors` = `No errors captured`。
+
+### 14.5 新增判据（并入 §5）
+
+44. **同名概念有多种写法时，必须在边界处归一，不能在各消费方各自 `includes`**。
+    本次三套写法各自为政，导致「悬疑」这个实际会产出的值在消费端查不到。
+45. **映射表要双向检查覆盖率**。只看「map 有 7 个键」不够，
+    还要看「生产方能产出哪些值」「消费方能收到哪些值」——
+    三者的差集就是静默失败点。
+46. **查不到时不要静默返回空串**。`adviceMap[sceneType] || ''` 让
+    「未知类型」与「已知类型但没建议」无法区分；归一函数返回 null 才能表达「不认识」。
+
+### 14.6 仍未处理
+
+- `semantic-analyzer` 1,081 条死代码（需决策删 or 冻结）
+- `detectSceneType` 与 `SceneCategory` 仍未合并为单一枚举（本次只加归一层，
+  未改数据模型，避免影响既有调用方）
+
+---
+
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
 
 1. **「名单命中即结论」是唯一该改造的形态。** 先问「命中之后还有谁在判断」，
