@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 381 | 161459 | 2069 | 1603 | 77% |
 | `services/` | 71 | 21745 | 310 | 214 | 69% |
-| `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
+| `shared/` | 312 | 64181 | 2682 | 2034 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 122190 | 1246 | 984 | 79% |
+| `ui/` | 326 | 122212 | 1246 | 984 | 79% |
 
 ## 文件清单
 
@@ -724,7 +724,7 @@
 | `shared/secret-display.ts` | 156 | 8 | 6 |
 | `shared/secret-redaction.ts` | 206 | 6 | 4 |
 | `shared/secret-value.ts` | 67 | 3 | 3 |
-| `shared/semantic-keywords.ts` | 124 | 11 | 3 |
+| `shared/semantic-keywords.ts` | 174 | 13 | 5 |
 | `shared/serialized-writer.ts` | 195 | 3 | 3 |
 | `shared/session-path-rewrite.ts` | 149 | 4 | 3 |
 | `shared/session-preset-model.ts` | 144 | 9 | 6 |
@@ -1080,7 +1080,7 @@
 | `ui/unified-entity-generate-modal.ts` | 918 | 1 | 1 |
 | `ui/unified-entity-manager-modal.ts` | 755 | 1 | 1 |
 | `ui/usage-ledger-modal.ts` | 266 | 1 | 1 |
-| `ui/utils/worldview-utils.ts` | 103 | 1 | 1 |
+| `ui/utils/worldview-utils.ts` | 125 | 1 | 1 |
 | `ui/vector-rebuild-action.ts` | 148 | 1 | 1 |
 | `ui/view-tab-titles.ts` | 48 | 2 | 2 |
 | `ui/views/book-detail-logic.ts` | 163 | 10 | 7 |
