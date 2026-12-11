@@ -233,8 +233,43 @@ interface ParsedVolume {
 
 const RE_CHAPTER_RANGE = /第(\d+)章\s*[-~至]\s*第(\d+)章/;
 
+/**
+ * 角色状态词表（AR77 缺陷 195）。
+ *
+ * ## 之前的两套口径（真实 bug）
+ *
+ * `extractCharacterStates` 的提取正则只认 9 个词：
+ * `死亡|重伤|失踪|昏迷|活跃|出场|退场|隐居|牺牲`
+ *
+ * 而判定用的 `DEATH_STATES` / `ACTIVE_STATES` 是另外 8+8 个词：
+ * `阵亡` `陨落` `现身` `战斗` … 都在判定表里、却**提取不到**。
+ *
+ * 后果：大纲写「**林昭**：阵亡」时 `characterStates` 是空的，
+ * 后面「现身」也提取不到 → 「退场→出场」这类矛盾**永远不报**（假阴性）。
+ *
+ * ## 修法
+ *
+ * 提取与判定共用同一份词表（`ALL_STATE_WORDS`），
+ * 由 `DEATH_STATES` + `ACTIVE_STATES` + 中间态派生，不再手写第二份。
+ */
 const DEATH_STATES = ['死亡', '阵亡', '陨落', '陨命', '身亡', '死去', '被杀', '逝去'];
 const ACTIVE_STATES = ['活跃', '出场', '行动', '现身', '登场', '对话', '战斗', '出现'];
+/** 中间态（既非死亡也非活跃，但仍是有效的角色状态标记） */
+const TRANSITION_STATES = ['重伤', '失踪', '昏迷', '退场', '隐居', '牺牲'];
+
+/**
+ * 提取用的全部状态词（由上面三张表派生，避免两套口径漂移）。
+ *
+ * 按长度降序排列，保证正则交替时优先匹配长词（`陨命` 先于 `陨`）。
+ */
+const ALL_STATE_WORDS: string[] = Array.from(
+    new Set([...DEATH_STATES, ...ACTIVE_STATES, ...TRANSITION_STATES]),
+).sort((a, b) => b.length - a.length);
+
+/** 提取正则用的状态词交替串（转义后拼接） */
+const STATE_ALT = ALL_STATE_WORDS
+    .map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|');
 const SUBLINE_MARKERS = ['支线', '番外', '外传', '侧线'];
 const FORESHADOW_REVEAL_WORDS = ['回收', '揭晓', '揭露', '解开', '揭晓', '真相大白', '揭开'];
 /** 势力崛起/兴盛的关键词（导出以便生成侧提示词与校验侧判定保持单一来源） */
@@ -257,15 +292,37 @@ function extractCharacterStates(text: string): Map<string, string[]> {
 
     // 匹配 "**姓名**：...状态..." 或 "姓名（状态）" 或表格行中的人物
     const patterns = [
-        /\*\*([^*【】（）\n]{1,8})\*\*[：:]\s*([^\n]*(?:死亡|重伤|失踪|昏迷|活跃|出场|退场|隐居|牺牲)[^\n]*)/g,
-        /([^\s【】（）]{1,8})[（(]([^）)]*(?:死亡|重伤|失踪|昏迷|活跃|出场|退场|隐居|牺牲)[^）)]*)[）)]/g,
-        /\|\s*([^|\n]{1,8})\s*\|\s*([^|\n]*(?:死亡|重伤|失踪|昏迷|活跃|出场|退场|隐居|牺牲)[^|\n]*)\s*\|/g,
+        new RegExp(`\\*\\*([^*【】（）\\n]{1,8})\\*\\*[：:]\\s*([^\\n]*(?:${STATE_ALT})[^\\n]*)`, 'g'),
+        new RegExp(`([^\\s【】（）]{1,8})[（(]([^）)]*(?:${STATE_ALT})[^）)]*)[）)]`, 'g'),
+        new RegExp(`\\|\\s*([^|\\n]{1,8})\\s*\\|\\s*([^|\\n]*(?:${STATE_ALT})[^|\\n]*)\\s*\\|`, 'g'),
     ];
+
+    /**
+     * 清洗提取到的「名字」（AR77 缺陷 195）。
+     *
+     * `contextRe` 的 `{1,8}` 会贪婪吞掉 markdown 标记与冒号：
+     * 实测 `**沈默**：死亡。` 被提取成名字 `**沈默**：`，
+     * 于是同一角色在报告里被报两次（`沈默` 与 `**沈默**：` 各一条 critical）。
+     *
+     * @param raw - 正则捕获的原始名字
+     * @returns 清洗后的名字；不像名字时返回空串
+     */
+    const cleanName = (raw: string): string => {
+        const trimmed = raw
+            .replace(/^[*_`~#>\s]+/, '')
+            .replace(/[*_`~#>\s：:，,。.、]+$/, '')
+            .trim();
+        if (trimmed.length < 2) return '';
+        // 残留 markdown / 标点 / 空白 → 不是名字
+        if (/[*_`~#>：:，,。.、\s]/.test(trimmed)) return '';
+        return trimmed;
+    };
 
     for (const re of patterns) {
         let m: RegExpExecArray | null;
         while ((m = re.exec(text)) !== null) {
-            const name = m[1].trim();
+            const name = cleanName(m[1]);
+            if (!name) continue;
             const state = m[2].trim();
             if (!map.has(name)) map.set(name, []);
             map.get(name)!.push(state);
@@ -276,7 +333,8 @@ function extractCharacterStates(text: string): Map<string, string[]> {
     const contextRe = /([^\s，。！？\n【】（）]{1,8})\s*(?:在[^\n]*?后|仍然|依旧|继续|从此)?\s*(死亡|阵亡|陨落|重伤|失踪|昏迷|退场|隐居|牺牲|活跃|出场)/g;
     let cm: RegExpExecArray | null;
     while ((cm = contextRe.exec(text)) !== null) {
-        const name = cm[1].trim();
+        const name = cleanName(cm[1]);
+        if (!name) continue;
         const state = cm[2].trim();
         if (!map.has(name)) map.set(name, []);
         if (!map.get(name)!.includes(state)) map.get(name)!.push(state);
