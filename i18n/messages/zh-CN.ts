@@ -2728,7 +2728,7 @@ export const zhCN: MessageTree = {
             defaultWordsDesc: '每章目标字数（默认 3000）。',
             wordGateHint: '字数硬门禁：低于目标字数 × 最低比例（当前约 {min} 字 / 目标 {target} 字）判定不足；不设上限。',
             contextPresetName: '上下文模块预设',
-            contextPresetDesc: '决定正文生成时注入哪些设定模块。专注模式只保留核心规则与衔接三件套，当前估算约 {tokens} tokens；普通模式全开会显著增加 token 消耗。',
+            contextPresetDesc: '决定正文生成时注入哪些设定模块。当前档位启用 {enabled} 个模块，其中 {effective} 个真正会产出提示词内容（约 {tokens} tokens）。其余 {dead} 个模块目前只有占位定义、尚无提示词片段，开关它们不会改变注入内容。',
             presetNormal: '普通模式（全部模块）',
             presetFocus: '专注模式（核心 + 衔接，推荐）',
             presetMinimal: '极简续写（仅核心规则）',

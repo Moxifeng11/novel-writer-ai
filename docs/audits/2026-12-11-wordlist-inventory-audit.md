@@ -837,6 +837,110 @@ tellScore = clamp01(tellBase * 0.8);  // → 几乎恒为 1
 
 ---
 
+## 13. 第二十二阶段续四：上下文模块死开关（缺陷 226）
+
+### 13.1 现象
+
+`shared/write-context-modules.ts` 定义 33 个「上下文模块」，设置面板让用户在三档
+预设（精简 / 专注 / 标准）之间切换。实测：**切档位，送给模型的 prompt 一个字节都不变**。
+
+真实运行时（`coWriterEngine.buildUserWritingOptionsBlock()`）：
+
+| 档位 | prompt 字节数 |
+|---|---|
+| minimal | 1,096 |
+| focus | **1,426** |
+| normal | **1,426** |
+
+`focus` 与 `normal` 完全相同。
+
+### 13.2 根因
+
+`buildContextPrompt` 只对**有 `fragment` 字段**的模块产出文本：
+
+```ts
+for (const module of WRITE_CONTEXT_MODULES) {
+    if (!selection.enabled.has(module.id)) continue;
+    if (module.id === 'perspective') { ...; continue; }
+    if (module.fragment) parts.push(module.fragment);   // ← 无 fragment 就被静默跳过
+}
+```
+
+实测 33 个模块里只有 **4 个**有 `fragment`（authorIdentity / contentFilter /
+preWritingReminder / connectionCheck），加上动态生成的 perspective 共 5 个。
+其余 **28 个**（含 8 个 `locked: true` 的核心模块、12 个 roster、8 个 aux）
+都是**只有 id + label 的占位定义**。
+
+于是 `normal` 档虽然把 32 个模块都 `enabled` 了，多出来的 20 个全被静默跳过。
+
+### 13.3 更严重的一层：文案在误导用户
+
+设置面板的说明文案原文：
+
+> 「专注模式只保留核心规则与衔接三件套，当前估算约 {tokens} tokens；
+> **普通模式全开会显著增加 token 消耗**。」
+
+实测两档 token 估算相同 —— 这句话是错的。
+
+### 13.4 修复（不删模块，如实告知）
+
+33 个模块的清单本身是产品设计（对齐「云笔实测」的完整模块表），
+删除会破坏 `tests/unit/shared/write-context-modules.test.ts` 里
+「33 项 / 核心 12 项全部 locked」的断言。按既有判据
+「生产不可达的应删除或冻结，不要补 LLM」，这里选**冻结 + 如实告知**：
+
+1. **新增两个诊断函数**（`shared/write-context-modules.ts`）：
+   - `buildEffectiveModuleIds(preset)`：该档位下**真正会产出文本**的模块 id
+   - `findDeadModuleIds(preset)`：启用了但无 `fragment` 的死开关
+
+2. **设置面板文案改为如实显示**（`ui/settings/writing-sections.ts`）：
+
+   ```
+   当前档位启用 {enabled} 个模块，其中 {effective} 个真正会产出提示词内容
+   （约 {tokens} tokens）。其余 {dead} 个模块目前只有占位定义、尚无提示词片段，
+   开关它们不会改变注入内容。
+   ```
+
+3. **新增 3 个测试文件**：
+   - `write-context-modules-dead.test.ts`（8 条）：锁定「无 fragment 模块单独启用时
+     prompt 不变」「focus 与 normal 的生效集合相同」等当前真实状态
+   - `write-context-preset-copy.test.ts`（3 条）：断言文案插值完整、不再含旧误导表述
+
+### 13.5 为什么不给这 28 个模块补 fragment
+
+它们对应的内容（`prevChapterText` / `nextChapterConstraint` / `entityData` /
+`characterRoster` / `powerSystems` …）在本仓**没有任何内容生产方** ——
+搜索这些 id 在其他模块的出现次数均为 0（`worldview`/`factions` 的命中是
+别处的同名字段，不是这个模块 id）。
+
+给空壳补提示词片段等于凭空发明内容，属判据 2「死代码不要补 LLM」的同类错误。
+
+### 13.6 真实运行时验收
+
+| 检查 | 结果 |
+|---|---|
+| 三档 prompt 字节数 | minimal 1,096 / focus 1,426 / normal 1,426（缺陷确证） |
+| 文案插值 | `t('settings.writing.contextPresetDesc', {tokens, effective, enabled, dead})` 无残留占位符 |
+| 旧误导表述 | 「全开会显著增加」「costs far more」已从两份资源移除 |
+
+### 13.7 新增判据（并入 §5）
+
+41. **「开关不改变输出」要在定义层就能查出来**。凡是 `{ id, label }` 这种
+    只有名字没有实现的模块定义，都该有 `effective` / `dead` 两个诊断函数，
+    让单测能断言「启用 = 有输出」。
+42. **产品文案里的比较级必须有实测支撑**。「普通模式会显著增加消耗」这类
+    陈述，写之前要先跑一次两档对比；没有数据就是误导。
+43. **冻结优于删除，但必须告知**。占位模块清单可能是产品设计的一部分，
+    直接删会破坏既有契约测试；正确做法是保留定义、加诊断、把真相写进 UI 文案。
+
+### 13.8 仍未处理
+
+- 28 个占位模块何时接通（需要先有内容生产方：实体注入 / 前章文本 / 后章约束）
+- `co-writer-engine` 场景关键词中英枚举不匹配（下一项）
+- `semantic-analyzer` 1,081 条死代码（需决策删 or 冻结）
+
+---
+
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
 
 1. **「名单命中即结论」是唯一该改造的形态。** 先问「命中之后还有谁在判断」，

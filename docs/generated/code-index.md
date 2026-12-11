@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 381 | 162461 | 2073 | 1607 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 313 | 64620 | 2694 | 2046 | 76% |
+| `shared/` | 313 | 64677 | 2696 | 2048 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 122307 | 1246 | 984 | 79% |
+| `ui/` | 326 | 122320 | 1246 | 984 | 79% |
 
 ## 文件清单
 
@@ -793,7 +793,7 @@
 | `shared/word-count.ts` | 149 | 7 | 7 |
 | `shared/workers-inline.generated.ts` | 21 | 2 | 0 |
 | `shared/workspace-reveal.ts` | 65 | 5 | 1 |
-| `shared/write-context-modules.ts` | 262 | 10 | 5 |
+| `shared/write-context-modules.ts` | 319 | 12 | 7 |
 | `shared/write-generation-options.ts` | 400 | 21 | 13 |
 | `shared/write-lock.ts` | 92 | 3 | 3 |
 | `shared/writeback-adapter.ts` | 133 | 6 | 3 |
@@ -1063,7 +1063,7 @@
 | `ui/settings/section-factory.ts` | 198 | 5 | 2 |
 | `ui/settings/settings-search.ts` | 289 | 10 | 6 |
 | `ui/settings/setup-section.ts` | 136 | 1 | 1 |
-| `ui/settings/writing-sections.ts` | 1080 | 6 | 6 |
+| `ui/settings/writing-sections.ts` | 1093 | 6 | 6 |
 | `ui/settlement-recovery-modal.ts` | 149 | 1 | 1 |
 | `ui/sidebar-component.ts` | 37 | 1 | 1 |
 | `ui/states/chapter-state-manager.ts` | 427 | 1 | 1 |

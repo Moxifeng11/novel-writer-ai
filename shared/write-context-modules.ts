@@ -251,6 +251,63 @@ export function estimateContextTokens(selection: WriteContextSelection, view?: s
 }
 
 /**
+ * 三档预设对 prompt 的**实际**差异（AR77 缺陷 226）。
+ *
+ * ## 为什么需要这个函数
+ *
+ * `buildPresetSelection` 只算「启用了哪些模块 id」，但
+ * `buildContextPrompt` 只对**有 `fragment`** 的模块产出文本。
+ * 实测 32 个模块里 28 个没有 `fragment`（含 8 个 locked 核心模块），
+ * 于是「标准」「专注」两档与「精简」对模型毫无区别 ——
+ * 用户在面板上切换档位，prompt 一个字节都不变。
+ *
+ * ## 本函数的口径
+ *
+ * 返回「该档位下真正会产出文本的模块 id」，供：
+ * 1. 单测断言三档必须有差异
+ * 2. UI 如实告知用户「本档位实际生效 N 项」
+ *
+ * @param preset - 档位
+ * @returns 真正产出文本的模块 id 列表
+ * @example
+ * ```ts
+ * buildEffectiveModuleIds('minimal').length; // 4（含 perspective）
+ * ```
+ */
+export function buildEffectiveModuleIds(preset: WriteContextPreset): string[] {
+    const selection = buildPresetSelection(preset);
+    const out: string[] = [];
+    for (const module of WRITE_CONTEXT_MODULES) {
+        if (!selection.enabled.has(module.id)) continue;
+        if (module.id === 'perspective') { out.push(module.id); continue; }
+        if (typeof module.fragment === 'string' && module.fragment.length > 0) out.push(module.id);
+    }
+    return out;
+}
+
+/**
+ * 某档位是否有「启用了但不会产出文本」的模块（死开关）。
+ *
+ * @param preset - 档位
+ * @returns 死开关的模块 id（启用了但无 fragment）
+ * @example
+ * ```ts
+ * findDeadModuleIds('normal').length; // 28
+ * ```
+ */
+export function findDeadModuleIds(preset: WriteContextPreset): string[] {
+    const selection = buildPresetSelection(preset);
+    const out: string[] = [];
+    for (const module of WRITE_CONTEXT_MODULES) {
+        if (!selection.enabled.has(module.id)) continue;
+        if (module.id === 'perspective') continue;
+        if (typeof module.fragment === 'string' && module.fragment.length > 0) continue;
+        out.push(module.id);
+    }
+    return out;
+}
+
+/**
  * 判断某模块是否可关闭。
  *
  * @param id - 模块 id

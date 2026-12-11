@@ -1,4 +1,4 @@
-import { buildPresetSelection, estimateContextTokens } from '@/shared/write-context-modules';
+import { buildPresetSelection, estimateContextTokens, buildEffectiveModuleIds } from '@/shared/write-context-modules';
 import {
     CONTENT_FOCUS_OPTIONS,
     normalizeContentFocus,
@@ -323,8 +323,21 @@ export class WritingSection extends SettingsSection {
     private describeContextPreset(): string {
         const preset = this.plugin.settings.writeContextPreset || 'focus';
         const view = this.plugin.settings.writingPerspective || 'thirdLimited';
-        const tokens = estimateContextTokens(buildPresetSelection(preset), view);
-        return t('settings.writing.contextPresetDesc', { tokens });
+        const selection = buildPresetSelection(preset);
+        const tokens = estimateContextTokens(selection, view);
+        // AR77 缺陷 226：如实告知「实际生效 N 项 / 启用 M 项」。
+        //
+        // 实测 33 个模块里 28 个没有 fragment，buildContextPrompt 会直接跳过它们。
+        // 于是 focus 与 normal 两档的 prompt 完全相同（都是 1,426 字节），
+        // 而旧文案还写着「普通模式全开会显著增加 token 消耗」——纯误导。
+        const effective = buildEffectiveModuleIds(preset).length;
+        const enabled = selection.enabled.size;
+        return t('settings.writing.contextPresetDesc', {
+            tokens,
+            effective,
+            enabled,
+            dead: Math.max(0, enabled - effective),
+        });
     }
 
     /**

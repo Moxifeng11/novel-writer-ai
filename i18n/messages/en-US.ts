@@ -2725,7 +2725,7 @@ export const enUS: MessageTree = {
             defaultWordsDesc: 'Target word count per chapter (default 3000).',
             wordGateHint: 'Hard word gate: below target × minimum ratio (currently about {min} / target {target} words) counts as too short; no upper limit.',
             contextPresetName: 'Context module preset',
-            contextPresetDesc: 'Which setting modules get injected when generating prose. Focus keeps core rules plus the three continuity modules — about {tokens} tokens by current estimate; Normal injects everything and costs far more.',
+            contextPresetDesc: 'Which setting modules get injected when generating prose. This preset enables {enabled} modules, of which {effective} actually emit prompt text (~{tokens} tokens). The other {dead} are placeholder definitions with no prompt fragment yet — toggling them does not change what gets injected.',
             presetNormal: 'Normal (all modules)',
             presetFocus: 'Focus (core + continuity, recommended)',
             presetMinimal: 'Minimal continuation (core only)',
