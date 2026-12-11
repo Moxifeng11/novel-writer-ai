@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 160859 | 2068 | 1602 | 77% |
+| `engine/` | 381 | 161181 | 2069 | 1603 | 77% |
 | `services/` | 71 | 21745 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 122106 | 1246 | 984 | 79% |
+| `ui/` | 326 | 122190 | 1246 | 984 | 79% |
 
 ## 文件清单
 
@@ -249,8 +249,8 @@
 | `engine/ledger/ledger-parse.ts` | 452 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 1497 | 8 | 4 |
-| `engine/llm-prompts.ts` | 1078 | 15 | 11 |
+| `engine/llm-enhancer.ts` | 1594 | 8 | 4 |
+| `engine/llm-prompts.ts` | 1180 | 16 | 12 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |
@@ -418,7 +418,7 @@
 | `engine/volume-outline-summarizer.ts` | 272 | 2 | 2 |
 | `engine/world-state-snapshot.ts` | 199 | 6 | 6 |
 | `engine/writing-profile.ts` | 573 | 8 | 8 |
-| `engine/writing-quality-engine.ts` | 1432 | 14 | 13 |
+| `engine/writing-quality-engine.ts` | 1555 | 14 | 13 |
 | `engine/zhuque-detector.ts` | 259 | 5 | 2 |
 | `services/api-connectivity-service.ts` | 454 | 9 | 9 |
 | `services/assertion-context-service.ts` | 78 | 3 | 2 |
@@ -995,7 +995,7 @@
 | `ui/model-picker-popover.ts` | 307 | 4 | 3 |
 | `ui/model-quick-switcher.ts` | 332 | 13 | 12 |
 | `ui/monitor-panel-a.ts` | 190 | 2 | 2 |
-| `ui/monitor-panel-b.ts` | 1910 | 2 | 2 |
+| `ui/monitor-panel-b.ts` | 1994 | 2 | 2 |
 | `ui/novel-analysis-modal.ts` | 279 | 1 | 1 |
 | `ui/novel-tags-modal.ts` | 282 | 1 | 1 |
 | `ui/onboarding-modal.ts` | 318 | 1 | 1 |

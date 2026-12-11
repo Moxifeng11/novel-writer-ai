@@ -7,6 +7,7 @@
  */
 
 import { splitSentences } from '@/shared/text-utils';
+import { createLogger } from '@/shared/logger';
 import { findCommonTypos } from '@/shared/typo-rules';
 import {
   gradeFromScore,
@@ -20,6 +21,8 @@ import {
   WQE_DIMENSION_WEIGHTS,
   WQE_SUB_WEIGHTS,
 } from '@/shared/thresholds';
+
+const log = createLogger('WritingQualityEngine');
 
 export type { QualityGrade };
 /**
@@ -331,6 +334,126 @@ export class WritingQualityEngine {
       evalTimeMs: elapsed,
       milestoneReached,
     };
+  }
+
+
+  /**
+   * 带 LLM 复核的质量评估（AR77 缺陷 194）。
+   *
+   * ## 为什么需要单独一个 async 入口
+   *
+   * `evaluate()` 是同步纯计算，且被 Worker 调用（`quality-worker.ts` 里没有 AI 能力）。
+   * 所以 LLM 复核只能放在**主线程调用方**，作为可选增强层：
+   * 先拿同步规则分渲染，再用本方法在后台复核并 patch 显示。
+   *
+   * ## 与 evaluate 的关系
+   *
+   * - 无 LLM：行为与 `evaluate()` 完全一致（直接返回同步结果）
+   * - 有 LLM：六维按判定调分，`overallScore` 重算，`passed` 相关字段随之变化
+   *
+   * ## 合并策略（与 commercial 一致）
+   *
+   * - `absent`（原文里根本没有该品质）→ 分数 × 0.2
+   * - `weak`（有但不达标）→ × 0.7
+   * - `reasonable` → 保持
+   * - `strong`（规则分偏低）→ × 1.15（上限 100）
+   * - 置信度 < 0.5 不采信
+   *
+   * 任何异常都返回同步结果，不引入回归。
+   *
+   * @param text - 章节正文
+   * @param enhancer - 可选的 LLM 增强器；不传则等价于 evaluate()
+   * @returns 复核后的结果
+   */
+  async evaluateWithLLM(
+    text: string,
+    enhancer?: import('@/engine/llm-enhancer').LLMEnhancer,
+  ): Promise<WritingQualityResult> {
+    const base = this.evaluate(text);
+    if (!enhancer) return base;
+    // 文本太短时 evaluate 已返回空结果，不再复核
+    if (base.wordCount < QUALITY_MIN_EVALUABLE_CHARS) return base;
+
+    try {
+      const dims: Array<{
+        key: 'language' | 'rhythm' | 'character' | 'plot' | 'atmosphere' | 'structure';
+        label: string;
+        dim: QualityDimension;
+      }> = [
+        { key: 'language', label: '语言', dim: base.languageQuality },
+        { key: 'rhythm', label: '节奏', dim: base.rhythmQuality },
+        { key: 'character', label: '人物', dim: base.characterQuality },
+        { key: 'plot', label: '情节', dim: base.plotQuality },
+        { key: 'atmosphere', label: '氛围', dim: base.atmosphereQuality },
+        { key: 'structure', label: '结构', dim: base.structureQuality },
+      ];
+
+      const verdicts = await enhancer.reviewQualityDimensionsWithLLM(
+        dims.map(d => ({
+          key: d.key,
+          label: d.label,
+          ruleScore: d.dim.score,
+          evidence: [],
+        })),
+        text,
+      );
+      if (verdicts.size === 0) return base;
+
+      let changed = 0;
+      const nextScores = new Map<string, number>();
+      for (const [key, verdict] of verdicts) {
+        if (verdict.confidence < 0.5) continue;
+        const target = dims.find(d => d.key === key);
+        if (!target) continue;
+        const before = target.dim.score;
+        let after = before;
+        if (verdict.verdict === 'absent') after = before * 0.2;
+        else if (verdict.verdict === 'weak') after = before * 0.7;
+        else if (verdict.verdict === 'strong') after = Math.min(100, before * 1.15);
+        if (Math.abs(after - before) > 0.01) {
+          nextScores.set(key, Math.round(after));
+          changed += 1;
+        }
+      }
+      if (changed === 0) return base;
+
+      const applyScore = (dim: QualityDimension, key: string): QualityDimension => {
+        const next = nextScores.get(key);
+        return next === undefined ? dim : { ...dim, score: next };
+      };
+
+      const languageQuality = applyScore(base.languageQuality, 'language');
+      const rhythmQuality = applyScore(base.rhythmQuality, 'rhythm');
+      const characterQuality = applyScore(base.characterQuality, 'character');
+      const plotQuality = applyScore(base.plotQuality, 'plot');
+      const atmosphereQuality = applyScore(base.atmosphereQuality, 'atmosphere');
+      const structureQuality = applyScore(base.structureQuality, 'structure');
+
+      const weights = WQE_DIMENSION_WEIGHTS;
+      const overallScore = Math.round(
+        languageQuality.score * weights.language +
+        rhythmQuality.score * weights.rhythm +
+        characterQuality.score * weights.character +
+        plotQuality.score * weights.plot +
+        atmosphereQuality.score * weights.atmosphere +
+        structureQuality.score * weights.structure
+      );
+
+      return {
+        ...base,
+        languageQuality,
+        rhythmQuality,
+        characterQuality,
+        plotQuality,
+        atmosphereQuality,
+        structureQuality,
+        overallScore: Math.min(100, Math.max(0, overallScore)),
+        grade: this.getGrade(overallScore),
+      };
+    } catch (e) {
+      log.warn('[WritingQualityEngine] LLM 复核失败，保留规则分:', e);
+      return base;
+    }
   }
 
   private evaluateLanguage(text: string, sentences: string[], totalSentences: number): QualityDimension {

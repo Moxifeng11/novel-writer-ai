@@ -110,6 +110,8 @@ export class MonitorPanelB extends DraggablePanel {
   private lastResult: PlotCompletionResult | null = null;
   private lastDivergenceResult: DivergenceResult | null = null;
   private lastQualityResult: WritingQualityResult | null = null;
+  /** 上次 LLM 复核的文本指纹（AR77 缺陷 194：同一段只复核一次） */
+  private lastQualityLlmHash = '';
   private history: CompletionHistoryEntry[] = [];
   private divergenceHistory: DivergenceHistoryEntry[] = [];
   private qualityHistory: QualityHistoryEntry[] = [];
@@ -1193,6 +1195,85 @@ updateCompletion(text: string, chapterKey?: string, planHints?: { outline?: stri
     }
   }
 
+
+  /**
+   * 章节停笔后的 LLM 复核（AR77 缺陷 194）。
+   *
+   * ## 为什么不能塞进 runQualityEval
+   *
+   * `runQualityEval` 由 500ms 防抖触发，且在打字过程中反复执行。
+   * LLM 调用要 5–15 秒，塞进去会让每次输入都排队一次请求。
+   *
+   * ## 触发时机
+   *
+   * 用独立的 3 秒静默防抖（`quality-llm-review`），只有用户真正停笔才发。
+   * 并用文本 hash 去重：同一段文本只复核一次。
+   *
+   * ## 渲染策略
+   *
+   * 先让 `runQualityEval` 用规则分即时渲染，LLM 返回后再 patch：
+   * 用户不会看到空白，也不会被慢请求卡住。
+   *
+   * @param text - 当前章节文本
+   */
+  private scheduleQualityLlmReview(text: string): void {
+    if (!this.qualityEngine) return;
+    const enhancer = this.resolveQualityLlmEnhancer();
+    if (!enhancer) return;
+    // 太短不复核（与 evaluate 的 QUALITY_MIN_EVALUABLE_CHARS 对齐）
+    if (!text || text.length < 300) return;
+
+    const hash = this.simpleTextHash(text);
+    if (hash === this.lastQualityLlmHash) return;
+
+    this.debounceManager.debounceFixed('quality-llm-review', () => {
+      void (async () => {
+        try {
+          const result = await this.qualityEngine!.evaluateWithLLM(text, enhancer);
+          this.lastQualityLlmHash = hash;
+          // 复核期间用户又改了文本 → 丢弃这次结果
+          if (this.currentChapterText !== text) return;
+          this.lastQualityResult = result;
+          this.renderQualitySummary(result);
+          if (this.qualityExpanded && this.qualityDetailPanel) {
+            this.renderQualityDetail(result);
+          }
+        } catch (e) {
+          log.warn('[MonitorPanelB] quality LLM review failed, keep rule scores:', e);
+        }
+      })();
+    }, 3000);
+  }
+
+  /**
+   * 取用于质量复核的 LLM 增强器。
+   *
+   * 优先用拆解调度器上已创建的实例（同一会话复用，避免重复建）；
+   * 没有则返回 undefined（调用方退回纯规则）。
+   *
+   * @returns LLMEnhancer 或 undefined
+   */
+  private resolveQualityLlmEnhancer(): import('@/engine/llm-enhancer').LLMEnhancer | undefined {
+    const scheduler = (this.plugin as unknown as {
+      deconstructionScheduler?: { llmEnhancer?: import('@/engine/llm-enhancer').LLMEnhancer };
+    }).deconstructionScheduler;
+    return scheduler?.llmEnhancer;
+  }
+
+  /**
+   * 轻量文本指纹（用于「同一段文本只复核一次」）。
+   *
+   * @param text - 文本
+   * @returns 32 位 hash 字符串
+   */
+  private simpleTextHash(text: string): string {
+    let h = 0;
+    for (let i = 0; i < text.length; i += 1) {
+      h = ((h << 5) - h + text.charCodeAt(i)) | 0;
+    }
+    return `${h}:${text.length}`;
+  }
+
   /** 执行质量评估（直接以 WQE 总分为准；QSE 在 v1 分支透传同一 overallScore，跨视图同分见 quality-score-engine-cross-view.test.ts） */
   private runQualityEval(): void {
     if (!this.qualityEngine || !this.qualityContent) return;
@@ -1215,6 +1296,9 @@ updateCompletion(text: string, chapterKey?: string, planHints?: { outline?: stri
       if (result.overallScore < 50 && result.wordCount > 500) {
         this.checkQualityAlert(result);
       }
+
+      // AR77 缺陷 194：章节停笔后异步做 LLM 复核（不阻塞 500ms 防抖路径）
+      this.scheduleQualityLlmReview(this.currentChapterText);
     } catch (e) {
       log.warn("[MonitorPanelB] 写作质量评估失败:", e);
       if (this.qualityContent) {

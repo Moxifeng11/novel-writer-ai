@@ -1075,3 +1075,105 @@ ${coolList || '（无）'}
         userPrompt: '请按要求输出 JSON 数组。',
     };
 }
+
+/**
+ * buildQualityDimensionReviewPrompt — 复核章节质量四维度（AR77 缺陷 194）
+ *
+ * ## 为什么需要
+ *
+ * `WritingQualityEngine` 是**唯一会把结论落盘成 `quality_passed`** 的名单链：
+ *
+ * ```
+ * evaluate() → 6 维名单打分 → overallScore
+ *   → mapV1Dimension() 把 priority:'high' 的建议转成 issues
+ *   → mode-unit-quality.ts 用 overallScore >= 65/70 且每维 >= 50/55 算 passed
+ *   → 写 quality_passed 到 frontmatter
+ * ```
+ *
+ * 而四个维度的分全部来自关键词命中：
+ * - **plot**（权重 0.20）：`SUSPENSE_PATTERNS` / `COOL_MOMENT_PATTERNS` /
+ *   `conflictPatterns`（但是|然而|可是）/ `causalityPatterns`（因为|所以|就）
+ * - **structure**（0.15）：`OPENING_HOOK_PATTERNS`（含「系统」）/ `ENDING_HOOK_PATTERNS`
+ * - **atmosphere**（0.10）：`EMOTION_WORDS_POSITIVE/NEGATIVE` / `ENVIRONMENT_WORDS`（含单字「风/电/云」）
+ * - **language** 的 rhetoric 子项（0.25×0.20）：`RHETORIC_PATTERNS`（含单字「如/似」）
+ *
+ * 典型误判（与已修的「系统流」缺陷同型）：
+ * - 「计算机系统」→ 判为「金手指开篇钩子」
+ * - 「如果他来了，我们就走」→「如」被计为比喻
+ * - 「林风/云逸/江雨」（人名）→ 每次点名都加环境描写分
+ * - 「他知道这个道理」→「道」被计为动作
+ *
+ * ## 与 commercial 复核的分工
+ *
+ * 同一个思路（LLM 只判定、代码调分），但对象是**六个质量维度**，
+ * 且输出直接对齐 `QualityDimension.score`。
+ *
+ * @param items - 待复核维度（key + 中文名 + 规则分 + 命中证据）
+ * @param chapterText - 章节原文
+ * @returns LLM prompt
+ */
+export function buildQualityDimensionReviewPrompt(
+    items: Array<{ key: string; label: string; ruleScore: number; evidence: string[] }>,
+    chapterText: string,
+): LLMPromptPair {
+    const list = items
+        .map(item => {
+            const ev = (item.evidence || []).slice(0, 4).map(e => `    · ${e.slice(0, 50)}`).join('\n');
+            return `- key="${item.key}" ${item.label}（规则分 ${item.ruleScore.toFixed(0)}）${ev ? '\n' + ev : ''}`;
+        })
+        .join('\n');
+
+    return {
+        systemPrompt: `你是一个中文小说质量评估专家。给定一段章节原文和一份**规则算出的六维评分表**，逐项判断：**这个评分是否合理？**
+
+## 你的任务不是重算分数
+
+规则是用关键词命中数算分的，它的典型错误是**同词不同义**与**虚词误命中**：
+
+| 维度 | 规则用的词 | 误判场景 |
+|---|---|---|
+| 情节 | 但是/然而/可是 | 只是普通转折，不是冲突 |
+| 情节 | 因为/所以/就 | 「如果…就…」不是因果 |
+| 情节 | 突然 | 「突然想到」不是悬念 |
+| 结构 | 系统 | 计算机系统 / 公安系统，不是金手指 |
+| 结构 | 但是/却/然后 | 几乎每章结尾都有，不代表有钩子 |
+| 氛围 | 风/电/云 | 主角叫「林风」「云逸」时每次点名都加分 |
+| 氛围 | 紧张/悲伤 | 不分强度，也不看是否真的营造了氛围 |
+| 语言 | 如/似 | 「如果」「类似」「似乎」不是比喻 |
+| 语言 | 排比句/反问 | 字面出现这三个字是**元叙述**，不是修辞本身 |
+
+请判断**原文里是否真的有该维度要求的品质**，而不是关键词碰巧出现。
+
+## 六个维度与判据
+
+| 维度 | 判据 |
+|---|---|
+| 语言 | 用词准确、句式有变化、修辞自然（不是堆砌） |
+| 节奏 | 长短句交替、有张有弛、不拖沓 |
+| 人物 | 人物有辨识度、行为可信、对话有性格 |
+| 情节 | 有推进、有冲突、因果清晰、不注水 |
+| 氛围 | 环境/情绪描写服务于场景，不是流水账 |
+| 结构 | 开头抓人、中段不塌、结尾有钩子 |
+
+## 输出要求
+
+只输出 JSON 数组，不要解释或代码块。每项：
+- key: 原样返回上面给的 key
+- verdict: "strong" | "reasonable" | "weak" | "absent"
+  - strong: 原文确实做得好，规则分可能偏低
+  - reasonable: 规则分大致合理
+  - weak: 有但不达标，规则分偏高
+  - absent: 原文里根本没有该品质（关键词是误命中）
+- reason: 不超过 25 字，**必须引用原文细节**
+- confidence: 0-1
+
+章节原文（节选）：
+${chapterText.slice(0, 5000)}
+
+待复核的六维评分表（共 ${items.length} 项）：
+${list}
+
+请输出 JSON 数组（key 必须原样返回）：`,
+        userPrompt: '请按要求输出 JSON 数组。',
+    };
+}

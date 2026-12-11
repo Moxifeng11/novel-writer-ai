@@ -29,6 +29,7 @@ import {
     buildWorldbuildingClassifyPrompt,
     buildCommercialReviewPrompt,
     buildRhythmReviewPrompt,
+    buildQualityDimensionReviewPrompt,
     type CharacterVerifyResult,
     type TitleAliasResult,
 } from './llm-prompts';
@@ -218,6 +219,7 @@ export class LLMEnhancer {
     private worldbuildingClassifyCache: Map<string, CacheEntry<Array<{ index: number; category: string; confidence: number; reason: string }>>>;
     private commercialReviewCache: Map<string, CacheEntry<Array<{ key: string; verdict: string; reason: string; confidence: number }>>>;
     private rhythmReviewCache: Map<string, CacheEntry<Array<{ kind: 'hook' | 'coolPoint'; index: number; verdict: 'confirmed' | 'reclassified' | 'absent'; newType: string; reason: string; confidence: number }>>>;
+    private qualityReviewCache: Map<string, CacheEntry<Array<{ key: string; verdict: string; reason: string; confidence: number }>>>;
 
     constructor(caller: LLMCaller, options?: LLMEnhancerOptions) {
         this.caller = caller;
@@ -232,6 +234,7 @@ export class LLMEnhancer {
         this.worldbuildingClassifyCache = new Map();
         this.commercialReviewCache = new Map();
         this.rhythmReviewCache = new Map();
+        this.qualityReviewCache = new Map();
     }
 
     /**
@@ -1491,6 +1494,100 @@ export class LLMEnhancer {
 
         this.setInCache(this.rhythmReviewCache, cacheKey, normalized);
         return normalized;
+    }
+
+    /**
+     * 复核章节质量六维（AR77 缺陷 194）。
+     *
+     * `WritingQualityEngine` 的六个维度全部由关键词命中算出，
+     * 而 `overallScore >= 65/70` 会落盘成 `quality_passed`。
+     * 典型误判与已修的「系统流」同型：
+     * - 「计算机系统」→ 判为金手指开篇钩子
+     * - 「如果他来了，我们就走」→「如」被计为比喻
+     * - 主角叫「林风」「云逸」→ 每次点名都加环境描写分
+     *
+     * ## key 映射（吸取缺陷 193 的教训）
+     *
+     * prompt 列表带 `key="language"` 形式，并要求原样返回；
+     * 代码侧同时接受中文 label，统一归一到英文 key。
+     *
+     * @param items - 待复核维度（key + 中文名 + 规则分 + 命中证据）
+     * @param chapterText - 章节原文
+     * @returns key → { verdict, reason, confidence }；解析失败返回空 Map（调用方保留规则分）
+     */
+    async reviewQualityDimensionsWithLLM(
+        items: Array<{ key: string; label: string; ruleScore: number; evidence: string[] }>,
+        chapterText: string,
+    ): Promise<Map<string, { verdict: string; reason: string; confidence: number }>> {
+        const out = new Map<string, { verdict: string; reason: string; confidence: number }>();
+        if (!Array.isArray(items) || items.length === 0) return out;
+
+        const VALID = new Set(['strong', 'reasonable', 'weak', 'absent']);
+        const cacheKey = this.simpleHash(
+            `wqe::${items.map(i => `${i.key}:${i.ruleScore.toFixed(0)}`).join('|')}::${chapterText.slice(0, 200)}`,
+        );
+        const cached = this.getFromCache(this.qualityReviewCache, cacheKey);
+        if (cached) {
+            for (const item of cached) {
+                out.set(item.key, { verdict: item.verdict, reason: item.reason, confidence: item.confidence });
+            }
+            return out;
+        }
+
+        const { systemPrompt, userPrompt } = buildQualityDimensionReviewPrompt(items, chapterText);
+        let response: { content: string; error?: string };
+        try {
+            response = await this.caller.callAI(
+                systemPrompt,
+                userPrompt,
+                this.options.llmModel,
+                this.options.temperature ?? DEFAULT_TEMPERATURE,
+                this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                this.options.callOptions,
+            );
+        } catch (e) {
+            log.warn('[LLMEnhancer] 质量维度复核调用异常，保留规则分:', e);
+            return out;
+        }
+        if (response.error) {
+            log.warn(`[LLMEnhancer] 质量维度复核返回错误（${response.error}），保留规则分`);
+            return out;
+        }
+
+        const parsed = this.parseJSONResponse<Array<{
+            key: string;
+            verdict: string;
+            reason: string;
+            confidence: number;
+        }>>(response.content);
+        if (!Array.isArray(parsed)) {
+            log.warn('[LLMEnhancer] 质量维度复核返回无法解析为 JSON 数组，保留规则分');
+            return out;
+        }
+
+        // 缺陷 193 的教训：模型可能把中文 label 当 key 返回
+        const keyByLabel = new Map(items.map(i => [i.label, i.key]));
+        const validKeys = new Set(items.map(i => i.key));
+        const normalized = parsed
+            .filter(item => item && typeof item.key === 'string')
+            .map(item => {
+                const raw = String(item.key).trim();
+                const normalizedKey = validKeys.has(raw) ? raw : keyByLabel.get(raw) ?? null;
+                if (!normalizedKey) return null;
+                return {
+                    key: normalizedKey,
+                    verdict: VALID.has(item.verdict) ? item.verdict : 'reasonable',
+                    reason: typeof item.reason === 'string' ? item.reason.slice(0, 50) : '',
+                    confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0)),
+                };
+            })
+            .filter((item): item is NonNullable<typeof item> => item !== null);
+
+        this.setInCache(this.qualityReviewCache, cacheKey, normalized);
+        for (const item of normalized) {
+            out.set(item.key, { verdict: item.verdict, reason: item.reason, confidence: item.confidence });
+        }
+        return out;
     }
 
 }
