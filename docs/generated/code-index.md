@@ -8,10 +8,10 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 381 | 162461 | 2073 | 1607 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 312 | 64356 | 2684 | 2036 | 76% |
+| `shared/` | 313 | 64620 | 2694 | 2046 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 122212 | 1246 | 984 | 79% |
+| `ui/` | 326 | 122306 | 1246 | 984 | 79% |
 
 ## 文件清单
 
@@ -626,6 +626,7 @@
 | `shared/ledger-card-model.ts` | 324 | 7 | 5 |
 | `shared/ledger-migration-model.ts` | 94 | 3 | 2 |
 | `shared/link-status-compute.ts` | 468 | 18 | 12 |
+| `shared/llm-task-result.ts` | 264 | 10 | 10 |
 | `shared/local-ai-queue.ts` | 89 | 2 | 1 |
 | `shared/local-storage.ts` | 120 | 5 | 4 |
 | `shared/logger.ts` | 101 | 5 | 5 |
@@ -972,7 +973,7 @@
 | `ui/golden-opening-modal.ts` | 1466 | 1 | 1 |
 | `ui/home-view.ts` | 296 | 2 | 1 |
 | `ui/humanize-report-modal.ts` | 217 | 2 | 2 |
-| `ui/ideation-modal.ts` | 878 | 1 | 1 |
+| `ui/ideation-modal.ts` | 972 | 1 | 1 |
 | `ui/inline-suggest-host.ts` | 118 | 1 | 1 |
 | `ui/inline-suggest.ts` | 272 | 4 | 2 |
 | `ui/job-center-modal.ts` | 124 | 1 | 1 |

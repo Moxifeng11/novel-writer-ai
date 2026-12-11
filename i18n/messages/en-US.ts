@@ -940,6 +940,7 @@ export const enUS: MessageTree = {
             parseFailed: 'Failed to parse ideas, please retry',
             generateError: 'Idea generation failed, please retry later',
             generated: 'Generated {count} idea(s)',
+            generatedPartial: 'Generated {count} idea(s) ({partial} with missing fields, filled with defaults)',
             favAdded: 'Added to favorites',
             favRemoved: 'Removed from favorites',
             savedTo: 'Saved to "{path}"',

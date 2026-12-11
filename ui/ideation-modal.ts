@@ -6,6 +6,15 @@ import { CreateProjectModal } from './create-project-modal';
 import { pjControlDir } from '@/shared/paths';
 import { STORAGE_KEYS } from '@/shared/storage-keys';
 import { vaultLoad, vaultSave } from '@/shared/local-storage';
+import {
+    extractJsonArray,
+    readScoreField,
+    readTextField,
+    readStringArrayField,
+    summarizeValidation,
+    type FieldCheck,
+} from '@/shared/llm-task-result';
+import { writeVaultText } from '@/shared/file-system-port';
 import { showErrorNotice, showSuccessNotice } from '@/ui/components/notice-helpers';
 import { t } from '@/i18n';
 import { progressHandle } from '@/utils/helpers';
@@ -30,6 +39,11 @@ interface IdeationIdea {
     genreMatch: { genre: string; match: number }[];
     differentiation: string;
     coreCompetitive: string;
+    /** 各字段的校验结论（AR77 缺陷 225）；缺省表示未校验（历史收藏数据） */
+    validation?: {
+        trust: 'verified' | 'partial' | 'rejected';
+        rejectedFields: string[];
+    };
 }
 
 /** AI 返回的原始创意项（字段可能缺失或类型不规范，解析时再归一化） */
@@ -621,6 +635,15 @@ export class IdeationModal extends Modal {
             this.currentStep = 1;
             this.render();
             showSuccessNotice(t('ideation.notice.generated', { count: parsed.length }), { timeout: 3000 });
+
+            // AR77 缺陷 225：必填字段缺失时明确告知，不静默用默认值冒充真实评分。
+            const partialCount = parsed.filter(p => p.validation?.trust === 'partial').length;
+            if (partialCount > 0) {
+                showErrorNotice(
+                    t('ideation.notice.generatedPartial', { count: parsed.length, partial: partialCount }),
+                    { timeout: 6000 },
+                );
+            }
         } catch (e) {
             notice.hide();
             log.error('[IdeationModal] 生成创意失败:', e);
@@ -630,38 +653,106 @@ export class IdeationModal extends Modal {
         this.isGenerating = false;
     }
 
+    /**
+     * 解析并校验模型产出（AR77 缺陷 225）。
+     *
+     * ## 旧实现的四个缺陷
+     *
+     * 1. `item.scores?.marketHeat || 70` —— LLM 给 0 分被吞成 70 分
+     * 2. 不校验类型 —— 返回 "88"（字符串）时 `calcAvgScore` 求和变成字符串拼接
+     * 3. 越界不夹紧 —— 返回 150 时雷达图画出画布外
+     * 4. 只认裸数组 —— 返回 `{"ideas":[...]}` 时旧正则虽能截到内层，但无法区分
+     *    「解析失败」与「真的 0 条」
+     *
+     * ## 现在的口径
+     *
+     * - 逐字段走 `readScoreField`/`readTextField`/`readStringArrayField`
+     * - 汇总为 verified / partial / rejected，写进 `idea.validation`
+     * - `rejected`（有字段类型错/越界）的条目**丢弃**，不让它进列表
+     * - `partial`（必填缺失）保留但打标，UI 可据此提示
+     *
+     * @param content - 模型原始输出
+     * @returns 通过校验的创意列表（可能为空）
+     */
     private parseIdeasResponse(content: string): IdeationIdea[] {
-        try {
-            const jsonMatch = content.match(/\[[\s\S]*\]/);
-            if (!jsonMatch) return [];
-
-            const arr = JSON.parse(jsonMatch[0]) as unknown;
-            if (!Array.isArray(arr)) return [];
-
-            return (arr as RawIdeationIdea[]).map((item, idx: number) => ({
-                id: `idea_${Date.now()}_${idx}`,
-                coreConcept: item.coreConcept || t('ideation.fallback.unnamed'),
-                conflictPoint: item.conflictPoint || '',
-                sellingPoint: item.sellingPoint || '',
-                suitableGenres: Array.isArray(item.suitableGenres) ? item.suitableGenres as string[] : [],
-                scores: {
-                    marketHeat: item.scores?.marketHeat || 70,
-                    innovation: item.scores?.innovation || 70,
-                    writability: item.scores?.writability || 70,
-                    satisfactionDensity: item.scores?.satisfactionDensity || 70
-                },
-                elevatorPitch: item.elevatorPitch || '',
-                titleCandidates: Array.isArray(item.titleCandidates)
-                    ? item.titleCandidates.map((value: unknown) => String(value).trim()).filter(Boolean).slice(0, 3)
-                    : [],
-                genreMatch: Array.isArray(item.genreMatch) ? item.genreMatch as IdeationIdea['genreMatch'] : [],
-                differentiation: item.differentiation || '',
-                coreCompetitive: item.coreCompetitive || ''
-            }));
-        } catch (e) {
-            log.warn('[IdeationModal] 解析创意响应失败:', e);
+        const arr = extractJsonArray(content);
+        if (!arr) {
+            log.warn('[IdeationModal] 模型输出无法提取 JSON 数组');
             return [];
         }
+
+        const out: IdeationIdea[] = [];
+        let rejectedCount = 0;
+        arr.forEach((item, idx) => {
+            if (!item || typeof item !== 'object') { rejectedCount += 1; return; }
+            const raw = item as RawIdeationIdea;
+            const checks: FieldCheck[] = [];
+
+            const coreConcept = readTextField(raw.coreConcept, 'coreConcept');
+            checks.push(coreConcept.check);
+            const conflictPoint = readTextField(raw.conflictPoint, 'conflictPoint');
+            checks.push(conflictPoint.check);
+            const sellingPoint = readTextField(raw.sellingPoint, 'sellingPoint');
+            checks.push(sellingPoint.check);
+            const elevatorPitch = readTextField(raw.elevatorPitch, 'elevatorPitch');
+            checks.push(elevatorPitch.check);
+
+            const scoresRaw = (raw.scores && typeof raw.scores === 'object')
+                ? raw.scores as Record<string, unknown>
+                : {};
+            const marketHeat = readScoreField(scoresRaw.marketHeat, 70);
+            const innovation = readScoreField(scoresRaw.innovation, 70);
+            const writability = readScoreField(scoresRaw.writability, 70);
+            const satisfactionDensity = readScoreField(scoresRaw.satisfactionDensity, 70);
+            for (const [name, r] of [
+                ['scores.marketHeat', marketHeat],
+                ['scores.innovation', innovation],
+                ['scores.writability', writability],
+                ['scores.satisfactionDensity', satisfactionDensity],
+            ] as const) {
+                checks.push({ field: name, verdict: r.verdict, reason: r.reason });
+            }
+
+            const titleCandidates = readStringArrayField(raw.titleCandidates, 'titleCandidates', 3);
+            checks.push(titleCandidates.check);
+            const suitableGenres = readStringArrayField(raw.suitableGenres, 'suitableGenres', 4);
+            checks.push(suitableGenres.check);
+
+            const summary = summarizeValidation(checks, ['coreConcept']);
+            if (summary.trust === 'rejected') {
+                rejectedCount += 1;
+                log.warn(`[IdeationModal] 丢弃第 ${idx + 1} 条创意：${summary.rejectReason}`);
+                return;
+            }
+
+            out.push({
+                id: `idea_${Date.now()}_${idx}`,
+                coreConcept: coreConcept.value,
+                conflictPoint: conflictPoint.value,
+                sellingPoint: sellingPoint.value,
+                suitableGenres: suitableGenres.value,
+                scores: {
+                    marketHeat: marketHeat.value,
+                    innovation: innovation.value,
+                    writability: writability.value,
+                    satisfactionDensity: satisfactionDensity.value,
+                },
+                elevatorPitch: elevatorPitch.value,
+                titleCandidates: titleCandidates.value,
+                genreMatch: Array.isArray(raw.genreMatch) ? raw.genreMatch as IdeationIdea['genreMatch'] : [],
+                differentiation: typeof raw.differentiation === 'string' ? raw.differentiation : '',
+                coreCompetitive: typeof raw.coreCompetitive === 'string' ? raw.coreCompetitive : '',
+                validation: {
+                    trust: summary.trust,
+                    rejectedFields: checks.filter(c => c.verdict === 'invalid').map(c => c.field),
+                },
+            });
+        });
+
+        if (rejectedCount > 0) {
+            log.info(`[IdeationModal] ${arr.length} 条产出中丢弃 ${rejectedCount} 条（字段非法）`);
+        }
+        return out;
     }
 
     private calcAvgScore(scores: IdeationIdea['scores']): number {
@@ -778,12 +869,15 @@ export class IdeationModal extends Modal {
             await this.ensureFolder(dir);
             const filePath = `${dir}/脑洞构思.md`;
             const content = this.buildIdeaContent(idea);
+            // AR77 缺陷 225：走 writeVaultText 网关（触发 metadataCache），
+            // 不再直接 vault.create/modify —— 后者写出的文件不进索引，
+            // 搜索/反链/图谱都看不到这份《脑洞构思.md》。
             const existing = this.app.vault.getAbstractFileByPath(filePath);
             if (existing instanceof TFile) {
                 const old = await this.app.vault.read(existing);
-                await this.app.vault.modify(existing, `${old.trimEnd()}\n\n---\n\n${content}`);
+                await writeVaultText(this.app, filePath, `${old.trimEnd()}\n\n---\n\n${content}`);
             } else {
-                await this.app.vault.create(filePath, content);
+                await writeVaultText(this.app, filePath, content);
             }
             showSuccessNotice(t('ideation.notice.savedTo', { path: `${project}/04-项目总控/脑洞构思.md` }), { timeout: 5000 });
             const file = this.app.vault.getAbstractFileByPath(filePath);

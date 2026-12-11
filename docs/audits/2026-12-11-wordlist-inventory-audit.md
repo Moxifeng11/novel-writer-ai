@@ -724,6 +724,88 @@ tellScore = clamp01(tellBase * 0.8);  // → 几乎恒为 1
 
 ---
 
+## 12. 第二十二阶段续三：面板 → LLM → 校验 → 落盘链路（缺陷 225）
+
+### 12.1 用户要求
+
+> 「思考如何用面板触发程序，到使用llm，然后llm收到llm，验证后落盘。避免硬编码造成错误影响。」
+
+不先造框架（会变死代码），而是把**真实面板**的这条链路修对，再沉淀成可复用件。
+
+### 12.2 选的样板：`ui/ideation-modal.ts`（脑洞构思工坊）
+
+它是最典型的「面板 → LLM → 落盘」面板，且旧实现暴露了四类问题。
+
+### 12.3 缺陷 225：LLM 产出解析的四个错误
+
+| 旧写法 | 真实后果 |
+|---|---|
+| `item.scores?.marketHeat \|\| 70` | LLM 给 **0 分**被吞成 70 分 |
+| 不校验类型 | 返回 `"88"`（字符串）→ `calcAvgScore` 求和变成 `"88849092"` 字符串拼接 |
+| 越界不夹紧 | 返回 150 → 雷达图画出画布外 |
+| `content.match(/\[[\s\S]*\]/)` | `{"ideas":[...]}` 能截到内层，但无法区分「解析失败」与「真的 0 条」 |
+
+另有一处落盘问题：`vault.create/modify` **绕过 `writeVaultText` 网关**，
+写出的文件不进 metadataCache —— 搜索/反链/图谱都看不到。
+
+### 12.4 修复：新增 `shared/llm-task-result.ts`（校验层）
+
+| 导出 | 职责 |
+|---|---|
+| `readScoreField(raw, fallback)` | 区分 `ok` / `missing` / `invalid`；0 分保留；字符串数字接受；越界**夹紧到边界**（不是回退兜底，因为 150 说明想给高分） |
+| `readTextField` | 空白串按 `missing`；非字符串按 `invalid` |
+| `readStringArrayField` | 去空白/去空项/去重/限长 |
+| `summarizeValidation(checks, required)` | 汇总 `verified` / `partial` / `rejected` |
+| `extractJsonArray(content)` | 裸数组 / `{"ideas":[...]}` / 带说明文字 / ```json 围栏；无法解析返回 **null**（不伪造空数组） |
+
+**为什么 `rejected` 要丢弃整条**：有字段类型错/越界的条目不可信，
+保留它等于让假数据进 UI。`partial`（必填缺失）保留但打标，UI 明确告知。
+
+### 12.5 面板侧改动
+
+1. `IdeationIdea` 增加 `validation?: { trust, rejectedFields }`
+2. `parseIdeasResponse` 重写：逐字段走校验层，`rejected` 丢弃并记日志
+3. 必填缺失时弹 `ideation.notice.generatedPartial`（新增中英双语键），
+   不再静默用默认值冒充真实评分
+4. 落盘改走 `writeVaultText(this.app, filePath, content)`
+
+### 12.6 真实运行时验收（2026-12-12）
+
+真实云端 `deepseek-flash` + 真实项目「归墟执灯录」：
+
+| 步骤 | 证据 |
+|---|---|
+| 面板打开 | `novel-writer-ai:novel-writer-ideation` → 面板渲染，收藏夹 36 条 |
+| 选类型标签触发 | 点「仙侠」→ 点「🚀 生成10个创意」 |
+| LLM 真实调用 | Notice「⏳ 正在生成创意...」→「✅ 完成 已生成 10 个创意」 |
+| 解析质量 | 10 条全部通过校验；评分差异化（86/78/85/88、84/82/80/77…），不是「全部 70」 |
+| 落盘网关 | 保存到当前项目 → `04-项目总控/脑洞构思.md`（1,141 字节） |
+| **索引验证** | `metadataCache.getFileCache(f)` **非空**，`frontmatter.tags = [脑洞创意, 项目设定]` |
+
+`obsidian dev:errors` = `No errors captured`。
+
+**探针踩坑记录**：`textarea.value = "..."` 不更新 Obsidian `TextAreaComponent`
+的内部状态（`onclick` 读的是组件实例的 `r.value`），会一直弹「请输入关键词」。
+改用「点类型标签」走另一条分支（`selectedGenres.size > 0`）才触发成功。
+这是探针方法问题，不是代码缺陷。
+
+### 12.7 新增判据（并入 §5）
+
+38. **`||` 兜底会吞掉合法的 0/false/''**。数值兜底必须显式判 `undefined`/`null`，
+    且要区分「没给」与「给了但不合法」——前者可默认，后者应降级整条结果。
+39. **LLM 产出要分三级可信度**（verified/partial/rejected），
+    不能只有「解析成功/失败」二元。partial 要告知用户，rejected 要丢弃。
+40. **落盘必须走 `writeVaultText` 网关**。`vault.create/modify` 不触发
+    metadataCache，写出的文件搜索/反链/图谱都看不见。
+    验收要断言 `metadataCache.getFileCache(f) !== null`，不能只看文件存在。
+
+### 12.8 仍未处理
+
+- `ui/` 里仍有 93 处直接 `vault.create/modify`（未走网关）
+- 校验层目前只迁移了 `ideation-modal` 一个面板；其余面板可按同一模式推广
+
+---
+
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
 
 1. **「名单命中即结论」是唯一该改造的形态。** 先问「命中之后还有谁在判断」，

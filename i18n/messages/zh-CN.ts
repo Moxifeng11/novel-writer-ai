@@ -943,6 +943,7 @@ export const zhCN: MessageTree = {
             parseFailed: '解析创意失败，请重试',
             generateError: '生成创意出错，请稍后重试',
             generated: '已生成 {count} 个创意',
+            generatedPartial: '已生成 {count} 个创意（{partial} 条字段缺失，已用默认值补齐）',
             favAdded: '已收藏',
             favRemoved: '已取消收藏',
             savedTo: '已保存到「{path}」',
