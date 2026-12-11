@@ -1265,3 +1265,92 @@ ${list}
         userPrompt: '请按要求输出 JSON 数组。',
     };
 }
+
+/**
+ * buildShowTellReviewPrompt — 复核展示/讲述段落判定（AR77 缺陷 223）
+ *
+ * ## 为什么需要
+ *
+ * `ReadabilityDeconstructor` 是八个拆解器里最后一个**零 LLM** 的。
+ * 它的 `show` / `tell` 判定完全由词表命中密度决定，而词表本身有结构性缺陷：
+ *
+ * | 真实原文 | 规则判 | 实际 |
+ * |---|---|---|
+ * | 「剑芒太快，孛子善勉强才碰到剑芒。」 | tell 0.96 | 战斗动作，是 show |
+ * | 「说来缓慢，实则一瞬。」 | show 0.74 | 元叙述，不是描写 |
+ * | 「“死！”舟船上的孛子善也正摇动手中的血红布幡。」 | tell 1.0（修复前） | 动作描写 |
+ * | 「周围天地尽皆暗了，只见一个个凶厉鬼魂呼啸飞出」 | tell 1.0（修复前） | 场景描写 |
+ *
+ * 根因是 `tell` 词表含 `'是'`、`'太'`、`'最'`、`'真'`、`'好'` 等单字，
+ * 中文散文里必然高频命中。缺陷 221 修了量纲（p95 归一），
+ * 但**词表命中本身不是语义证据** —— 只有 LLM 能判断「这句在展示还是讲述」。
+ *
+ * ## 分工
+ *
+ * 只做判定（show / tell / mixed），不重算比例。
+ * 调用方按判定覆盖 `segment.type`，再重算 showPercentage/tellPercentage。
+ *
+ * @param segments - 待复核段落（序号 + 规则判定 + 摘录）
+ * @param sampleText - 原文片段（供 LLM 看上下文）
+ * @returns LLM prompt
+ */
+export function buildShowTellReviewPrompt(
+    segments: Array<{ index: number; ruleType: 'show' | 'tell' | 'mixed'; excerpt: string }>,
+    sampleText: string,
+): LLMPromptPair {
+    const list = segments
+        .map(s => {
+            const label = s.ruleType === 'show' ? '展示' : s.ruleType === 'tell' ? '讲述' : '混合';
+            return `${s.index}. 规则判「${label}」\n   摘录：${s.excerpt.slice(0, 120)}`;
+        })
+        .join('\n');
+
+    return {
+        systemPrompt: `你是一个中文小说写作教练。给定一批**规则判定的「展示 / 讲述」段落**和原文，逐段判断：**这一段到底是在展示（show）还是讲述（tell）？**
+
+## 判据
+
+**展示（show）**：让读者自己看到/听到/感受到，不直接下结论。
+- 动作、对话、感官细节、具体场景
+- 例：「纪宁点头。」「剑芒太快，孛子善勉强才碰到剑芒。」
+- 例：「周围天地尽皆暗了，一个个凶厉鬼魂呼啸飞出。」
+
+**讲述（tell）**：直接告诉读者结论、判断、概括，跳过具体呈现。
+- 抽象判断、情绪概括、背景说明、时间概括
+- 例：「他很自信，即便是被厉鬼撕咬也必死。」（直接下判断）
+- 例：「紫府修士厮杀本就是生死一线。」（概括性陈述）
+
+**混合（mixed）**：一段里两者都有，且都占实质比重。
+
+## 规则最常见的误判
+
+规则靠词表密度判定，典型错误：
+
+| 误判 | 原因 |
+|---|---|
+| 动作段判成讲述 | 命中「太」「是」「真」等单字（这些字在任何中文句子里都有） |
+| 元叙述判成展示 | 命中「说来」「实则」这类过渡语 |
+| 对话段判成讲述 | 对话里出现「一定」「可能」等判断词 |
+
+## 输出要求
+
+只输出 JSON 数组，不要解释或代码块。每项：
+- index: 序号（从 1 开始，原样返回）
+- type: "show" | "tell" | "mixed"
+- reason: 不超过 20 字，说明依据
+
+**每个段落都必须有一项输出。**
+
+## 原文片段（节选）
+
+${sampleText.slice(0, 4000)}
+
+## 待复核的段落（共 ${segments.length} 项）
+
+${list}
+
+请输出 JSON 数组：`,
+        userPrompt: '请按要求输出 JSON 数组。',
+    };
+}
+

@@ -293,6 +293,14 @@ function measure(file) {
 // 项目配置并被再次读回」这种语义，人工核实过的结论必须能覆盖机器判断。
 // ---------------------------------------------------------------------------
 const MANUAL = {
+    // AR77 缺陷 221-223：本文件的中文只有两类 —— log.warn 日志
+    // 与《可读性分析.md》的落盘报告模板（标题/字段名/建议文案），
+    // 都不在界面渲染路径上。其余 7 个拆解器被规则 7 归为 corpus，
+    // 本文件因字面量只有 117 条（<200）漏判进 cross-layer。
+    'engine/deconstructors/readability-deconstructor.ts': {
+        category: 'corpus',
+        conclusion: '保留：日志文案 + 落盘报告模板（写入《可读性分析.md》），不经界面渲染；与其它 7 个拆解器同类',
+    },
     'ui/co-writing-view.ts': {
         category: 'ui-copy',
         conclusion: '待迁：77 条为主视图残留（章节流转、结算提示、快捷键帮助）',

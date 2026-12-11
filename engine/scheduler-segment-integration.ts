@@ -24,10 +24,12 @@ import { IncrementalResultAggregator, PartialResult, type AnalysisResult } from 
 import type { DeconstructionWorkerManager, DeconstructDimension } from './deconstruction-worker-manager';
 import type { LLMEnhancer } from './llm-enhancer';
 import type { StructureAnalysisResult } from './deconstructors/structure-deconstructor';
+import type { ReadabilityAnalysisResult } from './deconstructors/readability-deconstructor';
 import type { LLMEnhanceDimension } from './llm-prompts';
 import type { CharacterCandidate } from './types/analysis-suggestion';
 import { LLM_VERIFY_MIN_CONFIDENCE } from './deconstructors/character-deconstructor';
 import { reviewStructureOrderWithLLM } from './deconstructors/structure-deconstructor';
+import { reviewShowTellWithLLM } from './deconstructors/readability-deconstructor';
 import { createLogger } from '@/shared/logger';
 
 /**
@@ -225,6 +227,20 @@ export class SchedulerSegmentIntegration {
                 }
             }
 
+            // AR77 缺陷 223：展示/讲述复核同样必须在 combine 之后做。
+            if (dimension === 'readability' && options.llmEnabled && options.llmEnhancer) {
+                options.onEnhanceProgress?.(dimension, `${dimension} 展示/讲述 LLM 复核中...`);
+                try {
+                    finalResult = await this.reviewCombinedShowTell<T>(
+                        finalResult,
+                        text,
+                        options.llmEnhancer,
+                    );
+                } catch (e) {
+                    log.warn('[SchedulerSegmentIntegration] 合并后展示/讲述复核失败，保留统计结果', e);
+                }
+            }
+
             // 向量增强只做一次
             if (vectorEnhancer) {
                 options.onEnhanceProgress?.(dimension, `${dimension} 向量增强中...`);
@@ -316,6 +332,19 @@ export class SchedulerSegmentIntegration {
             }
         }
 
+        if (dimension === 'readability' && options.llmEnabled && options.llmEnhancer) {
+            options.onEnhanceProgress?.(dimension, `${dimension} 展示/讲述 LLM 复核中...`);
+            try {
+                beforeEnhance = await this.reviewCombinedShowTell<T>(
+                    beforeEnhance,
+                    text,
+                    options.llmEnhancer,
+                );
+            } catch (e) {
+                log.warn('[SchedulerSegmentIntegration] 合并后展示/讲述复核失败，保留统计结果', e);
+            }
+        }
+
         if (dimension === 'structure' && options.llmEnabled && options.llmEnhancer) {
             options.onEnhanceProgress?.(dimension, `${dimension} 叙事顺序 LLM 复核中...`);
             try {
@@ -327,6 +356,7 @@ export class SchedulerSegmentIntegration {
             } catch (e) {
                 log.warn('[SchedulerSegmentIntegration] 合并后叙事顺序复核失败，保留统计结果', e);
             }
+
         }
 
         const enhanced = await this.enhanceWithLLMIfNeeded(
@@ -579,6 +609,24 @@ export class SchedulerSegmentIntegration {
         const shaped = result as unknown as StructureAnalysisResult;
         if (!shaped || !shaped.narrativeTemporality) return result;
         return await reviewStructureOrderWithLLM(enhancer, shaped, text) as unknown as T;
+    }
+
+    /**
+     * 合并后复核展示/讲述（AR77 缺陷 223）。
+     *
+     * @param result - 合并结果
+     * @param text - 全文
+     * @param enhancer - LLM 增强器
+     * @returns 复核后的结果
+     */
+    private async reviewCombinedShowTell<T>(
+        result: T,
+        text: string,
+        enhancer: LLMEnhancer,
+    ): Promise<T> {
+        const shaped = result as unknown as ReadabilityAnalysisResult;
+        if (!shaped || !shaped.showTell) return result;
+        return await reviewShowTellWithLLM(enhancer, shaped, text) as unknown as T;
     }
 
     private combineResults<T>(results: T[], dimension: DeconstructDimension): T {

@@ -7,6 +7,7 @@ import { AntiAIDetector } from '@/engine/anti-ai-detector';
 import { GenreDetector, GenreConfigRegistry } from '@/engine/genre';
 import { createLogger } from '@/shared/logger';
 import { writeVaultText } from '@/shared/file-system-port';
+import type { LLMEnhancer } from '@/engine/llm-enhancer';
 
 
 const log = createLogger('ReadabilityDeconstructor');
@@ -109,6 +110,8 @@ export class ReadabilityDeconstructor {
     private explanationSet: Set<string>;
     private timeJumpSet: Set<string>;
     private vectorEnhancer?: VectorEnhancer;
+    /** 可选的 LLM 增强器（AR77 缺陷 223）；未注入时保持纯统计行为。 */
+    private llmEnhancer?: LLMEnhancer;
     /** 连接词密度检测的补充连接词（与 AntiAIDetector 高频词表合并，每次检测实时合成） */
     private readonly extraAiConnectors: string[] =
         ['因此', '所以', '但是', '不过', '其实', '总之', '总而言之', '综上所述'];
@@ -152,6 +155,15 @@ export class ReadabilityDeconstructor {
     }
 
     /**
+     * 注入 LLM 增强器（AR77 缺陷 223）。
+     *
+     * @param enhancer - LLMEnhancer 实例；不注入则走纯统计
+     */
+    setLLMEnhancer(enhancer?: LLMEnhancer): void {
+        this.llmEnhancer = enhancer;
+    }
+
+    /**
      * 分析。
      * @param text - 文本内容
       * @returns ReadabilityAnalysisResult 实例
@@ -171,11 +183,18 @@ export class ReadabilityDeconstructor {
 
         const overallScore = this.calculateOverallScore(showTell);
 
-        return {
+        const result: ReadabilityAnalysisResult = {
             showTell,
             aiTrace,
             overallScore
         };
+
+        // AR77 缺陷 223：LLM 复核展示/讲述（未注入 enhancer 时完全保持规则结果）。
+        if (!this.llmEnhancer) return result;
+        return reviewShowTellWithLLM(this.llmEnhancer, result, text).catch((e: unknown) => {
+            log.warn('[ReadabilityDeconstructor] LLM 展示/讲述复核失败，保留规则结果:', e);
+            return result;
+        });
     }
 
     /**
@@ -251,6 +270,9 @@ export class ReadabilityDeconstructor {
      */
     calculateShowTellRatio(text: string): ShowTellResult {
         const paragraphs = splitParagraphs(text);
+
+        // AR77 缺陷 221：密度基准必须由本文档自身分布决定（详见 computeDensityBaselines）。
+        const baselines = this.computeDensityBaselines(paragraphs);
         const segments: ShowTellSegment[] = [];
         let currentIndex = 0;
 
@@ -259,7 +281,7 @@ export class ReadabilityDeconstructor {
             const endIndex = startIndex + para.length;
             currentIndex = endIndex;
 
-            const { showScore, tellScore } = this.calculateSegmentScores(para);
+            const { showScore, tellScore } = this.calculateSegmentScores(para, baselines);
             const { type, confidence } = this.classifySegment(showScore, tellScore);
 
             segments.push({
@@ -274,8 +296,23 @@ export class ReadabilityDeconstructor {
         }
 
         const stats = this.calculateStats(segments);
+        // AR77 缺陷 222：段落长度不能用绝对阈值 200 字。
+        //
+        // 实测《莽荒纪》900 段：p50=30 字、p90=93 字、p99=134 字、最长 165 字。
+        // 网文的段落就是短（一段一两句话），「>200 字」永不成立 ——
+        // highRiskTellSegments 恒为 0，用户永远看不到高风险提示，
+        // generateSuggestions 里那两条文案也永远不会出现。
+        //
+        // 改用「本文档段落长度的 p90」做门槛：比全书 90% 的段落更长，
+        // 且被判为 tell 且置信度 > 0.7，才值得提示。
+        const lengthBaseline = this.percentile(
+            segments.map(s => s.endIndex - s.startIndex),
+            0.9,
+        );
         const highRiskTellSegments = segments.filter(
-            s => s.type === 'tell' && s.confidence > 0.7 && (s.endIndex - s.startIndex) > 200
+            s => s.type === 'tell'
+                && s.confidence > 0.7
+                && (s.endIndex - s.startIndex) >= Math.max(lengthBaseline, 1),
         );
         const suggestions = this.generateSuggestions(stats, highRiskTellSegments.length);
 
@@ -293,6 +330,76 @@ export class ReadabilityDeconstructor {
             suggestions
         };
     }
+
+    /**
+     * 计算全文的密度基准（AR77 缺陷 221）。
+     *
+     * ## 为什么需要
+     *
+     * 旧实现把「每百字命中数」当 0-1 分数用：
+     * ```
+     * tellBase = hits / charCount * 100;   // 真实值域 2~23（每百字命中数）
+     * tellScore = clamp01(tellBase * 0.8); // → 几乎恒为 1
+     * ```
+     * 实测《莽荒纪》43,065 字 / 580 段：
+     * - `tellScore` 饱和（≥1.0）**481 段，82.9%**
+     * - `showScore` 饱和 354 段，61.0%
+     *
+     * 41 字的段落命中 1 个单字 tell 词（「是」）就满分。
+     * 于是 `classifySegment` 的 `showScore > 0.6 && tellScore < 0.4`
+     * 几乎永不成立，64% 段落被塞进 `mixed`。
+     *
+     * ## 为什么用分位数而不是常数
+     *
+     * 不同题材/作者的密度基准差一个数量级（白话网文 vs 文言）。
+     * 写死「每百字 10 个算满分」会在低密度文本里全部判 0、
+     * 在高密度文本里继续饱和。用本文档自身的 p95 做基准是自适应的：
+     * 「比全书 95% 的段落更密」= 1.0 分。
+     *
+     * @param paragraphs - 全部段落
+     * @returns show / tell 的 p95 密度基准（至少 1，避免除零）
+     */
+    private computeDensityBaselines(paragraphs: string[]): { show: number; tell: number } {
+        const showDensities: number[] = [];
+        const tellDensities: number[] = [];
+
+        for (const para of paragraphs) {
+            const charCount = Math.max(this.countChineseChars(para), 1);
+            const showHits = this.countKeywords(para, this.sensorySet)
+                + this.countKeywords(para, this.actionSet)
+                + this.countKeywords(para, this.dialogueSet)
+                + this.countKeywords(para, this.showSignalSet);
+            const tellHits = this.countKeywords(para, this.abstractSet)
+                + this.countKeywords(para, this.judgmentSet)
+                + this.countKeywords(para, this.explanationSet)
+                + this.countKeywords(para, this.timeJumpSet);
+            showDensities.push((showHits / charCount) * 100);
+            tellDensities.push((tellHits / charCount) * 100);
+        }
+
+        return {
+            show: this.percentile(showDensities, 0.95),
+            tell: this.percentile(tellDensities, 0.95),
+        };
+    }
+
+    /**
+     * 取分位数（线性插值）。
+     *
+     * @param values - 数值数组（会就地排序副本）
+     * @param q - 0-1
+     * @returns 分位数值；空数组返回 0
+     */
+    private percentile(values: number[], q: number): number {
+        if (values.length === 0) return 0;
+        const sorted = values.slice().sort((a, b) => a - b);
+        const pos = (sorted.length - 1) * this.clamp01(q);
+        const lower = Math.floor(pos);
+        const upper = Math.ceil(pos);
+        if (lower === upper) return sorted[lower];
+        return sorted[lower] + (sorted[upper] - sorted[lower]) * (pos - lower);
+    }
+
 
     /**
      * calculateAITrace 方法。
@@ -654,7 +761,10 @@ export class ReadabilityDeconstructor {
         return Math.max(0, Math.min(100, Math.round(v * 100) / 100));
     }
 
-    private calculateSegmentScores(paragraph: string): { showScore: number; tellScore: number } {
+    private calculateSegmentScores(
+        paragraph: string,
+        baselines: { show: number; tell: number },
+    ): { showScore: number; tellScore: number } {
         const charCount = Math.max(this.countChineseChars(paragraph), 1);
 
         const sensoryCount = this.countKeywords(paragraph, this.sensorySet);
@@ -668,12 +778,15 @@ export class ReadabilityDeconstructor {
         const explanationCount = this.countKeywords(paragraph, this.explanationSet);
         const timeJumpCount = this.countKeywords(paragraph, this.timeJumpSet);
 
-        const showBase = (sensoryCount + actionCount + dialogueCount + signalCount) / charCount * 100;
-        const showBonus = quoteCount > 0 ? 0.2 : 0;
-        const showScore = this.clamp01(showBase * 0.8 + showBonus);
+        // AR77 缺陷 221：除以本文档 p95 密度基准，而不是直接 clamp01。
+        const showDensity = (sensoryCount + actionCount + dialogueCount + signalCount) / charCount * 100;
+        const showBase = showDensity / Math.max(baselines.show, 1);
+        const showBonus = quoteCount > 0 ? 0.15 : 0;
+        const showScore = this.clamp01(showBase * 0.85 + showBonus);
 
-        const tellBase = (abstractCount + judgmentCount + explanationCount + timeJumpCount) / charCount * 100;
-        const tellScore = this.clamp01(tellBase * 0.8);
+        const tellDensity = (abstractCount + judgmentCount + explanationCount + timeJumpCount) / charCount * 100;
+        const tellBase = tellDensity / Math.max(baselines.tell, 1);
+        const tellScore = this.clamp01(tellBase);
 
         return { showScore, tellScore };
     }
@@ -742,7 +855,7 @@ export class ReadabilityDeconstructor {
             suggestions.push({
                 type: 'highRiskTell',
                 severity: 'high',
-                message: `发现 ${highRiskCount} 个高风险 Tell 段落（长度>200字且置信度>70%），建议优先改写这些段落。`
+                message: `发现 ${highRiskCount} 个高风险 Tell 段落（长度超过全书 90% 的段落且置信度>70%），建议优先改写这些段落。`
             });
         } else if (highRiskCount > 0) {
             suggestions.push({
@@ -996,3 +1109,143 @@ export class ReadabilityDeconstructor {
         return lines.join('\n');
     }
 }
+
+/**
+ * 复核展示/讲述判定（AR77 缺陷 223）。
+ *
+ * ## 为什么需要
+ *
+ * 词表命中不是语义证据。真实《莽荒纪》实测：
+ * - 「剑芒太快，孛子善勉强才碰到剑芒。」→ 规则判 tell 0.96（命中单字「太」），实为战斗动作
+ * - 「说来缓慢，实则一瞬。」→ 规则判 show 0.74（命中过渡语），实为元叙述
+ * - 「孛子善很自信，即便是他被这些厉鬼撕咬也是必死。」→ 规则判 tell 1.0，确实该判 tell
+ *
+ * 缺陷 221 已修量纲（p95 自适应归一），但词表本身无法区分
+ * 「句中恰好有『太』」和「这句在讲述」。只有 LLM 能判断。
+ *
+ * ## 为什么是独立导出函数
+ *
+ * 分段拆解时块级统计跑在 Worker（bundle 不含 LLMEnhancer），
+ * `analyze()` 不会被调用 —— 复核必须能在 combine 之后由调度层触发
+ * （同缺陷 167 / 220）。
+ *
+ * ## 分工
+ *
+ * LLM 只做判定（show/tell/mixed），不重算比例。
+ * 调用方按判定覆盖 `segment.type` 后重算 show/tell 百分比与 overallScore。
+ *
+ * @param enhancer - LLM 增强器
+ * @param result - 规则结果
+ * @param text - 全文
+ * @param maxSegments - 单次送审上限（超出按位置均匀采样，未采样者保留规则判定）
+ * @returns 复核后的结果；任何异常/空判定都返回原结果
+ */
+export async function reviewShowTellWithLLM(
+    enhancer: LLMEnhancer,
+    result: ReadabilityAnalysisResult,
+    text: string,
+    maxSegments = 40,
+): Promise<ReadabilityAnalysisResult> {
+    const showTell = result.showTell;
+    const segments = showTell?.segments ?? [];
+    if (segments.length === 0) return result;
+
+    // 超出上限时按位置均匀采样。段落数在长文里可达上千，
+    // 一次送审会让 prompt 爆炸，且弱模型在长清单上的判定质量会崩。
+    const picked: number[] = [];
+    if (segments.length <= maxSegments) {
+        for (let i = 0; i < segments.length; i += 1) picked.push(i);
+    } else {
+        for (let k = 0; k < maxSegments; k += 1) {
+            picked.push(Math.floor((k * segments.length) / maxSegments));
+        }
+    }
+
+    const candidates = picked.map((segmentIndex, k) => ({
+        index: k + 1,
+        ruleType: segments[segmentIndex].type,
+        excerpt: segments[segmentIndex].excerpt,
+    }));
+
+    const verdicts = await enhancer.reviewShowTellWithLLM(candidates, text.slice(0, 8000));
+    if (verdicts.size === 0) return result;
+
+    // 只覆盖被采样到的段落；未采样者保留规则判定（保守）
+    const nextSegments = segments.map(s => ({ ...s }));
+    let changed = 0;
+    for (const [pickedIndex, verdict] of verdicts) {
+        const segmentIndex = picked[pickedIndex];
+        if (segmentIndex === undefined) continue;
+        if (nextSegments[segmentIndex].type === verdict.type) continue;
+        nextSegments[segmentIndex].type = verdict.type;
+        changed += 1;
+    }
+    if (changed === 0) return result;
+
+    // 重算统计与百分比（type 变了，show/tell 计数必须跟着变）
+    let showCount = 0;
+    let tellCount = 0;
+    let mixedCount = 0;
+    let totalShowScore = 0;
+    for (const seg of nextSegments) {
+        if (seg.type === 'show') showCount += 1;
+        else if (seg.type === 'tell') tellCount += 1;
+        else mixedCount += 1;
+        totalShowScore += seg.showScore;
+    }
+    const total = Math.max(nextSegments.length, 1);
+
+    // 高风险段落用「本文档段落长度 p90」做门槛（缺陷 222）；
+    // 这里重算是因为 type 变了，集合会跟着变。
+    const lengths = nextSegments.map(s => s.endIndex - s.startIndex).sort((a, b) => a - b);
+    const lengthBaseline = lengths.length > 0
+        ? lengths[Math.floor((lengths.length - 1) * 0.9)]
+        : 0;
+    const highRisk = nextSegments.filter(
+        s => s.type === 'tell'
+            && s.confidence > 0.7
+            && (s.endIndex - s.startIndex) >= Math.max(lengthBaseline, 1),
+    );
+
+    log.info(
+        `[ReadabilityDeconstructor] LLM 复核展示/讲述：送审 ${candidates.length}/${segments.length} 段，`
+        + `改写 ${changed} 段；show ${showTell.stats.showCount} → ${showCount}，`
+        + `tell ${showTell.stats.tellCount} → ${tellCount}`,
+    );
+
+    return {
+        ...result,
+        showTell: {
+            ...showTell,
+            segments: nextSegments,
+            highRiskTellSegments: highRisk,
+            stats: {
+                totalSegments: nextSegments.length,
+                showCount,
+                tellCount,
+                mixedCount,
+                avgShowScore: round2(totalShowScore / total),
+            },
+            showPercentage: round2((showCount / total) * 100),
+            tellPercentage: round2((tellCount / total) * 100),
+            overallRatio: round2(showCount / total),
+        },
+        overallScore: Math.round(
+            clamp01(
+                (showCount / total) * 0.6 + 0.4 - Math.min(highRisk.length * 0.05, 0.2),
+            ) * 100,
+        ),
+    };
+}
+
+
+/** 两位小数（模块级，供独立导出函数使用）。 */
+function round2(v: number): number {
+    return Math.round(v * 100) / 100;
+}
+
+/** 夹到 0-1。 */
+function clamp01(v: number): number {
+    return Math.max(0, Math.min(1, v));
+}
+

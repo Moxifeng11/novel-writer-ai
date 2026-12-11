@@ -30,6 +30,7 @@ import {
     buildCommercialReviewPrompt,
     buildRhythmReviewPrompt,
     buildQualityDimensionReviewPrompt,
+    buildShowTellReviewPrompt,
     buildStructureOrderReviewPrompt,
     type CharacterVerifyResult,
     type TitleAliasResult,
@@ -222,6 +223,7 @@ export class LLMEnhancer {
     private rhythmReviewCache: Map<string, CacheEntry<Array<{ kind: 'hook' | 'coolPoint'; index: number; verdict: 'confirmed' | 'reclassified' | 'absent'; newType: string; reason: string; confidence: number }>>>;
     private qualityReviewCache: Map<string, CacheEntry<Array<{ key: string; verdict: string; reason: string; confidence: number }>>>;
     private structureOrderCache: Map<string, CacheEntry<Array<{ index: number; verdict: 'confirmed' | 'rejected'; reason: string }>>>;
+    private showTellReviewCache: Map<string, CacheEntry<Array<{ index: number; type: 'show' | 'tell' | 'mixed'; reason: string }>>>;
 
     constructor(caller: LLMCaller, options?: LLMEnhancerOptions) {
         this.caller = caller;
@@ -238,6 +240,7 @@ export class LLMEnhancer {
         this.rhythmReviewCache = new Map();
         this.qualityReviewCache = new Map();
         this.structureOrderCache = new Map();
+        this.showTellReviewCache = new Map();
     }
 
     /**
@@ -1672,6 +1675,84 @@ export class LLMEnhancer {
         this.setInCache(this.structureOrderCache, cacheKey, normalized);
         for (const item of normalized) {
             out.set(item.index - 1, { verdict: item.verdict, reason: item.reason });
+        }
+        return out;
+    }
+
+    /**
+     * 复核展示/讲述段落判定（AR77 缺陷 223）。
+     *
+     * `ReadabilityDeconstructor` 是最后一个零 LLM 的拆解器。
+     * 词表命中不是语义证据：「剑芒太快」因「太」被判 tell、
+     * 「说来缓慢，实则一瞬」因过渡语被判 show。
+     *
+     * 只做判定（show/tell/mixed），不重算比例；调用方按判定覆盖 type 后重算百分比。
+     *
+     * @param segments - 待复核段落（序号 + 规则判定 + 摘录）
+     * @param sampleText - 原文片段
+     * @returns index → { type, reason }；解析失败返回空 Map（调用方保留规则判定）
+     */
+    async reviewShowTellWithLLM(
+        segments: Array<{ index: number; ruleType: 'show' | 'tell' | 'mixed'; excerpt: string }>,
+        sampleText: string,
+    ): Promise<Map<number, { type: 'show' | 'tell' | 'mixed'; reason: string }>> {
+        const out = new Map<number, { type: 'show' | 'tell' | 'mixed'; reason: string }>();
+        if (!Array.isArray(segments) || segments.length === 0) return out;
+
+        const cacheKey = this.simpleHash(
+            `showtell::${segments.map(s => `${s.index}:${s.ruleType}`).join('|')}`
+            + `::${sampleText.slice(0, 200)}`,
+        );
+        const cached = this.getFromCache(this.showTellReviewCache, cacheKey);
+        if (cached) {
+            for (const item of cached) {
+                const index = item.index - 1;
+                if (index >= 0 && index < segments.length) {
+                    out.set(index, { type: item.type, reason: item.reason });
+                }
+            }
+            return out;
+        }
+
+        const { systemPrompt, userPrompt } = buildShowTellReviewPrompt(segments, sampleText);
+        let response: { content: string; error?: string };
+        try {
+            response = await this.caller.callAI(
+                systemPrompt,
+                userPrompt,
+                this.options.llmModel,
+                this.options.temperature ?? DEFAULT_TEMPERATURE,
+                this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                this.options.callOptions,
+            );
+        } catch (e) {
+            log.warn('[LLMEnhancer] 展示/讲述复核调用异常，保留规则结果:', e);
+            return out;
+        }
+        if (response.error) {
+            log.warn(`[LLMEnhancer] 展示/讲述复核返回错误（${response.error}），保留规则结果`);
+            return out;
+        }
+
+        const parsed = this.parseJSONResponse<Array<{ index: number; type: string; reason: string }>>(response.content);
+        if (!Array.isArray(parsed)) {
+            log.warn('[LLMEnhancer] 展示/讲述复核返回无法解析为 JSON 数组，保留规则结果');
+            return out;
+        }
+
+        const VALID = new Set(['show', 'tell', 'mixed']);
+        const normalized = parsed
+            .filter(item => item && Number.isFinite(item.index))
+            .map(item => ({
+                index: Number(item.index),
+                type: (VALID.has(String(item.type)) ? String(item.type) : 'mixed') as 'show' | 'tell' | 'mixed',
+                reason: typeof item.reason === 'string' ? item.reason.slice(0, 40) : '',
+            }))
+            .filter(item => item.index >= 1 && item.index <= segments.length);
+
+        this.setInCache(this.showTellReviewCache, cacheKey, normalized);
+        for (const item of normalized) {
+            out.set(item.index - 1, { type: item.type, reason: item.reason });
         }
         return out;
     }

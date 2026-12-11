@@ -518,6 +518,7 @@ export class DeconstructionScheduler {
             this.foreshadowDeconstructor.setLLMEnhancer(this.llmEnhancer);
             this.commercialDeconstructor.setLLMEnhancer(this.llmEnhancer);
             this.structureDeconstructor.setLLMEnhancer(this.llmEnhancer);
+            this.readabilityDeconstructor.setLLMEnhancer(this.llmEnhancer);
         }
     }
 
