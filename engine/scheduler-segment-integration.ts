@@ -23,9 +23,11 @@ import { TextSegment } from './text-segmenter';
 import { IncrementalResultAggregator, PartialResult, type AnalysisResult } from './incremental-result-aggregator';
 import type { DeconstructionWorkerManager, DeconstructDimension } from './deconstruction-worker-manager';
 import type { LLMEnhancer } from './llm-enhancer';
+import type { StructureAnalysisResult } from './deconstructors/structure-deconstructor';
 import type { LLMEnhanceDimension } from './llm-prompts';
 import type { CharacterCandidate } from './types/analysis-suggestion';
 import { LLM_VERIFY_MIN_CONFIDENCE } from './deconstructors/character-deconstructor';
+import { reviewStructureOrderWithLLM } from './deconstructors/structure-deconstructor';
 import { createLogger } from '@/shared/logger';
 
 /**
@@ -208,6 +210,21 @@ export class SchedulerSegmentIntegration {
                 }
             }
 
+            // AR77 缺陷 220：叙事顺序 LLM 复核必须在 combine 之后做。
+            // 块级统计跑在 Worker（无 LLMEnhancer），analyze() 里的复核会被静默跳过。
+            if (dimension === 'structure' && options.llmEnabled && options.llmEnhancer) {
+                options.onEnhanceProgress?.(dimension, `${dimension} 叙事顺序 LLM 复核中...`);
+                try {
+                    finalResult = await this.reviewCombinedStructureOrder<T>(
+                        finalResult,
+                        text,
+                        options.llmEnhancer,
+                    );
+                } catch (e) {
+                    log.warn('[SchedulerSegmentIntegration] 合并后叙事顺序复核失败，保留统计结果', e);
+                }
+            }
+
             // 向量增强只做一次
             if (vectorEnhancer) {
                 options.onEnhanceProgress?.(dimension, `${dimension} 向量增强中...`);
@@ -296,6 +313,19 @@ export class SchedulerSegmentIntegration {
                 );
             } catch (e) {
                 log.warn('[SchedulerSegmentIntegration] 合并后角色名 LLM 校验失败，保留统计结果', e);
+            }
+        }
+
+        if (dimension === 'structure' && options.llmEnabled && options.llmEnhancer) {
+            options.onEnhanceProgress?.(dimension, `${dimension} 叙事顺序 LLM 复核中...`);
+            try {
+                beforeEnhance = await this.reviewCombinedStructureOrder<T>(
+                    beforeEnhance,
+                    text,
+                    options.llmEnhancer,
+                );
+            } catch (e) {
+                log.warn('[SchedulerSegmentIntegration] 合并后叙事顺序复核失败，保留统计结果', e);
             }
         }
 
@@ -504,7 +534,51 @@ export class SchedulerSegmentIntegration {
 
             scaleList(result.qcchSegments);
             scaleList(result.rhythmUnits);
+
+            // AR77 缺陷 220：闪回/预叙的 position 也是块内局部比例，
+            // 漏换算会让大书的《结构拆解.md》出现错位坐标。
+            const temporality = result.narrativeTemporality as
+                | { order?: { flashbacks?: unknown[]; flashforwards?: unknown[] } }
+                | undefined;
+            if (temporality?.order) {
+                const scalePosition = (list: unknown): void => {
+                    if (!Array.isArray(list)) return;
+                    for (const item of list) {
+                        if (!item || typeof item !== 'object') continue;
+                        const entry = item as Record<string, unknown>;
+                        if (typeof entry.position === 'number') {
+                            entry.position = offset + entry.position * span;
+                        }
+                        if (typeof entry.targetPosition === 'number') {
+                            entry.targetPosition = offset + entry.targetPosition * span;
+                        }
+                    }
+                };
+                scalePosition(temporality.order.flashbacks);
+                scalePosition(temporality.order.flashforwards);
+            }
         }
+    }
+
+    /**
+     * 合并后复核叙事顺序（AR77 缺陷 220）。
+     *
+     * 位置必须已换算成全文坐标（normalizeSegmentPositions），
+     * 否则按 position 取到的原文摘录会落在错误的段上。
+     *
+     * @param result - 合并结果
+     * @param text - 全文
+     * @param enhancer - LLM 增强器
+     * @returns 复核后的结果
+     */
+    private async reviewCombinedStructureOrder<T>(
+        result: T,
+        text: string,
+        enhancer: LLMEnhancer,
+    ): Promise<T> {
+        const shaped = result as unknown as StructureAnalysisResult;
+        if (!shaped || !shaped.narrativeTemporality) return result;
+        return await reviewStructureOrderWithLLM(enhancer, shaped, text) as unknown as T;
     }
 
     private combineResults<T>(results: T[], dimension: DeconstructDimension): T {

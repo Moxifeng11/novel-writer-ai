@@ -462,6 +462,102 @@ v1 只扫 `const X = [...]`，**漏掉了写成正则的名单**。v2 覆盖四�
 
 ---
 
+## 9. 第二十二阶段：structure 拆解器接入 LLM（缺陷 219–220）
+
+### 9.1 背景
+
+用户要求：**「词表匹配也会造成误判状态。也要使用llm进行拆解分析。」**
+
+八个拆解器里 `structure` 与 `readability` 是**仅有的两个零 LLM**。
+本节处理 `structure`（缺陷 219 修假信号、缺陷 220 接入 LLM 复核）；`readability` 留待下一轮。
+
+### 9.2 缺陷 219（已修，commit 7f22788a）
+
+**现象**：`analyzeThreeLineStructure` 的 `MAIN_LINE_KEYWORDS` 里含「他」「她」，
+三线结构把中文代词当主线信号 —— 任何有对话的段落都算主线。
+
+**修复**：删除单字代词，改用 14 个多字动作词（决定/踏上/突破/挑战/战斗/觉醒/
+发现真相/得知/领悟/目标/使命/复仇/追寻）；新增 `MIN_LINE_SIGNAL = 0.05` 均值门槛，
+全书无主线信号时返回空数组而不是硬凑。
+
+### 9.3 缺陷 220：structure 是纯词表、零 LLM
+
+**现象**（真实《莽荒纪》实测，非构造数据）：
+
+| 真实原文 | 规则判定 | 实际语义 |
+|---|---|---|
+| 「**后来**你破了大阵。」木晓真人感叹 | 预叙 | 对话内提及，无时间跳转 |
+| 「是**当年**留下的病根。」纪一川道 | 倒叙 | 对话内提及 |
+| 「宁儿，**将来**你会长居翼蛇湖？」尉迟雪看着儿子 | 预叙 | 对话内提问 |
+| **最终**是毒鸠岭出面和纪氏谈判 | 预叙 | 本章已发生的事实 |
+| 他想**起来**了，自从毒鸠岭和纪氏五府谈判过后…… | 倒叙 | 回想过去处境，未展开另一时空 |
+
+`order.type` 与 `flashbacks`/`flashforwards` 会直接写进《结构拆解.md》。
+
+**修复**（三层）：
+
+1. **`buildStructureOrderReviewPrompt`**（`engine/llm-prompts.ts`）
+   只做判定（confirmed/rejected），不重算统计量。prompt 里显式列出四类常见误判
+   （比喻 / 日常念头 / 本章结局 / 对话提及），要求每项必须输出。
+
+2. **`reviewStructureOrderWithLLM`**（`engine/llm-enhancer.ts`）
+   `Map<index, {verdict, reason}>`；解析失败/异常返回空 Map（调用方保留规则结果）；
+   带 `structureOrderCache` LRU 缓存。
+
+3. **独立导出函数 `reviewStructureOrderWithLLM`**（`engine/deconstructors/structure-deconstructor.ts`）
+   **为什么必须是独立函数而不是类内私有方法**：分段拆解时块级统计跑在 Worker 里
+   （bundle 不含 LLMEnhancer），`analyze()` 根本不会被调用 —— 复核若只写在
+   `analyze()` 内部会被静默跳过，与缺陷 167（角色名校验）完全同型。
+   现在两条路径都覆盖：
+   - 单块路径：`analyze()` 末尾调用
+   - 分段路径：`SchedulerSegmentIntegration` 在 combine 之后调用
+
+   超出 40 项候选时按位置**均匀采样**，未采样者保留规则判定（保守，不清空）。
+
+### 9.4 连带修复：分段位置换算漏了叙事顺序
+
+`normalizeSegmentPositions` 只换算 `qcchSegments`/`rhythmUnits`，
+**漏了 `narrativeTemporality.order.flashbacks/flashforwards` 的 `position`/`targetPosition`**。
+大书分段后这些值仍是块内局部比例（与缺陷 164 同型），
+导致复核按 `position` 取原文摘录时落在错误的段上。
+
+### 9.5 真实运行时验收（2026-12-12）
+
+环境：真实书《莽荒纪》（GB18030，517 万字）、真实云端模型 `deepseek-flash`、
+真实 API 密钥（会话解锁后）。
+
+三段独立真实原文，每段都跑「无增强器 → 有增强器」对照：
+
+| 片段 | 规则判定 | LLM 复核后 | 净耗时 | 结论 |
+|---|---|---|---|---|
+| 6600–8400 行（37,998 字） | mixed（4 闪回 + 2 预叙） | analeptic（1 闪回） | 首次缓存命中 | 剔 5 留 1 |
+| 12000–13800 行（43,065 字） | mixed（2 闪回 + 5 预叙） | **chronological**（0/0） | 3,136 ms | 7 项全是对话提及，全剔 |
+| 20000–21800 行（38,765 字） | mixed（3 闪回 + 6 预叙） | analeptic（1 闪回） | 3,433 ms | 剔 8 留 1 |
+
+第三段最关键：保留了「**当年**第一代主人留下洞府后便飘然离去。可是黄毛大熊知道……
+第一代主人是去迎接一场大浩劫去了」——这确实是展开的过去事件。
+**LLM 不是一刀切全剔，而是逐项判**。
+
+`obsidian dev:errors` = `No errors captured`。
+
+### 9.6 新增判据（并入 §5）
+
+29. **「复核」写在 `analyze()` 里等于没写。** 分段路径的块级统计跑在 Worker，
+    `analyze()` 不会被调用。任何 LLM 复核都必须能在 combine 之后由调度层触发
+    （同缺陷 167）。
+30. **位置换算要覆盖所有带坐标的字段。** `normalizeSegmentPositions` 漏了
+    `order.flashbacks`，与缺陷 164 同型；新增带 position 的字段时必须同步登记。
+31. **「净耗时」要区分缓存命中与真实网络往返。** 46ms 与 3,400ms 差 74 倍；
+    验收脚本要打印净耗时，否则无法判断 LLM 是否真的被调用。
+
+### 9.7 仍未处理
+
+- `readability` 拆解器仍是纯词表、零 LLM（下一个同类目标）
+- `templateMatch` 的结构模板判定未接 LLM：`StructureTemplateType` 是英文枚举
+  （three_act / hero_journey / …），映射 LLM 自由文本回枚举需要额外约束设计
+
+---
+
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
 
 1. **「名单命中即结论」是唯一该改造的形态。** 先问「命中之后还有谁在判断」，

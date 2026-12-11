@@ -12,6 +12,7 @@ import { countCjkWordsAndNumbers } from '@/shared/word-count';
 import { VectorEnhancer } from '@/engine/vector-enhancer';
 import { yieldToUI } from '@/shared/yield';
 import { NARRATIVE_TEMPORALITY_WORDS, SHOW_TELL_WORDS } from '@/engine/dimension-keywords';
+import type { LLMEnhancer } from '@/engine/llm-enhancer';
 import { createLogger } from '@/shared/logger';
 import { writeVaultText } from '@/shared/file-system-port';
 
@@ -363,6 +364,8 @@ export class StructureDeconstructor {
     private subLineSet: Set<string>;
     private romanceSet: Set<string>;
     private vectorEnhancer?: VectorEnhancer;
+    /** 可选的 LLM 增强器（AR77 缺陷 220）；未注入时保持纯统计行为。 */
+    private llmEnhancer?: LLMEnhancer;
     private readonly vectorThreshold = 0.3;
     private readonly keywordWeight = 0.5;
     private readonly vectorWeight = 0.5;
@@ -372,6 +375,15 @@ export class StructureDeconstructor {
         this.subLineSet = new Set(SUB_LINE_KEYWORDS);
         this.romanceSet = new Set(ROMANCE_KEYWORDS);
         this.vectorEnhancer = vectorEnhancer;
+    }
+
+    /**
+     * 注入 LLM 增强器（AR77 缺陷 220）。
+     *
+     * @param enhancer - LLMEnhancer 实例；不注入则走纯统计
+     */
+    setLLMEnhancer(enhancer?: LLMEnhancer): void {
+        this.llmEnhancer = enhancer;
     }
 
     /**
@@ -408,7 +420,7 @@ export class StructureDeconstructor {
             ? Math.round(chapters.reduce((sum, c) => sum + c.wordCount, 0) / chapterCount)
             : 0;
 
-        return {
+        const result: StructureAnalysisResult = {
             qcchSegments,
             rhythmUnits,
             threeLineStructure,
@@ -422,6 +434,14 @@ export class StructureDeconstructor {
             narrativeTemporality,
             templateMatch
         };
+
+        // AR77 缺陷 220：LLM 复核叙事顺序（未注入 enhancer 时完全保持规则结果）。
+        return this.llmEnhancer
+            ? reviewStructureOrderWithLLM(this.llmEnhancer, result, text).catch((e: unknown) => {
+                log.warn('[StructureDeconstructor] LLM 叙事顺序复核失败，保留规则结果:', e);
+                return result;
+            })
+            : result;
     }
 
     /**
@@ -1953,4 +1973,136 @@ export class StructureDeconstructor {
     private round2(n: number): number {
         return Math.round(n * 100) / 100;
     }
+}
+
+
+/**
+ * 用 LLM 复核叙事顺序候选（AR77 缺陷 220）。
+ *
+ * ## 为什么需要
+ *
+ * `order.type` 完全由「段首 8 字内的标记词」计数决定，典型误判：
+ * 「远处的山一如往昔」的比喻算闪回、「他想起要买菜」的日常念头算回忆、
+ * 「最终他还是走了」的本章结局算预叙。这些结论会写进《结构拆解.md》。
+ *
+ * ## 为什么是独立导出函数
+ *
+ * 分段拆解时块级统计跑在 Worker 里（bundle 不含 LLMEnhancer），
+ * `StructureDeconstructor.analyze()` 根本不会被调用 —— 复核若只写在
+ * `analyze()` 内部会被静默跳过（同缺陷 167 的角色校验）。
+ * 因此复核必须能在 combine 之后由调度层直接调用。
+ *
+ * ## 复核范围
+ *
+ * 只复核 `order`（闪回/预叙候选 → confirmed/rejected），
+ * 不碰 `templateMatch`（英文枚举映射另议）与 `duration`/`frequency`。
+ * rejected 的候选被剔除后按剩余数量重算 `order.type` 与 `confidence`。
+ *
+ * @param enhancer - LLM 增强器
+ * @param result - 规则结果（位置须已是全文坐标）
+ * @param text - 全文
+ * @param maxCandidates - 单次送审上限（超出按位置均匀采样，未采样者保留规则判定）
+ * @returns 复核后的结果；任何异常/空判定都返回原结果
+ */
+export async function reviewStructureOrderWithLLM(
+    enhancer: LLMEnhancer,
+    result: StructureAnalysisResult,
+    text: string,
+    maxCandidates = 40,
+): Promise<StructureAnalysisResult> {
+    const order = result.narrativeTemporality?.order;
+    if (!order) return result;
+
+    const flashbacks = order.flashbacks ?? [];
+    const flashforwards = order.flashforwards ?? [];
+    const total = flashbacks.length + flashforwards.length;
+    if (total === 0) return result;
+
+    const excerptAt = (position: number): string => {
+        if (text.length === 0) return '';
+        const offset = Math.max(0, Math.min(text.length - 1, Math.round(position * text.length)));
+        const window = text.slice(offset, offset + 160);
+        const lineEnd = window.indexOf('\n');
+        return (lineEnd > 0 ? window.slice(0, lineEnd) : window).trim();
+    };
+
+    // 候选序号 → 原始位置（flashbacks 在前、flashforwards 在后）。
+    const flat: Array<{ kind: 'analeptic' | 'proleptic'; index: number; position: number; matchedWord: string }> = [];
+    flashbacks.forEach((fb, i) => flat.push({
+        kind: 'analeptic',
+        index: i,
+        position: fb.position,
+        matchedWord: fb.description.replace(/^倒叙：/, ''),
+    }));
+    flashforwards.forEach((ff, i) => flat.push({
+        kind: 'proleptic',
+        index: i,
+        position: ff.position,
+        matchedWord: ff.description.replace(/^预叙：/, ''),
+    }));
+
+    // 超出上限时按位置均匀采样：全书候选量可达上百，一次送审会让 prompt 爆炸，
+    // 且弱模型在长清单上的判定质量会崩。未采样的候选保留规则判定（保守）。
+    const picked = flat.length <= maxCandidates
+        ? flat
+        : Array.from({ length: maxCandidates }, (_, k) => flat[Math.floor((k * flat.length) / maxCandidates)]);
+
+    const candidates = picked.map(c => ({
+        position: c.position,
+        kind: c.kind,
+        excerpt: excerptAt(c.position),
+        matchedWord: c.matchedWord,
+    }));
+
+    const verdicts = await enhancer.reviewStructureOrderWithLLM(candidates, text.slice(0, 6000));
+    if (verdicts.size === 0) return result;
+
+    const rejectedAnaleptic = new Set<number>();
+    const rejectedProleptic = new Set<number>();
+    for (const [pickedIndex, verdict] of verdicts) {
+        if (verdict.verdict !== 'rejected') continue;
+        const original = picked[pickedIndex];
+        if (!original) continue;
+        if (original.kind === 'analeptic') rejectedAnaleptic.add(original.index);
+        else rejectedProleptic.add(original.index);
+    }
+    if (rejectedAnaleptic.size === 0 && rejectedProleptic.size === 0) return result;
+
+    const nextFlashbacks = flashbacks.filter((_, i) => !rejectedAnaleptic.has(i));
+    const nextFlashforwards = flashforwards.filter((_, i) => !rejectedProleptic.has(i));
+    const aCount = nextFlashbacks.length;
+    const pCount = nextFlashforwards.length;
+    const nextType: NarrativeOrder = aCount > 0 && pCount > 0
+        ? 'mixed'
+        : aCount > 0
+            ? 'analeptic'
+            : pCount > 0
+                ? 'proleptic'
+                : 'chronological';
+
+    // confidence 与 analyzeNarrativeTemporality 同口径：每 10 万字标记密度 / 3。
+    const totalMarkers = aCount + pCount;
+    const densityPer100k = text.length > 0 ? (totalMarkers / text.length) * 100_000 : 0;
+    const nextConfidence = totalMarkers > 0 ? Math.min(1, densityPer100k / 3) : 0.5;
+
+    const temporality = result.narrativeTemporality!;
+    log.info(
+        `[StructureDeconstructor] LLM 复核叙事顺序：送审 ${candidates.length}/${total} 项，`
+        + `剔除倒叙 ${rejectedAnaleptic.size} 处、预叙 ${rejectedProleptic.size} 处，`
+        + `order ${order.type} → ${nextType}`,
+    );
+
+    return {
+        ...result,
+        narrativeTemporality: {
+            ...temporality,
+            order: {
+                type: nextType,
+                flashbacks: nextFlashbacks,
+                flashforwards: nextFlashforwards,
+                confidence: nextConfidence,
+            },
+            description: `时序类型：${nextType}，时长主导：${temporality.duration.dominantType}，频率：${temporality.frequency.type}`,
+        },
+    };
 }

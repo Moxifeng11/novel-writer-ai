@@ -30,6 +30,7 @@ import {
     buildCommercialReviewPrompt,
     buildRhythmReviewPrompt,
     buildQualityDimensionReviewPrompt,
+    buildStructureOrderReviewPrompt,
     type CharacterVerifyResult,
     type TitleAliasResult,
 } from './llm-prompts';
@@ -220,6 +221,7 @@ export class LLMEnhancer {
     private commercialReviewCache: Map<string, CacheEntry<Array<{ key: string; verdict: string; reason: string; confidence: number }>>>;
     private rhythmReviewCache: Map<string, CacheEntry<Array<{ kind: 'hook' | 'coolPoint'; index: number; verdict: 'confirmed' | 'reclassified' | 'absent'; newType: string; reason: string; confidence: number }>>>;
     private qualityReviewCache: Map<string, CacheEntry<Array<{ key: string; verdict: string; reason: string; confidence: number }>>>;
+    private structureOrderCache: Map<string, CacheEntry<Array<{ index: number; verdict: 'confirmed' | 'rejected'; reason: string }>>>;
 
     constructor(caller: LLMCaller, options?: LLMEnhancerOptions) {
         this.caller = caller;
@@ -235,6 +237,7 @@ export class LLMEnhancer {
         this.commercialReviewCache = new Map();
         this.rhythmReviewCache = new Map();
         this.qualityReviewCache = new Map();
+        this.structureOrderCache = new Map();
     }
 
     /**
@@ -1586,6 +1589,89 @@ export class LLMEnhancer {
         this.setInCache(this.qualityReviewCache, cacheKey, normalized);
         for (const item of normalized) {
             out.set(item.key, { verdict: item.verdict, reason: item.reason, confidence: item.confidence });
+        }
+        return out;
+    }
+
+
+    /**
+     * 复核叙事顺序候选（AR77 缺陷 220）。
+     *
+     * `StructureDeconstructor` 的 `order.type` 完全由「段首标记词计数」决定，
+     * 典型误判：「远处的山一如往昔」的比喻被算闪回、
+     * 「最终他还是走了」被算预叙、「他想起要买菜」被算回忆。
+     *
+     * 只做判定（confirmed/rejected），不重算统计量。
+     *
+     * @param candidates - 疑似闪回/预叙的段落（位置 + 摘录 + 命中词）
+     * @param sampleText - 原文片段
+     * @returns index → { verdict, reason }；解析失败返回空 Map（调用方保留规则结果）
+     */
+    async reviewStructureOrderWithLLM(
+        candidates: Array<{ position: number; kind: 'analeptic' | 'proleptic'; excerpt: string; matchedWord: string }>,
+        sampleText: string,
+    ): Promise<Map<number, { verdict: 'confirmed' | 'rejected'; reason: string }>> {
+        const out = new Map<number, { verdict: 'confirmed' | 'rejected'; reason: string }>();
+        if (!Array.isArray(candidates) || candidates.length === 0) return out;
+
+        const cacheKey = this.simpleHash(
+            `structorder::${candidates.map(c => `${c.position.toFixed(2)}:${c.matchedWord}`).join('|')}`
+            + `::${sampleText.slice(0, 200)}`,
+        );
+        const cached = this.getFromCache(this.structureOrderCache, cacheKey);
+        if (cached) {
+            for (const item of cached) {
+                const index = item.index - 1;
+                if (index >= 0 && index < candidates.length) {
+                    out.set(index, { verdict: item.verdict, reason: item.reason });
+                }
+            }
+            return out;
+        }
+
+        const { systemPrompt, userPrompt } = buildStructureOrderReviewPrompt(candidates, sampleText);
+        let response: { content: string; error?: string };
+        try {
+            response = await this.caller.callAI(
+                systemPrompt,
+                userPrompt,
+                this.options.llmModel,
+                this.options.temperature ?? DEFAULT_TEMPERATURE,
+                this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                this.options.callOptions,
+            );
+        } catch (e) {
+            log.warn('[LLMEnhancer] 叙事顺序复核调用异常，保留规则结果:', e);
+            return out;
+        }
+        if (response.error) {
+            log.warn(`[LLMEnhancer] 叙事顺序复核返回错误（${response.error}），保留规则结果`);
+            return out;
+        }
+
+        const parsed = this.parseJSONResponse<Array<{
+            index: number;
+            verdict: string;
+            reason: string;
+        }>>(response.content);
+        if (!Array.isArray(parsed)) {
+            log.warn('[LLMEnhancer] 叙事顺序复核返回无法解析为 JSON 数组，保留规则结果');
+            return out;
+        }
+
+        const VALID = new Set(['confirmed', 'rejected']);
+        const normalized = parsed
+            .filter(item => item && Number.isFinite(item.index))
+            .map(item => ({
+                index: Number(item.index),
+                verdict: (VALID.has(String(item.verdict)) ? String(item.verdict) : 'confirmed') as 'confirmed' | 'rejected',
+                reason: typeof item.reason === 'string' ? item.reason.slice(0, 40) : '',
+            }))
+            .filter(item => item.index >= 1 && item.index <= candidates.length);
+
+        this.setInCache(this.structureOrderCache, cacheKey, normalized);
+        for (const item of normalized) {
+            out.set(item.index - 1, { verdict: item.verdict, reason: item.reason });
         }
         return out;
     }

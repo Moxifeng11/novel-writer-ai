@@ -1177,3 +1177,91 @@ ${list}
         userPrompt: '请按要求输出 JSON 数组。',
     };
 }
+
+
+/**
+ * buildStructureOrderReviewPrompt — 复核叙事顺序候选（AR77 缺陷 220）
+ *
+ * ## 为什么需要
+ *
+ * `StructureDeconstructor` 是八个拆解器里**唯一完全没有 LLM 的之一**（另一个是 readability）。
+ * 它的 `order.type`（顺序/倒叙/预叙/混合）完全由「段首标记词计数」决定：
+ *
+ * | 规则判 | 标记词 | 误判场景 |
+ * |---|---|---|
+ * | 倒叙 | 往昔 / 从前 / 那时 / 当年 | 「远处的山一如**往昔**」是比喻，不是闪回 |
+ * | 倒叙 | 回忆 / 想起 | 「他**想起**要买菜」是日常念头，不是叙事跳转 |
+ * | 预叙 | 多年后 / 最终 / 日后 | 「**最终**他还是走了」是本章结局，不是预叙 |
+ * | 预叙 | 将来 / 未来 | 「**未来**会怎样谁也不知道」是感慨，不是预叙 |
+ *
+ * 而 `order.type` 与 `flashbacks`/`flashforwards` 会写进《结构拆解.md》。
+ *
+ * ## 本 prompt 的分工
+ *
+ * 只做**判定**（confirmed / rejected），不重算统计量。
+ * rejected 的候选由调用方从 flashbacks/flashforwards 中剔除，并按剩余数量重算 order.type。
+ *
+ * 注：结构模板匹配（`templateMatch`）不在本 prompt 范围内 ——
+ * 它的类型是英文枚举（three_act / hero_journey / …），
+ * 映射 LLM 自由文本回枚举需要额外约束，留待后续单独设计。
+ *
+ * @param candidates - 疑似闪回/预叙的段落（位置 + 摘录 + 命中词）
+ * @param sampleText - 原文片段
+ * @returns LLM prompt
+ */
+export function buildStructureOrderReviewPrompt(
+    candidates: Array<{ position: number; kind: 'analeptic' | 'proleptic'; excerpt: string; matchedWord: string }>,
+    sampleText: string,
+): LLMPromptPair {
+    const list = candidates
+        .map((c, i) => {
+            const kind = c.kind === 'analeptic' ? '倒叙' : '预叙';
+            return `${i + 1}. [${(c.position * 100).toFixed(1)}%] 规则判「${kind}」（命中词：${c.matchedWord}）\n   摘录：${c.excerpt.slice(0, 100)}`;
+        })
+        .join('\n');
+
+    return {
+        systemPrompt: `你是一个中文小说结构分析专家。给定一批**规则识别的叙事顺序候选**和原文片段，逐个判断：**这一段是否真的是叙事层的时间跳转？**
+
+## 规则最常见的误判
+
+规则靠「段首标记词」判定，但标记词经常出现在**非叙事语境**：
+
+| 规则判 | 标记词 | 误判场景 |
+|---|---|---|
+| 倒叙 | 往昔 / 从前 / 那时 / 当年 | 「远处的山一如**往昔**」是比喻，不是闪回 |
+| 倒叙 | 回忆 / 想起 / 记得 | 「他**想起**要买菜」是日常念头，不是叙事跳转 |
+| 预叙 | 多年后 / 日后 / 最终 | 「**最终**他还是走了」是本章结局，不是预叙 |
+| 预叙 | 将来 / 未来 / 总有一天 | 「**未来**会怎样谁也不知道」是感慨，不是预叙 |
+
+## 判据
+
+**是真的时间跳转**：这一段把叙事时间拨到了另一个时点，并**展开了那段时空的内容**（人物、场景、事件）。
+- 例：「三年前，他还在那个小村子里，每天上山砍柴。」→ confirmed
+
+**不是时间跳转**：只是比喻、感慨、日常念头、本章内的时间推进、或对未来的模糊猜测。
+- 例：「远处的山一如往昔，平静得很。」→ rejected
+- 例：「他想起要买菜。」→ rejected
+- 例：「最终他还是走了。」→ rejected（这是本章结局，不是跳到未来）
+
+## 输出要求
+
+只输出 JSON 数组，不要解释或代码块。每项：
+- index: 序号（从 1 开始）
+- verdict: "confirmed" | "rejected"
+- reason: 不超过 20 字，说明依据
+
+**每个候选都必须有一项输出。**
+
+## 原文片段（节选）
+
+${sampleText.slice(0, 3000)}
+
+## 待复核的候选（共 ${candidates.length} 项）
+
+${list}
+
+请输出 JSON 数组：`,
+        userPrompt: '请按要求输出 JSON 数组。',
+    };
+}

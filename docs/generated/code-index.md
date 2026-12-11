@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 161607 | 2069 | 1603 | 77% |
+| `engine/` | 381 | 162012 | 2071 | 1605 | 77% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 312 | 64273 | 2682 | 2034 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -162,8 +162,8 @@
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 773 | 17 | 15 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
-| `engine/deconstruction-scheduler.ts` | 3957 | 14 | 10 |
-| `engine/deconstruction-worker-manager.ts` | 837 | 3 | 3 |
+| `engine/deconstruction-scheduler.ts` | 3958 | 14 | 10 |
+| `engine/deconstruction-worker-manager.ts` | 841 | 3 | 3 |
 | `engine/deconstructors/character-deconstructor.ts` | 4480 | 15 | 15 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2194 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
@@ -171,7 +171,7 @@
 | `engine/deconstructors/foreshadow-deconstructor.ts` | 4547 | 18 | 18 |
 | `engine/deconstructors/readability-deconstructor.ts` | 999 | 7 | 7 |
 | `engine/deconstructors/rhythm-deconstructor.ts` | 3118 | 21 | 21 |
-| `engine/deconstructors/structure-deconstructor.ts` | 1957 | 12 | 12 |
+| `engine/deconstructors/structure-deconstructor.ts` | 2109 | 13 | 13 |
 | `engine/deconstructors/style-deconstructor.ts` | 2411 | 14 | 14 |
 | `engine/deconstructors/technique-deconstructor.ts` | 1945 | 5 | 5 |
 | `engine/dimension-keywords.ts` | 458 | 9 | 9 |
@@ -249,8 +249,8 @@
 | `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 1594 | 8 | 4 |
-| `engine/llm-prompts.ts` | 1180 | 16 | 12 |
+| `engine/llm-enhancer.ts` | 1680 | 8 | 4 |
+| `engine/llm-prompts.ts` | 1268 | 17 | 13 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |
@@ -356,7 +356,7 @@
 | `engine/scene-expander.ts` | 460 | 11 | 7 |
 | `engine/scene-generation-loop.ts` | 256 | 7 | 4 |
 | `engine/scene-visit-sync.ts` | 158 | 3 | 2 |
-| `engine/scheduler-segment-integration.ts` | 662 | 3 | 3 |
+| `engine/scheduler-segment-integration.ts` | 736 | 3 | 3 |
 | `engine/segment-aware-breakdown.ts` | 161 | 3 | 3 |
 | `engine/semantic-analyzer.ts` | 1347 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
