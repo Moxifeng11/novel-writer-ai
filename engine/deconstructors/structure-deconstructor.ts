@@ -160,11 +160,16 @@ export interface StructureAnalysisResult {
     templateMatch?: StructureTemplateResult;
 }
 
+/**
+ * 主线关键词（AR77 缺陷 219）。
+ *
+ * 旧表含 `'他' '她' '自己' '我'` —— 任何叙事文本都必中，
+ * 于是「纯环境描写」也能得到「主线强度 100%」。
+ * 只保留**真正的剧情推进动词/名词**，代词不算主线信号。
+ */
 const MAIN_LINE_KEYWORDS = [
-    '主角', '他', '她', '自己', '我',
-    '决定', '踏上', '开始', '终于', '最终',
-    '突破', '成功', '失败', '挑战', '战斗',
-    '发现', '得知', '明白', '领悟', '觉醒'
+    '决定', '踏上', '突破', '挑战', '战斗', '觉醒',
+    '发现真相', '得知', '领悟', '目标', '使命', '复仇', '追寻'
 ];
 
 const SUB_LINE_KEYWORDS = [
@@ -173,11 +178,17 @@ const SUB_LINE_KEYWORDS = [
     '秘密', '阴谋', '计划', '任务', '使命'
 ];
 
+/**
+ * 感情线关键词（AR77 缺陷 219）。
+ *
+ * 旧表含 `'温暖' '温柔' '担心'` —— 描述天气/性格/日常也命中。
+ * 只保留**明确的亲密关系信号**。
+ */
 const ROMANCE_KEYWORDS = [
-    '喜欢', '爱', '心动', '心跳', '害羞', '脸红',
-    '拥抱', '牵手', '亲吻', '吻', '温暖', '温柔',
-    '思念', '想念', '牵挂', '担心', '吃醋', '嫉妒',
-    '告白', '表白', '在一起', '分手', '重逢', '相遇'
+    '喜欢', '心动', '心跳', '害羞', '脸红',
+    '拥抱', '牵手', '亲吻', '吻',
+    '思念', '想念', '牵挂', '吃醋', '嫉妒',
+    '告白', '表白', '在一起', '分手', '重逢'
 ];
 
 const MAIN_LINE_REFERENCE = '主角成长 个人奋斗 主线剧情 核心目标 最终使命 冒险旅程 成长蜕变 战胜强敌';
@@ -1142,13 +1153,27 @@ export class StructureDeconstructor {
 
             const position = ((startIdx + endIdx) / 2) / paragraphs.length;
 
-            const mainScore = this.countWordOccurrences(segmentText, this.mainLineSet) / Math.max(wordCount * 0.02, 1);
-            const subScore = this.countWordOccurrences(segmentText, this.subLineSet) / Math.max(wordCount * 0.02, 1);
-            const romanceScore = this.countWordOccurrences(segmentText, this.romanceSet) / Math.max(wordCount * 0.02, 1);
+            // AR77 缺陷 219：三线强度改为**千分比**，不再「单次命中即满分」。
+            //
+            // 旧公式 `命中数 / max(wordCount * 0.02, 1)`：
+            // 一个 19 字段落里命中 1 个主线词 → 1 / (19*0.02=0.38) = 2.6 → clamp 到 1.0。
+            // 实测纯环境描写（零情节）也能得到「主线强度 100%」。
+            //
+            // 新公式：`命中数 / 字数 * 1000`（每千字命中数），再按 20/千字 归一。
+            // 20/千字 = 每 50 字出现 1 次关键词，这是「这条线确实存在」的合理下限。
+            const LINE_DENSITY_FULL = 20;
+            const perKilo = (hits: number): number =>
+                wordCount > 0 ? (hits / wordCount) * 1000 : 0;
+            const normalizeLine = (hits: number): number =>
+                this.clamp01(perKilo(hits) / LINE_DENSITY_FULL);
 
-            mainLineScores.push({ position, score: this.clamp01(mainScore) });
-            subLineScores.push({ position, score: this.clamp01(subScore) });
-            romanceLineScores.push({ position, score: this.clamp01(romanceScore) });
+            const mainScore = normalizeLine(this.countWordOccurrences(segmentText, this.mainLineSet));
+            const subScore = normalizeLine(this.countWordOccurrences(segmentText, this.subLineSet));
+            const romanceScore = normalizeLine(this.countWordOccurrences(segmentText, this.romanceSet));
+
+            mainLineScores.push({ position, score: mainScore });
+            subLineScores.push({ position, score: subScore });
+            romanceLineScores.push({ position, score: romanceScore });
         }
 
         const mainKeyNodes = this.extractKeyNodes(mainLineScores, '主线');
@@ -1181,9 +1206,17 @@ export class StructureDeconstructor {
     ): Array<{ position: number; description: string }> {
         if (scores.length < 3) return [];
 
-        const nodes: Array<{ position: number; description: string }> = [];
+        // AR77 缺陷 219：**零信号不产出节点**。
+        //
+        // 旧实现无条件 push「起点」「终点」，于是纯环境描写也会得到
+        // 「主线起点 / 主线终点」两个假节点，报告里看起来像有主线结构。
+        // 判据：该线的平均分低于 MIN_LINE_SIGNAL 视为「没有这条线」。
+        const MIN_LINE_SIGNAL = 0.05;
         const values = scores.map(s => s.score);
         const mean = values.reduce((a, b) => a + b, 0) / values.length;
+        if (mean < MIN_LINE_SIGNAL) return [];
+
+        const nodes: Array<{ position: number; description: string }> = [];
         const std = Math.sqrt(values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length);
 
         nodes.push({

@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 161574 | 2069 | 1603 | 77% |
+| `engine/` | 381 | 161607 | 2069 | 1603 | 77% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 312 | 64273 | 2682 | 2034 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -171,7 +171,7 @@
 | `engine/deconstructors/foreshadow-deconstructor.ts` | 4547 | 18 | 18 |
 | `engine/deconstructors/readability-deconstructor.ts` | 999 | 7 | 7 |
 | `engine/deconstructors/rhythm-deconstructor.ts` | 3118 | 21 | 21 |
-| `engine/deconstructors/structure-deconstructor.ts` | 1924 | 12 | 12 |
+| `engine/deconstructors/structure-deconstructor.ts` | 1957 | 12 | 12 |
 | `engine/deconstructors/style-deconstructor.ts` | 2411 | 14 | 14 |
 | `engine/deconstructors/technique-deconstructor.ts` | 1945 | 5 | 5 |
 | `engine/dimension-keywords.ts` | 458 | 9 | 9 |
