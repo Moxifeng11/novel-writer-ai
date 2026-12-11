@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 161443 | 2069 | 1603 | 77% |
+| `engine/` | 381 | 161459 | 2069 | 1603 | 77% |
 | `services/` | 71 | 21745 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -310,7 +310,7 @@
 | `engine/quality/four-check-refresh.ts` | 179 | 3 | 3 |
 | `engine/quality/gate-snapshot.ts` | 152 | 4 | 4 |
 | `engine/quality/quality-engine-factory.ts` | 113 | 5 | 4 |
-| `engine/quality/quality-score-engine.ts` | 2058 | 15 | 12 |
+| `engine/quality/quality-score-engine.ts` | 2074 | 15 | 12 |
 | `engine/quality/quality-worker.ts` | 87 | 0 | 0 |
 | `engine/quality/rewrite-prompts.ts` | 258 | 6 | 6 |
 | `engine/quality/rewrite-suggestion-engine.ts` | 626 | 2 | 2 |

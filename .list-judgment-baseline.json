@@ -1,0 +1,24 @@
+{
+  "updatedAt": "2026-12-11",
+  "note": "AR77 第二十一阶段首次建基线：15 处 A 类单字语义判断表，逐轮改造降为 0",
+  "total": 14,
+  "byRule": {
+    "A-single-char-semantic": 14
+  },
+  "findings": [
+    "engine/agent/conversation-engine.ts:354:A-single-char-semantic",
+    "engine/deconstructors/style-deconstructor.ts:264:A-single-char-semantic",
+    "engine/deconstructors/style-deconstructor.ts:285:A-single-char-semantic",
+    "engine/deconstructors/style-deconstructor.ts:287:A-single-char-semantic",
+    "engine/plot-divergence-engine.ts:102:A-single-char-semantic",
+    "engine/style/style-features-v2.ts:180:A-single-char-semantic",
+    "engine/style/style-features-v2.ts:188:A-single-char-semantic",
+    "engine/style/style-features-v2.ts:196:A-single-char-semantic",
+    "engine/style/style-features-v2.ts:211:A-single-char-semantic",
+    "engine/style/style-features-v2.ts:233:A-single-char-semantic",
+    "engine/style/style-features-v2.ts:262:A-single-char-semantic",
+    "engine/style/style-features-v2.ts:272:A-single-char-semantic",
+    "engine/style/style-features-v2.ts:289:A-single-char-semantic",
+    "shared/foreshadow-config.ts:30:A-single-char-semantic"
+  ]
+}

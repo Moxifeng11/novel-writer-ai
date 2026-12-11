@@ -39,6 +39,7 @@
 | `npm run check:inline-styles` | 内联样式基线棘轮 |
 | `npm run check:jsdoc` | 注释覆盖率（棘轮） |
 | `npm run check:linked-scenarios` | 联动场景文档锚点检查 |
+| `npm run check:list-judgment` | — |
 | `npm run check:obsidian-api` | — |
 | `npm run check:obsidian-review` | — |
 | `npm run check:prod` | — |
@@ -136,16 +137,17 @@
 32. npm run check:engine-msg
 33. npm run check:cjk-keep
 34. npm run check:report-content
-35. npm run check:changelog
-36. npm run check:docs
-37. npm run check:doc-anchors
-38. npm run check:standard-map
-39. npm run check:support-qr
-40. npm run check:workers-inline
-41. npm run check:agent-coverage
-42. npm run build
-43. npm run check:bundle
-44. npm run check:release
+35. npm run check:list-judgment
+36. npm run check:changelog
+37. npm run check:docs
+38. npm run check:doc-anchors
+39. npm run check:standard-map
+40. npm run check:support-qr
+41. npm run check:workers-inline
+42. npm run check:agent-coverage
+43. npm run build
+44. npm run check:bundle
+45. npm run check:release
 ```
 
 ## 说明

@@ -1035,11 +1035,19 @@ export class QualityScoreEngine {
       '冲', '打', '砍', '刺', '杀', '击', '扑', '跃', '闪', '躲',
       '跑', '追', '逃', '赶', '撞', '砸', '摔', '飞', '落', '起',
     ];
-    const DIALOGUE_MARKERS = [
-      '说', '道', '问', '答', '喊', '叫', '吼', '哭', '笑', '叹',
+    // AR77 缺陷 181 的同源副本：旧实现用 `marker + '["「『]'` 匹配，
+    // **不认全角双引号 “”**（网文标准写法），且要求引号紧跟动词。
+    // 这里改为直接数引号对（与 writing-quality-engine 同口径）。
+    const DIALOGUE_QUOTE_PAIRS: Array<{ start: string; end: string }> = [
+      { start: '“', end: '”' },
+      { start: '「', end: '」' },
+      { start: '『', end: '』' },
+      { start: '"', end: '"' },
     ];
+    // AR77 缺陷 181/201 同源：旧表全是虚词（的/了/着/是/在/有/很/都/就/又），
+    // 数出来的是「虚词密度」而不是「描写密度」。改为真正的描写性词汇。
     const DESCRIPTION_WORDS = [
-      '的', '了', '着', '是', '在', '有', '很', '都', '就', '又',
+      '仿佛', '似乎', '好像', '犹如', '宛如', '如同', '一般', '一样',
     ];
 
     let actionCount = 0;
@@ -1047,8 +1055,16 @@ export class QualityScoreEngine {
       actionCount += (text.match(new RegExp(word, 'g')) || []).length;
     }
     let dialogueCount = 0;
-    for (const marker of DIALOGUE_MARKERS) {
-      dialogueCount += (text.match(new RegExp(marker + '["「『]', 'g')) || []).length;
+    for (const pair of DIALOGUE_QUOTE_PAIRS) {
+      let idx = 0;
+      while (idx < text.length) {
+        const openIdx = text.indexOf(pair.start, idx);
+        if (openIdx === -1) break;
+        const closeIdx = text.indexOf(pair.end, openIdx + 1);
+        if (closeIdx === -1) break;
+        dialogueCount += 1;
+        idx = closeIdx + 1;
+      }
     }
     let descCount = 0;
     for (const word of DESCRIPTION_WORDS) {
