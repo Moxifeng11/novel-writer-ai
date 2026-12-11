@@ -631,6 +631,43 @@ export class CrossVolumeOutlineValidator {
         }
     }
 
+    /**
+     * 判断某个势力名附近是否出现指定事件词（AR77 缺陷 196）。
+     *
+     * 旧实现只判「该卷任意位置出现事件词」，于是「玄天宗派人追杀…
+     * 与此同时万剑门崛起」会让玄天宗过关。
+     *
+     * 判据：事件词必须与势力名**在同一句内**（句读边界 `。！？；\n`）。
+     * 不用固定字数窗口——60 字在短段落里会把隔壁势力的事件也包进来
+     *（实测「玄天宗…与此同时万剑门崛起」在 60 字内仍误判为真）。
+     *
+     * @param text - 本卷大纲原文
+     * @param factionName - 目标势力名
+     * @param eventWords - 事件词表（崛起/覆灭）
+     * @returns 是否在同句内出现
+     */
+    private hasEventNearName(text: string, factionName: string, eventWords: string[]): boolean {
+        if (!text || !factionName) return false;
+        // 两级判据：同句完整名 OR 同句任一关键词。
+        //
+        // 关键词级是必要的：既有用例「幽渊第七氏族」在势力变动段、
+        // 「幽渊势力在暗中壮大」在主要事件段，是同一势力（关键词「幽渊」），
+        // 只认完整名会把它误报成 critical（既有 v2 修复已锁此行为）。
+        //
+        // 同时仍拦得住「玄天宗…万剑门崛起」：两句里都没有玄天宗的同句事件词，
+        // 「万剑门」也不含玄天宗的关键词。
+        const keywords = extractKeywords(factionName);
+        const sentences = text.split(/[。！？；\n]/);
+        for (const sentence of sentences) {
+            const mentionsFaction =
+                sentence.includes(factionName)
+                || keywords.some(kw => sentence.includes(kw));
+            if (!mentionsFaction) continue;
+            if (eventWords.some(w => sentence.includes(w))) return true;
+        }
+        return false;
+    }
+
     private checkFactionTimeline(
         volumes: ParsedVolume[],
         criticalIssues: ValidationIssue[],
@@ -644,11 +681,21 @@ export class CrossVolumeOutlineValidator {
 
             const vol = volumes[volIndex];
             const factionMentioned = smartMatchName(fe.factionName, vol.rawText);
+            // AR77 缺陷 196：崛起/覆灭词必须出现在**该势力名附近**。
+            //
+            // 旧实现是两个独立条件：该卷出现势力名 && 该卷任意位置出现「崛起」。
+            // 于是「玄天宗派人追杀…与此同时万剑门崛起」会让**玄天宗**过关 ——
+            // 崛起的是万剑门，不是玄天宗。
+            //
+            // 改为邻域判据：势力名前后 FACTION_EVENT_WINDOW 字内
+            // 必须出现对应的崛起/覆灭词。
             const matched =
                 factionMentioned &&
-                (fe.eventType === 'rise' && FACTION_RISE_WORDS.some(w => vol.rawText.includes(w)) ||
-                    fe.eventType === 'fall' && FACTION_FALL_WORDS.some(w => vol.rawText.includes(w)) ||
-                    fe.eventType === 'transform');
+                (fe.eventType === 'transform'
+                    || (fe.eventType === 'rise'
+                        && this.hasEventNearName(vol.rawText, fe.factionName, FACTION_RISE_WORDS))
+                    || (fe.eventType === 'fall'
+                        && this.hasEventNearName(vol.rawText, fe.factionName, FACTION_FALL_WORDS)));
 
             if (!matched) {
                 const eventDesc = fe.eventType === 'rise' ? '崛起/兴盛' : fe.eventType === 'fall' ? '覆灭/衰落' : '重大变化';
