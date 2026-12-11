@@ -869,9 +869,10 @@ export class IdeationModal extends Modal {
             await this.ensureFolder(dir);
             const filePath = `${dir}/脑洞构思.md`;
             const content = this.buildIdeaContent(idea);
-            // AR77 缺陷 225：走 writeVaultText 网关（触发 metadataCache），
-            // 不再直接 vault.create/modify —— 后者写出的文件不进索引，
-            // 搜索/反链/图谱都看不到这份《脑洞构思.md》。
+            // AR77 缺陷 225：走 writeVaultText 网关统一入口。
+            // 它处理的是路径形态分流（已有 TFile → modify；配置目录/索引外已存在
+            // → adapter.write；新建 → 先补父目录再 create），不是「触发索引」——
+            // 实测 vault.create 与 adapter.write 写出的文件都会被 Obsidian 索引。
             const existing = this.app.vault.getAbstractFileByPath(filePath);
             if (existing instanceof TFile) {
                 const old = await this.app.vault.read(existing);

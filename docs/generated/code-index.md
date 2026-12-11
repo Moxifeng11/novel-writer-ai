@@ -11,7 +11,7 @@
 | `shared/` | 313 | 64620 | 2694 | 2046 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 122306 | 1246 | 984 | 79% |
+| `ui/` | 326 | 122307 | 1246 | 984 | 79% |
 
 ## 文件清单
 
@@ -973,7 +973,7 @@
 | `ui/golden-opening-modal.ts` | 1466 | 1 | 1 |
 | `ui/home-view.ts` | 296 | 2 | 1 |
 | `ui/humanize-report-modal.ts` | 217 | 2 | 2 |
-| `ui/ideation-modal.ts` | 972 | 1 | 1 |
+| `ui/ideation-modal.ts` | 973 | 1 | 1 |
 | `ui/inline-suggest-host.ts` | 118 | 1 | 1 |
 | `ui/inline-suggest.ts` | 272 | 4 | 2 |
 | `ui/job-center-modal.ts` | 124 | 1 | 1 |

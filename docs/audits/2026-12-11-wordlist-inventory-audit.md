@@ -745,8 +745,19 @@ tellScore = clamp01(tellBase * 0.8);  // → 几乎恒为 1
 | 越界不夹紧 | 返回 150 → 雷达图画出画布外 |
 | `content.match(/\[[\s\S]*\]/)` | `{"ideas":[...]}` 能截到内层，但无法区分「解析失败」与「真的 0 条」 |
 
-另有一处落盘问题：`vault.create/modify` **绕过 `writeVaultText` 网关**，
-写出的文件不进 metadataCache —— 搜索/反链/图谱都看不到。
+落盘写法也一并改成 `writeVaultText`（统一入口）。
+
+> **2026-12-12 更正（重要）**：本条最初写成「`vault.create/modify` 绕过网关导致
+> 不进 metadataCache」，**该结论是错的**。实测对照：
+>
+> | 写法 | 是否进索引 |
+> |---|---|
+> | `vault.create(path, content)` | **是**（headings 已解析） |
+> | `vault.adapter.write(path, content)` | **也是**（Obsidian 监听文件系统变化） |
+>
+> 而 `writeVaultText` 的内部实现就是「已有 TFile → `vault.modify`；
+> 配置目录/索引外 → `adapter.write`；其余 → `vault.create`」——
+> 它**没有**额外的索引触发逻辑。网关的真实价值在别处（见 §12.9）。
 
 ### 12.4 修复：新增 `shared/llm-task-result.ts`（校验层）
 
@@ -780,7 +791,7 @@ tellScore = clamp01(tellBase * 0.8);  // → 几乎恒为 1
 | LLM 真实调用 | Notice「⏳ 正在生成创意...」→「✅ 完成 已生成 10 个创意」 |
 | 解析质量 | 10 条全部通过校验；评分差异化（86/78/85/88、84/82/80/77…），不是「全部 70」 |
 | 落盘网关 | 保存到当前项目 → `04-项目总控/脑洞构思.md`（1,141 字节） |
-| **索引验证** | `metadataCache.getFileCache(f)` **非空**，`frontmatter.tags = [脑洞创意, 项目设定]` |
+| 索引状态 | `metadataCache.getFileCache(f)` 非空，`frontmatter.tags = [脑洞创意, 项目设定]`（注：这条**不能**证明网关生效，见 §12.9） |
 
 `obsidian dev:errors` = `No errors captured`。
 
@@ -795,13 +806,33 @@ tellScore = clamp01(tellBase * 0.8);  // → 几乎恒为 1
     且要区分「没给」与「给了但不合法」——前者可默认，后者应降级整条结果。
 39. **LLM 产出要分三级可信度**（verified/partial/rejected），
     不能只有「解析成功/失败」二元。partial 要告知用户，rejected 要丢弃。
-40. **落盘必须走 `writeVaultText` 网关**。`vault.create/modify` 不触发
-    metadataCache，写出的文件搜索/反链/图谱都看不见。
-    验收要断言 `metadataCache.getFileCache(f) !== null`，不能只看文件存在。
+40. **不要假设「直写 = 不进索引」**。实测 `vault.create` 与 `vault.adapter.write`
+    写出的文件**都会**被 Obsidian 索引。判断某处写入是否有问题，必须实测
+    该写法在目标环境（桌面/移动、新建/覆盖）下的索引行为，不能从 API 名字推断。
+    （本条初版写反了，属「基于假设下结论」的反面教材。）
+
+### 12.9 `writeVaultText` 网关的真实价值（更正后重写）
+
+既然 `vault.create` 与 `adapter.write` 都会进索引，网关解决的是什么？
+
+看 `shared/file-system-port.ts:449-462` 的注释与实现，它处理的是**三类路径的分流**：
+
+| 场景 | 直接写会怎样 | 网关行为 |
+|---|---|---|
+| 索引内已有 TFile | — | `vault.modify`（保留 TFile 身份，不破坏已打开的视图/反链） |
+| 配置目录 `.obsidian/plugins/<id>/data` | `vault.create` 建不出来（索引不覆盖配置目录） | 回退 `adapter.write` |
+| 索引外但磁盘已存在（如外部同步进来的文件） | `vault.create` 抛「已存在」 | 回退 `adapter.write` |
+| 新建的普通 .md | 需自己 `mkdir` 父目录，否则 `vault.create` 失败 | 先补父目录再 `vault.create` |
+
+所以网关的价值是**「一处写完所有路径形态」**，不是「触发索引」。
+把它当索引修复是误解；把它当路径兼容层才对。
 
 ### 12.8 仍未处理
 
-- `ui/` 里仍有 93 处直接 `vault.create/modify`（未走网关）
+- `ui/` 里的 71 处 `vault.create/modify` **不是缺陷**（实测进索引），无需迁移；
+  真正需要网关的是 4 处 `adapter.write` 写 `.md` 的场景，但它们写的是
+  `.project` 隐藏配置 / `.sessions` 点目录 / JSON 指纹库，均已标 `write-entry-allow`，
+  属合理用法
 - 校验层目前只迁移了 `ideation-modal` 一个面板；其余面板可按同一模式推广
 
 ---
