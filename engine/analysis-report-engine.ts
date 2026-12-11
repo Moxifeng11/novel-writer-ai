@@ -268,11 +268,31 @@ export class AnalysisReportEngine {
         const planted = instr.nfs.map(n => ({
             name: n.name, changeType: 'planted' as const, plantedChapter: n.chapter, context: n.reveal,
         }));
+        // AR77 缺陷 210：伏笔「已回收」判定改为**精确匹配 + 否定排除**。
+        //
+        // 旧实现 `/已揭示|回收|revealed/i.test(u.value)` 是子串匹配，
+        // 实测「尚未回收」「待回收」「未回收」「not revealed」全部判为已回收 ——
+        // 用户点「应用变更」后，**未回收的伏笔会被搬进「已揭示」区**（写坏伏笔库）。
+        //
+        // 修法：
+        // 1. 先排除否定语境（未/尚未/待/没/not/un-）
+        // 2. 再精确匹配「已揭示」「已回收」这类完成态，或英文 revealed 词首
+        const isRecovered = (value: string): boolean => {
+            const v = String(value || '').trim();
+            if (!v) return false;
+            // 否定语境：出现「未/没/尚未/待」或英文 not/un- 前缀即视为未回收
+            //（用词边界避免 sun/sunday 这类误伤）
+            if (/(?:尚未|未|没|待)/.test(v)) return false;
+            if (/\b(?:not|never)\b/i.test(v)) return false;
+            if (/\bunrevealed\b/i.test(v)) return false;
+            // 完成态：已揭示 / 已回收 / revealed（作为独立词）
+            return /已揭示|已回收|\brevealed\b/i.test(v);
+        };
         const recovered = instr.uf
-            .filter(u => /已揭示|回收|revealed/i.test(u.value))
+            .filter(u => isRecovered(u.value))
             .map(u => ({ name: u.name, changeType: 'recovered' as const, context: u.value }));
         const mentioned = instr.uf
-            .filter(u => !/已揭示|回收|revealed/i.test(u.value))
+            .filter(u => !isRecovered(u.value))
             .map(u => ({ name: u.name, changeType: 'mentioned' as const, context: u.value }));
         const timeline = instr.nt.map((n, idx) => ({
             chapter: chapterNum,
