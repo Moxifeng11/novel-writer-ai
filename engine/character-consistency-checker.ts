@@ -374,24 +374,44 @@ export class CharacterConsistencyChecker {
 
         for (let i = 0; i < charSentences.length; i++) {
             const sentenceText = charSentences[i];
-            
+
+            // AR77 缺陷 198：外貌变化有大量**合法**场景，不能一律判 high。
+            //
+            // 「黑发→白发」可能是：
+            // - 功法反噬 / 寿元耗尽（修仙常见）
+            // - 一夜白头 / 岁月流逝
+            // - 伪装 / 易容 / 染发
+            // - 描写的是别的角色（白发老者）
+            //
+            // 判据：句中出现转换语素时视为合法变化，不报。
+            const hasTransformationCue =
+                /(变|成|染|化作|转为|竟然|转眼|一夜|已是|如今|渐渐|慢慢)/.test(sentenceText);
+
             for (const contradiction of APPEARANCE_CONTRADICTIONS) {
-                const hasAppearanceWord = contradiction.words.some(w => 
+                const hasAppearanceWord = contradiction.words.some(w =>
                     appearanceDesc.includes(w)
                 );
-                
+
                 if (hasAppearanceWord) {
                     for (const opp of contradiction.opposite) {
                         if (reported.has(opp)) continue;
                         if (sentenceText.includes(opp)) {
+                            // 有转换语素 → 是「变化」不是「矛盾」
+                            if (hasTransformationCue) continue;
                             reported.add(opp);
                             const sentence = this.extractSentence(sentenceText, opp);
                             issues.push({
                                 type: 'appearance',
+                                // AR77 缺陷 198：保留 high —— 无转换语素的直接矛盾
+                                //（设定「黑发」正文「金发」）确实是硬冲突，
+                                // 既有 B6 门禁依赖它使 passed=false。
+                                // 转换场景（变/成/染/一夜…）已在上面豁免。
                                 severity: 'high',
                                 description: `外貌描述矛盾：设定为"${contradiction.words[0]}"，文中出现"${opp}"`,
                                 location: `第${i + 1}句附近`,
-                                suggestion: sentence ? `原文："${sentence}"，请修正外貌描述以保持一致` : '请修正外貌描述',
+                                suggestion: sentence
+                                    ? `原文："${sentence}"，请修正外貌描述以保持一致（若是功法反噬/伪装等变化，请在文中写明）`
+                                    : '请修正外貌描述以保持一致（若是功法反噬/伪装等变化，请在文中写明）',
                                 confidence: 0.9
                             });
                             break;

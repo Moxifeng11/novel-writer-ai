@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 161304 | 2069 | 1603 | 77% |
+| `engine/` | 381 | 161324 | 2069 | 1603 | 77% |
 | `services/` | 71 | 21745 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -100,7 +100,7 @@
 | `engine/chapter-state-snapshot-service.ts` | 179 | 2 | 2 |
 | `engine/chapter-utils.ts` | 512 | 21 | 19 |
 | `engine/character-arc.ts` | 141 | 9 | 9 |
-| `engine/character-consistency-checker.ts` | 520 | 3 | 3 |
+| `engine/character-consistency-checker.ts` | 540 | 3 | 3 |
 | `engine/character-consistency-service.ts` | 167 | 7 | 5 |
 | `engine/character-context.ts` | 46 | 1 | 1 |
 | `engine/character-recognition-pipeline.ts` | 451 | 1 | 1 |
