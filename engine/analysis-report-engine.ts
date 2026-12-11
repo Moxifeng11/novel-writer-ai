@@ -1093,20 +1093,31 @@ ${chapterText.slice(0, ANALYSIS_BODY_SLICE)}
             const trimmed = sentence.trim();
             if (trimmed.length < 15 || trimmed.length > 60) continue;
 
-            let hasTime = false;
+            // 时间词只作辅助定位（写入 event.time），不参与「是否成事件」判定
             let timeMark = '';
             for (const tm of timeMarkers) {
                 const match = trimmed.match(tm);
                 if (match) {
-                    hasTime = true;
                     timeMark = match[0];
                     break;
                 }
             }
 
-            const actionKeywords = /(闯入|到达|发现|击败|杀死|救出|逃离|相遇|告别|突破|觉醒|进入|离开)/;
-            if (actionKeywords.test(trimmed) || hasTime) {
-                const importance = hasTime ? 'medium' : 'low';
+            // AR77 缺陷 212：时间词单独出现不足以构成「事件」。
+            //
+            // 旧实现 `if (actionKeywords.test(trimmed) || hasTime)` —— 任一命中就写，
+            // 实测 4 句普通叙述全部变成时间线事件（其中 3 条 importance=medium 会落盘）：
+            //   黄昏时分，他推开那扇沉重的木门，发现桌上静静地躺着一封没有署名的信。
+            //   清晨的时候，他走进厨房给自己煮了一壶滚烫的浓茶，然后坐了下来。
+            //   傍晚，她终于到达了那个位于山谷深处的小镇，街上几乎没有人。
+            //
+            // 修法：
+            // 1. **必须有动作词**（时间词只是辅助定位，不能单独成立）；
+            // 2. 动作词去掉「发现」（环境观察不是事件）；
+            // 3. 兜底产出统一标 `low`，不冒充 medium（medium 只能由 AI 提取给出）。
+            const actionKeywords = /(闯入|到达|击败|杀死|救出|逃离|相遇|告别|突破|觉醒|进入|离开|交手|出手|斩杀|救下|击杀)/;
+            if (actionKeywords.test(trimmed)) {
+                const importance = 'low' as const;
                 events.push({
                     chapter: chapterNum,
                     order: order++,
