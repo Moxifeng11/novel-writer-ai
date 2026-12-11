@@ -8,7 +8,7 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 381 | 161574 | 2069 | 1603 | 77% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 312 | 64237 | 2682 | 2034 | 76% |
+| `shared/` | 312 | 64273 | 2682 | 2034 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122212 | 1246 | 984 | 79% |
@@ -687,7 +687,7 @@
 | `shared/prompts/chapter-pipeline-prompts.ts` | 644 | 11 | 11 |
 | `shared/prompts/soul-driven-prompts.ts` | 189 | 3 | 3 |
 | `shared/prose-metrics.ts` | 587 | 10 | 10 |
-| `shared/prose-naturalizer.ts` | 234 | 3 | 3 |
+| `shared/prose-naturalizer.ts` | 270 | 3 | 3 |
 | `shared/protagonist.ts` | 40 | 2 | 2 |
 | `shared/protocol-lines.ts` | 181 | 8 | 4 |
 | `shared/provider-settings-maintenance.ts` | 125 | 4 | 2 |

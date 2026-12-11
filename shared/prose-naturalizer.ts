@@ -84,7 +84,21 @@ function isSpeechTag(text: string): boolean {
     if (trimmed.length > 120) return false;
     if (!SPEECH_VERB_RE.test(trimmed)) return false;
     // 只含对话的段落不是 tag
-    return !isDialogueOnly(trimmed);
+    if (isDialogueOnly(trimmed)) return false;
+
+    // AR77 缺陷 218：单字动词（说/道/问/答/回/应/喊/叫…）必须**紧邻引号**才算对话归属。
+    //
+    // 旧实现只做 `SPEECH_VERB_RE.test(trimmed)` —— 段落里任意位置出现「道」就算，
+    // 于是「街道上没有人，只有风穿过回廊的声音。」被当成对话 tag，
+    // 导致它被并入上一段对话（实测 4 种形态全部合并，包括长叙述）。
+    //
+    // 判据：
+    // 1. 多字归属词（低声/沉声/补了一句…）本身就明确，直接放行；
+    // 2. 单字动词必须与引号相邻（`说道：` / `问“` / `”他说`）。
+    const MULTI_CHAR_TAG = /(低声|高声|沉声|冷声|补了一句|接话|念叨|咕哝|吩咐|交代|解释|打断)/;
+    if (MULTI_CHAR_TAG.test(trimmed)) return true;
+    // 单字动词 + 引号邻接（前后 3 字内）
+    return /["“”「」『』][^"“”「」『』]{0,3}[说道问答喊叫嚷骂笑叹哼回应]|[说道问答喊叫嚷骂笑叹哼回应][^"“”「」『』]{0,3}["“”「」『』]/.test(trimmed);
 }
 
 function sentenceCount(text: string): number {
@@ -128,7 +142,25 @@ function shouldMerge(prev: string, next: string, opts: Required<Pick<NaturalizeO
         }
         return false;
     }
-    if (prevDialogue && (isSpeechTag(next) || (!nextDialogue && nextChars <= 60))) {
+    // AR77 缺陷 218：对话后的短段落要区分「说话人神态」与「场景描写」。
+    //
+    // 旧实现 `isSpeechTag(next) || (!nextDialogue && nextChars <= 60)` ——
+    // 只要下一段是短叙述就并入。实测两类都被并入：
+    //   「“站直了。”」+「沈铁山的声音压得极低…」     → 应合并（说话人神态）
+    //   「“走吧。”」+「街道上没有人，只有风穿过回廊…」 → 不该合并（场景描写）
+    //
+    // 两段长度几乎相同（19 vs 18 字），无法用长度区分。
+    // 且两段都含「声音」——不能只靠关键词。
+    //
+    // 判据：**句首**是说话人指代（代词或 2-3 字人名）+「的」+ 声音/语气/神情。
+    // 「沈铁山的声音压得极低」✓（句首 3 字人名 + 的 + 声音）
+    // 「街道上没有人，只有风穿过回廊的声音」✗（句首是「街道」不是说话人）
+    const SPEAKER_CUE = /^(?:他|她|[\u4e00-\u9fa5]{2,3})(?:的)?(?:声音|嗓音|语气|口吻|神情|脸色|表情|眼神)/;
+    const SPEAKER_VERB_CUE = /(低声|沉声|冷声|淡淡道|笑道|叹道|压得极低|从牙缝里)/;
+    if (prevDialogue && (
+        isSpeechTag(next)
+        || (!nextDialogue && nextChars <= 60 && (SPEAKER_CUE.test(next) || SPEAKER_VERB_CUE.test(next)))
+    )) {
         return sentenceCount(prev) + sentenceCount(next) <= opts.maxSentencesPerParagraph;
     }
     if (prevDialogue && nextHasDialogue && nextChars <= 120) {
@@ -138,8 +170,12 @@ function shouldMerge(prev: string, next: string, opts: Required<Pick<NaturalizeO
         return false;
     }
 
-    // 短动作节拍 + 对话 → 合并（“沈铁山没回头。”+“三年攒的。”）
-    if (nextDialogue && prevChars <= opts.maxBeatChars && isSpeechTag(prev)) {
+    // 短动作节拍 + 对话 → 合并（「沈铁山没回头。」+「三年攒的。」）
+    //
+    // AR77 缺陷 218：这里不该要求 `isSpeechTag(prev)` ——
+    // 动作节拍（「沈铁山没回头。」）本来就不含说话动词，
+    // 判据应是「短 + 后接对话」，不是「prev 是对话归属」。
+    if (nextDialogue && prevChars <= opts.maxBeatChars) {
         return sentenceCount(prev) + sentenceCount(next) <= opts.maxSentencesPerParagraph;
     }
     // 叙事 + 叙事：按段长和句数合并
