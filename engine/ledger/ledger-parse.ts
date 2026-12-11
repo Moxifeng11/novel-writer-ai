@@ -279,7 +279,9 @@ export function parseTimelineBoard(content: string, sourcePath = ''): TimelinePa
             const title = line.replace(/^#+\s*/, '').trim();
             if (line.startsWith('###') && title && !title.includes('|')) {
                 eraName = title;
-                era = /背景|纪元前|上古|远古|传说|肇始/.test(title) ? 'background' : 'main';
+                // AR77 缺陷 204：与 settlement-engine 同口径收紧
+                //（标题级判据比描述级可靠，但仍要排除「传说」这类泛词）
+                era = /背景|纪元前|上古|远古|肇始|万年前|千年前|传说时代/.test(title) ? 'background' : 'main';
                 if (!eras.includes(title)) eras.push(title);
                 prevChapter = null;
             }

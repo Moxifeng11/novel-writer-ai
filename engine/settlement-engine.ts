@@ -1564,7 +1564,17 @@ ${ni.description || '暂无描述'}
                 const appended = await withWriteLock(tlPath, async () => {
                 const tlF = this.getVaultMeta().getAbstractFileByPath(tlPath);
                 const previous = tlF instanceof TFile ? await this.getFS().read(tlPath) : '';
-                const isBackground = /背景纪元|纪元前|年前|上古|远古|传说|肇始/.test(nt.desc);
+                // AR77 缺陷 204：背景纪元判定收紧。
+                //
+                // 旧正则 `/背景纪元|纪元前|年前|上古|远古|传说|肇始/` 有两个误判：
+                // - 「三年前的那场大火」→ 「年前」命中，但这是主线回忆
+                // - 「传说他早已死去，但今天他出现了」→ 「传说」命中，但这是主线剧情
+                //
+                // 收紧为：明确纪元标记（背景纪元/纪元前/上古/远古/肇始）
+                // 或「万年前/千年前」这类**纪元级**时间跨度；
+                // 「传说」只在带纪元语境时才算（传说时代/上古传说）。
+                const isBackground =
+                    /背景纪元|纪元前|上古|远古|肇始|万年前|千年前|传说时代|上古传说/.test(nt.desc);
                 const written = appendEventToContent(previous, {
                     name: nt.event,
                     time: nt.desc,

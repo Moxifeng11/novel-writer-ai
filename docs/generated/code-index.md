@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 161401 | 2069 | 1603 | 77% |
+| `engine/` | 381 | 161413 | 2069 | 1603 | 77% |
 | `services/` | 71 | 21745 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -246,7 +246,7 @@
 | `engine/ledger/ledger-io.ts` | 259 | 4 | 4 |
 | `engine/ledger/ledger-link.ts` | 234 | 4 | 2 |
 | `engine/ledger/ledger-model.ts` | 323 | 28 | 11 |
-| `engine/ledger/ledger-parse.ts` | 452 | 4 | 2 |
+| `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
 | `engine/llm-enhancer.ts` | 1594 | 8 | 4 |
@@ -361,7 +361,7 @@
 | `engine/semantic-analyzer.ts` | 1347 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
 | `engine/setting-consistency.ts` | 192 | 7 | 4 |
-| `engine/settlement-engine.ts` | 2437 | 3 | 3 |
+| `engine/settlement-engine.ts` | 2447 | 3 | 3 |
 | `engine/settlement-service.ts` | 490 | 6 | 3 |
 | `engine/settlement/markdown-table-utils.ts` | 125 | 6 | 6 |
 | `engine/settlement/report-parser.ts` | 265 | 4 | 4 |
