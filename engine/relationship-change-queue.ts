@@ -233,23 +233,40 @@ export function entityChangesToRelationshipChanges(
  * @returns 维度增量
  */
 export function qualitativeDeltas(text: string): Array<{ dimension: PendingRelationshipChange['dimension']; delta: number }> {
-    const result: Array<{ dimension: PendingRelationshipChange['dimension']; delta: number }> = [];
-    const push = (dimension: PendingRelationshipChange['dimension'], delta: number): void => {
-        if (!result.some((item) => item.dimension === dimension)) result.push({ dimension, delta });
+    // AR77 缺陷 205：两处修正
+    //
+    // 1. **累加而非取首个**。旧实现 `if (!result.some(...)) result.push(...)`
+    //    让同一维度的后续增量被丢弃 —— 一句里同时出现两个信号时只认第一个。
+    // 2. **去掉 else-if 链**。旧实现是互斥的，于是
+    //    「他背叛了我，但后来我信任了他」只走 `resentment +6 / trust -5` 分支，
+    //    「信任 +3」完全丢失，关系变化被单方面判为恶化。
+    //
+    // 现在：所有命中的信号都累加，正负抵消后反映净变化。
+    const acc = new Map<PendingRelationshipChange['dimension'], number>();
+    const add = (dimension: PendingRelationshipChange['dimension'], delta: number): void => {
+        acc.set(dimension, (acc.get(dimension) ?? 0) + delta);
     };
+
     if (/决裂|背叛|仇恨|反目/.test(text)) {
-        push('resentment', 6);
-        push('trust', -5);
-    } else if (/敌对|冲突|怀疑|争执/.test(text)) {
-        push('trust', -3);
-        push('resentment', 2);
-    } else if (/师徒|拜师|收徒|传功|指点/.test(text)) {
-        push('trust', 2);
-    } else if (/信任|亲近|结盟|并肩|相救|帮助/.test(text)) {
-        push('trust', 3);
+        add('resentment', 6);
+        add('trust', -5);
     }
-    if (/恐惧|威胁|压迫|畏惧/.test(text)) push('fear', 3);
-    if (/爱慕|心动|吸引|倾心/.test(text)) push('attraction', 3);
-    if (/依赖|依靠|离不开/.test(text)) push('dependence', 3);
-    return result;
+    if (/敌对|冲突|怀疑|争执/.test(text)) {
+        add('trust', -3);
+        add('resentment', 2);
+    }
+    if (/师徒|拜师|收徒|传功|指点/.test(text)) {
+        add('trust', 2);
+    }
+    if (/信任|亲近|结盟|并肩|相救|帮助/.test(text)) {
+        add('trust', 3);
+    }
+    if (/恐惧|威胁|压迫|畏惧/.test(text)) add('fear', 3);
+    if (/爱慕|心动|吸引|倾心/.test(text)) add('attraction', 3);
+    if (/依赖|依靠|离不开/.test(text)) add('dependence', 3);
+
+    // 净增量为 0 的维度不输出（正负抵消）
+    return [...acc.entries()]
+        .filter(([, delta]) => delta !== 0)
+        .map(([dimension, delta]) => ({ dimension, delta }));
 }
