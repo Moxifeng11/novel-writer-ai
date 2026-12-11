@@ -730,12 +730,15 @@ function validateQualityControlMerged(content: string): StepValidationResult {
     const deco = '(?:\\s*(?:【[^】]*】|[一二三四五六七八九十]+、))?\\s*';
     // v4.26：QC 改为六块引导式复盘；旧三块名仍兼容（旧项目/自定义模板）
     const sections = [
-        { key: '镜头一致性', check: () => sectionContentValid(content, new RegExp('##' + deco + '(镜头一致性|镜头|视角)'), 20) },
-        { key: '承接与钩子', check: () => sectionContentValid(content, new RegExp('##' + deco + '(承接与钩子|承接|钩子)'), 20) },
-        { key: '人物动机与变化', check: () => sectionContentValid(content, new RegExp('##' + deco + '(人物动机与变化|人物动机|人物OOC|写作技法)'), 20) },
-        { key: '世界与设定观感', check: () => sectionContentValid(content, new RegExp('##' + deco + '(世界与设定观感|世界与设定|连贯性审查|连贯性)'), 20) },
-        { key: '节奏与阅读冲动', check: () => sectionContentValid(content, new RegExp('##' + deco + '(节奏与阅读冲动|节奏|质量评估)'), 20) },
-        { key: '语言质感', check: () => sectionContentValid(content, new RegExp('##' + deco + '(语言质感|语言|文笔)'), 20) },
+        // AR77 缺陷 215：去掉宽泛单类别名（镜头/视角/钩子/语言/节奏/连贯性）——
+        // 实测「## 视角」「## 钩子」这类裸标题 + 20 字套话就能通过六块校验。
+        // 只认完整块名，或「块名」的明确变体。
+        { key: '镜头一致性', check: () => sectionContentValid(content, new RegExp('##' + deco + '(镜头一致性|镜头与视角)'), 20) },
+        { key: '承接与钩子', check: () => sectionContentValid(content, new RegExp('##' + deco + '(承接与钩子|承接与转折)'), 20) },
+        { key: '人物动机与变化', check: () => sectionContentValid(content, new RegExp('##' + deco + '(人物动机与变化|人物动机)'), 20) },
+        { key: '世界与设定观感', check: () => sectionContentValid(content, new RegExp('##' + deco + '(世界与设定观感|世界与设定)'), 20) },
+        { key: '节奏与阅读冲动', check: () => sectionContentValid(content, new RegExp('##' + deco + '(节奏与阅读冲动|节奏与张力)'), 20) },
+        { key: '语言质感', check: () => sectionContentValid(content, new RegExp('##' + deco + '(语言质感|语言与文笔)'), 20) },
     ];
     const hasSuggestions = /(修改建议|建议汇总|改进建议)[：:].{10,}/.test(content) || sectionContentValid(content, /##\s*(修改建议|改进建议)/, 20);
     const hasCheckmarks = /(?:[✅❌]|⚠️)/u.test(content) || /(通过|问题|待改进)[：:]/.test(content);

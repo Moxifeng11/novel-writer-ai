@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 161558 | 2069 | 1603 | 77% |
+| `engine/` | 381 | 161561 | 2069 | 1603 | 77% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 312 | 64200 | 2682 | 2034 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -381,7 +381,7 @@
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 286 | 5 | 4 |
-| `engine/step-validator.ts` | 918 | 7 | 7 |
+| `engine/step-validator.ts` | 921 | 7 | 7 |
 | `engine/story-beat-extractor.ts` | 73 | 1 | 1 |
 | `engine/story-linkage-writer.ts` | 161 | 5 | 5 |
 | `engine/story-linkage.ts` | 418 | 14 | 12 |
