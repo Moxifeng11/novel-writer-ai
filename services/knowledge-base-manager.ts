@@ -1587,7 +1587,17 @@ export class KnowledgeBaseManager {
 
         book.genreChannel = result.channel.id;
         book.genreChannelConfidence = result.channel.confidence;
-        book.primaryGenre = result.primaryGenre.id;
+        // AR77 缺陷 214：置信度过低时**不落盘** primaryGenre，只留推荐候选。
+        //
+        // 旧实现无条件写 `book.primaryGenre = result.primaryGenre.id`，
+        // 而 `confidence` 曾经恒为 1（`total / maxGenreScore` 自除自），
+        // 于是「一个关于成长的故事。」被判「职场婚恋」并永久落盘。
+        //
+        // 现在 `confidence = (top - second) / top`（真实相对优势），
+        // 低于阈值说明两个题材分数接近，不该强行定一个。
+        const GENRE_PERSIST_MIN_CONFIDENCE = 0.3;
+        const reliableGenre = result.primaryGenre.confidence >= GENRE_PERSIST_MIN_CONFIDENCE;
+        book.primaryGenre = reliableGenre ? result.primaryGenre.id : '';
         book.primaryGenreConfidence = result.primaryGenre.confidence;
         book.secondaryGenres = result.secondaryGenres.map(g => g.id);
         book.primarySubGenre = result.primarySubGenre.id;

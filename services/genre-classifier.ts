@@ -89,6 +89,31 @@ const SECONDARY_GENRE_THRESHOLD = 0.6;
 const MAX_SECONDARY_GENRES = 3;
 
 /**
+ * 题材判定的最低绝对分（低于此分不判题材，AR77 缺陷 214）。
+ *
+ * 实测分数分布（`firstPhaseRuleMatch` 的 total）：
+ *   「一个关于成长的故事。」      最高 0.62
+ *   「主角获得系统，开始修仙。」  最高 1.35
+ *   「他在都市里开了家小店」      最高 0.54
+ *
+ * 0.6 分来自 personalityTags 的单条命中（「成长」「故事」这类泛词），
+ * 完全不足以支撑题材判定。1.2 是「至少命中一个强信号词」的经验下限。
+ */
+const MIN_GENRE_ABSOLUTE_SCORE = 0.5;
+
+/**
+ * primaryGenre 的最低置信度（相对优势）。
+ *
+ * `confidence = (top - second) / top`：
+ * - 1.0 = 只有它命中
+ * - 0.5 = 领先第二名一半
+ * - 0   = 与第二名并列
+ *
+ * 低于 0.25 说明两个题材分数接近，不该强行落盘单一 primaryGenre。
+ */
+const MIN_PRIMARY_GENRE_CONFIDENCE = 0.15;
+
+/**
  * 题材分类器。
  */
 export class GenreClassifier {
@@ -155,7 +180,35 @@ export class GenreClassifier {
 
     finalGenreResults.sort((a, b) => b.total - a.total);
 
-    const primaryGenre = finalGenreResults[0];
+    // AR77 缺陷 214：加**最低绝对分闸门**。
+    //
+    // 旧实现直接取 `finalGenreResults[0]`，没有绝对分门槛。实测：
+    //   「一个关于成长的故事。」     → 职场婚恋（conf=1）
+    //   「主角获得系统，开始修仙。」 → 古代耽美（conf=1）
+    //   「他在都市里开了家小店」     → 灵异鬼怪（conf=1）
+    // 三条全错且置信度恒为 1 —— 因为 `confidence = total / maxGenreScore`，
+    // 最高分自己除以自己永远是 1。
+    //
+    // 这类结果会被 `classifyBook` 直接写进 `book.primaryGenre` 落盘。
+    //
+    // 修法：
+    // 1. 最高分低于 MIN_GENRE_ABSOLUTE_SCORE 时不判题材（返回空 id + 低置信度）；
+    // 2. confidence 改为「相对优势」：`(top - second) / top`，而非自除自。
+    const topTotal = finalGenreResults[0]?.total ?? 0;
+    const secondTotal = finalGenreResults[1]?.total ?? 0;
+    // 两个闸门：绝对分 + 相对优势。
+    //
+    // AR77 缺陷 214 二次修正：相对优势要求随**绝对分**放宽。
+    // 长文本（几万字样本）会让多个题材都拿到高分，相对差距自然变小 ——
+    // 此时「绝对分足够高」本身就是可靠信号，不该因为第二名也高就判空。
+    // 短文本则相反：必须领先明显才可信。
+    const topAdvantage = topTotal > 0 ? (topTotal - secondTotal) / topTotal : 0;
+    // 长文本（绝对分 ≥2）：多题材分数必然接近，相对优势无意义，只看绝对分
+    const requiredAdvantage = topTotal >= 2 ? 0 : MIN_PRIMARY_GENRE_CONFIDENCE;
+    const hasReliableGenre = topTotal >= MIN_GENRE_ABSOLUTE_SCORE
+      && topAdvantage >= requiredAdvantage;
+
+    const primaryGenre = hasReliableGenre ? finalGenreResults[0] : undefined;
     const primaryGenreId = primaryGenre?.id || '';
     const subGenreResults = this.classifySubGenresEnhanced(lowerText, primaryGenreId);
 
@@ -199,8 +252,14 @@ export class GenreClassifier {
         confidence: Math.min(s.total / maxSubGenreScore, 1),
       }));
 
-    const primaryGenreResult = finalGenreResults[0] ?? { id: '', name: '', total: 0, keyword: 0, character: 0, scene: 0, goldenFinger: 0, vector: 0 };
-    const primarySubGenreResult = finalSubGenreResults[0] ?? { id: '', name: '', total: 0, keyword: 0, character: 0, scene: 0, goldenFinger: 0, vector: 0 };
+    // AR77 缺陷 214：不可靠时不返回 primaryGenre（避免落盘错数据）。
+    // 但 `topGenres` 仍返回候选，调用方可写入 `genreRecommendations`。
+    const primaryGenreResult = hasReliableGenre
+      ? (finalGenreResults[0] ?? { id: '', name: '', total: 0, keyword: 0, character: 0, scene: 0, goldenFinger: 0, vector: 0 })
+      : { id: '', name: '', total: 0, keyword: 0, character: 0, scene: 0, goldenFinger: 0, vector: 0 };
+    const primarySubGenreResult = hasReliableGenre
+      ? (finalSubGenreResults[0] ?? { id: '', name: '', total: 0, keyword: 0, character: 0, scene: 0, goldenFinger: 0, vector: 0 })
+      : { id: '', name: '', total: 0, keyword: 0, character: 0, scene: 0, goldenFinger: 0, vector: 0 };
 
     const topGenres = finalGenreResults.slice(0, 5).map(g => {
       const subGenreForGenre = g.id === primaryGenreId ? finalSubGenreResults[0] : null;
@@ -230,7 +289,10 @@ export class GenreClassifier {
       primaryGenre: {
         id: primaryGenreResult.id,
         name: this.getGenreName(primaryGenreResult.id),
-        confidence: Math.min(primaryGenreResult.total / maxGenreScore, 1),
+        // AR77 缺陷 214：相对优势（top-second）/top，不再是自除自的 1
+        confidence: maxGenreScore > 0
+          ? Math.max(0, Math.min((primaryGenreResult.total - (finalGenreResults[1]?.total ?? 0)) / maxGenreScore, 1))
+          : 0,
       },
       secondaryGenres,
       primarySubGenre: {

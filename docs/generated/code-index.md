@@ -7,7 +7,7 @@
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 381 | 161558 | 2069 | 1603 | 77% |
-| `services/` | 71 | 21745 | 310 | 214 | 69% |
+| `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 312 | 64200 | 2682 | 2034 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
@@ -439,12 +439,12 @@
 | `services/file-tx.ts` | 308 | 2 | 1 |
 | `services/font-manager.ts` | 248 | 15 | 13 |
 | `services/four-check-store.ts` | 247 | 2 | 2 |
-| `services/genre-classifier.ts` | 873 | 2 | 2 |
+| `services/genre-classifier.ts` | 935 | 2 | 2 |
 | `services/genre-preference-memory.ts` | 378 | 3 | 3 |
 | `services/goal-service.ts` | 69 | 1 | 1 |
 | `services/id-registry-service.ts` | 170 | 1 | 1 |
 | `services/job-service.ts` | 364 | 9 | 1 |
-| `services/knowledge-base-manager.ts` | 1879 | 6 | 5 |
+| `services/knowledge-base-manager.ts` | 1889 | 6 | 5 |
 | `services/knowledge-migration-service.ts` | 227 | 4 | 1 |
 | `services/knowledge-original-chunker.ts` | 135 | 4 | 4 |
 | `services/ledger-migration-service.ts` | 328 | 4 | 1 |
