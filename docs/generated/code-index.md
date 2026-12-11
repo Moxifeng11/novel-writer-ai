@@ -8,7 +8,7 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 381 | 161561 | 2069 | 1603 | 77% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 312 | 64200 | 2682 | 2034 | 76% |
+| `shared/` | 312 | 64237 | 2682 | 2034 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122212 | 1246 | 984 | 79% |
@@ -771,7 +771,7 @@
 | `shared/true-random.ts` | 134 | 3 | 3 |
 | `shared/tts-text.ts` | 262 | 10 | 6 |
 | `shared/types.ts` | 729 | 48 | 11 |
-| `shared/typo-rules.ts` | 64 | 3 | 1 |
+| `shared/typo-rules.ts` | 101 | 3 | 1 |
 | `shared/ui-message.ts` | 129 | 6 | 4 |
 | `shared/unit-card-model.ts` | 306 | 13 | 9 |
 | `shared/unit-context-prompt.ts` | 119 | 4 | 4 |
