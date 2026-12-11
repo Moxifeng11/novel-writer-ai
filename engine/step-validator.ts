@@ -602,10 +602,36 @@ function validateBodyGeneration(content: string, minWords = 2100): StepValidatio
   * @returns StepValidationResult 实例
  */
 function validateAuditStep(content: string): StepValidationResult {
-    const hasIssues = /问题|缺陷|不足|错误|❌|⚠️|需修正/.test(content);
-    const hasNoIssueConfirm = /无问题|合格|通过|整体良好|未发现/.test(content);
+    // AR77 缺陷 213：三处误判修正
+    //
+    // 1. `hasNoIssueConfirm` 含「合格」→「**不**合格」「未通过」也命中
+    //    → 审核明明没通过，却判「无问题确认」成立
+    // 2. `hasDetail` 含裸 `#` → 任意 markdown 标题恒真
+    //    → 只写一个「# 审核」就能通过「具体细节」
+    // 3. `hasIssues` 含「问题」→「没有发现问题」也命中
+    //
+    // 修法：否定优先 + 去掉裸 `#` + 「问题」要求带编号/位置。
+    const hasNoIssueConfirm =
+        /无问题|整体良好|未发现问题|未发现明显问题/.test(content)
+        && !/(?:不|未|没)合格|未通过/.test(content);
+    const hasIssues =
+        /缺陷|不足|错误|❌|⚠️|需修正|问题\s*[：:\d]|存在.{0,6}问题|问题.{0,4}(?:是|在于)/.test(content);
     const hasConclusion = /总结|结论|评价|整体|建议|改进方向/.test(content);
-    const hasDetail = /第.+节|场景\d|问题\s*\d|#/.test(content);
+    // 具体细节：要求可定位信息。
+    //
+    // 注意 `validateAuditStep` 收到的是 `normalizeStepMarkup` 处理过的内容，
+    // 标题编号（`第1节`）已被 `HEADING_NUMBER_PREFIX_RE` 剥掉，
+    // 所以这里不能只认「第N节」。判据改为四者之一：
+    //   1. 有 `##` 标题且标题后跟 ≥10 字正文（不是空标题）
+    //   2. `##` 标题本身 ≥6 字（说明标题里写了具体内容，如「开篇节奏正常」）
+    //   3. 场景/问题编号
+    //   4. 有内容的列表项
+    const headingWithBody = /^#{2,6}\s*\S[^\n]*\n+(?:\s*\n)*\s*\S{10,}/m.test(content);
+    const headingIsContent = /^#{2,6}\s*\S{6,}\s*$/m.test(content);
+    const hasDetail = headingWithBody
+        || headingIsContent
+        || /第\s*[0-9一二三四五六七八九十百]+\s*[节章]|场景\s*\d|问题\s*\d/.test(content)
+        || /^[-*]\s*\S{4,}/m.test(content);
 
     const required = [
         { key: '问题分析', found: hasIssues || hasNoIssueConfirm },
