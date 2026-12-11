@@ -1152,26 +1152,44 @@ ${chapterText.slice(0, ANALYSIS_BODY_SLICE)}
         let valence: 'positive' | 'neutral' | 'negative' = 'neutral';
         let dominantEmotion = '平静';
 
-        const positivePatterns = /(喜悦|开心|高兴|幸福|温暖|希望|振奋|激动|欣喜|释然)/;
-        const negativePatterns = /(悲伤|痛苦|绝望|恐惧|愤怒|仇恨|悲伤|难过|委屈|焦虑)/;
-        const tensionPatterns = /(紧张|惊险|危机|危险|战斗|厮杀|追杀|逃亡|对峙)/;
+        // AR77 缺陷 200：情绪判定改为**计数比较**，不再「有即定」。
+        //
+        // 旧实现用 `.test()` 只判有无 + `if/else if` 固定优先级，于是：
+        //
+        //   「她死在他怀里，他痛苦得无法呼吸，绝望淹没了他，
+        //     但他心里还留着一丝希望。」
+        //   → positive / 喜悦        ← 一个「希望」压过整段死亡与绝望
+        //
+        // 现在：三个词表各自计数，取命中数最多者；平票时按
+        // negative > tension > positive 排（悲剧基调优先，避免被单字翻盘）。
+        const countMatches = (re: RegExp): number => (text.match(new RegExp(re.source, 'g')) || []).length;
 
-        if (positivePatterns.test(text)) {
-            valence = 'positive';
-            dominantEmotion = '喜悦';
-            intensity = Math.min(100, intensity + 20);
-        } else if (negativePatterns.test(text)) {
-            valence = 'negative';
-            dominantEmotion = '悲伤';
-            intensity = Math.min(100, intensity + 15);
-        }
+        const positiveCount = countMatches(/(喜悦|开心|高兴|幸福|温暖|希望|振奋|激动|欣喜|释然)/);
+        const negativeCount = countMatches(/(悲伤|痛苦|绝望|恐惧|愤怒|仇恨|难过|委屈|焦虑)/);
+        const tensionCount = countMatches(/(紧张|惊险|危机|危险|战斗|厮杀|追杀|逃亡|对峙)/);
 
-        if (tensionPatterns.test(text)) {
-            intensity = Math.min(100, intensity + 25);
-            if (valence === 'neutral') {
+        if (negativeCount > 0 || tensionCount > 0 || positiveCount > 0) {
+            if (negativeCount >= tensionCount && negativeCount >= positiveCount) {
+                valence = 'negative';
+                dominantEmotion = '悲伤';
+                intensity = Math.min(100, intensity + 15);
+            } else if (tensionCount >= positiveCount) {
                 valence = 'negative';
                 dominantEmotion = '紧张';
+                intensity = Math.min(100, intensity + 25);
+            } else {
+                valence = 'positive';
+                dominantEmotion = '喜悦';
+                intensity = Math.min(100, intensity + 20);
             }
+        }
+
+        // 张力信号已在上面参与计数比较；这里只保留「无情绪词但有张力」的补位，
+        // 避免重复加 25（AR77 缺陷 200 顺带修正）
+        if (tensionCount > 0 && valence === 'neutral') {
+            valence = 'negative';
+            dominantEmotion = '紧张';
+            intensity = Math.min(100, intensity + 25);
         }
 
         return {
