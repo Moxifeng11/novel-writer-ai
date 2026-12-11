@@ -124,25 +124,50 @@ export class EmotionCurveAnalyzer {
      * 与 AI 版保持同一组 emotion 取值，强度按命中数放大。
      */
     private classifyByKeywords(text: string, index: number): EmotionPoint {
+        // AR77 缺陷 199：三处「名单即结论」的修正
+        //
+        // 1. 「突然」不算惊讶 —— 中文里「他突然站起来」几乎每段都有，
+        //    它标记动作起始，不是情绪。
+        // 2. 「平静/安宁」不算 joy —— 低唤醒中性，会让
+        //    「他平静地坐着」被判 joy(100)。
+        // 3. 否定前缀 —— 「他一点也不悲伤」里的「悲伤」不该计 sadness。
+        //    判据：命中词前 3 字内出现否定语素（不/没/无/别/未）则跳过。
         const buckets: Array<{ emotion: string; pattern: RegExp }> = [
-            { emotion: 'joy', pattern: /喜悦|开心|高兴|快乐|幸福|满足|欣慰|激动|兴奋|期待|希望|热情|感激|感动|骄傲|自豪|轻松|平静|安宁|温馨|浪漫|甜蜜/g },
+            { emotion: 'joy', pattern: /喜悦|开心|高兴|快乐|幸福|满足|欣慰|激动|兴奋|期待|希望|热情|感激|感动|骄傲|自豪|轻松|温馨|浪漫|甜蜜/g },
             { emotion: 'sadness', pattern: /悲伤|痛苦|绝望|失落|孤独|寂寞|沮丧|气馁|后悔|内疚|羞愧|思念|离别/g },
             { emotion: 'anger', pattern: /愤怒|生气|憎恨|厌恶|嫉妒|怒火|暴怒|怒吼|咬牙/g },
             { emotion: 'fear', pattern: /恐惧|害怕|焦虑|紧张|担忧|惊恐|战栗|颤抖|不安/g },
-            { emotion: 'surprise', pattern: /惊讶|震惊|意外|吃惊|错愕|愕然|突然/g },
+            { emotion: 'surprise', pattern: /惊讶|震惊|意外|吃惊|错愕|愕然/g },
         ];
+
+        const isNegated = (matchIndex: number): boolean => {
+            const start = Math.max(0, matchIndex - 3);
+            return /[不没无别未]/.test(text.slice(start, matchIndex));
+        };
 
         let bestEmotion = 'neutral';
         let bestHits = 0;
         for (const bucket of buckets) {
-            const hits = (text.match(bucket.pattern) || []).length;
+            let hits = 0;
+            const re = new RegExp(bucket.pattern.source, 'g');
+            let m: RegExpExecArray | null;
+            while ((m = re.exec(text)) !== null) {
+                if (!isNegated(m.index)) hits += 1;
+            }
             if (hits > bestHits) {
                 bestHits = hits;
                 bestEmotion = bucket.emotion;
             }
         }
 
-        const intensity = bestHits === 0 ? 50 : Math.min(100, 40 + bestHits * 12);
+        // 按命中数分段，而非线性放大
+        //（旧公式 40 + hits×12 让 5 个「开心」和 5 个「悲伤」都得 100，区分不出强度）
+        let intensity: number;
+        if (bestHits === 0) intensity = 50;
+        else if (bestHits <= 2) intensity = 60;
+        else if (bestHits <= 5) intensity = 80;
+        else intensity = 95;
+
         return {
             position: index,
             emotion: bestEmotion,

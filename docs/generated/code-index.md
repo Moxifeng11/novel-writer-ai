@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 161324 | 2069 | 1603 | 77% |
+| `engine/` | 381 | 161349 | 2069 | 1603 | 77% |
 | `services/` | 71 | 21745 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -191,7 +191,7 @@
 | `engine/embedding/provider-factory.ts` | 212 | 4 | 4 |
 | `engine/embedding/qwen-provider.ts` | 50 | 2 | 2 |
 | `engine/emotion-auditor.ts` | 280 | 3 | 3 |
-| `engine/emotion-curve-analyzer.ts` | 220 | 1 | 1 |
+| `engine/emotion-curve-analyzer.ts` | 245 | 1 | 1 |
 | `engine/emotion-planner.ts` | 212 | 7 | 4 |
 | `engine/ending-traction-engine.ts` | 441 | 1 | 1 |
 | `engine/engine-registry.ts` | 1626 | 13 | 3 |
