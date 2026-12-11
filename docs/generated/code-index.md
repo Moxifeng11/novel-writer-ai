@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 162486 | 2073 | 1607 | 78% |
+| `engine/` | 381 | 162461 | 2073 | 1607 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 312 | 64273 | 2682 | 2034 | 76% |
+| `shared/` | 312 | 64356 | 2684 | 2036 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122212 | 1246 | 984 | 79% |
@@ -164,16 +164,16 @@
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 3959 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 844 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 4480 | 15 | 15 |
-| `engine/deconstructors/commercial-deconstructor.ts` | 2194 | 6 | 6 |
+| `engine/deconstructors/character-deconstructor.ts` | 4479 | 15 | 15 |
+| `engine/deconstructors/commercial-deconstructor.ts` | 2193 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 161 | 4 | 4 |
-| `engine/deconstructors/foreshadow-deconstructor.ts` | 4547 | 18 | 18 |
+| `engine/deconstructors/foreshadow-deconstructor.ts` | 4540 | 18 | 18 |
 | `engine/deconstructors/readability-deconstructor.ts` | 1252 | 8 | 8 |
-| `engine/deconstructors/rhythm-deconstructor.ts` | 3118 | 21 | 21 |
-| `engine/deconstructors/structure-deconstructor.ts` | 2109 | 13 | 13 |
-| `engine/deconstructors/style-deconstructor.ts` | 2411 | 14 | 14 |
-| `engine/deconstructors/technique-deconstructor.ts` | 1945 | 5 | 5 |
+| `engine/deconstructors/rhythm-deconstructor.ts` | 3117 | 21 | 21 |
+| `engine/deconstructors/structure-deconstructor.ts` | 2102 | 13 | 13 |
+| `engine/deconstructors/style-deconstructor.ts` | 2404 | 14 | 14 |
+| `engine/deconstructors/technique-deconstructor.ts` | 1944 | 5 | 5 |
 | `engine/dimension-keywords.ts` | 458 | 9 | 9 |
 | `engine/distill-apply-service.ts` | 274 | 2 | 1 |
 | `engine/distill-auto.ts` | 99 | 4 | 1 |
@@ -758,7 +758,7 @@
 | `shared/template-validator.ts` | 941 | 26 | 23 |
 | `shared/text-encoding.ts` | 219 | 9 | 8 |
 | `shared/text-patch.ts` | 97 | 4 | 3 |
-| `shared/text-utils.ts` | 64 | 5 | 5 |
+| `shared/text-utils.ts` | 147 | 7 | 7 |
 | `shared/theme-colors.ts` | 450 | 25 | 18 |
 | `shared/theme-gallery.ts` | 205 | 12 | 11 |
 | `shared/thresholds.ts` | 985 | 129 | 101 |

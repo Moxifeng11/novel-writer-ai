@@ -1,5 +1,5 @@
 import { kbBookReadabilityAnalysisFile } from '@/shared/paths';
-import { isChineseChar, splitParagraphs } from '@/shared/text-utils';
+import { isChineseChar, splitParagraphsWithoutTitles } from '@/shared/text-utils';
 import { VectorEnhancer } from '@/engine/vector-enhancer';
 import { yieldToUI } from '@/shared/yield';
 import { SHOW_TELL_WORDS, EMOTION_WORDS } from '@/engine/dimension-keywords';
@@ -269,7 +269,7 @@ export class ReadabilityDeconstructor {
       * @returns ShowTellResult 实例
      */
     calculateShowTellRatio(text: string): ShowTellResult {
-        const paragraphs = splitParagraphs(text);
+        const paragraphs = splitParagraphsWithoutTitles(text);
 
         // AR77 缺陷 221：密度基准必须由本文档自身分布决定（详见 computeDensityBaselines）。
         const baselines = this.computeDensityBaselines(paragraphs);
@@ -532,7 +532,7 @@ export class ReadabilityDeconstructor {
     }
 
     private calculateParallelismAbuse(text: string): AITraceDimension {
-        const paragraphs = splitParagraphs(text);
+        const paragraphs = splitParagraphsWithoutTitles(text);
         if (paragraphs.length < 3) {
             return { score: 0, description: '段落数量不足，无法评估', details: {} };
         }
@@ -678,7 +678,7 @@ export class ReadabilityDeconstructor {
             emotionUniformity: AITraceDimension;
         }
     ): AITraceResult['highRiskParagraphs'] {
-        const paragraphs = splitParagraphs(text);
+        const paragraphs = splitParagraphsWithoutTitles(text);
         const highRisk: AITraceResult['highRiskParagraphs'] = [];
         let currentIndex = 0;
 
@@ -875,7 +875,7 @@ export class ReadabilityDeconstructor {
         return Math.round(rawScore * 100);
     }
 
-    private splitParagraphs(text: string): string[] {
+    private splitParagraphsWithoutTitles(text: string): string[] {
         return text
             .split(/\r?\n\r?\n/)
             .map(p => p.trim())

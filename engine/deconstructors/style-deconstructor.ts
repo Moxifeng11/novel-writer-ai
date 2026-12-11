@@ -8,7 +8,7 @@
  */
 
 import { kbBookStyleFingerprintFile } from '@/shared/paths';
-import { isChineseChar, splitParagraphs } from '@/shared/text-utils';
+import { isChineseChar, splitParagraphsWithoutTitles } from '@/shared/text-utils';
 import { VectorEnhancer } from '@/engine/vector-enhancer';
 import { yieldToUI } from '@/shared/yield';
 import { FIVE_SENSES_WORDS } from '@/engine/dimension-keywords';
@@ -439,7 +439,7 @@ export class StyleDeconstructor {
 
         const resolvedGenreConfig = genreConfig ?? this.detectGenreConfig(text);
 
-        const paragraphs = splitParagraphs(text);
+        const paragraphs = splitParagraphsWithoutTitles(text);
         const totalChars = text.length;
         const sentences = this.splitSentences(text);
         const totalSentences = sentences.length;
@@ -901,7 +901,7 @@ export class StyleDeconstructor {
     ): Promise<StyleAnalysisResult> {
         if (!this.vectorEnhancer) return result;
 
-        const paragraphs = splitParagraphs(fullText ?? text);
+        const paragraphs = splitParagraphsWithoutTitles(fullText ?? text);
         if (paragraphs.length < 5) return result;
 
         const sampleParagraphs: string[] = [];
@@ -1140,13 +1140,6 @@ export class StyleDeconstructor {
                 totalParagraphs: 0
             }
         };
-    }
-
-    private splitParagraphs(text: string): string[] {
-        return text
-            .split(/\r?\n\r?\n/)
-            .map(p => p.trim())
-            .filter(p => p.length > 0);
     }
 
     private splitSentences(text: string): string[] {

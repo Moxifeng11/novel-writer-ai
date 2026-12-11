@@ -7,7 +7,7 @@
  */
 
 import { kbBookStructureBreakdownFile } from '@/shared/paths';
-import { splitParagraphs } from '@/shared/text-utils';
+import { splitParagraphsWithoutTitles } from '@/shared/text-utils';
 import { countCjkWordsAndNumbers } from '@/shared/word-count';
 import { VectorEnhancer } from '@/engine/vector-enhancer';
 import { yieldToUI } from '@/shared/yield';
@@ -521,7 +521,7 @@ export class StructureDeconstructor {
         baseResult: StructureAnalysisResult,
         fullText?: string,
     ): Promise<ThreeLineStructure> {
-        const paragraphs = splitParagraphs(fullText ?? text);
+        const paragraphs = splitParagraphsWithoutTitles(fullText ?? text);
         if (paragraphs.length < 5) return baseResult.threeLineStructure;
 
         const MAX_SEGMENTS = 50;
@@ -948,7 +948,7 @@ export class StructureDeconstructor {
         chapters: RhythmUnit[]
     ): QCCHSegment[] {
         const segments: QCCHSegment[] = [];
-        const paragraphs = splitParagraphs(text);
+        const paragraphs = splitParagraphsWithoutTitles(text);
 
         const rhythmCurve = this.calculateSimpleRhythmCurve(paragraphs, text, totalLength);
 
@@ -1155,7 +1155,7 @@ export class StructureDeconstructor {
         totalLength: number,
         chapters: RhythmUnit[]
     ): ThreeLineStructure {
-        const paragraphs = splitParagraphs(text);
+        const paragraphs = splitParagraphsWithoutTitles(text);
         const segmentCount = Math.max(10, Math.floor(paragraphs.length / 20));
 
         const mainLineScores: Array<{ position: number; score: number }> = [];
@@ -1292,7 +1292,7 @@ export class StructureDeconstructor {
     }
 
     private analyzeNarrativeTemporality(text: string, totalLength: number): NarrativeTemporalityResult {
-        const paragraphs = splitParagraphs(text);
+        const paragraphs = splitParagraphsWithoutTitles(text);
         const analepticSet = new Set(ANALEPTIC_MARKERS);
         const prolepticSet = new Set(PROLEPTIC_MARKERS);
 
@@ -1602,13 +1602,6 @@ export class StructureDeconstructor {
             }
         }
         return firstMatch;
-    }
-
-    private splitParagraphs(text: string): string[] {
-        return text
-            .split(/\r?\n\r?\n/)
-            .map(p => p.trim())
-            .filter(p => p.length > 0);
     }
 
 

@@ -6,7 +6,7 @@
  */
 
 import { kbBookForeshadowDBFile } from '@/shared/paths';
-import { isChineseChar, splitParagraphs } from '@/shared/text-utils';
+import { isChineseChar, splitParagraphsWithoutTitles } from '@/shared/text-utils';
 import { mineFrequentStrings } from './entity-mining';
 import { WebnovelKnowledgeBase, ForeshadowCategoryDef } from '@/shared/webnovel-knowledge-base';
 import { yieldToUI } from '@/shared/yield';
@@ -1343,7 +1343,7 @@ export class ForeshadowDeconstructor {
             return this.getEmptyResult();
         }
 
-        const paragraphs = splitParagraphs(text);
+        const paragraphs = splitParagraphsWithoutTitles(text);
         const totalLength = text.length;
 
         const nounAppearances = this.extractForeshadowNouns(paragraphs, text, totalLength);
@@ -1647,7 +1647,7 @@ export class ForeshadowDeconstructor {
             // 缺陷 162：优先用调用方传入的全文段落。
             // 索引（firstAppearance.paragraphIndex）是统计阶段在**全文**上算的，
             // 用抽样文本重新切分会段数不足、索引错位，导致向量算在无关段落上。
-            const paragraphs = splitParagraphs(fullText ?? text);
+            const paragraphs = splitParagraphsWithoutTitles(fullText ?? text);
             if (paragraphs.length < 10) {
                 return baseResult;
             }
@@ -1978,13 +1978,6 @@ export class ForeshadowDeconstructor {
                 coverageScore: 0
             }
         };
-    }
-
-    private splitParagraphs(text: string): string[] {
-        return text
-            .split(/\r?\n\r?\n/)
-            .map(p => p.trim())
-            .filter(p => p.length > 0);
     }
 
     private calculateMinAppearances(totalLength: number): number {
@@ -3897,7 +3890,7 @@ export class ForeshadowDeconstructor {
         }
 
         const totalLength = text.length;
-        const paragraphs = splitParagraphs(text);
+        const paragraphs = splitParagraphsWithoutTitles(text);
         const allEntries: WorldbuildingEntry[] = [];
         const categoryDistribution = this.getEmptyCategoryDistribution();
 
@@ -4362,7 +4355,7 @@ export class ForeshadowDeconstructor {
             return this.getEmptySettingDensityResult();
         }
 
-        const paragraphs = splitParagraphs(text);
+        const paragraphs = splitParagraphsWithoutTitles(text);
         if (paragraphs.length === 0) {
             return this.getEmptySettingDensityResult();
         }

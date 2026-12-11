@@ -7,7 +7,7 @@
  */
 
 import { kbBookRhythmAnalysisFile } from '@/shared/paths';
-import '@/shared/text-utils';
+import { splitParagraphsWithoutTitles } from '@/shared/text-utils';
 import { countCjkWordsAndNumbers } from '@/shared/word-count';
 import { yieldToUI } from '@/shared/yield';
 import { EMOTION_WORDS, HOOK_WORDS } from '@/engine/dimension-keywords';
@@ -1808,10 +1808,9 @@ export class RhythmDeconstructor {
     }
 
     private splitParagraphs(text: string): string[] {
-        return text
-            .split(/\r?\n\r?\n/)
-            .map(p => p.trim())
-            .filter(p => p.length > 0);
+        // AR77 缺陷 224：跳过纯章节标题段（「章节目录 第八章 …」），
+        // 否则标题会被当正文送进本维度的统计与 LLM 判定。
+        return splitParagraphsWithoutTitles(text);
     }
 
     private splitChapters(text: string): { startIndex: number; endIndex: number; index: number }[] {

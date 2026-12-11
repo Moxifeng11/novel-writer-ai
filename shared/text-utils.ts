@@ -61,3 +61,86 @@ export function splitSentences(text: string): string[] {
         .split(/[。！？!?]+/)
         .filter(s => s.trim().length > 0);
 }
+
+/**
+ * 章节标题行的识别模式（AR77 缺陷 224）。
+ *
+ * ## 为什么需要
+ *
+ * 实测《莽荒纪》（517 万字）：`splitParagraphs` 切出 114,001 段，
+ * 其中 **1,548 段是纯章节标题**（「章节目录 第八章 应龙卫 第七章 离别前的师徒」），
+ * 占 1.36%。这些段落被当成正文送去分析：
+ * - 可读性：判成 `tell`（实测真实数据出现过）
+ * - 节奏：算进段落时长分布
+ * - 三线结构：标题里的人物名被当主线信号
+ * - 人设：标题里的大写词被当角色候选
+ *
+ * `engine/text-segmenter.ts` 已有章节识别（`CHAPTER_PATTERNS`），
+ * 但它只服务分块，`splitParagraphs` 的 18 个调用方都没享受到。
+ *
+ * ## 为什么单独一个函数
+ *
+ * 直接改 `splitParagraphs` 会改变 40+ 处调用的段落索引语义
+ * （foreshadow 的 `firstAppearance.paragraphIndex` 依赖它）。
+ * 拆解器等需要「跳过标题」的场景显式调用本函数。
+ */
+const CHAPTER_TITLE_PATTERNS: RegExp[] = [
+    // 「章节目录 第一章 地府」——莽荒纪这类 txt 的目录行
+    /^章节目录\s*第[一二三四五六七八九十百千万零〇0-9]+[章回节卷集篇]/,
+    // 「第X章 标题」/「第X回」/「第X节」/「第X卷」/「第X集」/「第X篇」
+    /^第[一二三四五六七八九十百千万零〇0-9]+[章回节卷集篇][\s\u3000:：、.．·\-—]*(?:.{0,30})$/,
+    // 「Chapter 12」
+    /^chapter\s+\d+/i,
+    // 「第十二章标题」中间无空格
+    /^第[一二三四五六七八九十百千万零〇0-9]+[章回节卷集篇][^\s\u3000]{1,30}$/,
+];
+
+/**
+ * 是否为章节标题行（AR77 缺陷 224）。
+ *
+ * 判据是「整行就是标题」，不是「行里含第X章」：
+ * - 长度 ≤ 50 字（真实标题都很短）
+ * - 不含句末标点（。！？），否则是正文句
+ *
+ * @param line - 单行文本
+ * @returns 是否章节标题
+ */
+export function isChapterTitleLine(line: string): boolean {
+    const trimmed = String(line ?? '').trim();
+    if (trimmed.length === 0 || trimmed.length > 50) return false;
+    // 「章节目录」前缀是 txt 目录行的强特征，即使标题里带 ？！（「杀！杀！杀！」）
+    // 也必然是标题，不受下面的句末标点规则限制。
+    if (/^章节目录/.test(trimmed)) return true;
+    // 其余形态：含句末标点的是正文，不是标题
+    if (/[。！？!?]/.test(trimmed)) return false;
+    // 含逗号/分号/冒号说明是多分句叙述，不是标题
+    //（反例：「第一章的内容讲的是主角穿越到了异世界，他醒来时发现」）
+    if (/[，,；;：]/.test(trimmed)) return false;
+    for (const pattern of CHAPTER_TITLE_PATTERNS) {
+        if (pattern.test(trimmed)) return true;
+    }
+    return false;
+}
+
+/**
+ * 按空行拆段并跳过纯章节标题段（AR77 缺陷 224）。
+ *
+ * 只跳过「整段就是一行标题」的段落；标题后紧跟正文的混合段落保留
+ * （删掉标题会丢失上下文，且会让索引错位）。
+ *
+ * @param text - 文本内容
+ * @returns 段落数组（不含纯标题段）
+ */
+export function splitParagraphsWithoutTitles(text: string): string[] {
+    return String(text ?? '')
+        .split(/\r?\n\r?\n/)
+        .map(p => p.trim())
+        .filter(p => {
+            if (p.length === 0) return false;
+            // 只有单行且该行是标题 → 跳过
+            const lines = p.split(/\r?\n/).filter(l => l.trim().length > 0);
+            if (lines.length === 1 && isChapterTitleLine(lines[0])) return false;
+            return true;
+        });
+}
+
