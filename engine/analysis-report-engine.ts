@@ -907,38 +907,77 @@ ${chapterText.slice(0, ANALYSIS_BODY_SLICE)}
         const results: ForeshadowChange[] = [];
         const seen = new Set<string>();
 
-        const patterns = [
-            { pattern: /那东西/g, category: '物件' },
-            { pattern: /神秘人/g, category: '人物' },
-            { pattern: /黑衣人/g, category: '人物' },
-            { pattern: /传说中的[^，。；！？\s]{1,6}/g, category: '设定' },
-            { pattern: /据说/g, category: '设定' },
-            { pattern: /传闻/g, category: '设定' },
-            { pattern: /那件事/g, category: '事件' },
-            { pattern: /当年的事/g, category: '事件' },
-            { pattern: /总有一天/g, category: '事件' },
-            { pattern: /三年后/g, category: '事件' },
-            { pattern: /五年后/g, category: '事件' },
+        // AR77 缺陷 211：伏笔名不能直接取 `match[0]`。
+        //
+        // 旧实现 11 条正则直接拿匹配文本当伏笔名，实测产出：
+        //   据说 / 传闻 / 总有一天 / 三年后 / 那件事 / 神秘人
+        //   「传说中的剑客出现在渡」  ← 把动作也切进去了
+        //
+        // 这些会被 `appendForeshadowToContent` **无条件写进伏笔库**，
+        // 用户点一次「应用变更」就多出 7 条噪声伏笔。
+        //
+        // 修法：
+        // 1. 泛词类（据说/传闻/总有一天/三年后/五年后/那件事/当年的事）**不作为伏笔名**，
+        //    它们只能证明「这段可能埋了伏笔」，不能证明「伏笔叫什么」。
+        //    这类信号改为「疑似」，name 留空，由用户/AI 补。
+        // 2. 「传说中的X」只取 X，且 X 必须是 2-4 字名词（排除动词/虚词结尾）。
+        // 3. 神秘人/黑衣人保留（它们是真实指代，不是碎片）。
+        const patterns: Array<{ pattern: RegExp; category: string; named: boolean }> = [
+            { pattern: /神秘人/g, category: '人物', named: true },
+            { pattern: /黑衣人/g, category: '人物', named: true },
+            // 「传说中的X」：惰性取 2 字（中文具名名词多为 2 字），
+            // 贪婪会把「剑客出」这类「名词+动词首字」切进来
+            { pattern: /传说中的([^，。；！？\s]{2,3}?)/g, category: '设定', named: true },
+            // 以下只作「疑似伏笔」信号，不产出具名条目
+            { pattern: /据说/g, category: '设定', named: false },
+            { pattern: /传闻/g, category: '设定', named: false },
+            { pattern: /那件事/g, category: '事件', named: false },
+            { pattern: /当年的事/g, category: '事件', named: false },
+            { pattern: /总有一天/g, category: '事件', named: false },
+            { pattern: /三年后/g, category: '事件', named: false },
+            { pattern: /五年后/g, category: '事件', named: false },
         ];
+
+        /** 名词性结尾判据：排除动词/虚词/量词结尾的切片 */
+        const looksLikeNoun = (s: string): boolean => {
+            if (s.length < 2 || s.length > 6) return false;
+            if (/[的了着过地得和与在是有很都就又]/.test(s)) return false;
+            if (/(出现|站|走|来|去|看|说|道|做|拿|放|开|关)$/.test(s)) return false;
+            return true;
+        };
 
         const paragraphs = text.split(/\n{2,}/).map(p => p.trim()).filter(p => p.length > 0);
 
         for (let i = 0; i < paragraphs.length; i++) {
             const para = paragraphs[i];
-            for (const { pattern } of patterns) {
-                let match;
-                while ((match = pattern.exec(para)) !== null) {
-                    const content = match[0];
-                    if (!seen.has(content)) {
-                        seen.add(content);
-                        const context = this.extractContext(para, content);
+            for (const { pattern, named } of patterns) {
+                // 泛词信号只记一次「疑似」，不逐段产出
+                if (!named) {
+                    if (pattern.test(para) && !seen.has('__suspected__')) {
+                        seen.add('__suspected__');
                         results.push({
-                            name: content,
+                            name: '',
                             changeType: 'planted',
                             plantedChapter: `第${chapterNum}章`,
-                            context
+                            context: `（疑似伏笔，未具名）${para.slice(0, 80)}`,
                         });
                     }
+                    continue;
+                }
+                let match: RegExpExecArray | null;
+                while ((match = pattern.exec(para)) !== null) {
+                    // 「传说中的X」取捕获组；其余取整体
+                    const content = (match[1] ?? match[0]).trim();
+                    if (!looksLikeNoun(content)) continue;
+                    if (seen.has(content)) continue;
+                    seen.add(content);
+                    const context = this.extractContext(para, content);
+                    results.push({
+                        name: content,
+                        changeType: 'planted',
+                        plantedChapter: `第${chapterNum}章`,
+                        context
+                    });
                 }
             }
         }
@@ -1386,6 +1425,9 @@ ${chapterText.slice(0, ANALYSIS_BODY_SLICE)}
 
                 if (foreshadows.planted && foreshadows.planted.length > 0) {
                     for (const f of foreshadows.planted) {
+                        // AR77 缺陷 211：name 为空的「疑似伏笔」不写入伏笔库
+                        //（泛词信号只用于报告提示，不能凭空造出无名伏笔行）
+                        if (!f.name || !f.name.trim()) continue;
                         const result = appendForeshadowToContent(content, {
                             name: f.name,
                             buryChapter: chapterName,
