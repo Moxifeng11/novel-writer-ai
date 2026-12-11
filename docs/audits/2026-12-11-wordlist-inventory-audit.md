@@ -1021,6 +1021,89 @@ return key ? (adviceMap[key] || '') : '';
 
 ---
 
+## 15. 第二十二阶段收尾：semantic-analyzer 可达性定论（缺陷 228）
+
+### 15.1 争议
+
+总账 §2 记着「`semantic-analyzer` 1,081 条死代码，需决策：删 or 冻结」。
+本节把它核实到底并给出可执行结论。
+
+### 15.2 核实方法与结果
+
+用两层扫描交叉验证（2026-12-12）：
+
+**第一层：方法级调用统计（区分生产 / 测试）**
+
+| 方法 | 生产调用 | 测试调用 |
+|---|---|---|
+| `filterNoiseWords` | **1**（character-deconstructor:1068） | — |
+| `semanticSimilarity` | **1**（character-deconstructor:1735） | — |
+| `analyzeWord` | 0 | 19 |
+| `compare` | 0 | 6 |
+| `findAliases` | 0 | 6 |
+| `isNoun` / `isVerb` / `isAdjective` / `isAdverb` | 0 | 0（内部互调） |
+| `looksLikePersonName` / `calculateNounConfidence` | 0 | 0（内部互调） |
+| `extractEntities` / `normalizeEntityName` / `analyzeContext` | 0 | 0 |
+| `calculate{Verb,Adjective,Adverb}Confidence` | 0 | 0 |
+
+**第二层：词表级使用统计**
+
+10 张词表（`NOUN_SUFFIXES` / `VERB_WORDS` / `ADJECTIVE_WORDS` / `FUNCTION_WORDS` /
+`SURNAMES` …）全部有 3-12 次文件内引用 —— 但它们服务的多数方法本身不可达。
+
+**结论：原始判断正确。** 生产代码只有 2 个调用点，其余 1,081 条只在测试里跑。
+
+### 15.3 为什么不该补 LLM（判据 2 的实证）
+
+那 2 个生产可达的方法都是**召回阶段**：
+
+```ts
+// character-deconstructor.ts:1067
+// 复用语义分析器的噪声词过滤，剔除动词/形容词/虚词伪人名
+return SemanticAnalyzer.filterNoiseWords(sortedCandidates).slice(0, 50);
+```
+
+之后 `analyze()` 里还有 `verifyCharactersWithLLM(candidates, sample)`（第 617 行）
+做语义复核 —— 符合判据 1「有复核就是召回用，没有就是判断用」。
+给前置词表再加 LLM，只是让同一条链调两次模型。
+
+### 15.4 处置：标注 + 门禁，不删不补
+
+**为什么不删**：会破坏 25+ 条既有测试（`analyzeWord` 19 处、`compare` 6 处、
+`findAliases` 6 处）；且这些词表是中文词性语料资产。
+
+**处置**：
+1. `engine/semantic-analyzer.ts` 文件头加「生产可达性」章节，逐条列出
+   哪些方法只测试可达、为什么保留、为什么不补 LLM
+2. 新增 `tests/unit/engine/semantic-analyzer-reachability.test.ts`（3 条），
+   把「生产只允许调用 filterNoiseWords / semanticSimilarity」锁成白名单：
+
+```ts
+const ALLOWED_PROD_CALLS = new Set(['filterNoiseWords', 'semanticSimilarity']);
+// 生产代码里出现第三个调用点 → 测试失败
+expect(unexpected).toEqual([]);
+```
+
+这样后续若有人接了一条未经验证的新路径，CI 会直接拦下并要求
+「先确认该方法是否该接 LLM 复核，再更新白名单并记录原因」。
+
+### 15.5 新增判据（并入 §5）
+
+47. **「死代码」要先分清「方法不可达」与「词表未被引用」**。本次 10 张词表都有
+    引用，但服务的方法不可达 —— 只看词表引用数会得出「不是死代码」的错误结论。
+48. **不可达但保留的代码，要有可执行的门禁而不是只有注释**。注释会被忽略；
+    白名单测试会让新增调用点立刻失败，强制下一个人做判断。
+
+### 15.6 三项待办的最终状态
+
+| 项 | 状态 |
+|---|---|
+| `write-context-modules` 20 个空模块 | **已处置**（缺陷 226：诊断函数 + 如实文案） |
+| `co-writer-engine` 场景关键词中英不匹配 | **已修复**（缺陷 227：`normalizeSceneTypeKey`） |
+| `semantic-analyzer` 1,081 条死代码 | **已定论**（缺陷 228：标注 + 白名单门禁） |
+
+---
+
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
 
 1. **「名单命中即结论」是唯一该改造的形态。** 先问「命中之后还有谁在判断」，

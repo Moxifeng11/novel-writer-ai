@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 162519 | 2073 | 1607 | 78% |
+| `engine/` | 381 | 162545 | 2073 | 1607 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 313 | 64677 | 2696 | 2048 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -358,7 +358,7 @@
 | `engine/scene-visit-sync.ts` | 158 | 3 | 2 |
 | `engine/scheduler-segment-integration.ts` | 784 | 3 | 3 |
 | `engine/segment-aware-breakdown.ts` | 161 | 3 | 3 |
-| `engine/semantic-analyzer.ts` | 1347 | 5 | 5 |
+| `engine/semantic-analyzer.ts` | 1373 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
 | `engine/setting-consistency.ts` | 192 | 7 | 4 |
 | `engine/settlement-engine.ts` | 2447 | 3 | 3 |

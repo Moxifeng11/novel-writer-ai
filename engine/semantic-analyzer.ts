@@ -1,13 +1,39 @@
 /**
- * semantic-analyzer.ts — 语义分析工具模块
- * 
+ * semantic-analyzer.ts — 语义分析工具模块（**大部分方法仅测试可达**）
+ *
  * 提供基于规则的中文语义分析能力：
  * - 词性标注（动词、名词、形容词、副词、虚词分类）
  * - 编辑距离算法（Levenshtein distance）进行字符级语义相似度匹配
  * - 语境分析（上下文判断实体类型）
  * - 语义等价实体合并（同指消解）
- * 
+ *
  * 所有实现均基于规则，不依赖外部 NLP 库。
+ *
+ * ## 生产可达性（AR77 缺陷 228 核实，2026-12-12）
+ *
+ * 本文件 1,346 行 / 1,136 条词表字面量里，**生产代码只有 2 个调用点**：
+ * - `character-deconstructor.ts:1068` → `filterNoiseWords`（5 张过滤表）
+ * - `character-deconstructor.ts:1735` → `semanticSimilarity`（`CULTIVATION_WORDS` + 昵称表）
+ *
+ * 其余方法（`analyzeWord` / `isNoun` / `isVerb` / `isAdjective` / `isAdverb` /
+ * `looksLikePersonName` / `calculateNounConfidence` / `compare` / `findAliases` /
+ * `extractEntities` / `normalizeEntityName` / `analyzeContext` /
+ * `calculate{Verb,Adjective,Adverb}Confidence`）**只被单元测试调用**，
+ * 生产路径完全不可达。
+ *
+ * ## 为什么保留而不删
+ *
+ * 1. 删除会破坏 25+ 条既有测试（`analyzeWord` 19 处、`compare` 6 处、`findAliases` 6 处）
+ * 2. 这些词表是「中文词性」的语料资产，未来若要做词性相关功能可直接复用
+ * 3. 生产可达的 2 个方法确实在跑，且都属**召回阶段**（有 LLM 复核兜底，
+ *    见 `character-deconstructor` 的 `verifyCharactersWithLLM`）
+ *
+ * ## 为什么不补 LLM
+ *
+ * 判据 2：「死代码不要补 LLM」。给这 1,081 条不可达的词表加 LLM 复核，
+ * 只会让死路径更贵，不会改善任何用户可见结果。
+ *
+ * **新增调用前请先确认**：这个方法是生产可达的吗？还是又一个「只在测试里跑」的？
  */
 
 import { createLogger } from '@/shared/logger';
