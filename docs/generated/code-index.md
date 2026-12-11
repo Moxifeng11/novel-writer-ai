@@ -8,7 +8,7 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 381 | 161459 | 2069 | 1603 | 77% |
 | `services/` | 71 | 21745 | 310 | 214 | 69% |
-| `shared/` | 312 | 64181 | 2682 | 2034 | 76% |
+| `shared/` | 312 | 64200 | 2682 | 2034 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122212 | 1246 | 984 | 79% |
@@ -499,7 +499,7 @@
 | `shared/annotation-marker.ts` | 130 | 5 | 4 |
 | `shared/api-error-display.ts` | 116 | 4 | 4 |
 | `shared/api-format.ts` | 603 | 21 | 20 |
-| `shared/api-response-utils.ts` | 253 | 10 | 10 |
+| `shared/api-response-utils.ts` | 272 | 10 | 10 |
 | `shared/api-types.ts` | 24 | 1 | 1 |
 | `shared/array-move.ts` | 48 | 2 | 2 |
 | `shared/assertion-batch-model.ts` | 138 | 8 | 6 |

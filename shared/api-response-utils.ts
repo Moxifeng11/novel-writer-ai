@@ -132,10 +132,29 @@ export function isPlanningOutput(content: string): boolean {
     const headings = (content.match(MARKDOWN_HEADING) || []).length;
     const leaked = META_LEAK.test(sample);
     const labelTitle = LABEL_TITLE.test(content.trim()) && (bullets + numbered) >= 1;
+
+    // AR77 缺陷 209：`bullets + numbered >= 6` 不能单条件成立。
+    //
+    // 实测：清单体正文（「- 他走了 / - 她没有拦 / - 门关上了 / …」6 条）
+    // 会被判成规划输出并**丢弃整个候选**，用户只看到「请重试」。
+    // 分镜式短句、清单体叙事在网文里都合法。
+    //
+    // 收紧：纯列表必须**同时**满足「列表项短」与「几乎没有叙事句」。
+    // 规划项通常是「人物动机：…」这类短标签（< 15 字），
+    // 而清单体正文的每一项是完整短句（「- 她没有拦」也短，所以还要看句读）。
+    const listItems = content.match(/^\s*[-*]\s+.+$|^\s*\d+[.、]\s+.+$/gm) || [];
+    const avgListItemLen = listItems.length > 0
+        ? listItems.reduce((sum, s) => sum + s.trim().length, 0) / listItems.length
+        : 0;
+    const narrativeSentences = (content.match(/[。！？]/g) || []).length;
+    const pureListPlanning = (bullets + numbered) >= 6
+        && avgListItemLen < 15
+        && narrativeSentences < 3;
+
     return leaked
         || markerHits >= 2
         || (headings >= 1 && bullets + numbered >= 2)
-        || bullets + numbered >= 6
+        || pureListPlanning
         || labelTitle;
 }
 
