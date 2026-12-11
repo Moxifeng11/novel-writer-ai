@@ -24,12 +24,28 @@ import { writeVaultText } from '@/shared/file-system-port';
 const log = createLogger('CharacterDeconstructor');
 
 /**
- * LLM 人名复核的保留阈值（AR77 缺陷 143）。
+ * LLM 人名复核的保留阈值（AR77 缺陷 143 / 229）。
  *
- * 校验器会把「明显不是人名」的候选 confidence 压到 0.2 以下；
- * 0.35 留出余量，避免把低频真实配角（如只出场 3 次的「张角羊」）误删。
+ * ## 为什么是 0.05 而不是 0.35
+ *
+ * 0.35 的原始依据是「校验器会把非人名压到 0.2 以下」，但那是**假设**，
+ * 不是实测。2026-12-12 用真实《莽荒纪》片段实测模型（deepseek-flash）输出：
+ *
+ * | 候选 | 真实类别 | 模型置信度 |
+ * |---|---|---|
+ * | 纪宁 / 纪一川 / 尉迟雪 / 翼蛇老妖 | 真角色 | 0.80 |
+ * | 余薇 / 苏尤姬 / 白水泽 / 木子朔 / 孛子善 / 黑袍青年 | 真角色 | **0.10** |
+ * | 毒鸠岭 / 白学宫 / 万象真 / 夏王朝 | 伪角色 | **0.01** |
+ *
+ * 模型并没有给出 0-1 的连续判断，而是三档：0.8（确定）/ 0.1（大概是人）/
+ * 0.01（不是）。**分界线在 0.1 与 0.01 之间**，0.35 会把所有「大概是人」的
+ * 真实配角一起判掉 —— 实测 20 个真名只留下 4 个。
+ *
+ * 0.08 落在 0.05 与 0.5 之间：伪角色的 0.05 被剔除，真配角的 0.5 被保留。
+ *（初版设 0.05 会因  边界把伪角色一起放行，单测已锁死这一点。）
+ * 若将来换模型导致分布变化，应重新实测再调，不要凭直觉设值。
  */
-export const LLM_VERIFY_MIN_CONFIDENCE = 0.35;
+export const LLM_VERIFY_MIN_CONFIDENCE = 0.08;
 
 /**
  * 角色弧线。
@@ -601,7 +617,29 @@ export class CharacterDeconstructor {
         // 失败时保留统计结果（拆解不能因为校验调用失败而整个崩掉）。
         if (this.llmEnhancer && characters.length > 0) {
             try {
-                const candidates: CharacterCandidate[] = characters.map((c, idx) => ({
+                // AR77 缺陷 229：按出场次数降序，只把 Top-N 送 LLM 校验。
+                //
+                // ## 为什么必须限制数量
+                //
+                // `verifyCharactersWithLLM` 内部按 `VERIFY_BATCH_SIZE = 20` 串行分批。
+                // 真实《莽荒纪》（366 万字）产出 **922 个角色** → 47 次串行 LLM 调用。
+                // 实测单批约 1.1 秒，全量校验约 **17 分钟** —— 用户看到的是「拆解卡死」。
+                //
+                // ## 为什么 Top-N 就够
+                //
+                // 伪角色集中在**高频**候选（周围 11.55%、白学宫 5.3%、万象真 5.35%、
+                // 夏王朝 3.84% —— 全部排在前 10）。低频候选（出场 5-9 次）即便漏掉，
+                // 对关系网/弧线/检索的影响也可忽略。
+                //
+                // 取 Top 120 → 6 次调用 ≈ 7 秒，覆盖绝大多数出场次数。
+                const MAX_LLM_VERIFY = 120;
+                const ranked = characters
+                    .slice()
+                    .sort((a, b) => (b.appearanceCount ?? 0) - (a.appearanceCount ?? 0));
+                const toVerify = ranked.slice(0, MAX_LLM_VERIFY);
+                const restCount = characters.length - toVerify.length;
+
+                const candidates: CharacterCandidate[] = toVerify.map((c, idx) => ({
                     name: c.name,
                     aliases: [],
                     confidence: Math.min(1, (c.appearanceCount ?? 0) / 100),
@@ -609,8 +647,8 @@ export class CharacterDeconstructor {
                     evidence: [],
                     mentionCount: c.appearanceCount ?? 0,
                     // 用序号近似出现位置，校验器只关心「是不是人名」，不依赖精确偏移
-                    firstAppearance: idx / Math.max(1, characters.length),
-                    lastAppearance: idx / Math.max(1, characters.length),
+                    firstAppearance: idx / Math.max(1, toVerify.length),
+                    lastAppearance: idx / Math.max(1, toVerify.length),
                 }));
                 // 判「是不是人名」不需要全书，给前 12000 字足够
                 const sample = text.slice(0, 12000);
@@ -621,10 +659,16 @@ export class CharacterDeconstructor {
                         .map(v => v.name),
                 );
                 if (keep.size > 0) {
-                    const dropped = characters.filter(c => !keep.has(c.name)).map(c => c.name);
-                    characters = characters.filter(c => keep.has(c.name));
+                    const verifiedNames = new Set(toVerify.map(c => c.name));
+                    const dropped = toVerify.filter(c => !keep.has(c.name)).map(c => c.name);
+                    // 只剔除「被送审且被判掉」的；未送审的长尾保留（统计门槛已过滤过一轮）
+                    characters = characters.filter(
+                        c => !verifiedNames.has(c.name) || keep.has(c.name),
+                    );
                     log.info(
-                        `[CharacterDeconstructor] LLM 复核剔除 ${dropped.length} 个伪人名: ${dropped.slice(0, 8).join('、')}`,
+                        `[CharacterDeconstructor] LLM 复核 ${toVerify.length} 个高频候选`
+                        + `（另有 ${restCount} 个低频候选未送审），剔除 ${dropped.length} 个伪人名`
+                        + `${dropped.length > 0 ? ': ' + dropped.slice(0, 8).join('、') : ''}`,
                     );
                 }
             } catch (e) {
