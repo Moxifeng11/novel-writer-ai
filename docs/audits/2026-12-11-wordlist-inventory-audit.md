@@ -290,6 +290,95 @@ v1 只扫 `const X = [...]`，**漏掉了写成正则的名单**。v2 覆盖四�
 
 ---
 
+## 7. 第二十一阶段：四轮 agent 清查合并（2026-12-11 续二）
+
+### 7.1 分派与覆盖
+
+| 轮次 | 范围 | 结论 |
+|---|---|---|
+| R6 | AI 生成链路 8 文件（co-writer / prose-naturalizer / emotion-curve / write-context-modules / analysis-report / content-classifier / candidate-judge / typo-rules）| **2 处会写坏用户数据**（P0）+ 1 处硬拦截误判 |
+| R7 | 导入/索引 8 文件（frontmatter-schema / KB / foreshadow-config / story-structure / creation-mode / injection-ledger / changelog / prompt-templates）| **8 个文件里 0 处自然语言正则名单**；26 条命中全是 `inline-array`，判定以格式常量为主；**1 处 P0**（题材词表族）|
+| R8 | UI 层（48 文件 / 83 处）| **6 处真判断用**（世界观归类 32 条最严重，已实测自我毒化）+ 4 处错误分类；其余 40+ 处是 i18n 文案/落盘枚举/表头 |
+| R9 | 步骤流水线（step-validator 39 处 / QSE 24 处 / deviation-detector 13 张 / character-rules 4 张 / candidate-judge 4 张）| **step-validator 的整条结构判定链会阻断 11 步完成态**（P0）；QSE 与 deviation-detector 确认**生产不可达** |
+
+### 7.2 本阶段已修（208–211）
+
+| 编号 | 来源 | 问题 | 关键证据 |
+|---|---|---|---|
+| 208 | R8 P0 | 题材分类自我毒化 | 科幻稿写「禁忌：修仙体系」→ 判「修仙」→ 禁忌变成「手机电脑」注入 prompt |
+| 209 | R8 P0 | 清单体正文被当规划丢弃 | 正文 6 条短列表 → `isPlanningOutput=true` → 整个候选被丢 |
+| 210 | R6 P0 | 「尚未回收」被判已回收 | 用户点「应用变更」后未回收伏笔被搬进「已揭示」区，**写坏伏笔库** |
+| 211 | R6 P0 | 伏笔名取普通词与切片 | 7 句普通叙述 → 7 条「伏笔」（据说/传闻/传说中的剑客出现在渡）|
+
+### 7.3 合并后的 P0 待办（未修，按严重度）
+
+1. **`analysis-report-engine.ts:1023/1048` 时间线兜底**（R6）
+   AI 提取失败时把「黄昏时，他发现桌上有一封信」写成时间线事件，`importance=medium` 会落盘。
+2. **`step-validator.ts` 整条结构判定链**（R9，影响最大）
+   `STRUCTURAL_LABEL_KEYWORDS` / 各 `required` / `sectionContentValid` / `validateAuditStep` 的四个 `has*` / `validateQualityControlMerged` / `validateSettlement`
+   → 直接决定 `stepCompleted`、frontmatter `step_status`、批量续跑跳过、QC 前置警告。
+   已定位四处最便宜的误判：
+   - `validateAuditStep`：任意 `#` 即「具体细节」恒真；「不合格」命中「合格」→ 无问题确认通过
+   - `validateQualityControlMerged`：`## 语言`/`## 节奏` 即算六块模块；legacy 三块各 40 字旁路
+   - `infoPlan/outline`：标题前缀 + 20 字模板说明即算模块
+   - `validateSettlement`：「新建人物：0」即算完成
+3. **`webnovel-knowledge-base.ts` 题材词表族 + `genre-classifier`**（R7 P0）
+   5,000+ 关键词加权求和即决定 `primaryGenre` 并**落盘**；批量导入 `autoClassify` 默认开启，
+   无最低置信度闸门、无写盘前确认。泛词（系统/重生/现代/生活）互相污染。
+4. **`prose-naturalizer.ts:45 SPEECH_VERB_RE`**（R6 P1）
+   单字「道/说/回/应」导致叙述段被并入对话段，改变说话人归属的视觉呈现。
+   影响全部 AI 正文（`naturalParagraphMode` 默认 true）。
+
+### 7.4 合并后的 P1/P2（择要）
+
+- `typo-rules.ts` 的「不能自己→不能自已」（51 对里最危险，合法表达被扣分并可能 `quality_passed=false`）
+- `candidate-judge.ts` 数字比较忽略 `unit`（「三岁」vs「三个月」判同义，候选静默消失）
+- `content-classifier.ts` 标签「含词即打标」并永久影响指纹检索加权
+- `write-context-modules.ts` 20 个空模块 id（开关看起来有效，实际不改 prompt 字节）
+- `co-writer-engine.ts` 场景关键词单字误分类 + 中英枚举不匹配（11 步链路「场景节奏建议」恒失效）
+
+### 7.5 二次清查：口径校正（重要）
+
+四轮 agent 一致指出**普查脚本 v2 本身的三处漏扫**：
+
+| 漏扫类型 | 例子 | 影响 |
+|---|---|---|
+| object literal 词表 | `const X: GenreConfig = { ... }` | KB 的 18 题材族 **9,731 个中文字面量完全不在册** |
+| `includes([...])` 内联 | `['血脉','系统',...].includes(x)` | `validateStorySettings` 的 6 组枚举漏计 |
+| 英文枚举 | `BODY_STATUS_OPTIONS` 值为英文 | CJK 过滤器整类排除 |
+
+**另一个更根本的口径问题**：v2 的「条」是**中文字符串字面量数**，不是**名单条目数**。
+例如 `frontmatter-schema.ts` 的 259 条实际是 126 个字段的 key+label 双份；
+`prompt-templates-default.ts` 的 105 条实际是 12 个模板、126 个变量。
+
+→ 后续若继续普查，应优先补这三类扫描，而不是继续在正则字面量里找。
+
+### 7.6 二次清查：两个上轮结论的复核
+
+| 结论 | 复核结果 |
+|---|---|
+| `quality-score-engine` 的 fallback 词表不执行 | **仍成立，且更强**：三条生产构造全注入 `v1Engine`，`evaluateDimensionInternal:659` 在 `if (v1)` 直接 return，6 张 fallback 词表的函数体完全不执行 |
+| `deviation-detector` 整条链无调用方 | **仍成立**：`detect()` 从未被生产调用；监控面板的「偏离检测」用的是 `PlotDivergenceEngine` |
+
+### 7.7 二次清查：agent 报告的三处修正
+
+1. **R4 称「『被杀气笼罩』被判死亡」** → 实测不成立（`contextRe` 要求状态词紧跟名字），未按它改
+2. **R4 称「穿越文必报设定冲突」** → 未设 `settingKeywords` 时 `evaluateSetting` 提前返回，只在手动配置后成立
+3. **R8 称「`check:cjk-keep` 会拦 UI 中文名单」** → 实际 `check:cjk-keep` 只拦 `ui-copy-in-engine` + `cross-layer`；盯 `ui/**` 的是 `check:i18n`
+
+### 7.8 新增判据（并入 §5）
+
+16. **「禁止/禁忌」段落会毒化题材判定**。任何「全文 includes 关键词」的分类器
+    都必须先剥掉否定段落，否则「禁止修仙」会被读成「是修仙」。
+17. **单条件阈值会误杀**。`bullets >= 6` 单独成立就丢弃整个候选，
+    导致清单体正文被当规划输出。多信号判定要用**与**而不是**或**。
+18. **子串匹配做状态判定必错**。「尚未回收」含「回收」，必须否定优先。
+19. **匹配文本不能直接当实体名**。「据说」「传说中的剑客出现在渡」都不是伏笔名。
+20. **普查脚本的口径要写清楚**。是「中文字面量数」还是「名单条目数」？
+    两者差一个数量级时，基于它做的优先级排序会全错。
+
+---
+
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
 
 1. **「名单命中即结论」是唯一该改造的形态。** 先问「命中之后还有谁在判断」，
