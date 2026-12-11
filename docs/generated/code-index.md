@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 161367 | 2069 | 1603 | 77% |
+| `engine/` | 381 | 161396 | 2069 | 1603 | 77% |
 | `services/` | 71 | 21745 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -418,7 +418,7 @@
 | `engine/volume-outline-summarizer.ts` | 272 | 2 | 2 |
 | `engine/world-state-snapshot.ts` | 199 | 6 | 6 |
 | `engine/writing-profile.ts` | 573 | 8 | 8 |
-| `engine/writing-quality-engine.ts` | 1555 | 14 | 13 |
+| `engine/writing-quality-engine.ts` | 1584 | 14 | 13 |
 | `engine/zhuque-detector.ts` | 259 | 5 | 2 |
 | `services/api-connectivity-service.ts` | 454 | 9 | 9 |
 | `services/assertion-context-service.ts` | 78 | 3 | 2 |
