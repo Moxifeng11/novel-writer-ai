@@ -646,15 +646,30 @@ export class PlotDivergenceEngine {
       };
     }
 
-    // 结构化优先：上游给出结构化矛盾时直接采用，词表模式只做兜底
+    // 结构化优先：上游给出结构化矛盾时直接采用。
+    //
+    // AR77 缺陷 197：**词表兜底不再产出「冲突」结论**。
+    //
+    // 旧实现在没有结构化矛盾时，用 SETTING_CONTRADICTION_PATTERNS 数
+    // 「出现了几种世界观元素」，>= 2 就报「可能存在设定冲突」。
+    // 但「现代科技 + 修仙修真」正是**都市修仙**这个题材本身
+    //（手机 + 灵力 + 写字楼 + 金丹），不是错误。
+    // 同理穿越文必然「现代 + 古代」，西幻+科幻的跨界作品也常见。
+    //
+    // 词表能做的只有「这一章涉及哪些世界观元素」，那是**描述**不是**判断**；
+    // 真冲突必须来自上游事实库/审核层的结构化证据。
     const detectedSettings: string[] = [...(this.structuredContradictions ?? [])];
-    if (detectedSettings.length === 0) {
-      for (const { pattern, setting } of SETTING_CONTRADICTION_PATTERNS) {
-        if (pattern.test(text)) detectedSettings.push(setting);
-      }
+    const describedSettings: string[] = [];
+    for (const { pattern, setting } of SETTING_CONTRADICTION_PATTERNS) {
+      if (pattern.test(text)) describedSettings.push(setting);
     }
 
-    details.detectedSettings = detectedSettings.length > 0 ? detectedSettings.join('、') : '无';
+    details.detectedSettings = detectedSettings.length > 0
+      ? detectedSettings.join('、')
+      : '无';
+    details.describedSettings = describedSettings.length > 0
+      ? describedSettings.join('、')
+      : '无';
 
     let settingMatchCount = 0;
     const unmatchedKeywords: string[] = [];
@@ -674,9 +689,12 @@ export class PlotDivergenceEngine {
     details.settingMatched = settingMatchCount + '/' + this.settingKeywords.length;
 
     let contradictionScore = 0;
-    if (detectedSettings.length >= 2) {
+    // AR77 缺陷 197：只有**结构化矛盾**才构成冲突。
+    // `describedSettings`（词表数出来的世界观元素）只做描述，
+    // 不参与冲突判定 —— 都市修仙的「手机 + 灵力」不是矛盾。
+    if (detectedSettings.length > 0) {
       contradictionScore = 60;
-      issues.push(`检测到多种世界观元素：${detectedSettings.join('、')}，可能存在设定冲突`);
+      issues.push(`检测到结构化设定矛盾：${detectedSettings.join('、')}`);
     }
 
     const divergenceScore = Math.round(

@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 161286 | 2069 | 1603 | 77% |
+| `engine/` | 381 | 161304 | 2069 | 1603 | 77% |
 | `services/` | 71 | 21745 | 310 | 214 | 69% |
 | `shared/` | 312 | 64131 | 2680 | 2032 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -276,7 +276,7 @@
 | `engine/planning-combined.ts` | 242 | 9 | 7 |
 | `engine/planning-step-advance.ts` | 58 | 5 | 2 |
 | `engine/plot-completion-engine.ts` | 861 | 6 | 6 |
-| `engine/plot-divergence-engine.ts` | 954 | 8 | 8 |
+| `engine/plot-divergence-engine.ts` | 972 | 8 | 8 |
 | `engine/plot-redundancy-checker.ts` | 129 | 4 | 4 |
 | `engine/preference-memory.ts` | 295 | 0 | 0 |
 | `engine/project-migration-service.ts` | 259 | 5 | 5 |
