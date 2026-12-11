@@ -100,7 +100,9 @@ export function normalizeValue(value: string): NormalizedValue {
     // 去掉模糊修饰
     s = s.replace(FUZZY_MODIFIERS, '');
     // 剥单位后解析数字
-    const unitMatch = /(\d+|[零〇一二三四五六七八九十两]+)\s*(岁|年|月|日|天|个|人|万|千|百)?/.exec(s);
+    // AR77 缺陷 217：补「章/节/卷/回」等结构单位，
+    // 否则「第3章」vs「第3节」被归一成同一个数字、判为同义。
+    const unitMatch = /(\d+|[零〇一二三四五六七八九十两]+)\s*(岁|年|月|日|天|个|人|万|千|百|章|节|卷|回|次|层|级|阶|品|星)?/.exec(s);
     const num = parseNumericish((unitMatch?.[1] ?? '').trim());
     const unit = unitMatch?.[2];
     // 关系同义词归一
@@ -126,6 +128,17 @@ export function valuesLookEquivalent(a: string, b: string): boolean {
     const nb = normalizeValue(b);
     if (na.key === nb.key) return true;
     if (na.low !== undefined && nb.low !== undefined) {
+        // AR77 缺陷 217：**单位必须一致**才比较数字。
+        //
+        // 旧实现提取了 `unit` 却从未使用，于是：
+        //   「三岁」vs「三个月」   → 区间重叠 → 判同义（真矛盾被静默剔除）
+        //   「十五岁」vs「十五天」 → 同上
+        //   「第3章」vs「第3节」   → 同上
+        // 这些候选永远到不了 LLM，属于**召回层误杀**。
+        //
+        // 一方无单位时仍可比较（「五个人」vs「五个」是同一事实的简写）。
+        const unitConflict = Boolean(na.unit && nb.unit && na.unit !== nb.unit);
+        if (unitConflict) return false;
         // 区间重叠即视为同一事实（「十五六岁」与「十五六岁」/「十六岁」）
         const low = Math.max(na.low, nb.low);
         const high = Math.min(na.high ?? na.low, nb.high ?? nb.low);

@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 161561 | 2069 | 1603 | 77% |
+| `engine/` | 381 | 161574 | 2069 | 1603 | 77% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 312 | 64237 | 2682 | 2034 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -125,7 +125,7 @@
 | `engine/consistency/assertion-model.ts` | 300 | 13 | 8 |
 | `engine/consistency/assertion-store.ts` | 221 | 9 | 5 |
 | `engine/consistency/audit-pipeline.ts` | 341 | 13 | 8 |
-| `engine/consistency/candidate-judge.ts` | 240 | 9 | 6 |
+| `engine/consistency/candidate-judge.ts` | 253 | 9 | 6 |
 | `engine/consistency/causal-rules.ts` | 164 | 3 | 2 |
 | `engine/consistency/consistency-audit-wiring.ts` | 486 | 7 | 5 |
 | `engine/consistency/consistency-metrics.ts` | 108 | 6 | 4 |
