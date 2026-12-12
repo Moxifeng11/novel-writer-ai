@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 162591 | 2073 | 1607 | 78% |
+| `engine/` | 381 | 162807 | 2074 | 1608 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 313 | 64677 | 2696 | 2048 | 76% |
+| `shared/` | 314 | 64835 | 2699 | 2051 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122320 | 1246 | 984 | 79% |
@@ -103,7 +103,7 @@
 | `engine/character-consistency-checker.ts` | 540 | 3 | 3 |
 | `engine/character-consistency-service.ts` | 167 | 7 | 5 |
 | `engine/character-context.ts` | 46 | 1 | 1 |
-| `engine/character-recognition-pipeline.ts` | 451 | 1 | 1 |
+| `engine/character-recognition-pipeline.ts` | 455 | 1 | 1 |
 | `engine/character-soul.ts` | 252 | 10 | 7 |
 | `engine/co-writer-engine.ts` | 3440 | 4 | 2 |
 | `engine/co-writer-state-sync.ts` | 53 | 1 | 1 |
@@ -164,7 +164,7 @@
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 3959 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 844 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 4523 | 15 | 15 |
+| `engine/deconstructors/character-deconstructor.ts` | 4530 | 15 | 15 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2193 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 161 | 4 | 4 |
@@ -249,8 +249,8 @@
 | `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 1760 | 8 | 4 |
-| `engine/llm-prompts.ts` | 1359 | 18 | 14 |
+| `engine/llm-enhancer.ts` | 1867 | 8 | 4 |
+| `engine/llm-prompts.ts` | 1455 | 19 | 15 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |
@@ -356,7 +356,7 @@
 | `engine/scene-expander.ts` | 460 | 11 | 7 |
 | `engine/scene-generation-loop.ts` | 256 | 7 | 4 |
 | `engine/scene-visit-sync.ts` | 158 | 3 | 2 |
-| `engine/scheduler-segment-integration.ts` | 784 | 3 | 3 |
+| `engine/scheduler-segment-integration.ts` | 786 | 3 | 3 |
 | `engine/segment-aware-breakdown.ts` | 161 | 3 | 3 |
 | `engine/semantic-analyzer.ts` | 1373 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
@@ -526,6 +526,7 @@
 | `shared/chapter-table.ts` | 128 | 9 | 8 |
 | `shared/chapter-target.ts` | 123 | 5 | 5 |
 | `shared/chapter-version-port.ts` | 23 | 1 | 1 |
+| `shared/character-evidence.ts` | 158 | 3 | 3 |
 | `shared/character-rules.ts` | 180 | 10 | 6 |
 | `shared/clipboard.ts` | 43 | 1 | 1 |
 | `shared/co-writer-types.ts` | 113 | 0 | 0 |

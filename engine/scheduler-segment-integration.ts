@@ -204,7 +204,7 @@ export class SchedulerSegmentIntegration {
                 try {
                     finalResult = await this.verifyCombinedCharacters<T>(
                         finalResult,
-                        sampleTextForLLM(text),
+                        text,
                         options.llmEnhancer,
                     );
                 } catch (e) {
@@ -324,7 +324,7 @@ export class SchedulerSegmentIntegration {
             try {
                 beforeEnhance = await this.verifyCombinedCharacters<T>(
                     beforeEnhance,
-                    sampleTextForLLM(text),
+                    text,
                     options.llmEnhancer,
                 );
             } catch (e) {
@@ -480,7 +480,7 @@ export class SchedulerSegmentIntegration {
      * 校验失败时原样返回（拆解不能因校验调用失败而崩）。
      *
      * @param result - 合并后的角色分析结果
-     * @param textSample - 文本样本（校验器判断「是不是人名」用）
+     * @param textSample - 全文（校验器按候选抽原文证据，采样会让后段角色无证据）
      * @param enhancer - LLM 增强器
      * @returns 过滤后的结果
      */
@@ -509,6 +509,8 @@ export class SchedulerSegmentIntegration {
 
         if (candidates.length === 0) return result;
 
+        // AR77 缺陷 230：verifyCharactersWithLLM 内部按候选抽原文证据，
+        // 需要全文而非采样文本（采样会让后段出场的角色没有证据）。
         const verified = await enhancer.verifyCharactersWithLLM(candidates, textSample);
         const keep = new Set(
             verified

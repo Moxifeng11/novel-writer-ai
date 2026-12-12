@@ -650,9 +650,16 @@ export class CharacterDeconstructor {
                     firstAppearance: idx / Math.max(1, toVerify.length),
                     lastAppearance: idx / Math.max(1, toVerify.length),
                 }));
-                // 判「是不是人名」不需要全书，给前 12000 字足够
-                const sample = text.slice(0, 12000);
-                const verified = await this.llmEnhancer.verifyCharactersWithLLM(candidates, sample);
+                // AR77 缺陷 230：必须传**全文**，不能传 `slice(0, 12000)`。
+                //
+                // 旧实现传前 12,000 字（366 万字的 0.33%），而「余薇」首次出现在
+                // 18.4%、「苏尤姬」在 79.1% —— 这些真角色在样本里一次都没出现，
+                // 模型只能靠名字形态猜，还会引入外部知识。
+                //
+                // verifyCharactersWithLLM 现在为每个候选从传入文本里**均匀抽取 3 处**
+                // 真实句子作为证据（见 shared/character-evidence），prompt 大小与文本
+                // 总长无关（只与候选数相关），所以传全文不会撑爆 prompt。
+                const verified = await this.llmEnhancer.verifyCharactersWithLLM(candidates, text);
                 const keep = new Set(
                     verified
                         .filter(v => (v.confidence ?? 0) >= LLM_VERIFY_MIN_CONFIDENCE)

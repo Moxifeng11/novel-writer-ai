@@ -258,9 +258,13 @@ export class CharacterRecognitionPipeline {
         try {
             const textSample = this.buildTextSample(text);
             log.info('[LLM层] 开始角色校验...');
+            // AR77 缺陷 230：verifyCharactersWithLLM 内部会为每个候选从传入文本里
+            // 均匀抽取真实句子作为证据，所以必须传**全文**（传 2000 字采样会让
+            // 后段出场的角色完全没有证据）。titleSuggestions 仍用 textSample，
+            // 因为它的 prompt 会把整段文本塞进去，不能放大到全文。
             const verifiedCandidates = await this.llmEnhancer.verifyCharactersWithLLM(
                 candidates,
-                textSample
+                text,
             );
 
             log.info('[LLM层] 开始称号/别名抽取...');
