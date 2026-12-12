@@ -8,7 +8,7 @@
 |---|---:|---:|---:|---:|---:|
 | `engine/` | 381 | 163041 | 2074 | 1608 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 315 | 64990 | 2703 | 2053 | 76% |
+| `shared/` | 315 | 64981 | 2703 | 2054 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122340 | 1246 | 984 | 79% |
@@ -713,7 +713,7 @@
 | `shared/rebuild-guard.ts` | 42 | 2 | 2 |
 | `shared/reload-state.ts` | 99 | 4 | 2 |
 | `shared/report-instructions-adapter.ts` | 89 | 2 | 1 |
-| `shared/report-size-guard.ts` | 155 | 4 | 2 |
+| `shared/report-size-guard.ts` | 146 | 4 | 3 |
 | `shared/retrieval-filter.ts` | 109 | 6 | 5 |
 | `shared/rhythm-baseline-model.ts` | 134 | 6 | 3 |
 | `shared/rhythm-intent.ts` | 48 | 2 | 2 |

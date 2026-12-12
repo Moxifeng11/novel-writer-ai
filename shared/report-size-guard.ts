@@ -1,5 +1,5 @@
 /**
- * report-size-guard.ts — 拆解报告体积保护（AR77 缺陷 235）
+ * report-size-guard.ts — 拆解报告体积保护（AR77 缺陷 235 / 237）
  *
  * ## 为什么需要
  *
@@ -14,124 +14,115 @@
  * | 报告 | 大小 | 主要来源 |
  * |---|---|---|
  * | 节奏分析.md | **3,764,603 字节**（97,304 行） | `emotionPoints` 9 万+ 条 |
- * | 结构拆解.md | 867,801 字节 | `rhythmUnits` 56 万字符 + `narrativeTemporality` 12 万 |
- * | 人设提取.md | 854,970 字节 | `characters` 40 万字符 + `relations` 11 万 |
+ * | 结构拆解.md | 867,801 字节 | `rhythmUnits` 56 万字符 |
+ * | 人设提取.md | 854,970 字节 | `characters` 40 万字符 |
  * | 可读性分析.md | 8,708 字节 | 数据量小 |
- * | 商业价值.md | 8,254 字节 | 数据量小 |
  *
- * 后果：
- * 1. **Obsidian 卡顿** —— 每次打开/搜索/解析 frontmatter 都要处理几 MB JSON
- * 2. **报告不可读** —— 用户看到的是 JSON，不是分析结论
- * 3. **生成慢** —— 节奏分析耗时 2,872,051ms（47.9 分钟），大部分在序列化+写盘
+ * ## 缺陷 235 的修复（数组截断）不够
  *
- * ## 本模块的做法
+ * 截断后体积降到 207KB，但 **frontmatter 仍占 1,931 行** ——
+ * 用户打开报告要滚 1,900 行 JSON 才看到第一行正文。
+ * 而 body 本来就是完整的可读报告（统计摘要 + Top-N 表格），
+ * frontmatter 里的数组是**冗余的**。
  *
- * 在写入前检查 frontmatter 体积；超限时**用摘要替换超大的数组字段**，
- * 并附上「完整数据已截断」的说明。正文（body）保留可读的 Top-N 表格。
+ * ## 缺陷 237 的修复：frontmatter 只留标量
  *
- * 阈值取 128KB：超过这个量的 frontmatter 已明显影响 Obsidian 解析，
- * 而正常报告（可读性/商业）只有 8KB 左右。
+ * frontmatter 的职责是**给 Obsidian 提供可查询的元数据**（评分、档位、字数），
+ * 不是数据仓库。数组/对象一律不进 frontmatter：
+ *
+ * - 标量（number/string/boolean，且长度 < 200）→ 保留
+ * - 数组 → 只留 `${key}Count`（元素个数）
+ * - 对象 → 只留 `${key}Keys`（键个数）
+ *
+ * 完整数据本来就在 body 里（表格/列表），需要结构化数据的调用方
+ * 应读拆解器返回的对象，而不是解析 Markdown。
  */
 
-/** frontmatter 体积上限（字节） */
-export const MAX_FRONTMATTER_BYTES = 128 * 1024;
+/** frontmatter 体积上限（字节）——兜底，正常情况下标量化后远低于此 */
+export const MAX_FRONTMATTER_BYTES = 32 * 1024;
 
-/** 单个数组字段最多保留几项 */
-export const MAX_ARRAY_ITEMS_IN_FRONTMATTER = 50;
+/** 字符串标量在 frontmatter 里的最大长度 */
+const MAX_STRING_LENGTH = 200;
 
 /**
- * 把超大数组字段替换为「计数 + 前 N 项」。
+ * 把任意数据压成「只有标量」的 frontmatter 对象（AR77 缺陷 237）。
  *
- * @param value - 字段值
- * @param fieldName - 字段名（用于摘要里的说明）
- * @returns 截断后的值
+ * @param data - 原始 frontmatter 数据
+ * @returns 只含标量 + 计数字段的扁平对象
+ * @example
+ * ```ts
+ * toScalarFrontmatter({ score: 90, emotionPoints: [1,2,3] });
+ * // { score: 90, emotionPointsCount: 3 }
+ * ```
  */
-function truncateArray(value: unknown[], fieldName: string): unknown {
-    if (value.length <= MAX_ARRAY_ITEMS_IN_FRONTMATTER) return value;
-    return {
-        __truncated: true,
-        __total: value.length,
-        __kept: MAX_ARRAY_ITEMS_IN_FRONTMATTER,
-        __note: `${fieldName} 共 ${value.length} 项，frontmatter 仅保留前 ${MAX_ARRAY_ITEMS_IN_FRONTMATTER} 项（体积保护）`,
-        items: value.slice(0, MAX_ARRAY_ITEMS_IN_FRONTMATTER),
-    };
-}
-
-/**
- * 递归裁剪对象里的超大数组（深度 3 层足够覆盖现有报告结构）。
- *
- * @param obj - 待裁剪对象
- * @param depth - 当前深度
- * @returns 裁剪后的对象
- */
-function shrinkDeep(obj: unknown, depth = 0): unknown {
-    if (depth > 3) return obj;
-    if (Array.isArray(obj)) {
-        const items = obj.map(v => shrinkDeep(v, depth + 1));
-        return items.length > MAX_ARRAY_ITEMS_IN_FRONTMATTER
-            ? truncateArray(items, 'array')
-            : items;
-    }
-    if (obj && typeof obj === 'object') {
-        const out: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-            if (Array.isArray(v) && v.length > MAX_ARRAY_ITEMS_IN_FRONTMATTER) {
-                out[k] = truncateArray(v.map(x => shrinkDeep(x, depth + 1)), k);
-            } else {
-                out[k] = shrinkDeep(v, depth + 1);
-            }
+export function toScalarFrontmatter(data: Record<string, unknown>): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(data)) {
+        if (v === null || v === undefined) continue;
+        if (typeof v === 'number' || typeof v === 'boolean') {
+            out[k] = v;
+            continue;
         }
-        return out;
+        if (typeof v === 'string') {
+            // 长字符串（如整段描述）不进 frontmatter
+            if (v.length <= MAX_STRING_LENGTH) out[k] = v;
+            else out[`${k}Length`] = v.length;
+            continue;
+        }
+        if (Array.isArray(v)) {
+            out[`${k}Count`] = v.length;
+            continue;
+        }
+        if (typeof v === 'object') {
+            // 对象只保留标量字段（一层展开），避免丢失 overallScore 这类关键指标
+            const nested: Record<string, unknown> = {};
+            let hasScalar = false;
+            for (const [nk, nv] of Object.entries(v as Record<string, unknown>)) {
+                if (typeof nv === 'number' || typeof nv === 'boolean') {
+                    nested[nk] = nv;
+                    hasScalar = true;
+                } else if (typeof nv === 'string' && nv.length <= MAX_STRING_LENGTH) {
+                    nested[nk] = nv;
+                    hasScalar = true;
+                }
+            }
+            if (hasScalar) {
+                for (const [nk, nv] of Object.entries(nested)) out[`${k}_${nk}`] = nv;
+            }
+            out[`${k}Keys`] = Object.keys(v).length;
+        }
     }
-    return obj;
+    return out;
 }
 
 /**
- * 对 frontmatter 对象做体积保护。
+ * 对 frontmatter 做体积保护（向后兼容旧调用点）。
  *
- * ## 处理顺序
- *
- * 1. 先序列化看体积；未超限直接返回原对象（零改动）
- * 2. 超限则递归裁剪超大数组（保留前 50 项 + 计数说明）
- * 3. 裁剪后仍超限 → 只保留标量字段 + 一个 `__oversize` 标记
+ * 现在等价于 `toScalarFrontmatter` + 超限兜底。
  *
  * @param data - frontmatter 数据对象
  * @returns 可直接 JSON.stringify 的安全对象
  * @example
  * ```ts
  * const safe = guardFrontmatterSize({ emotionPoints: new Array(90000).fill({}) });
- * // safe.emotionPoints.__truncated === true, safe.emotionPoints.__total === 90000
+ * // safe.emotionPointsCount === 90000
  * ```
  */
 export function guardFrontmatterSize(data: Record<string, unknown>): Record<string, unknown> {
-    const raw = JSON.stringify(data, null, 2);
-    if (raw.length <= MAX_FRONTMATTER_BYTES) return data;
+    const scalar = toScalarFrontmatter(data);
+    const size = JSON.stringify(scalar, null, 2).length;
+    if (size <= MAX_FRONTMATTER_BYTES) return scalar;
 
-    const shrunk = shrinkDeep(data) as Record<string, unknown>;
-    const shrunkSize = JSON.stringify(shrunk, null, 2).length;
-    if (shrunkSize <= MAX_FRONTMATTER_BYTES) {
-        return {
-            ...shrunk,
-            __sizeGuard: `frontmatter 原始 ${Math.round(raw.length / 1024)}KB 超过 ${Math.round(MAX_FRONTMATTER_BYTES / 1024)}KB 上限，超大数组已截断为前 ${MAX_ARRAY_ITEMS_IN_FRONTMATTER} 项`,
-        };
-    }
-
-    // 裁剪后仍超限：只留标量（数字/字符串/布尔），数组与对象一律计数
-    const scalarsOnly: Record<string, unknown> = {
+    // 极端兜底：标量化后仍超限（大量长字符串），只留数字/布尔
+    const minimal: Record<string, unknown> = {
         __oversize: true,
-        __originalBytes: raw.length,
-        __note: 'frontmatter 过大，仅保留统计标量；完整数据请看正文报告',
+        __originalKeys: Object.keys(data).length,
+        __note: 'frontmatter 标量化后仍超限，仅保留数值与布尔字段；完整数据见正文报告',
     };
-    for (const [k, v] of Object.entries(data)) {
-        if (v === null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') {
-            scalarsOnly[k] = typeof v === 'string' ? v.slice(0, 200) : v;
-        } else if (Array.isArray(v)) {
-            scalarsOnly[`${k}Count`] = v.length;
-        } else if (typeof v === 'object') {
-            scalarsOnly[`${k}Keys`] = Object.keys(v).length;
-        }
+    for (const [k, v] of Object.entries(scalar)) {
+        if (typeof v === 'number' || typeof v === 'boolean') minimal[k] = v;
     }
-    return scalarsOnly;
+    return minimal;
 }
 
 /**
