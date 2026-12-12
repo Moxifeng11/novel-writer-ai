@@ -1437,6 +1437,84 @@ try {
 
 ---
 
+## 19. 取消后 activeCount 永久泄漏（缺陷 234）
+
+### 19.1 现象（真实观测，366 万字《莽荒纪》）
+
+拆解跑到 24% 时调用 `cancelByBook(bookId)`，随后观测 20+ 分钟：
+
+| 观测项 | 值 |
+|---|---|
+| `task.status` | `cancelled`（先变 cancelled，后又回到 processing） |
+| `controller.signal.aborted` | **`true`** |
+| `activeCount` | **1（永久不归零）** |
+| `lastSeenAlive` | 8 秒前（心跳仍在刷新） |
+| CPU | 244.046875，**连续 30 秒零增长** |
+| 60 秒内 LLM 调用 | **0** |
+| Worker 队列 / 活跃任务 | **0 / 0** |
+
+### 19.2 判定
+
+排除了三个常见嫌疑：
+
+- **不是死循环**：CPU 完全不动
+- **不是等 LLM**：60 秒内零 `callAI`
+- **不是等 Worker**：Worker 队列空、活跃任务 0
+
+剩下唯一解释：主线程卡在某个**不响应 abort signal** 的 `await` 上，
+该 Promise 永不 resolve → `finally` 里的 `activeCount--` 永不执行
+→ 后续所有拆解被 `maxConcurrency` 卡死。
+
+### 19.3 修复：取消竞速
+
+新增 `raceWithAbort(work, signal)`：
+
+```ts
+private async raceWithAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+    if (signal.aborted) throw new Error('任务已取消');
+    let onAbort: (() => void) | null = null;
+    const abortPromise = new Promise<never>((_, reject) => {
+        onAbort = () => reject(new Error('任务已取消'));
+        signal.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+        return await Promise.race([work, abortPromise]);
+    } finally {
+        if (onAbort) signal.removeEventListener('abort', onAbort);
+    }
+}
+```
+
+维度执行改为：
+
+```ts
+const breakdownOutput = await this.raceWithAbort(
+    this.breakdownDimension(task, dimension, onProgress, controller.signal, ...),
+    controller.signal,
+);
+```
+
+**权衡**：底层 Promise 会继续在后台跑完（JS 无法强制终止 Promise），
+但**任务生命周期不再被它拖住** —— `finally` 能执行、计数能归还。
+底层后续写入前都会检查 `controller.signal.aborted`（1560 / 1607 行），
+不会把已取消的结果写进报告。
+
+比「永久占住并发槽、后续所有拆解都启动不了」好得多。
+
+### 19.4 新增判据（并入 §5）
+
+61. **取消必须能中断「任务生命周期」，不能只设状态位**。
+    `task.status = 'cancelled'` + `controller.abort()` 都只是发信号；
+    若底层 await 不响应，任务仍占着并发槽。必须用竞速把生命周期收回来。
+62. **排查卡死先排除三种常见原因**：CPU 是否增长（死循环）、
+    是否有 LLM 调用（等 API）、Worker 队列是否为空（等 Worker）。
+    三者都排除后，剩下的就是「不可中断的 await」。
+63. **`activeCount` 泄漏是级联故障**。一个任务泄漏会让
+    `while (activeCount < concurrency)` 永不成立 → 后续所有拆解排队不动，
+    表现为「点开始拆解没反应」，与实际原因（上一个任务没释放）完全无关。
+
+---
+
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
 
 1. **「名单命中即结论」是唯一该改造的形态。** 先问「命中之后还有谁在判断」，

@@ -1441,7 +1441,10 @@ export class DeconstructionScheduler {
                     this.startKeepAlive(taskId);
                     try {
                     try {
-                        const breakdownOutput = await this.breakdownDimension(task, dimension, (dimProgress, message) => {
+                        // AR77 缺陷 234：与取消信号竞速。底层 await 若不响应 abort，
+                        // 会让整个维度循环永久挂起、activeCount 永不归还（实测 24% 卡死）。
+                        const breakdownOutput = await this.raceWithAbort(
+                            this.breakdownDimension(task, dimension, (dimProgress, message) => {
                             const overallProgress = Math.round(
                                 ((completedSet.size + dimProgress / 100) / totalDimensions) * 100
                             );
@@ -1455,7 +1458,9 @@ export class DeconstructionScheduler {
                                 totalProgress: overallProgress,
                             });
                             this.scheduleProgressPersist(task.bookId, overallProgress);
-                        }, controller.signal, vectorAvailable && qualityLevel !== 'fast', degradedDimensions, degradationReasons);
+                            }, controller.signal, vectorAvailable && qualityLevel !== 'fast', degradedDimensions, degradationReasons),
+                            controller.signal,
+                        );
 
                         const usedVector = breakdownOutput.usedVector;
                         const dimResult = breakdownOutput.result;
@@ -3085,6 +3090,53 @@ export class DeconstructionScheduler {
             }
         }
         await Promise.all(executing);
+    }
+
+    /**
+     * 带取消竞速的维度执行（AR77 缺陷 234）。
+     *
+     * ## 为什么需要
+     *
+     * 实测：366 万字拆解跑到 24% 时用户取消，任务状态变 `cancelled`、
+     * `controller.signal.aborted === true`，但 **`activeCount` 永久停在 1**：
+     *
+     * - 心跳仍在刷新（`lastSeenAlive` 8 秒前）
+     * - CPU 完全不动（244.046875 连续 30 秒零增长）
+     * - 60 秒内零 LLM 调用
+     * - Worker 队列空、活跃任务 0
+     *
+     * 结论：主线程卡在某个**不响应 abort signal** 的 await 上
+     *（Worker 已空闲，说明不是 Worker 任务；无 LLM 调用，说明不是 API 请求）。
+     * 该 await 永不 resolve → `finally` 里的 `activeCount--` 永不执行
+     * → 后续所有拆解被 `maxConcurrency` 卡死。
+     *
+     * ## 修法
+     *
+     * 让维度执行与「取消信号」竞速：signal abort 后立即以 reject 结束，
+     * 不再等待底层 await。底层 Promise 会继续在后台跑完（无法强制终止），
+     * 但**任务生命周期不再被它拖住**，`finally` 能正常执行、计数能归还。
+     *
+     * 底层仍在跑的副作用：它可能在任务已 cancelled 后继续写报告/向量。
+     * 这比「永久占住并发槽」可接受——且现有代码在写入前都会检查
+     * `controller.signal.aborted`（1560/1607 行）。
+     *
+     * @param work - 维度执行 Promise
+     * @param signal - 取消信号
+     * @returns work 的结果
+     * @throws 取消时抛 `任务已取消`
+     */
+    private async raceWithAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+        if (signal.aborted) throw new Error('任务已取消');
+        let onAbort: (() => void) | null = null;
+        const abortPromise = new Promise<never>((_, reject) => {
+            onAbort = () => reject(new Error('任务已取消'));
+            signal.addEventListener('abort', onAbort, { once: true });
+        });
+        try {
+            return await Promise.race([work, abortPromise]);
+        } finally {
+            if (onAbort) signal.removeEventListener('abort', onAbort);
+        }
     }
 
     private delay(ms: number): Promise<void> {
