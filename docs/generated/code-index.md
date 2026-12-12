@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 162837 | 2074 | 1608 | 78% |
+| `engine/` | 381 | 162933 | 2074 | 1608 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 314 | 64835 | 2699 | 2051 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 326 | 122320 | 1246 | 984 | 79% |
+| `ui/` | 326 | 122340 | 1246 | 984 | 79% |
 
 ## 文件清单
 
@@ -70,7 +70,7 @@
 | `engine/agent/harness/tool-registry.ts` | 307 | 5 | 2 |
 | `engine/agent/harness/tool-result-pruner.ts` | 67 | 5 | 5 |
 | `engine/ai-api-client-shared.ts` | 86 | 6 | 5 |
-| `engine/ai-api-client.ts` | 1243 | 3 | 3 |
+| `engine/ai-api-client.ts` | 1315 | 3 | 3 |
 | `engine/ai-api-stream.ts` | 1135 | 3 | 2 |
 | `engine/ai-batch-entity-generator.ts` | 577 | 1 | 1 |
 | `engine/ai-chapter-helpers.ts` | 89 | 1 | 1 |
@@ -357,7 +357,7 @@
 | `engine/scene-generation-loop.ts` | 256 | 7 | 4 |
 | `engine/scene-visit-sync.ts` | 158 | 3 | 2 |
 | `engine/scheduler-segment-integration.ts` | 786 | 3 | 3 |
-| `engine/segment-aware-breakdown.ts` | 161 | 3 | 3 |
+| `engine/segment-aware-breakdown.ts` | 185 | 3 | 3 |
 | `engine/semantic-analyzer.ts` | 1373 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
 | `engine/setting-consistency.ts` | 192 | 7 | 4 |
@@ -1111,7 +1111,7 @@
 | `ui/views/kb-stats-panel.ts` | 158 | 2 | 2 |
 | `ui/views/kb-task-panel.ts` | 305 | 25 | 20 |
 | `ui/views/kb-view-logic.ts` | 117 | 7 | 4 |
-| `ui/views/knowledge-base-modals.ts` | 1336 | 5 | 5 |
+| `ui/views/knowledge-base-modals.ts` | 1356 | 5 | 5 |
 | `ui/views/knowledge-base-view.ts` | 3526 | 13 | 13 |
 | `ui/views/knowledge-capability.ts` | 116 | 3 | 1 |
 | `ui/views/knowledge-detail-state.ts` | 80 | 6 | 5 |

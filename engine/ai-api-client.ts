@@ -113,6 +113,23 @@ export class AIApiClient {
     private _sessionTokens = { input: 0, output: 0 };
 
     private static activeStreams = 0;
+    /**
+     * 非流式 callAI 的在途请求数（AR77 缺陷 232）。
+     *
+     * ## 为什么需要
+     *
+     * `activeStreams` 只统计**流式**请求；非流式 `callAI` 完全不受并发限制。
+     * 拆解器的批处理（verify / relations 各并发 4）+ 维度并发（3）× 任务并发（2）
+     * 叠加后可能同时打十几个请求，触发云端限流 —— 表现为**所有** AI 请求
+     * （包括其他面板的）一起变慢或超时。
+     *
+     * 实测：366 万字拆解跑到 12% 时，连一个「只回复 ok」的 ping 都 30 秒无响应。
+     *
+     * 本计数器让非流式请求也走同一套配额。
+     */
+    private static activeCalls = 0;
+    /** 等待配额的非流式请求队列 */
+    private static callWaiters: Array<() => void> = [];
     private static readonly MAX_CONCURRENT_DEFAULT = 2;
     private static readonly MAX_CONCURRENT_LIGHT = 4;
     private static readonly MAX_CONCURRENT_HEAVY = 1;
@@ -124,6 +141,57 @@ export class AIApiClient {
      *
      * @param modelId - 模型 ID
      * @returns 并发数
+     */
+    /**
+     * 申请一个非流式调用配额（AR77 缺陷 232）。
+     *
+     * 与流式请求共用 `getMaxConcurrent` 的口径，但用独立计数器：
+     * 流式请求生命周期长（边生成边推），与非流式混用一个计数会互相饿死。
+     *
+     * @param model - 模型名（决定配额上限）
+     * @param signal - 取消信号（排队中被取消则直接抛错，不占配额）
+     */
+    private static async acquireCallSlot(model: string | undefined, signal?: AbortSignal): Promise<void> {
+        const limit = AIApiClient.getMaxConcurrent(model || '');
+        // 标准信号量：满则排队，release 时唤醒队首。
+        // 不在 waiter 里加超时兜底 —— 配额只会因 release 增加，
+        // 超时强放会让 activeCalls 超过 limit，失去限流意义。
+        while (AIApiClient.activeCalls >= limit) {
+            if (signal?.aborted) throw new Error('aborted');
+            await new Promise<void>(resolve => {
+                AIApiClient.callWaiters.push(resolve);
+                // 取消信号：排队期间被取消则自行出队并抛错（不占配额）
+                if (signal) {
+                    const onAbort = (): void => {
+                        const i = AIApiClient.callWaiters.indexOf(resolve);
+                        if (i >= 0) AIApiClient.callWaiters.splice(i, 1);
+                        resolve();
+                    };
+                    signal.addEventListener('abort', onAbort, { once: true });
+                }
+            });
+        }
+        AIApiClient.activeCalls += 1;
+    }
+
+    /**
+     * 归还一个非流式调用配额（AR77 缺陷 232）。
+     */
+    private static releaseCallSlot(): void {
+        AIApiClient.activeCalls = Math.max(0, AIApiClient.activeCalls - 1);
+        const next = AIApiClient.callWaiters.shift();
+        if (next) next();
+    }
+
+    /**
+     * 按模型名解析并发上限。
+     *
+     * 轻量模型（flash/mini/nano/haiku/本地 Ollama）允许更多并发，
+     * 重型推理模型（reasoner/r1/opus/v4-pro）限 1；
+     * 命中限流退避窗口时一律降到 1。
+     *
+     * @param modelId - 模型标识
+     * @returns 允许的并发请求数
      */
     static getMaxConcurrent(modelId: string): number {
         const m = modelId.toLowerCase();
@@ -624,9 +692,13 @@ export class AIApiClient {
         const petKind = options?.isWritingTask ? 'writing' : 'thinking';
         markPetActivity(petKind, 300000);
         let result: APIResponse;
+        // AR77 缺陷 232：非流式请求也要受并发配额约束，否则拆解的批处理
+        // 会把云端限流打满，连累其他所有 AI 功能。
+        await AIApiClient.acquireCallSlot(model, options?.signal);
         try {
             result = await this.callAIInternal(systemPrompt, userPrompt, model, temperature, maxTokens, options);
         } finally {
+            AIApiClient.releaseCallSlot();
             clearPetActivity(petKind);
         }
         const scope = currentUsageScope();

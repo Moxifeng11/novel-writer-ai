@@ -4,6 +4,8 @@ import { filterBookFiles, formatSourceFileSizeMb, isSourceFileTooLarge, resolveB
 import { listBookSources, DEFAULT_BOOK_SOURCE_DIR } from '@/shared/book-source';
 import { WebnovelKnowledgeBase, type GenreConfig, type SubGenreConfig, type TechniqueDef } from '@/shared/webnovel-knowledge-base';
 import { kbBookDir, kbBookSourceFile } from '@/shared/paths';
+import { readVaultTextAutoDecoded } from '@/shared/text-encoding';
+import { countCjkWordsAndNumbers } from '@/shared/word-count';
 import { createLogger } from '@/shared/logger';
 import { OperationConfirmModal } from '@/ui/components/progress';
 import { showErrorNotice, showSuccessNotice } from '@/ui/components/notice-helpers';
@@ -175,7 +177,20 @@ export class ImportBookModal extends Modal {
                     });
                 }
             })(this.app, files, (file: TFile) => { void (async () => {
-                const content = await this.app.vault.read(file);
+                // AR77 缺陷 231：必须用编码探测读取，不能直接 vault.read。
+                //
+                // vault.read 按 UTF-8 解，GBK/GB18030 编码的 .txt（真实网文极常见）
+                // 会整篇变「锟斤拷」乱码。更严重的是：乱码会被原样写回书目录的
+                // 源文本文件（importBook → fs.write），**源文件被永久破坏**。
+                //
+                // 实测《莽荒纪》：原始 9,428,103 字节 GB18030（366 万汉字）→
+                // 导入后 20,246,858 字节的乱码（1,060 万字符），
+                // 拆解时 countCjkAndWords 把乱码全算成「字」，导致 756 万字被当成
+                // 单段处理、主线程 100% 占用 17 分钟以上无法取消。
+                //
+                // 批量导入（batch-import-modal）一直用的是 readVaultTextAutoDecoded，
+                // 只有单本导入漏了——同一功能两条路径，一条正确一条破坏文件。
+                const content = await readVaultTextAutoDecoded(this.app, file);
                 await this.importBook(file.basename, '', file.path, content);
             })(); });
             modal.open();
@@ -260,7 +275,12 @@ export class ImportBookModal extends Modal {
         this.importInFlight = true;
 
         try {
-            const wordCount = content.length;
+            // AR77 缺陷 231：字数用 CJK 统计口径，不是 content.length。
+            //
+            // content.length 把换行、标点、空白都算成「字」。实测《莽荒纪》
+            // 366 万汉字 + 大量空白/标点，length 会虚高约 15%。
+            // 与拆解报告、进度条、目标字数统一用 countCjkWordsAndNumbers。
+            const wordCount = countCjkWordsAndNumbers(content);
             const book = await this.kbManager.addBook({
                 name,
                 author,

@@ -19,7 +19,10 @@ import { TextSegment } from './text-segmenter';
 import { countCjkAndWords } from '@/shared/word-count';
 import { StreamTextReader } from './stream-text-reader';
 import { yieldToUI } from '@/shared/yield';
+import { createLogger } from '@/shared/logger';
 
+
+const log = createLogger('SegmentAwareBreakdown');
 /**
  * SegmentBreakdownOptions 类型定义。
  */
@@ -76,7 +79,28 @@ export class SegmentAwareBreakdown {
 
         const totalWords = countCjkAndWords(text);
 
-        if (totalWords <= this.options.maxDirectWords) {
+        // AR77 缺陷 231：分段判断必须同时看「CJK 字数」与「文本总长」。
+        //
+        // 只用 countCjkAndWords 会漏掉一类真实故障：编码错误的文本
+        //（GB18030 被当 UTF-8 读）会变成大量替换字符 U+FFFD + 少量 ASCII，
+        // CJK 字数极小但 text.length 极大。实测《莽荒纪》导入后：
+        //   text.length = 7,790,420，CJK 字数 = 29,091
+        // → 判定为「短文本 1 段」→ 不进 Worker 分块阶段 → 全程主线程，
+        //   后续按字符遍历的算法跑 779 万次，UI 冻结 17 分钟以上。
+        //
+        // 用 text.length 做兜底：超过 maxDirectWords 的 4 倍（字符/字比通常 <2，
+        // 留足余量）也强制分段，让重活进 Worker。
+        const lengthFloor = this.options.maxDirectWords * 4;
+        const tooLongByChars = text.length > lengthFloor;
+        if (tooLongByChars) {
+            log.warn(
+                '[SegmentAwareBreakdown] 文本长度 ' + text.length
+                + ' 远超阈值（CJK 字数仅 ' + totalWords + '），'
+                + '疑似编码异常或大量非 CJK 内容；强制分段以保护主线程',
+            );
+        }
+
+        if (totalWords <= this.options.maxDirectWords && !tooLongByChars) {
             const segment: TextSegment = {
                 index: 0,
                 text,
