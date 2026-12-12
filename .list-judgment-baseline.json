@@ -1,24 +1,24 @@
 {
-  "updatedAt": "2026-12-11",
-  "note": "AR77 第二十一阶段首次建基线：15 处 A 类单字语义判断表，逐轮改造降为 0",
+  "updatedAt": "2026-12-12",
+  "note": "AR77 缺陷 236：基线 key 从 file:line 改为 file::name，避免行号漂移误报",
   "total": 14,
   "byRule": {
     "A-single-char-semantic": 14
   },
   "findings": [
-    "engine/agent/conversation-engine.ts:354:A-single-char-semantic",
-    "engine/deconstructors/style-deconstructor.ts:264:A-single-char-semantic",
-    "engine/deconstructors/style-deconstructor.ts:285:A-single-char-semantic",
-    "engine/deconstructors/style-deconstructor.ts:287:A-single-char-semantic",
-    "engine/plot-divergence-engine.ts:102:A-single-char-semantic",
-    "engine/style/style-features-v2.ts:180:A-single-char-semantic",
-    "engine/style/style-features-v2.ts:188:A-single-char-semantic",
-    "engine/style/style-features-v2.ts:196:A-single-char-semantic",
-    "engine/style/style-features-v2.ts:211:A-single-char-semantic",
-    "engine/style/style-features-v2.ts:233:A-single-char-semantic",
-    "engine/style/style-features-v2.ts:262:A-single-char-semantic",
-    "engine/style/style-features-v2.ts:272:A-single-char-semantic",
-    "engine/style/style-features-v2.ts:289:A-single-char-semantic",
-    "shared/foreshadow-config.ts:30:A-single-char-semantic"
+    "engine/agent/conversation-engine.ts::CONFIRM_WORDS::A-single-char-semantic",
+    "engine/deconstructors/style-deconstructor.ts::COLLOQUIAL_WORDS::A-single-char-semantic",
+    "engine/deconstructors/style-deconstructor.ts::METAPHOR_KEYWORDS::A-single-char-semantic",
+    "engine/deconstructors/style-deconstructor.ts::SUBJECT_OPENING_WORDS::A-single-char-semantic",
+    "engine/plot-divergence-engine.ts::RHYTHM_DESCRIPTION_WORDS::A-single-char-semantic",
+    "engine/style/style-features-v2.ts::ARCHAISM_WORDS::A-single-char-semantic",
+    "engine/style/style-features-v2.ts::AUDITORY_WORDS::A-single-char-semantic",
+    "engine/style/style-features-v2.ts::COMMON_WORDS::A-single-char-semantic",
+    "engine/style/style-features-v2.ts::GUSTATORY_WORDS::A-single-char-semantic",
+    "engine/style/style-features-v2.ts::PROPER_NOUN_MARKERS::A-single-char-semantic",
+    "engine/style/style-features-v2.ts::REGIONAL_WORDS::A-single-char-semantic",
+    "engine/style/style-features-v2.ts::TACTILE_WORDS::A-single-char-semantic",
+    "engine/style/style-features-v2.ts::VISUAL_WORDS::A-single-char-semantic",
+    "shared/foreshadow-config.ts::DEFAULT_FORESHADOW_TYPES::A-single-char-semantic"
   ]
 }

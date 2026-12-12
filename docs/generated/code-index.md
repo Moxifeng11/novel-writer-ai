@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 162985 | 2074 | 1608 | 78% |
+| `engine/` | 381 | 163038 | 2074 | 1608 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 314 | 64835 | 2699 | 2051 | 76% |
+| `shared/` | 315 | 64990 | 2703 | 2053 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122340 | 1246 | 984 | 79% |
@@ -164,16 +164,16 @@
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 4011 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 844 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 4560 | 15 | 15 |
-| `engine/deconstructors/commercial-deconstructor.ts` | 2193 | 6 | 6 |
+| `engine/deconstructors/character-deconstructor.ts` | 4565 | 15 | 15 |
+| `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 161 | 4 | 4 |
-| `engine/deconstructors/foreshadow-deconstructor.ts` | 4540 | 18 | 18 |
-| `engine/deconstructors/readability-deconstructor.ts` | 1252 | 8 | 8 |
-| `engine/deconstructors/rhythm-deconstructor.ts` | 3117 | 21 | 21 |
-| `engine/deconstructors/structure-deconstructor.ts` | 2102 | 13 | 13 |
-| `engine/deconstructors/style-deconstructor.ts` | 2404 | 14 | 14 |
-| `engine/deconstructors/technique-deconstructor.ts` | 1944 | 5 | 5 |
+| `engine/deconstructors/foreshadow-deconstructor.ts` | 4545 | 18 | 18 |
+| `engine/deconstructors/readability-deconstructor.ts` | 1255 | 8 | 8 |
+| `engine/deconstructors/rhythm-deconstructor.ts` | 3141 | 21 | 21 |
+| `engine/deconstructors/structure-deconstructor.ts` | 2107 | 13 | 13 |
+| `engine/deconstructors/style-deconstructor.ts` | 2407 | 14 | 14 |
+| `engine/deconstructors/technique-deconstructor.ts` | 1949 | 5 | 5 |
 | `engine/dimension-keywords.ts` | 458 | 9 | 9 |
 | `engine/distill-apply-service.ts` | 274 | 2 | 1 |
 | `engine/distill-auto.ts` | 99 | 4 | 1 |
@@ -713,6 +713,7 @@
 | `shared/rebuild-guard.ts` | 42 | 2 | 2 |
 | `shared/reload-state.ts` | 99 | 4 | 2 |
 | `shared/report-instructions-adapter.ts` | 89 | 2 | 1 |
+| `shared/report-size-guard.ts` | 155 | 4 | 2 |
 | `shared/retrieval-filter.ts` | 109 | 6 | 5 |
 | `shared/rhythm-baseline-model.ts` | 134 | 6 | 3 |
 | `shared/rhythm-intent.ts` | 48 | 2 | 2 |

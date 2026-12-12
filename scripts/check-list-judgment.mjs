@@ -123,6 +123,7 @@ for (const dir of DIRS) {
                     rule: 'A-single-char-semantic',
                     file: relPath,
                     line: i + 1,
+                    name,
                     detail: `${name}: ${Math.round(ratio * 100)}% 单字（${singles}）`,
                 });
             }
@@ -172,6 +173,11 @@ for (const dir of DIRS) {
 // ---------- 基线比对 ----------
 const args = process.argv.slice(2);
 const asJson = args.includes('--json');
+// AR77 缺陷 236：基线 key 用「文件 + 名单名」而不是行号。
+// 行号作 key 时，任何无关的插入/删除行都会让既有条目误报为「新增」，
+// 逼人习惯性 --update-baseline，门禁失去意义。
+const keyOf = f => `${f.file}::${f.name ?? f.line}::${f.rule}`;
+
 const update = args.includes('--update-baseline');
 const noteIdx = args.indexOf('--note');
 const note = noteIdx >= 0 ? (args[noteIdx + 1] ?? '') : '';
@@ -191,7 +197,7 @@ if (update) {
         note,
         total,
         byRule,
-        findings: findings.map(f => `${f.file}:${f.line}:${f.rule}`).sort(),
+        findings: findings.map(keyOf).sort(),
     }, null, 2) + '\n', 'utf8');
     console.log(`[list-judgment] 基线已更新：${total} 处 / ${Object.keys(byRule).length} 类`);
     process.exit(0);
@@ -204,7 +210,7 @@ if (!existsSync(BASELINE)) {
 
 const base = JSON.parse(readFileSync(BASELINE, 'utf8'));
 const baseKeys = new Set(base.findings || []);
-const newOnes = findings.filter(f => !baseKeys.has(`${f.file}:${f.line}:${f.rule}`));
+const newOnes = findings.filter(f => !baseKeys.has(keyOf(f)));
 
 console.log(`[list-judgment] 当前 ${total} 处（基线 ${base.total}），规则分布 ${JSON.stringify(byRule)}`);
 

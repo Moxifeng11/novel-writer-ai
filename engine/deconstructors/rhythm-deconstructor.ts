@@ -16,6 +16,7 @@ import { GenreDetector, GenreConfigRegistry, GenreConfig, TensionKeywords } from
 import { createLogger } from '@/shared/logger';
 import { writeVaultText } from '@/shared/file-system-port';
 import type { VectorEnhancerPort } from '@/engine/types/vector-enhancer-port';
+import { buildGuardedReport } from '@/shared/report-size-guard';
 
 
 const log = createLogger('RhythmDeconstructor');
@@ -1710,7 +1711,9 @@ export class RhythmDeconstructor {
 
         const frontmatter = this.buildFrontmatter(result);
         const body = this.buildMarkdownBody(result, bookName);
-        const content = `---\n${frontmatter}\n---\n\n${body}`;
+        // AR77 缺陷 235：frontmatter 走体积保护（超 128KB 时截断超大数组）。
+        // 旧实现把全量数据序列化进 frontmatter，实测单文件最大 3.7MB。
+        const content = buildGuardedReport(JSON.parse(frontmatter), body);
 
         // 用户可见分析报告：必须走 vault 索引写入，adapter.write 不触发 metadataCache。
         await writeVaultText(app as unknown as import('obsidian').App, filePath, content);
@@ -1734,7 +1737,9 @@ export class RhythmDeconstructor {
 
         const frontmatter = this.buildFrontmatter(result);
         const body = this.buildMarkdownBody(result, bookName);
-        const content = `---\n${frontmatter}\n---\n\n${body}`;
+        // AR77 缺陷 235：frontmatter 走体积保护（超 128KB 时截断超大数组）。
+        // 旧实现把全量数据序列化进 frontmatter，实测单文件最大 3.7MB。
+        const content = buildGuardedReport(JSON.parse(frontmatter), body);
 
         // 用户可见分析报告：必须走 vault 索引写入，adapter.write 不触发 metadataCache。
         await writeVaultText(app as unknown as import('obsidian').App, filePath, content);
@@ -2606,14 +2611,21 @@ export class RhythmDeconstructor {
 
     private buildFrontmatter(result: RhythmAnalysisResult): string {
         const data = {
-            emotionPoints: result.emotionPoints.map(p => ({
-                position: p.position,
-                type: p.type,
-                intensity: p.intensity,
-                description: p.description,
-                chapterIndex: p.chapterIndex,
-                eventDescription: p.eventDescription
-            })),
+            // AR77 缺陷 235：frontmatter 只留摘要与 Top-N，不再全量序列化。
+            // 旧实现把 9 万个情绪点写进 frontmatter → 单文件 3.7MB，
+            // Obsidian 每次解析 frontmatter 都会卡住。
+            emotionPointsTotal: result.emotionPoints.length,
+            emotionPointsTop: result.emotionPoints
+                .slice()
+                .sort((a, b) => b.intensity - a.intensity)
+                .slice(0, 60)
+                .map(p => ({
+                    position: Number(p.position.toFixed(4)),
+                    type: p.type,
+                    intensity: Number(p.intensity.toFixed(3)),
+                    chapterIndex: p.chapterIndex,
+                    eventDescription: (p.eventDescription || '').slice(0, 80),
+                })),
             plotStages: result.plotStages.map(s => ({
                 name: s.type,
                 start: s.startPosition,
@@ -2752,11 +2764,23 @@ export class RhythmDeconstructor {
         } else {
             lines.push('| 位置 | 类型 | 强度 | 描述 | 具体事件 |');
             lines.push('|------|------|------|------|----------|');
-            for (const p of result.emotionPoints) {
-                const typeLabel = this.emotionTypeLabel(p.type);
-                const eventDesc = p.eventDescription || '';
-                lines.push(`| ${(p.position * 100).toFixed(1)}% | ${typeLabel} | ${p.intensity.toFixed(2)} | ${p.description} | ${eventDesc} |`);
-            }
+                // AR77 缺陷 235：情绪点可能上万条（实测《莽荒纪》9 万+），
+                // 全量渲染会让报告变成 3.7MB 的表格墙。按强度降序取前 60 条，
+                // 其余只在统计里计数 —— 用户要看的是「哪里情绪最强」，不是全部原始数据。
+                const MAX_EMOTION_ROWS = 60;
+                const topPoints = result.emotionPoints
+                    .slice()
+                    .sort((a, b) => b.intensity - a.intensity)
+                    .slice(0, MAX_EMOTION_ROWS);
+                for (const p of topPoints) {
+                    const typeLabel = this.emotionTypeLabel(p.type);
+                    const eventDesc = p.eventDescription || '';
+                    lines.push(`| ${(p.position * 100).toFixed(1)}% | ${typeLabel} | ${p.intensity.toFixed(2)} | ${p.description} | ${eventDesc} |`);
+                }
+                if (result.emotionPoints.length > MAX_EMOTION_ROWS) {
+                    lines.push('');
+                    lines.push(`> 共检测到 **${result.emotionPoints.length}** 个情绪点，上表按强度列出前 ${MAX_EMOTION_ROWS} 个；完整数据见本文件 frontmatter 的 emotionPointsTop。`);
+                }
         }
         lines.push('');
 

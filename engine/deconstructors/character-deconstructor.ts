@@ -19,6 +19,7 @@ import type { CharacterCandidate } from '@/engine/types/analysis-suggestion';
 import { SemanticAnalyzer } from '@/engine/semantic-analyzer';
 import { createLogger } from '@/shared/logger';
 import { writeVaultText } from '@/shared/file-system-port';
+import { buildGuardedReport } from '@/shared/report-size-guard';
 
 
 const log = createLogger('CharacterDeconstructor');
@@ -837,7 +838,9 @@ export class CharacterDeconstructor {
 
         const frontmatter = this.buildFrontmatter(result);
         const body = this.buildMarkdownBody(result, bookName);
-        const content = `---\n${frontmatter}\n---\n\n${body}`;
+        // AR77 缺陷 235：frontmatter 走体积保护（超 128KB 时截断超大数组）。
+        // 旧实现把全量数据序列化进 frontmatter，实测单文件最大 3.7MB。
+        const content = buildGuardedReport(JSON.parse(frontmatter), body);
 
         // 用户可见分析报告：必须走 vault 索引写入，adapter.write 不触发 metadataCache。
         await writeVaultText(app as unknown as import('obsidian').App, filePath, content);
@@ -860,7 +863,9 @@ export class CharacterDeconstructor {
 
         const frontmatter = this.buildFrontmatter(result);
         const body = this.buildMarkdownBody(result, bookName);
-        const content = `---\n${frontmatter}\n---\n\n${body}`;
+        // AR77 缺陷 235：frontmatter 走体积保护（超 128KB 时截断超大数组）。
+        // 旧实现把全量数据序列化进 frontmatter，实测单文件最大 3.7MB。
+        const content = buildGuardedReport(JSON.parse(frontmatter), body);
 
         // 用户可见分析报告：必须走 vault 索引写入，adapter.write 不触发 metadataCache。
         await writeVaultText(app as unknown as import('obsidian').App, filePath, content);
