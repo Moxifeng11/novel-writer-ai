@@ -2032,6 +2032,8 @@ export class CharacterDeconstructor {
             a: Character;
             b: Character;
             ruleRelation: string | null;
+            /** 共现度（用于排序取 Top-N 送 LLM） */
+            coOccurrenceScore: number;
             contexts: string[];
         };
         const candidates: Candidate[] = [];
@@ -2052,6 +2054,7 @@ export class CharacterDeconstructor {
                         a: charA,
                         b: charB,
                         ruleRelation,
+                        coOccurrenceScore,
                         contexts: this.collectPairContexts(text, charA.name, charB.name),
                     });
                 }
@@ -2063,14 +2066,41 @@ export class CharacterDeconstructor {
         const RELATION_LLM_MIN_CONFIDENCE = 0.3;
         if (this.llmEnhancer && candidates.length > 0) {
             try {
+                // AR77 缺陷 230：按共现度排序，只把 Top-N 对送 LLM 判定。
+                //
+                // ## 为什么必须限制
+                //
+                // 旧实现把**全部**通过筛选的对送审。21 个角色 = 210 对，
+                // 全部通过「共现 > 0.01 或规则命中」，按 RELATION_BATCH_SIZE=16
+                // 需 14 批 —— 即使并发 4 批也要 4 波，实测 21 秒。
+                //
+                // ## 为什么 Top-N 就够
+                //
+                // 关系网的价值集中在**高频共现**的角色对（主角与主要配角）。
+                // 共现度极低的配对（偶尔同段出现一次）判出来的「互动」关系
+                // 对写作几乎没有价值，反而会稀释关系网的密度。
+                //
+                // 取 Top 80 对 → 5 批 → 并发 4 → 2 波 ≈ 10 秒。
+                const MAX_LLM_RELATION_PAIRS = 80;
+                const rankedPairs = candidates
+                    .map((c, index) => ({ index, co: c.coOccurrenceScore }))
+                    .sort((x, y) => y.co - x.co)
+                    .slice(0, MAX_LLM_RELATION_PAIRS);
                 const judged = await this.llmEnhancer.classifyRelationsWithLLM(
-                    candidates.map(c => ({ a: c.a.name, b: c.b.name, contexts: c.contexts })),
+                    rankedPairs.map(r => ({
+                        a: candidates[r.index].a.name,
+                        b: candidates[r.index].b.name,
+                        contexts: candidates[r.index].contexts,
+                    })),
                 );
-                for (const [index, value] of judged) {
-                    llmRelations.set(index, value);
+                // 把「送审内的序号」映射回「candidates 的全局序号」
+                for (const [topIndex, value] of judged) {
+                    const globalIndex = rankedPairs[topIndex]?.index;
+                    if (globalIndex !== undefined) llmRelations.set(globalIndex, value);
                 }
                 log.info(
-                    `[CharacterDeconstructor] LLM 关系判定：${judged.size}/${candidates.length} 对返回结果`,
+                    `[CharacterDeconstructor] LLM 关系判定：送审 ${rankedPairs.length}/${candidates.length} 对`
+                    + `（按共现度取 Top ${MAX_LLM_RELATION_PAIRS}），${judged.size} 对返回结果`,
                 );
             } catch (e) {
                 log.warn('[CharacterDeconstructor] LLM 关系判定失败，降级到规则结果:', e);

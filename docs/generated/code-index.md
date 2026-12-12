@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 162807 | 2074 | 1608 | 78% |
+| `engine/` | 381 | 162837 | 2074 | 1608 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 314 | 64835 | 2699 | 2051 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -164,7 +164,7 @@
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 3959 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 844 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 4530 | 15 | 15 |
+| `engine/deconstructors/character-deconstructor.ts` | 4560 | 15 | 15 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2193 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 161 | 4 | 4 |
