@@ -365,8 +365,12 @@ const EMOTION_POINT_TYPE_REFERENCES: { type: EmotionPointType; label: string; te
     { type: 'suspense', label: '悬念', text: '谜团 疑惑 究竟是谁 真相是什么 等待揭晓' }
 ];
 
+/** AR77 缺陷 235：情绪点表格最多展示几行（frontmatter 与 body 共用，避免两处不一致） */
+const MAX_EMOTION_ROWS = 60;
+
 const POSITIVE_EMOTION_REFERENCE = '非常高兴 兴奋 激动 畅快 满足 幸福';
 const NEGATIVE_EMOTION_REFERENCE = '悲伤 难过 痛苦 绝望 愤怒 恐惧';
+
 
 /**
  * 节奏拆解器：张力/钩子/情绪/结构/爽点分析。
@@ -2618,7 +2622,7 @@ export class RhythmDeconstructor {
             emotionPointsTop: result.emotionPoints
                 .slice()
                 .sort((a, b) => b.intensity - a.intensity)
-                .slice(0, 60)
+                .slice(0, MAX_EMOTION_ROWS)
                 .map(p => ({
                     position: Number(p.position.toFixed(4)),
                     type: p.type,
@@ -2767,7 +2771,6 @@ export class RhythmDeconstructor {
                 // AR77 缺陷 235：情绪点可能上万条（实测《莽荒纪》9 万+），
                 // 全量渲染会让报告变成 3.7MB 的表格墙。按强度降序取前 60 条，
                 // 其余只在统计里计数 —— 用户要看的是「哪里情绪最强」，不是全部原始数据。
-                const MAX_EMOTION_ROWS = 60;
                 const topPoints = result.emotionPoints
                     .slice()
                     .sort((a, b) => b.intensity - a.intensity)

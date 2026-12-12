@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 163038 | 2074 | 1608 | 78% |
+| `engine/` | 381 | 163041 | 2074 | 1608 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 315 | 64990 | 2703 | 2053 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -170,7 +170,7 @@
 | `engine/deconstructors/entity-mining.ts` | 161 | 4 | 4 |
 | `engine/deconstructors/foreshadow-deconstructor.ts` | 4545 | 18 | 18 |
 | `engine/deconstructors/readability-deconstructor.ts` | 1255 | 8 | 8 |
-| `engine/deconstructors/rhythm-deconstructor.ts` | 3141 | 21 | 21 |
+| `engine/deconstructors/rhythm-deconstructor.ts` | 3144 | 21 | 21 |
 | `engine/deconstructors/structure-deconstructor.ts` | 2107 | 13 | 13 |
 | `engine/deconstructors/style-deconstructor.ts` | 2407 | 14 | 14 |
 | `engine/deconstructors/technique-deconstructor.ts` | 1949 | 5 | 5 |
