@@ -57,8 +57,10 @@ describe('AR77-244 源码已接入反向归并', () => {
         expect(src).toContain('AR77 缺陷 244');
         expect(src).toContain('const shiftToLonger = new Map<string, string>();');
         expect(src).toContain('if (longerCount >= shorterCount * 0.8 && longerCount >= 3) {');
-        // 长名必须在候选集里才可作为归并目标
-        expect(src).toContain('k.length === name.length + add && k.startsWith(name)');
+        // 长名必须在候选集里才可作为归并目标。
+        // AR77 缺陷 245：短名可能在长名的前缀**或后缀**位置（百微 → 北山百微），
+        // 只查 startsWith 会漏掉「姓+名」形态。
+        expect(src).toContain('k.startsWith(name) || k.endsWith(name)');
     });
 
     it('反向归并在正向归并之后执行（正向优先处理「长名是碎片」）', () => {

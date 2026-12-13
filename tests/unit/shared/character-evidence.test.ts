@@ -134,3 +134,79 @@ describe('AR77-230 一批候选的结果映射', () => {
         expect(out[2].snippets.some(s => s.includes('出身') || s.includes('弟子'))).toBe(true);
     });
 });
+
+/**
+ * AR77 缺陷 247：批次切分把「真名」和它的拼接碎片拆开，碎片逃过 LLM 校验。
+ *
+ * ## 真实缺陷证据（2026-12-14，deepseek-flash + 《莽荒纪》）
+ *
+ * A/B 对照——同样的证据、同样的 prompt，只改同批候选：
+ *
+ * | 候选 | 单独送审 | 与真名同批送审 |
+ * |---|---|---|
+ * | 孟俊连 | **0.77**（放行） | **0.05**（剔除） |
+ * | 孔秀连 | **0.77** | **0.05** |
+ * | 孟忻则 | **0.77** | **0.05** |
+ *
+ * 121 个真实候选按出场次数切 20 一批，7 组「真名+碎片」里 6 组被切开。
+ *
+ * ## 修复
+ *
+ * 不依赖批次归属：抽取证据时把「只差 1–2 字、互为前缀/后缀」的其它候选
+ * 直接挂到每个候选的 `related` 上，prompt 渲染成对照行。
+ */
+describe('AR77-247 相近候选对照', () => {
+    it('「孟俊连」能拿到「孟俊」作为对照（差 1 字、前缀关系）', () => {
+        const text = '孟俊连传音道。孟俊点头。';
+        const out = extractCandidateEvidence(text, ['孟俊连', '孟俊']);
+        const frag = out.find(e => e.name === '孟俊连');
+        expect(frag?.related?.some(r => r.name === '孟俊')).toBe(true);
+    });
+
+    it('「北山百微」与「百微」互为后缀对照（差 2 字）', () => {
+        const text = '北山百微公子也来了。百微点头。';
+        const out = extractCandidateEvidence(text, ['北山百微', '百微']);
+        const long = out.find(e => e.name === '北山百微');
+        expect(long?.related?.some(r => r.name === '百微')).toBe(true);
+        const short = out.find(e => e.name === '百微');
+        expect(short?.related?.some(r => r.name === '北山百微')).toBe(true);
+    });
+
+    it('无包含关系的候选不挂对照（纪宁 vs 苏尤姬）', () => {
+        const text = '纪宁点头。苏尤姬笑道。';
+        const out = extractCandidateEvidence(text, ['纪宁', '苏尤姬']);
+        expect(out[0].related).toBeUndefined();
+        expect(out[1].related).toBeUndefined();
+    });
+
+    it('差 3 字以上不挂对照（避免放宽过度）', () => {
+        const text = '北山百微公子来了。微点头。';
+        const out = extractCandidateEvidence(text, ['北山百微', '微']);
+        expect(out[0].related).toBeUndefined();
+    });
+
+    it('对照带上对方的全书出现次数（供模型判断谁更完整）', () => {
+        // 注意：「孟俊连」内部也含「孟俊」子串，所以孟俊的出现次数 = 10 + 1。
+        // 这与生产统计口径一致（occurrencesOf 数子串命中），不做特殊处理。
+        const text = '孟俊点头。'.repeat(10) + '孟俊连传音道。';
+        const out = extractCandidateEvidence(text, ['孟俊连', '孟俊']);
+        const frag = out.find(e => e.name === '孟俊连');
+        const rel = frag?.related?.find(r => r.name === '孟俊');
+        expect(rel?.occurrences).toBe(11);
+    });
+
+    it('同一批里多组碎片各自都能拿到对照（不依赖批次归属）', () => {
+        const text = [
+            '孟俊连传音道。孟俊点头。',
+            '孔秀连道。孔秀点头。',
+            '孟忻则是脆声道。孟忻点头。',
+        ].join('');
+        const out = extractCandidateEvidence(text, [
+            '孟俊连', '孟俊', '孔秀连', '孔秀', '孟忻则', '孟忻',
+        ]);
+        const byName = new Map(out.map(e => [e.name, e]));
+        expect(byName.get('孟俊连')?.related?.some(r => r.name === '孟俊')).toBe(true);
+        expect(byName.get('孔秀连')?.related?.some(r => r.name === '孔秀')).toBe(true);
+        expect(byName.get('孟忻则')?.related?.some(r => r.name === '孟忻')).toBe(true);
+    });
+});

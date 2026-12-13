@@ -637,9 +637,33 @@ export class CharacterDeconstructor {
                 //
                 // 取 Top 120 → 6 次调用 ≈ 7 秒，覆盖绝大多数出场次数。
                 const MAX_LLM_VERIFY = 120;
+                // AR77 缺陷 246：Top-N 不能只按出场次数选。
+                //
+                // 实测：孟俊连(4 次)、孟忻则(3)、孔秀连(7) 这类拼接碎片
+                // 出场次数极低，永远排在 120 名之外、**从不被送审**。
+                // 它们的共同特征是「名字 + 单字/双字副词」（孟俊连 = 孟俊 + 连），
+                // 也就是候选表里存在它的更短前缀。
+                //
+                // 改法：给「有更短前缀候选」的名字加可疑度权重，优先送审。
+                // 注意：单靠这条不足以剔除它们——缺陷 247 才是主因
+                //（批次切分让碎片失去与真名的对照，模型单独看会判 0.77）。
+                // 本条只保证它们不因低频被排除在送审窗口之外。
+                const candidateNames = new Set(characters.map(c => c.name));
+                const suspectScore = (name: string): number => {
+                    let score = 0;
+                    for (let cut = 1; cut <= 2; cut += 1) {
+                        const parent = name.slice(0, -cut);
+                        if (parent.length >= 2 && candidateNames.has(parent)) { score += 1000; break; }
+                    }
+                    return score;
+                };
                 const ranked = characters
                     .slice()
-                    .sort((a, b) => (b.appearanceCount ?? 0) - (a.appearanceCount ?? 0));
+                    .sort((a, b) => {
+                        const sa = suspectScore(a.name) + (a.appearanceCount ?? 0);
+                        const sb = suspectScore(b.name) + (b.appearanceCount ?? 0);
+                        return sb - sa;
+                    });
                 const toVerify = ranked.slice(0, MAX_LLM_VERIFY);
                 const restCount = characters.length - toVerify.length;
 
@@ -1227,7 +1251,10 @@ export class CharacterDeconstructor {
             if (shorterCount === 0) continue;
             for (const add of [1, 2]) {
                 const longer = allNames.find(
-                    k => k.length === name.length + add && k.startsWith(name),
+                    // AR77 缺陷 245：短名可能出现在长名的**前缀或后缀**位置。
+                    // 「百微」→「北山百微」是后缀（姓+名），只查 startsWith 会漏掉。
+                    k => k.length === name.length + add
+                        && (k.startsWith(name) || k.endsWith(name)),
                 );
                 if (!longer) continue;
                 const longerCount = occurrencesOf(longer);

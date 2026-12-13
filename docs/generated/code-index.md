@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 163257 | 2074 | 1608 | 78% |
+| `engine/` | 381 | 163306 | 2074 | 1608 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 315 | 64981 | 2703 | 2054 | 76% |
+| `shared/` | 315 | 65038 | 2704 | 2055 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122340 | 1246 | 984 | 79% |
@@ -164,7 +164,7 @@
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 4011 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 844 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 4755 | 15 | 15 |
+| `engine/deconstructors/character-deconstructor.ts` | 4782 | 15 | 15 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 161 | 4 | 4 |
@@ -250,7 +250,7 @@
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
 | `engine/llm-enhancer.ts` | 1867 | 8 | 4 |
-| `engine/llm-prompts.ts` | 1455 | 19 | 15 |
+| `engine/llm-prompts.ts` | 1477 | 19 | 15 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |
@@ -526,7 +526,7 @@
 | `shared/chapter-table.ts` | 128 | 9 | 8 |
 | `shared/chapter-target.ts` | 123 | 5 | 5 |
 | `shared/chapter-version-port.ts` | 23 | 1 | 1 |
-| `shared/character-evidence.ts` | 158 | 3 | 3 |
+| `shared/character-evidence.ts` | 215 | 4 | 4 |
 | `shared/character-rules.ts` | 180 | 10 | 6 |
 | `shared/clipboard.ts` | 43 | 1 | 1 |
 | `shared/co-writer-types.ts` | 113 | 0 | 0 |

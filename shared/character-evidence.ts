@@ -41,6 +41,23 @@ export interface CandidateEvidence {
     snippets: string[];
     /** 全书出现次数（供调用方参考，不影响 prompt） */
     totalOccurrences: number;
+    /**
+     * 相近候选（AR77 缺陷 247）——只差 1–2 字、互为前缀/后缀的其它候选。
+     *
+     * 中文小说里「名字 + 副词」会被统计成独立候选（孟俊连 ← 孟俊 + 连），
+     * 单看碎片本身模型判不出来；把真名一起给它对照，模型才能识别。
+     */
+    related?: RelatedCandidate[];
+}
+
+/**
+ * 与本候选只差 1–2 字的另一个候选。
+ */
+export interface RelatedCandidate {
+    /** 相近候选名 */
+    name: string;
+    /** 该候选的全书出现次数 */
+    occurrences: number;
 }
 
 /**
@@ -108,7 +125,7 @@ export function extractCandidateEvidence(
     const maxSnippetChars = Math.max(40, options.maxSnippetChars ?? 120);
     const source = String(text ?? '');
 
-    return names.map(name => {
+    const evidence: CandidateEvidence[] = names.map(name => {
         const key = String(name ?? '');
         if (!key || !source) return { name: key, snippets: [], totalOccurrences: 0 };
 
@@ -154,4 +171,44 @@ export function extractCandidateEvidence(
 
         return { name: key, snippets, totalOccurrences: positions.length };
     });
+
+    // AR77 缺陷 247：给每个候选挂上「相近候选」对照。
+    //
+    // ## 真实缺陷证据（2026-12-14，deepseek-flash + 《莽荒纪》）
+    //
+    // A/B 对照（同样的证据、同样的 prompt，只改同批候选）：
+    //
+    // | 候选 | 单独送审 | 与「孟俊/孔秀」同批送审 |
+    // |---|---|---|
+    // | 孟俊连 | **0.77**（放行） | **0.05**（剔除） |
+    // | 孔秀连 | **0.77** | **0.05** |
+    // | 孟忻则 | **0.77** | **0.05** |
+    //
+    // 原因：`VERIFY_BATCH_SIZE = 20` 按出场次数排序切批，把「真名」和它的
+    // 拼接碎片切到了**不同批次**（实测 7 组碎片里 6 组被切开）。模型单独看
+    // 「孟俊连传音道」只觉得像个名字；只有同批看到「孟俊」才能对照出这是
+    // 「名字 + 副词连」的碎片。
+    //
+    // 修复不依赖批次归属：把只差 1–2 字、互为前缀/后缀的候选直接写进每个
+    // 候选的证据块，无论怎么切批，模型都能看到对照。
+    const countOf = new Map<string, number>();
+    for (const item of evidence) countOf.set(item.name, item.totalOccurrences);
+
+    for (const item of evidence) {
+        if (!item.name) continue;
+        const related: RelatedCandidate[] = [];
+        for (const other of evidence) {
+            if (other.name === item.name || !other.name) continue;
+            const diff = Math.abs(other.name.length - item.name.length);
+            if (diff < 1 || diff > 2) continue;
+            if (!item.name.includes(other.name) && !other.name.includes(item.name)) continue;
+            related.push({ name: other.name, occurrences: countOf.get(other.name) ?? 0 });
+        }
+        if (related.length > 0) {
+            // 最多给 3 个对照，避免 prompt 膨胀
+            item.related = related.slice(0, 3);
+        }
+    }
+
+    return evidence;
 }

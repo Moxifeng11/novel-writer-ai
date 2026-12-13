@@ -1394,7 +1394,14 @@ export function buildCharacterVerifyPromptWithEvidence(
         const snippetLines = item.snippets.length > 0
             ? item.snippets.map(s => `   原文：${s}`).join('\n')
             : '   原文：（无）';
-        return `${i + 1}. ${item.name}${countLine}\n${snippetLines}`;
+        // AR77 缺陷 247：把「只差 1–2 字的其它候选」作为对照给模型。
+        // 只看碎片本身判不出来（「孟俊连」单独送审得 0.77），
+        // 看到同批的「孟俊」才判 0.05。
+        const relatedLine = item.related && item.related.length > 0
+            ? '\n   相近候选（也在候选表里，注意区分谁才是完整人名）：'
+                + item.related.map(r => `${r.name}（${r.occurrences} 次）`).join('、')
+            : '';
+        return `${i + 1}. ${item.name}${countLine}\n${snippetLines}${relatedLine}`;
     }).join('\n\n');
 
     return {
@@ -1431,6 +1438,21 @@ export function buildCharacterVerifyPromptWithEvidence(
 
 如果证据显示**全文中未出现**，说明该候选来自统计误差，
 必须判低分（0.05），不要凭名字形态猜测。
+
+## 相近候选（重要）
+
+每个候选下面可能列出「相近候选」——只差 1–2 字、与之互为前缀或后缀的其它候选。
+中文里「名字 + 副词/连词」很容易被统计成一个独立候选：
+
+- 「孟俊连传音道」→ 候选「孟俊连」其实是 **孟俊** + 连（副词「立刻」）
+- 「孟忻则是脆声道」→ 候选「孟忻则」是 **孟忻** + 则是
+- 「孔秀连道」→ 候选「孔秀连」是 **孔秀** + 连道
+
+判断规则：
+1. 若候选 X 只比另一个候选 Y 多 1–2 字，且 X 的每个证据片段都能拆成「Y + 常见副词/连词」
+   （连、则、是、便、也、就、还、又、才、却、都、皆、遂、乃、即、乃），则 **X 是碎片，判 0.05**
+2. 若 X 与 Y 各自都有独立的动作/说话主语证据（如「X 点头」「Y 笑道」），两者都是角色
+3. 出现次数悬殊（X 只有个位数、Y 有几十次）时，X 更可能是碎片
 
 ## 输出要求
 
