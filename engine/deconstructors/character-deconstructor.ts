@@ -1854,8 +1854,19 @@ export class CharacterDeconstructor {
                 // 「名字 + 动词/助词」的切片段仍会被判同人。所以再加一道
                 // **独立出现校验**：真正的别名（外号/尊称）会在文中独立作为
                 // 指代出现；切片只出现在主名紧邻处。
-                if (minLen >= 2 && longer.length - shorter.length === 1) {
-                    const extraChar = longer.slice(shorter.length);
+                // AR77 缺陷 243：后缀匹配时允许差 2 字（姓+名 vs 名）。
+                //
+                // 「北山百微」与「百微」是同一角色（前者=姓+名，后者只提名），
+                // 但长度差 2，被缺陷 169 的「只差 1 字」约束挡住，两块各自成条。
+                // 实测该约束只对后缀匹配放宽是安全的：全文里满足
+                // 「endsWith 且差 2 字」的候选对只有这一组。
+                const isSuffixExtension = longer.endsWith(shorter);
+                const diffLen = longer.length - shorter.length;
+                const diffAllowed = diffLen === 1 || (isSuffixExtension && diffLen === 2);
+                if (minLen >= 2 && diffAllowed) {
+                    const extraChar = isSuffixExtension
+                        ? longer.slice(0, diffLen)
+                        : longer.slice(shorter.length);
                     // 多出的字若是动词/助词/方位词，几乎必然是切片
                     if (VERB_PREFIX_CHARS.has(extraChar) || VERB_SUFFIX_CHARS.has(extraChar)) {
                         return false;
