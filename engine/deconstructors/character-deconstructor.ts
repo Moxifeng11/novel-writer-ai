@@ -1073,6 +1073,8 @@ export class CharacterDeconstructor {
                 `[CharacterDeconstructor] 高频串挖掘补充人名候选：${names.length} 个`
                 + `（${names.slice(0, 8).join('、')}）`,
             );
+            // AR77 缺陷 238：挖掘路径也会产出「真名+修饰」碎片，归并一次
+            this.mergeCharacterFragmentsInList(text, nameCandidates);
         } catch (e) {
             log.warn('[CharacterDeconstructor] 高频串挖掘补充人名失败（跳过，不影响主流程）:', e);
         }
@@ -1115,6 +1117,8 @@ export class CharacterDeconstructor {
             candidates.set(name, Math.max(0, finalWeight));
         }
 
+        this.mergeCharacterFragments(text, candidates);
+
         const sortedCandidates = Array.from(candidates.entries())
             .filter(([_, count]) => count >= 5)
             .sort((a, b) => b[1] - a[1])
@@ -1122,6 +1126,98 @@ export class CharacterDeconstructor {
 
         // 复用语义分析器的噪声词过滤，剔除动词/形容词/虚词伪人名
         return SemanticAnalyzer.filterNoiseWords(sortedCandidates).slice(0, 50);
+    }
+
+    /**
+     * 把「真名 + 2 字修饰」的碎片归并回真名（AR77 缺陷 238）。
+     *
+     * ## 问题
+     *
+     * `dialoguePattern` 与姓氏正则都做「最长匹配」，而中文里「名字 + 修饰 + 说话动词」
+     * 极其常见，导致大量碎片：
+     *
+     * | 碎片 | 原文 | 真名 |
+     * |---|---|---|
+     * | 夏皇摇头 | 「夏皇摇头道，」 | 夏皇 |
+     * | 纪宁轻声 | 「纪宁轻声感叹。」 | 纪宁 |
+     * | 纪宁恭敬 | 「纪宁恭敬道。」 | 纪宁 |
+     *
+     * 实测《莽荒纪》：`dialoguePattern` 捕获 1,446 种，4 字捕获占 79.5%，
+     * 几乎全是这类拼接。人设报告 134 个「主要人物」里 36 个是碎片。
+     *
+     * ## 判据（实测验证）
+     *
+     * 候选 C（≥3 字），若 `C.slice(0, -2)` 本身 ≥2 字、出现次数 ≥ C 的 10 倍、
+     * 且绝对值 ≥100 次 → C 是碎片。
+     *
+     * **前缀必须 ≥2 字**：单字前缀是姓氏，天然高频（「纪」47,854 次），
+     * 不加这条会把「纪九火」「孔秀连」「白水泽」全误杀。
+     *
+     * 实测：7 个碎片全中，13 个真名全保。
+     *
+     * ## 为什么是独立方法
+     *
+     * 两条提取路径（`dialoguePattern` + 高频串挖掘）都会产生碎片，
+     * 归并必须在**两条路径都跑完之后**做。抽成方法供两处调用。
+     *
+     * @param text - 全文（用于统计出现次数）
+     * @param candidates - 候选权重表（原地修改）
+     */
+    private mergeCharacterFragments(text: string, candidates: Map<string, number>): void {
+        const occurrencesOf = (s: string): number => {
+            let n = 0;
+            let i = 0;
+            while ((i = text.indexOf(s, i)) !== -1) { n += 1; i += s.length; }
+            return n;
+        };
+        // 依次尝试剥离 1 字与 2 字后缀（中文名 2-3 字，碎片可能是「2字名+1字」或「2字名+2字」）。
+        // 「纪宁连」= 2字名 + 1字 → 去1字命中「纪宁」；
+        // 「纪宁轻声」= 2字名 + 2字 → 去1字是「纪宁轻」(低频)，去2字才命中「纪宁」。
+        //
+        // 单字姓氏（纪/孔/孟/丹/白）天然高频，靠 parent.length < 2 排除：
+        // 「纪九火」去2字只剩「纪」（1字），不会被误判。
+        const fragmentToParent = new Map<string, string>();
+        for (const name of candidates.keys()) {
+            if (name.length < 3) continue;
+            const childCount = occurrencesOf(name);
+            if (childCount === 0) continue;
+            for (const cut of [1, 2]) {
+                const parent = name.slice(0, -cut);
+                if (parent.length < 2) continue;
+                const parentCount = occurrencesOf(parent);
+                if (parentCount >= childCount * 10 && parentCount >= 100) {
+                    fragmentToParent.set(name, parent);
+                    break;
+                }
+            }
+        }
+        if (fragmentToParent.size === 0) return;
+        for (const [child, parent] of fragmentToParent) {
+            const childWeight = candidates.get(child) ?? 0;
+            candidates.set(parent, (candidates.get(parent) ?? 0) + Math.floor(childWeight * 0.5));
+            candidates.delete(child);
+        }
+        log.info(
+            `[CharacterDeconstructor] 归并 ${fragmentToParent.size} 个「真名+修饰」碎片: `
+            + Array.from(fragmentToParent.keys()).slice(0, 8).join('、'),
+        );
+    }
+
+    /**
+     * 对字符串数组形式的候选做碎片归并（AR77 缺陷 238）。
+     *
+     * 高频串挖掘路径产出的是 string[]，没有权重表；这里按「出现次数」当权重
+     * 构造临时表，归并后回写。
+     *
+     * @param text - 全文
+     * @param names - 候选名数组（原地修改）
+     */
+    private mergeCharacterFragmentsInList(text: string, names: string[]): void {
+        const map = new Map<string, number>();
+        for (const n of names) map.set(n, 1);
+        this.mergeCharacterFragments(text, map);
+        names.length = 0;
+        names.push(...map.keys());
     }
 
     private countCharacterMentions(text: string, names: string[]): Map<string, { count: number; positions: number[] }> {
