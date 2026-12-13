@@ -1686,6 +1686,104 @@ const content = `---\n${frontmatter}\n---\n\n${body}`;
 
 ---
 
+## 22. 主名选择错误：真名被降级成别名（缺陷 239–240）
+
+### 22.1 现象
+
+第五轮拆解的人设报告里出现 `### 万魔之`，其「别名」一栏写着「万魔之主、万魔之」。
+
+说明 `mergeDuplicateCharacters` **已经正确判定两者是同一角色**，
+但**主名选了短的那个**，把真名「万魔之主」降级成了别名。
+
+同类：`百微` vs `北山百微`（姓+名被截成名）。
+
+频次实测：
+
+| 短名 | 次数 | 完整名 | 次数 |
+|---|---|---|---|
+| 万魔之 | 313 | 万魔之主 | 311 |
+| 百微 | 558 | 北山百微 | 501 |
+
+### 22.2 根因一（缺陷 239）：union 按 mentionCount 选主名
+
+```ts
+if (charA.mentionCount >= charB.mentionCount) {
+    parent.set(rootB, rootA);   // rootA 成为主名
+} else {
+    parent.set(rootA, rootB);
+}
+```
+
+短名的次数常常略多（「万魔之」也能独立成句），于是真名被降级。
+
+**修复**：若一个名字是另一个的扩展（**前缀或后缀**相同且更长），
+且次数差距不大（≥ 对方 80%），主名选长名：
+
+```ts
+const isExtension = (
+    longer.name.startsWith(shorter.name) || longer.name.endsWith(shorter.name)
+) && longer.mentionCount >= shorter.mentionCount * 0.8;
+const keepA = isExtension ? longer === charA : charA.mentionCount >= charB.mentionCount;
+```
+
+必须同时看前缀与后缀：「万魔之」→「万魔之主」是前缀扩展，
+「百微」→「北山百微」是后缀扩展。
+
+### 22.3 根因二（缺陷 240）：mergedMap 用「先遍历到的成员」当主对象
+
+修完 239 后主名还是错的。加临时 `log.info` 发现**日志根本没打印**——
+说明 `union` 里的 `charA && charB` 为 false，走了别的路径。
+
+真正的原因是 `mergedMap` 的构造：
+
+```ts
+const rootName = find(char.name);
+if (!mergedMap.has(rootName)) {
+    mergedMap.set(rootName, { ...char, aliases: [...char.aliases] });  // ← char 是遍历到的
+}
+```
+
+`rootName` 正确是「万魔之主」，但 `{ ...char }` 里的 `char` 是**遍历顺序上第一个成员**。
+「万魔之」排在前面时，主对象是 `name: '万魔之'`，报告标题就写成了它。
+
+**修复**：主对象必须取 `rootName` 对应的角色：
+
+```ts
+const preferred = nameToChar.get(rootName) ?? char;
+const initialAliases = char.name === rootName
+    ? [...preferred.aliases]
+    : Array.from(new Set([...preferred.aliases, char.name]));
+mergedMap.set(rootName, { ...preferred, aliases: initialAliases });
+```
+
+`initialAliases` 那一段是连带的：先遍历到的非主名成员，它的名字必须进别名，
+否则合并后别名会丢。
+
+### 22.4 真实运行时验收
+
+用真实《莽荒纪》文本 + `mergeDuplicateCharacters` 直接跑：
+
+| 用例 | 修复前 | 修复后 |
+|---|---|---|
+| 万魔之(313) vs 万魔之主(311) | 主名「万魔之」，别名丢失 | 主名 **「万魔之主」**，别名 `["万魔之"]` |
+| 百微(558) vs 北山百微(501) | 未合并 | 主名「北山百微」 |
+| 纪宁(43929) vs 纪宁儿(5) | 未合并（正确） | 未合并（正确）✓ |
+
+### 22.5 新增判据（并入 §5）
+
+71. **合并同一实体时，「主名」不能只按出现次数选**。中文里短名（截断）
+    常因独立成句而次数略多，按次数选会把真名降级。必须让「完整名」优先。
+72. **union-find 的 root 只决定「归到哪」，不决定「用哪个对象」**。
+    `mergedMap.set(rootName, {...char})` 里 char 是遍历到的成员，
+    必须显式取 `nameToChar.get(rootName)` 才是主对象。
+73. **字符串搜索验证在 minify 产物上无效**。`main.js` 开了 minify，
+    局部变量名与注释全被压掉；验证要落在**行为**上（构造数据跑一遍）。
+74. **临时加 log 是定位「分支没走到」的最快手段**。239 修完主名还错，
+    加一行 `log.info` 发现根本没打印 —— 直接排除了 union 分支，
+    把范围缩到 mergedMap 构造。
+
+---
+
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
 
 1. **「名单命中即结论」是唯一该改造的形态。** 先问「命中之后还有谁在判断」，

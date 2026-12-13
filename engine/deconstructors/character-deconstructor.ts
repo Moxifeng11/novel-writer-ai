@@ -1726,7 +1726,27 @@ export class CharacterDeconstructor {
                 const charA = characters.find(c => c.name === rootA);
                 const charB = characters.find(c => c.name === rootB);
                 if (charA && charB) {
-                    if (charA.mentionCount >= charB.mentionCount) {
+                    // AR77 缺陷 239：主名优先选「更完整」的那个，而不是只看出现次数。
+                    //
+                    // 实测：「万魔之」(313 次) 与「万魔之主」(311 次) 被正确判为同一角色，
+                    // 但旧逻辑按 mentionCount 选主名 → 报告标题写成「万魔之」，
+                    // 把真名「万魔之主」降级成别名。
+                    //
+                    // 判据：若一个名字是另一个的扩展（前缀或后缀相同且更长），
+                    // 且出现次数差距不大（>= 对方 80%），说明短名是长名的截断，
+                    // 主名应选长名。否则仍按出现次数。
+                    //
+                    // 必须同时看前缀与后缀：「万魔之」→「万魔之主」是前缀扩展，
+                    // 「百微」→「北山百微」是后缀扩展（姓+名 被截成名）。
+                    const shorter = charA.name.length <= charB.name.length ? charA : charB;
+                    const longer = charA.name.length > charB.name.length ? charA : charB;
+                    const isExtension = (
+                        longer.name.startsWith(shorter.name) || longer.name.endsWith(shorter.name)
+                    ) && longer.mentionCount >= shorter.mentionCount * 0.8;
+                    const keepA = isExtension
+                        ? longer === charA
+                        : charA.mentionCount >= charB.mentionCount;
+                    if (keepA) {
                         parent.set(rootB, rootA);
                     } else {
                         parent.set(rootA, rootB);
@@ -1764,7 +1784,23 @@ export class CharacterDeconstructor {
         for (const char of characters) {
             const rootName = find(char.name);
             if (!mergedMap.has(rootName)) {
-                mergedMap.set(rootName, { ...char, aliases: [...char.aliases] });
+                // AR77 缺陷 240：主名对应的角色对象必须是 `char.name === rootName` 的那个，
+                // 不能拿「先遍历到的成员」当主。
+                //
+                // 旧实现 `mergedMap.set(rootName, { ...char })` 里 char 是遍历顺序上
+                // 第一个成员——「万魔之」排在「万魔之主」前面时，rootName 虽是
+                // 「万魔之主」，主对象却是万魔之的 `name: '万魔之'`，
+                // 报告标题于是写成「万魔之」，真名被降级成别名。
+                //
+                // 修法：用 rootName 对应角色（`nameToChar`）作为主对象；
+                // 若它不在本次 characters 里（理论上不会），退回 char。
+                const preferred = nameToChar.get(rootName) ?? char;
+                // 若当前 char 不是主名那个（如先遍历到「万魔之」），
+                // 它的名字要进别名，否则合并后别名会丢。
+                const initialAliases = char.name === rootName
+                    ? [...preferred.aliases]
+                    : Array.from(new Set([...preferred.aliases, char.name]));
+                mergedMap.set(rootName, { ...preferred, aliases: initialAliases });
             } else {
                 const merged = mergedMap.get(rootName)!;
                 merged.aliases = Array.from(new Set([...merged.aliases, char.name, ...char.aliases]))
