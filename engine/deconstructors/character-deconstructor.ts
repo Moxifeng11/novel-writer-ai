@@ -595,6 +595,9 @@ export class CharacterDeconstructor {
         // 而真实角色艾琳/瓦伦丁/约里克一个都没识别出来。
         // 补漏：用高频串挖掘（缺陷 176 的能力）捞出姓氏表覆盖不到的候选。
         await this.appendMinedNameCandidates(text, paragraphs, nameCandidates);
+        // AR77 缺陷 238：兜底归并。两条路径各自归并后仍可能漏（mined 路径在
+        // llmEnhancer 缺失时直接 return，不会走到它自己的归并），这里统一再来一次。
+        this.mergeCharacterFragmentsInList(text, nameCandidates);
         const characterMentions = this.countCharacterMentions(text, nameCandidates);
         await yieldToUI();
 
