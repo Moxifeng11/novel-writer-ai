@@ -1474,3 +1474,107 @@ ${blocks}
     };
 }
 
+
+/** 别名对判定结果（AR77 缺陷 250） */
+export interface AliasPairResult {
+    /** 较短的候选名 */
+    shortName: string;
+    /** 较长的候选名 */
+    longName: string;
+    /** 是否同一人物 */
+    samePerson: boolean;
+    /** 置信度 0-1 */
+    confidence: number;
+    /** 判断理由（不超过 30 字） */
+    reason: string;
+}
+
+/**
+ * buildAliasPairPrompt — 判定「短名与长名是否同一个人」（AR77 缺陷 250）
+ *
+ * ## 与 buildTitleAliasPrompt 的区别
+ *
+ * `buildTitleAliasPrompt` 要求 sourceName 不在已知列表、targetName 在列表里，
+ * 用于「从正文里发现新的称号」。而这里两个名字**都已经在角色表里**，
+ * 需要判断的是「它们是不是同一个人的两种叫法」。
+ *
+ * ## 为什么不能用阈值判
+ *
+ * 真实数据（《莽荒纪》）长短名次数比：
+ *
+ * | 短名 | 长名 | 长/短 | 真实关系 |
+ * |---|---|---|---|
+ * | 黎星 | 黎星宫主 | 0.79 | 同人 |
+ * | 金阳 | 金阳神君 | 0.77 | 同人 |
+ * | 徐符 | 徐符仙人 | 0.74 | 同人 |
+ * | 侯五城 | 侯五城主 | 0.55 | 同人 |
+ * | 龙鲸 | 龙鲸妖王 | 0.22 | **不同指代**（龙鲸是族名） |
+ * | 白衣 | 白衣少年 | 0.23 | **不同指代**（白衣是泛称） |
+ *
+ * 0.8 阈值漏掉前四组；调到 0.2 又会把后两组误并。比率分布重叠，
+ * 任何单一常数都分不开 —— 必须看语义。
+ *
+ * @param pairs - 待判定的名字对（每个带原文证据）
+ * @returns LLM prompt
+ */
+export function buildAliasPairPrompt(
+    pairs: Array<{ shortName: string; longName: string; shortSnippets: string[]; longSnippets: string[] }>,
+): LLMPromptPair {
+    const blocks = pairs.map((p, i) => {
+        const shortEv = p.shortSnippets.length > 0
+            ? p.shortSnippets.map(s => `     ${s}`).join('\n')
+            : '     （无）';
+        const longEv = p.longSnippets.length > 0
+            ? p.longSnippets.map(s => `     ${s}`).join('\n')
+            : '     （无）';
+        return `${i + 1}. 「${p.shortName}」 vs 「${p.longName}」
+   短名证据：
+${shortEv}
+   长名证据：
+${longEv}`;
+    }).join('\n\n');
+
+    return {
+        systemPrompt: `你是一个中文小说实体分析专家。给定若干「短名 / 长名」组合，以及它们在原文中的真实出现片段，判断每个组合里的两个名字**是否指同一个人物角色**。
+
+## 什么算同一个人
+
+长名是「短名 + 尊称/身份/称号」且两处证据描述的是同一个体：
+- 「金阳」/「金阳神君」 → 神君是对金阳的尊称 → **同一人**
+- 「黎星」/「黎星宫主」 → 宫主是黎星的身份 → **同一人**
+- 「侯五城」/「侯五城主」 → 城主是侯五城的身份 → **同一人**
+
+## 什么不算同一个人
+
+1. **短名是类别/族名，长名是其中一个个体**
+   - 「龙鲸」（一族）vs「龙鲸妖王」（某位王）→ 不同
+2. **短名是泛称，长名是具体某人的描述**
+   - 「白衣」（穿白衣的人）vs「白衣少年」→ 不同
+3. **两者证据描述的是不同个体**（一个在 A 地、一个在 B 地，或身份矛盾）
+4. **长名只是短名恰好是前缀的另一个词**
+   - 「金钟」（钟）vs「金钟老祖」（人）→ 不同
+
+## 判断方法
+
+**看证据里两处指的是不是同一个体**：外貌、位置、身份、与谁互动是否一致。
+如果证据不足以判断，confidence 给 0.3 以下，不要猜。
+
+## 输出要求
+
+1. 只输出一个 JSON 数组，不要解释、不要 Markdown 代码块
+2. 每个组合都必须有一项输出，不要遗漏
+3. 只依据给定证据判断，不要引入外部知识
+
+JSON 结构（每项）：
+- shortName: 短名（原样返回）
+- longName: 长名（原样返回）
+- samePerson: true / false
+- confidence: 0-1
+- reason: 不超过 30 字`,
+        userPrompt: `待判断的组合（共 ${pairs.length} 个）：
+
+${blocks}
+
+请以 JSON 数组格式返回结果：`,
+    };
+}

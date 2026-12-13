@@ -28,6 +28,7 @@ import type { ReadabilityAnalysisResult } from './deconstructors/readability-dec
 import type { LLMEnhanceDimension } from './llm-prompts';
 import type { CharacterCandidate } from './types/analysis-suggestion';
 import { CharacterDeconstructor, LLM_VERIFY_MIN_CONFIDENCE } from './deconstructors/character-deconstructor';
+import { ALIAS_MERGE_MIN_CONFIDENCE } from './deconstructors/character-deconstructor';
 import { reviewStructureOrderWithLLM } from './deconstructors/structure-deconstructor';
 import { reviewShowTellWithLLM } from './deconstructors/readability-deconstructor';
 import { createLogger } from '@/shared/logger';
@@ -582,6 +583,88 @@ export class SchedulerSegmentIntegration {
         }
         if (next.stats && typeof next.stats.totalCharacters === 'number') {
             next.stats.totalCharacters = filtered.length;
+        }
+
+        // AR77 缺陷 250：人名校验只判「是不是角色」，不判「是不是同一个人」。
+        //
+        // 实测《莽荒纪》123 个「角色」里有 9 组是别名对：金阳/金阳神君、
+        // 黎星/黎星宫主、徐符/徐符仙人、侯五城/侯五城主…两边各有独立的
+        // 出场次数、关系网、弧线，主角判定也因此错乱。
+        //
+        // 次数比判据分不开它们（同人组 0.55–0.79、不同指代组 0.22–0.23 重叠），
+        // 必须问 LLM。这里做的是「长名吸收短名」——短名转为长名的别名。
+        try {
+            const names = filtered.map(c => String(c.name ?? '')).filter(Boolean);
+            const aliasResults = await enhancer.verifyAliasPairs(names, textSample);
+            const merges = aliasResults.filter(
+                r => r.samePerson === true && (r.confidence ?? 0) >= ALIAS_MERGE_MIN_CONFIDENCE,
+            );
+            if (merges.length > 0) {
+                const shortToLong = new Map(merges.map(m => [m.shortName, m.longName]));
+                const longNameSet = new Set(merges.map(m => m.longName));
+                // 冲突消解：若短名本身也是某个更长名的长名（A→B→C），
+                // 直接挂到最终目标上，避免出现链式残留
+                const resolve = (name: string): string => {
+                    let cur = name;
+                    const seen = new Set<string>();
+                    while (shortToLong.has(cur) && !seen.has(cur)) {
+                        seen.add(cur);
+                        cur = shortToLong.get(cur)!;
+                    }
+                    return cur;
+                };
+                const mergedCharacters = filtered.filter(c => {
+                    const n = String(c.name ?? '');
+                    // 长名本身保留；被归并的短名丢弃
+                    return !shortToLong.has(n) || longNameSet.has(n) && resolve(n) === n;
+                });
+                // 把短名的出场次数/对话次数累加到长名
+                const byName = new Map(mergedCharacters.map(c => [String(c.name ?? ''), c]));
+                for (const [shortName, longName] of shortToLong) {
+                    const target = byName.get(resolve(longName));
+                    const source = filtered.find(c => String(c.name ?? '') === shortName);
+                    if (!target || !source) continue;
+                    target.appearanceCount = Number(target.appearanceCount ?? 0) + Number(source.appearanceCount ?? 0);
+                    target.dialogueCount = Number(target.dialogueCount ?? 0) + Number(source.dialogueCount ?? 0);
+                    target.aliases = Array.from(new Set([
+                        ...((target.aliases as string[] | undefined) ?? []),
+                        shortName,
+                    ]));
+                }
+                if (mergedCharacters.length < filtered.length) {
+                    log.info(
+                        `[SchedulerSegmentIntegration] 别名归并：${filtered.length} → ${mergedCharacters.length}`
+                        + `（${merges.slice(0, 6).map(m => `${m.shortName}→${m.longName}`).join('、')}）`,
+                    );
+                    next.characters = mergedCharacters;
+                    if (next.stats && typeof next.stats.totalCharacters === 'number') {
+                        next.stats.totalCharacters = mergedCharacters.length;
+                    }
+                    // 声音指纹同步：短名的指纹合并到长名（取对话数多的那份）
+                    if (vf && Array.isArray(vf.characters)) {
+                        const vfByName = new Map(
+                            vf.characters.map(f => [String(f.characterName ?? ''), f]),
+                        );
+                        for (const [shortName, longName] of shortToLong) {
+                            const targetName = resolve(longName);
+                            const src = vfByName.get(shortName);
+                            const dst = vfByName.get(targetName);
+                            if (!src) continue;
+                            if (dst) {
+                                dst.dialogueCount = Number(dst.dialogueCount ?? 0) + Number(src.dialogueCount ?? 0);
+                                vfByName.delete(shortName);
+                            } else {
+                                src.characterName = targetName;
+                                vfByName.set(targetName, src);
+                                vfByName.delete(shortName);
+                            }
+                        }
+                        vf.characters = Array.from(vfByName.values());
+                    }
+                }
+            }
+        } catch (e) { // silent-ok: 别名归并是增强步骤，失败时保留未归并的角色表（角色本身已通过人名校验，只是没合并同人条目），不能因此让整个拆解维度崩掉
+            log.warn('[SchedulerSegmentIntegration] 别名对判定失败，保留未归并结果', e);
         }
         return next as unknown as T;
     }

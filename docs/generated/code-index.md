@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 163432 | 2074 | 1608 | 78% |
+| `engine/` | 381 | 163809 | 2077 | 1610 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 315 | 65038 | 2704 | 2055 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -164,7 +164,7 @@
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 4011 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 844 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 4864 | 15 | 15 |
+| `engine/deconstructors/character-deconstructor.ts` | 4944 | 16 | 16 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 161 | 4 | 4 |
@@ -249,8 +249,8 @@
 | `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 1867 | 8 | 4 |
-| `engine/llm-prompts.ts` | 1477 | 19 | 15 |
+| `engine/llm-enhancer.ts` | 1977 | 8 | 4 |
+| `engine/llm-prompts.ts` | 1581 | 21 | 16 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |
@@ -356,7 +356,7 @@
 | `engine/scene-expander.ts` | 460 | 11 | 7 |
 | `engine/scene-generation-loop.ts` | 256 | 7 | 4 |
 | `engine/scene-visit-sync.ts` | 158 | 3 | 2 |
-| `engine/scheduler-segment-integration.ts` | 830 | 3 | 3 |
+| `engine/scheduler-segment-integration.ts` | 913 | 3 | 3 |
 | `engine/segment-aware-breakdown.ts` | 185 | 3 | 3 |
 | `engine/semantic-analyzer.ts` | 1373 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |

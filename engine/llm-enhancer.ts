@@ -32,6 +32,8 @@ import {
     buildShowTellReviewPrompt,
     buildStructureOrderReviewPrompt,
     buildCharacterVerifyPromptWithEvidence,
+    buildAliasPairPrompt,
+    type AliasPairResult,
     type CharacterVerifyResult,
     type TitleAliasResult,
 } from './llm-prompts';
@@ -243,6 +245,8 @@ export class LLMEnhancer {
     private qualityReviewCache: Map<string, CacheEntry<Array<{ key: string; verdict: string; reason: string; confidence: number }>>>;
     private structureOrderCache: Map<string, CacheEntry<Array<{ index: number; verdict: 'confirmed' | 'rejected'; reason: string }>>>;
     private showTellReviewCache: Map<string, CacheEntry<Array<{ index: number; type: 'show' | 'tell' | 'mixed'; reason: string }>>>;
+    /** AR77 缺陷 250：别名对判定缓存 */
+    private aliasPairCache: Map<string, CacheEntry<AliasPairResult[]>>;
 
     constructor(caller: LLMCaller, options?: LLMEnhancerOptions) {
         this.caller = caller;
@@ -260,6 +264,7 @@ export class LLMEnhancer {
         this.qualityReviewCache = new Map();
         this.structureOrderCache = new Map();
         this.showTellReviewCache = new Map();
+        this.aliasPairCache = new Map();
     }
 
     /**
@@ -631,6 +636,111 @@ export class LLMEnhancer {
             const errMsg = e instanceof Error ? e.message : String(e);
             log.warn('[LLMEnhancer] 角色校验异常，降级使用原候选:', errMsg);
             return candidates;
+        }
+    }
+
+
+    /**
+     * 判定「短名与长名是否同一个人」（AR77 缺陷 250）。
+     *
+     * ## 为什么需要
+     *
+     * `verifyCharactersWithLLM` 只判「是不是人物角色」，因此
+     * `金阳`(0.68) 与 `金阳神君`(0.74) 都被判为真角色 —— 于是同一角色
+     * 在报告里占两条，各自有独立的出场次数、关系网、弧线。
+     * 实测《莽荒纪》123 个「角色」里有 9 组是这种别名对。
+     *
+     * ## 为什么用 LLM 而不是次数比
+     *
+     * 长短名次数比分布重叠（详见 `buildAliasPairPrompt` 注释）：
+     * 同人组 0.55–0.79，不同指代组 0.22–0.23 —— 没有能分开它们的常数。
+     *
+     * ## 输入构造
+     *
+     * 只为「只差 1–2 字、互为前缀/后缀」的候选对构造请求，避免 O(n²) 的
+     * 全量两两比较（123 个角色 → 全量 7503 对，实际只有 9 对需要判）。
+     *
+     * @param names - 候选名列表（已完成人名校验）
+     * @param text - 全文（用于抽证据）
+     * @returns 判定为同一人的配对（shortName 应归并进 longName）
+     */
+    async verifyAliasPairs(
+        names: string[],
+        text: string,
+    ): Promise<AliasPairResult[]> {
+        if (names.length < 2 || !text) return [];
+
+        // 1. 构造候选对（只差 1–2 字且互为前缀/后缀）
+        const nameSet = new Set(names.filter(Boolean));
+        const pairs: Array<{ shortName: string; longName: string }> = [];
+        // 按长度分桶查表，避免 O(n²) 双层遍历（123 个角色 → 7503 对 → 实际只需 9 对）
+        const byLen = new Map<number, string[]>();
+        for (const n of nameSet) {
+            const len = n.length;
+            if (!byLen.has(len)) byLen.set(len, []);
+            byLen.get(len)!.push(n);
+        }
+        for (const shortName of nameSet) {
+            for (const add of [1, 2]) {
+                const longer = byLen.get(shortName.length + add) ?? [];
+                for (const longName of longer) {
+                    if (longName.startsWith(shortName) || longName.endsWith(shortName)) {
+                        pairs.push({ shortName, longName });
+                    }
+                }
+            }
+        }
+        if (pairs.length === 0) return [];
+
+        const cacheKey = this.simpleHash(pairs.map(p => `${p.shortName}|${p.longName}`).join(','));
+        const cached = this.getFromCache(this.aliasPairCache, cacheKey);
+        if (cached) {
+            log.debug(`[LLMEnhancer] 别名对判定命中缓存，${pairs.length} 对`);
+            return cached;
+        }
+
+        try {
+            const evidence = extractCandidateEvidence(
+                text,
+                pairs.flatMap(p => [p.shortName, p.longName]),
+                { maxSnippets: 2, maxSnippetChars: 100 },
+            );
+            const evMap = new Map(evidence.map(e => [e.name, e.snippets]));
+            const withEvidence = pairs.map(p => ({
+                shortName: p.shortName,
+                longName: p.longName,
+                shortSnippets: evMap.get(p.shortName) ?? [],
+                longSnippets: evMap.get(p.longName) ?? [],
+            }));
+
+            const { systemPrompt, userPrompt } = buildAliasPairPrompt(withEvidence);
+            const response = await this.caller.callAI(
+                systemPrompt,
+                userPrompt,
+                this.options.llmModel,
+                this.options.temperature ?? DEFAULT_TEMPERATURE,
+                this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                this.options.callOptions,
+            );
+            if (response.error) {
+                log.warn(`[LLMEnhancer] 别名对判定返回错误（${response.error}），跳过归并`);
+                return [];
+            }
+            const parsed = this.parseJSONResponse<AliasPairResult[]>(response.content);
+            if (!Array.isArray(parsed)) {
+                log.warn('[LLMEnhancer] 别名对判定返回无法解析为 JSON 数组，跳过归并');
+                return [];
+            }
+            const valid = parsed.filter(
+                r => r && typeof r.shortName === 'string' && typeof r.longName === 'string'
+                    && typeof r.samePerson === 'boolean' && typeof r.confidence === 'number',
+            );
+            this.setInCache(this.aliasPairCache, cacheKey, valid);
+            return valid;
+        } catch (e) {
+            const errMsg = e instanceof Error ? e.message : String(e);
+            log.warn('[LLMEnhancer] 别名对判定异常，跳过归并:', errMsg);
+            return [];
         }
     }
 

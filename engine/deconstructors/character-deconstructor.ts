@@ -49,6 +49,36 @@ const log = createLogger('CharacterDeconstructor');
 export const LLM_VERIFY_MIN_CONFIDENCE = 0.08;
 
 /**
+ * 别名归并的置信度阈值（AR77 缺陷 250）。
+ *
+ * 用于 `LLMEnhancer.verifyAliasPairs` 的结果过滤：`samePerson === true`
+ * 且置信度达到此值才把短名并入长名。
+ *
+ * ## 为什么是 0.5 而不是更高
+ *
+ * 真实调用（deepseek-flash + 《莽荒纪》全文，8 对）实测：
+ *
+ * | 对 | samePerson | confidence |
+ * |---|---|---|
+ * | 金阳 / 金阳神君 | true | 0.95 |
+ * | 徐符 / 徐符仙人 | true | 0.90 |
+ * | 黎星 / 黎星宫主 | true | 0.85 |
+ * | 陆吾 / 陆吾真神 | true | 0.80 |
+ * | 侯五城 / 侯五城主 | true | **0.55** |
+ * | 龙鲸 / 龙鲸妖王 | **false** | 0.70 |
+ * | 白衣 / 白衣少年 | **false** | 0.85 |
+ * | 金钟 / 金钟老祖 | **false** | 0.60 |
+ *
+ * 关键观察：**判定真假的分界线在 `samePerson` 布尔值上，不在置信度数值上**——
+ * 「不同指代」组也给出 0.60–0.85 的高置信度（模型很确定它们不是同一人）。
+ * 若阈值设 0.6，真实的同人对 `侯五城/侯五城主`(0.55) 会被漏掉；
+ * 而 0.5 不会误并任何 `samePerson: false` 的对（布尔值已经排除）。
+ *
+ * 置信度只用于挡住「模型自己也不确定」的模糊判定（prompt 要求证据不足时给 0.3 以下）。
+ */
+export const ALIAS_MERGE_MIN_CONFIDENCE = 0.5;
+
+/**
  * 角色弧线。
  */
 export interface CharacterArc {
@@ -708,6 +738,56 @@ export class CharacterDeconstructor {
                 }
             } catch (e) {
                 log.warn('[CharacterDeconstructor] LLM 人名复核失败，保留统计结果:', e);
+            }
+            await yieldToUI();
+        }
+
+        // AR77 缺陷 250：人名校验只判「是不是角色」，不判「是不是同一个人」。
+        // 金阳(73)/金阳神君(56)、黎星(179)/黎星宫主(142) 两边都通过校验，
+        // 于是同一角色占两条，各有独立出场次数与关系网。
+        // 次数比判据分不开（同人组 0.55–0.79 与不同指代组 0.22–0.23 重叠），交给 LLM。
+        if (this.llmEnhancer && characters.length > 1) {
+            try {
+                const names = characters.map(c => c.name);
+                const aliasResults = await this.llmEnhancer.verifyAliasPairs(names, text);
+                const merges = aliasResults.filter(
+                    r => r.samePerson === true && (r.confidence ?? 0) >= ALIAS_MERGE_MIN_CONFIDENCE,
+                );
+                if (merges.length > 0) {
+                    const shortToLong = new Map(merges.map(m => [m.shortName, m.longName]));
+                    const resolve = (name: string): string => {
+                        let cur = name;
+                        const seen = new Set<string>();
+                        while (shortToLong.has(cur) && !seen.has(cur)) {
+                            seen.add(cur);
+                            cur = shortToLong.get(cur)!;
+                        }
+                        return cur;
+                    };
+                    const byName = new Map(characters.map(c => [c.name, c]));
+                    const merged: Character[] = [];
+                    for (const c of characters) {
+                        const target = shortToLong.get(c.name);
+                        // 短名丢弃（它的次数累加到长名）；长名与无关角色保留
+                        if (target && byName.has(resolve(target))) {
+                            const dst = byName.get(resolve(target))!;
+                            dst.appearanceCount = (dst.appearanceCount ?? 0) + (c.appearanceCount ?? 0);
+                            dst.dialogueCount = (dst.dialogueCount ?? 0) + (c.dialogueCount ?? 0);
+                            dst.aliases = Array.from(new Set([...(dst.aliases ?? []), c.name]));
+                            continue;
+                        }
+                        merged.push(c);
+                    }
+                    if (merged.length < characters.length) {
+                        log.info(
+                            `[CharacterDeconstructor] 别名归并：${characters.length} → ${merged.length}`
+                            + `（${merges.slice(0, 6).map(m => `${m.shortName}→${m.longName}`).join('、')}）`,
+                        );
+                        characters = merged;
+                    }
+                }
+            } catch (e) {
+                log.warn('[CharacterDeconstructor] 别名对判定失败，保留未归并结果:', e);
             }
             await yieldToUI();
         }
