@@ -811,11 +811,37 @@ export class IncrementalResultAggregator {
         const relations = this.mergeCharacterRelations(results.flatMap(r => r.relations ?? []));
         const mainCharacter = characters[0];
 
+        // AR77 缺陷 248：声音指纹必须从**合并后的角色表**重建，不能继承最后一段的。
+        //
+        // 旧实现 `...results[results.length - 1]` 把最后一段的 voiceFingerprint
+        // 原样带出来。那段是**局部文本**上跑 analyzeVoiceFingerprint 的结果：
+        //   - 说话人来自那一段的候选表，没经过全量人名校验（verifyCombinedCharacters
+        //     只过滤 characters，不碰 voiceFingerprint）；
+        //   - 实测《莽荒纪》91 个角色里，报告尾部「角色声音指纹」仍出现
+        //     厄孔担心 / 余薇没 / 传音安抚 / 有些不甘 —— 全是「名字+动词」碎片，
+        //     且这些条目**没有出场次数字段**，证明它们来自另一条路径。
+        //
+        // 修复：用合并后的角色名做过滤，只保留真实角色的指纹；
+        // 若最后一段的指纹表里一个都对不上（分段拆解时很常见——每个角色的台词
+        // 散落在不同段），则降级为空表，而不是带着碎片落库。
+        const finalNames = new Set(characters.map(c => String(c.name ?? '')).filter(Boolean));
+        const lastVoice = (results[results.length - 1] as CharacterAnalysisResult).voiceFingerprint;
+        let voiceFingerprint = lastVoice;
+        if (lastVoice && Array.isArray(lastVoice.characters)) {
+            const kept = lastVoice.characters.filter(
+                f => finalNames.has(String(f.characterName ?? '')),
+            );
+            voiceFingerprint = kept.length === lastVoice.characters.length
+                ? lastVoice
+                : { ...lastVoice, characters: kept };
+        }
+
         return {
             ...results[results.length - 1],
             characters,
             mainCharacter,
             relations,
+            voiceFingerprint,
             stats: {
                 totalCharacters,
                 mainCharacterCount,

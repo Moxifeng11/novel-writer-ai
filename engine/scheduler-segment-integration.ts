@@ -560,8 +560,26 @@ export class SchedulerSegmentIntegration {
 
         const next = { ...shaped, characters: filtered } as unknown as {
             characters: unknown[];
+            voiceFingerprint?: { characters?: Array<Record<string, unknown>> };
             stats?: { totalCharacters?: number };
         };
+        // AR77 缺陷 248：声音指纹的说话人也要跟着角色表过滤。
+        // 它来自**块级** analyzeVoiceFingerprint，说话人是块内统计出的候选，
+        // 从没经过人名校验——实测《莽荒纪》报告尾部仍有
+        // 厄孔担心 / 余薇没 / 传音安抚 / 有些不甘 这类「名字+动词」碎片。
+        const vf = next.voiceFingerprint;
+        if (vf && Array.isArray(vf.characters)) {
+            const before = vf.characters.length;
+            const vfKept = vf.characters.filter(
+                f => kept.has(String(f.characterName ?? '')),
+            );
+            vf.characters = vfKept;
+            if (vfKept.length < before) {
+                log.info(
+                    `[SchedulerSegmentIntegration] 声音指纹同步过滤：${before} → ${vfKept.length}`,
+                );
+            }
+        }
         if (next.stats && typeof next.stats.totalCharacters === 'number') {
             next.stats.totalCharacters = filtered.length;
         }
