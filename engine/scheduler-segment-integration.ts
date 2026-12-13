@@ -542,7 +542,11 @@ export class SchedulerSegmentIntegration {
 
         // 全部被判掉时不采纳（宁可保留统计结果也不清空名单——
         // 空名单会让下游关系网/弧线全部失效）
-        if (keep.size === 0 || keep.size === candidates.length) return result;
+        if (keep.size === 0) return result;
+        // AR77 缺陷 242：全部通过时不能直接 return result ——
+        // result 是 combine 的原始输出，里面的碎片还没被 finalCharacters 归并掉。
+        // 旧实现「keep.size === candidates.length 就 return result」让「LLM 全通过」
+        // 的场景白丢了碎片归并结果（实测第七轮 13 个碎片就是这样漏出来的）。
 
         const filtered = finalCharacters.filter(c => keep.has(String(c.name ?? '')));
         const kept = new Set(filtered.map(c => String(c.name ?? '')));

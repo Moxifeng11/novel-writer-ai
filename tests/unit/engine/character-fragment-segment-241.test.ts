@@ -71,6 +71,19 @@ describe('AR77-241 归并方法可被外部调用', () => {
     });
 });
 
+describe('AR77-242 LLM 全通过时不得丢弃归并结果', () => {
+    it('keep.size === candidates.length 时不再提前 return result', () => {
+        const src = readFileSync(
+            join(ROOT, 'engine/scheduler-segment-integration.ts'),
+            'utf8',
+        );
+        expect(src).toContain('AR77 缺陷 242');
+        // 旧的「全通过即返回」必须已改成「仅全判掉时返回」
+        expect(src).not.toContain('if (keep.size === 0 || keep.size === candidates.length) return result;');
+        expect(src).toContain('if (keep.size === 0) return result;');
+    });
+});
+
 describe('AR77-241 分段集成已接入全文归并', () => {
     it('verifyCombinedCharacters 里有 mergeCharacterFragmentsInListStatic 调用', () => {
         const src = readFileSync(

@@ -1832,6 +1832,40 @@ const finalCharacters = afterMerge.length > 0 ? afterMerge : characters;
     与走 `SegmentIntegration` 是两条路径，前者不经过 combine。
     验证必须覆盖真实调用链。
 
+### 23.5 缺陷 242：LLM 全通过时提前 return，丢掉归并结果
+
+补完 241 的全文归并后，用模拟分段路径验证仍然不生效。
+
+根因在 `verifyCombinedCharacters` 的提前返回：
+
+```
+if (keep.size === 0 || keep.size === candidates.length) return result;
+```
+
+`result` 是 combine 的原始输出，里面的碎片还没被 `finalCharacters` 归并掉。
+LLM **全部通过**时（真实场景常见：候选本来就不多）直接返回了它，
+归并结果被丢弃 —— 第七轮 13 个碎片正是这样漏出来的。
+
+修复：只在「全部被判掉」时返回原结果：
+
+```
+if (keep.size === 0) return result;
+```
+
+
+
+**验证**（构造 7 个角色含 3 个碎片，走 verifyCombinedCharacters）：
+
+| | 修复前 | 修复后 |
+|---|---|---|
+| 角色数 | 7 | **4** |
+| 残留碎片 | 夏皇摇头、余薇则、白叔开口 | **[]** |
+
+新判据：
+77. **提前返回的分支必须核对返回值的「新鲜度」**。
+     返回的是入参对象，任何在它之后做的处理都会被丢弃。
+    「全通过」「无变更」这类看似安全的早退，恰恰最容易吞掉后处理结果。
+
 ---
 
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
