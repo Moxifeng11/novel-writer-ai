@@ -111,7 +111,7 @@ describe('AR77-238 源码已接入碎片归并', () => {
             join(ROOT, 'engine/deconstructors/character-deconstructor.ts'),
             'utf8',
         );
-        const fragIdx = src.indexOf('this.mergeCharacterFragments(text, candidates);');
+        const fragIdx = src.indexOf('CharacterDeconstructor.mergeCharacterFragments(text, candidates);');
         const sortIdx = src.indexOf('const sortedCandidates = Array.from(candidates.entries())');
         expect(fragIdx).toBeGreaterThan(0);
         // 归并方法本身在类里更靠后，但**调用点**必须在排序之前

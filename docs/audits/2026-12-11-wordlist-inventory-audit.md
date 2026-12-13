@@ -1784,6 +1784,56 @@ mergedMap.set(rootName, { ...preferred, aliases: initialAliases });
 
 ---
 
+## 23. 分段拆解时碎片归并失效（缺陷 241）
+
+### 23.1 现象
+
+第七轮完整拆解（366 万字，走分段路径）后，报告里仍有 13 个碎片：
+`夏皇摇头`、`余薇则`、`卜英皱眉`、`孟岩默`、`金衣纪`、`白叔开口`、
+`熊笑眯眯`、`宁咧嘴一`、`孔秀正`、`孔秀忽`、`秋叶连`、`白衣姜君`、`纪留真连`。
+
+但同一个 `analyze()` 在**片段**上跑（不分段）时，碎片归并**有效**
+（实测 `fragsPresent: []`）。
+
+### 23.2 根因：判据用的是「段文本」频次，不是全文
+
+分段拆解时每段独立调 `analyze()`，而 `mergeCharacterFragments` 用
+**该段文本**统计出现次数。
+
+实测 5 万字段：`夏皇摇头` 0 次、`夏皇` 0 次 —— **两者都不在该段**。
+碎片是在另一段提取出来的，那段里「夏皇」的频率不足以满足
+`parentCount >= childCount * 10 && parentCount >= 100`。
+
+于是碎片在各段都被保留，`combineResults` 拼接后成了最终名单。
+
+### 23.3 修复：合并后用全文再归并一次
+
+在 `SchedulerSegmentIntegration.verifyCombinedCharacters` 里，
+对合并后的角色表用**全文**（`textSample` 实为全文）重跑一次归并：
+
+```ts
+const normalizedNames = characters.map(c => c.name).filter(...);
+CharacterDeconstructor.mergeCharacterFragmentsInListStatic(textSample, normalizedNames);
+const mergedNames = new Set(normalizedNames);
+const afterMerge = characters.filter(c => mergedNames.has(String(c.name ?? '')));
+const finalCharacters = afterMerge.length > 0 ? afterMerge : characters;
+```
+
+后续 `candidates` 与 `filtered` 都改用 `finalCharacters`。
+
+同时把两个归并方法改成 `static`，让调度层可以直接调用。
+
+### 23.4 新增判据（并入 §5）
+
+75. **副作用式后处理在分段架构下必须重跑**。任何依赖「全文统计」的判据
+    （频次比、密度、分位数），在分段拆解时用段内数据都会失效；
+    combine 之后必须用全量数据再执行一次。
+76. **「片段验证通过」不等于「完整流程通过」**。同一个 `analyze()` 直接调用
+    与走 `SegmentIntegration` 是两条路径，前者不经过 combine。
+    验证必须覆盖真实调用链。
+
+---
+
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
 
 1. **「名单命中即结论」是唯一该改造的形态。** 先问「命中之后还有谁在判断」，

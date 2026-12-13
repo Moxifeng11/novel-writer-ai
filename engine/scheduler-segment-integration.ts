@@ -27,7 +27,7 @@ import type { StructureAnalysisResult } from './deconstructors/structure-deconst
 import type { ReadabilityAnalysisResult } from './deconstructors/readability-deconstructor';
 import type { LLMEnhanceDimension } from './llm-prompts';
 import type { CharacterCandidate } from './types/analysis-suggestion';
-import { LLM_VERIFY_MIN_CONFIDENCE } from './deconstructors/character-deconstructor';
+import { CharacterDeconstructor, LLM_VERIFY_MIN_CONFIDENCE } from './deconstructors/character-deconstructor';
 import { reviewStructureOrderWithLLM } from './deconstructors/structure-deconstructor';
 import { reviewShowTellWithLLM } from './deconstructors/readability-deconstructor';
 import { createLogger } from '@/shared/logger';
@@ -496,15 +496,37 @@ export class SchedulerSegmentIntegration {
         const characters = shaped?.characters;
         if (!Array.isArray(characters) || characters.length === 0) return result;
 
-        const candidates: CharacterCandidate[] = characters.map((c, idx) => ({
+        // AR77 缺陷 241：合并后的角色表要用**全文**再跑一次碎片归并。
+        //
+        // 分段拆解时，每段独立调 analyze()，而 mergeCharacterFragments 用
+        // 「该段文本」统计出现次数。碎片与真名的 10 倍关系在单段内往往不成立
+        //（实测：5 万字段里「夏皇摇头」0 次、「夏皇」0 次，两者都不在该段），
+        // 于是碎片在各段都被保留，combine 后成了最终名单。
+        //
+        // 这里用全文重跑一次归并——全文频次才是判据的依据。
+        const normalizedNames = characters
+            .map(c => c.name)
+            .filter((n): n is string => typeof n === 'string' && n.length > 0);
+        const beforeMergeCount = normalizedNames.length;
+        CharacterDeconstructor.mergeCharacterFragmentsInListStatic(textSample, normalizedNames);
+        const mergedNames = new Set(normalizedNames);
+        const afterMerge = characters.filter(c => mergedNames.has(String(c.name ?? '')));
+        if (afterMerge.length < beforeMergeCount) {
+            log.info(
+                `[SchedulerSegmentIntegration] 全文碎片归并：${beforeMergeCount} → ${afterMerge.length}`,
+            );
+        }
+        const finalCharacters = afterMerge.length > 0 ? afterMerge : characters;
+
+        const candidates: CharacterCandidate[] = finalCharacters.map((c, idx) => ({
             name: String(c.name ?? ''),
             aliases: [],
             confidence: Math.min(1, Number(c.appearanceCount ?? 0) / 100),
             source: 'rule' as const,
             evidence: [],
             mentionCount: Number(c.appearanceCount ?? 0),
-            firstAppearance: idx / Math.max(1, characters.length),
-            lastAppearance: idx / Math.max(1, characters.length),
+            firstAppearance: idx / Math.max(1, finalCharacters.length),
+            lastAppearance: idx / Math.max(1, finalCharacters.length),
         })).filter(c => c.name.length > 0);
 
         if (candidates.length === 0) return result;
@@ -522,7 +544,7 @@ export class SchedulerSegmentIntegration {
         // 空名单会让下游关系网/弧线全部失效）
         if (keep.size === 0 || keep.size === candidates.length) return result;
 
-        const filtered = characters.filter(c => keep.has(String(c.name ?? '')));
+        const filtered = finalCharacters.filter(c => keep.has(String(c.name ?? '')));
         const kept = new Set(filtered.map(c => String(c.name ?? '')));
         const removed = candidates.map(c => c.name).filter(name => !kept.has(name));
         if (removed.length > 0) {

@@ -597,7 +597,7 @@ export class CharacterDeconstructor {
         await this.appendMinedNameCandidates(text, paragraphs, nameCandidates);
         // AR77 缺陷 238：兜底归并。两条路径各自归并后仍可能漏（mined 路径在
         // llmEnhancer 缺失时直接 return，不会走到它自己的归并），这里统一再来一次。
-        this.mergeCharacterFragmentsInList(text, nameCandidates);
+        CharacterDeconstructor.mergeCharacterFragmentsInListStatic(text, nameCandidates);
         const characterMentions = this.countCharacterMentions(text, nameCandidates);
         await yieldToUI();
 
@@ -1077,7 +1077,7 @@ export class CharacterDeconstructor {
                 + `（${names.slice(0, 8).join('、')}）`,
             );
             // AR77 缺陷 238：挖掘路径也会产出「真名+修饰」碎片，归并一次
-            this.mergeCharacterFragmentsInList(text, nameCandidates);
+            CharacterDeconstructor.mergeCharacterFragmentsInListStatic(text, nameCandidates);
         } catch (e) {
             log.warn('[CharacterDeconstructor] 高频串挖掘补充人名失败（跳过，不影响主流程）:', e);
         }
@@ -1120,7 +1120,7 @@ export class CharacterDeconstructor {
             candidates.set(name, Math.max(0, finalWeight));
         }
 
-        this.mergeCharacterFragments(text, candidates);
+        CharacterDeconstructor.mergeCharacterFragments(text, candidates);
 
         const sortedCandidates = Array.from(candidates.entries())
             .filter(([_, count]) => count >= 5)
@@ -1166,7 +1166,7 @@ export class CharacterDeconstructor {
      * @param text - 全文（用于统计出现次数）
      * @param candidates - 候选权重表（原地修改）
      */
-    private mergeCharacterFragments(text: string, candidates: Map<string, number>): void {
+    static mergeCharacterFragments(text: string, candidates: Map<string, number>): void {
         const occurrencesOf = (s: string): number => {
             let n = 0;
             let i = 0;
@@ -1215,10 +1215,10 @@ export class CharacterDeconstructor {
      * @param text - 全文
      * @param names - 候选名数组（原地修改）
      */
-    private mergeCharacterFragmentsInList(text: string, names: string[]): void {
+    static mergeCharacterFragmentsInListStatic(text: string, names: string[]): void {
         const map = new Map<string, number>();
         for (const n of names) map.set(n, 1);
-        this.mergeCharacterFragments(text, map);
+        CharacterDeconstructor.mergeCharacterFragments(text, map);
         names.length = 0;
         names.push(...map.keys());
     }
