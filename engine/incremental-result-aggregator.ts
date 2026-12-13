@@ -825,7 +825,7 @@ export class IncrementalResultAggregator {
         // 若最后一段的指纹表里一个都对不上（分段拆解时很常见——每个角色的台词
         // 散落在不同段），则降级为空表，而不是带着碎片落库。
         const finalNames = new Set(characters.map(c => String(c.name ?? '')).filter(Boolean));
-        const lastVoice = (results[results.length - 1] as CharacterAnalysisResult).voiceFingerprint;
+        const lastVoice = results[results.length - 1].voiceFingerprint;
         let voiceFingerprint = lastVoice;
         if (lastVoice && Array.isArray(lastVoice.characters)) {
             const kept = lastVoice.characters.filter(

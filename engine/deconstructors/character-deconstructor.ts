@@ -1134,6 +1134,21 @@ export class CharacterDeconstructor {
             }
         }
 
+        // AR77 缺陷 249：姓氏正则对**单字姓**最多取 3 字（`高` + 1–2 字），
+        // 4 字真名（`高冠侍者`）永远匹配不到，只留下 3 字前缀（`高冠侍`）当碎片。
+        //
+        // 真实数据（《莽荒纪》）：`高冠侍者` 与 `高冠侍` 各出现 6 次，
+        // 归并判据（244/245）本可把 3 字前缀并进 4 字真名，但**真名不在候选表里**。
+        //
+        // 不能靠「放宽姓氏表」或「固定取 4 字」解决——那是另一份名单/常数。
+        // 做法：对每个候选，检查它在原文中**是否总是紧跟同一个汉字**
+        //（`高冠侍` 后面永远是「者」），若是则产出这个更长的形态，
+        // 由 LLM 判断哪个才是完整人名。这是纯共现统计，不需要任何词表。
+        const extended = this.collectTrailingExtensionCandidates(text, candidates);
+        for (const [name, weight] of extended) {
+            candidates.set(name, Math.max(candidates.get(name) ?? 0, weight));
+        }
+
         for (const [name, baseWeight] of candidates.entries()) {
             const paraWeight = this.calculateParagraphStartWeight(text, name);
             const titleWeight = this.calculateTitleCooccurrenceWeight(text, name);
@@ -1152,7 +1167,74 @@ export class CharacterDeconstructor {
             .map(([name]) => name);
 
         // 复用语义分析器的噪声词过滤，剔除动词/形容词/虚词伪人名
-        return SemanticAnalyzer.filterNoiseWords(sortedCandidates).slice(0, 50);
+        //
+        // AR77 缺陷 249：这里原本是 `.slice(0, 50)` —— **硬截断到 50 个候选**。
+        //
+        // 真实后果（《莽荒纪》全本重拆）：`高冠侍者`(6 次) 排在 50 名之外被丢弃，
+        // 而同根姓氏正则产出的 `高冠侍`(6 次，`高` + 1–2 字贪婪匹配到「高冠侍」)
+        // 侥幸进榜。归并判据本来能把 `高冠侍` 并进 `高冠侍者`，但真名根本不在表里，
+        // 于是报告里留下的偏偏是被截断的那个碎片。
+        //
+        // 这也是用户明确的规矩：「不用名单、不靠常数拍板，交给 LLM 判断」。
+        // 数量上限就是另一种名单——它假定「第 51 名以后都不重要」。
+        // 现在不设上限，交给统计门槛（count >= 5）+ LLM 校验筛选；
+        // 分段路径下每段候选数远小于 50，这条截断只会误伤，
+        // 全量路径下由 verifyCharactersWithLLM 的 Top-N + 可疑度加权兜住成本。
+        return SemanticAnalyzer.filterNoiseWords(sortedCandidates);
+    }
+
+    /**
+     * 找出「候选名在原文中总是紧跟同一个字」形成的更长形态（AR77 缺陷 249）。
+     *
+     * ## 为什么需要
+     *
+     * 姓氏正则 `surname + [\u4e00-\u9fa5]{1,2}` 对单字姓最多取 3 字：
+     * `高冠侍者`（4 字）永远匹配不到，只留下 `高冠侍`（3 字）当候选。
+     * 而 244/245 的反向归并要「长名也在候选表里」才能工作。
+     *
+     * ## 判据（纯共现，无词表）
+     *
+     * 对每个候选 C，统计它在原文中的**紧邻后继字符**：
+     * - `高冠侍` 的 6 次出现，后继全是 `者` → 产出 `高冠侍者`
+     * - `纪宁` 的后继分散（说/点/笑/道…）→ 不产出长名
+     *
+     * 阈值：后继字符唯一且占比 ≥ 0.8 时才产出。这是「这个词在原文里
+     * 从不单独出现」的统计表述，不需要任何白名单/黑名单。
+     *
+     * @param text - 全文或分段文本
+     * @param candidates - 已有候选表（用于取其权重作为长名初值）
+     * @returns 新发现的长名 → 权重
+     */
+    private collectTrailingExtensionCandidates(
+        text: string,
+        candidates: Map<string, number>,
+    ): Map<string, number> {
+        const out = new Map<string, number>();
+        for (const [name, weight] of candidates) {
+            if (name.length < 2 || name.length > 4) continue;
+            const followers = new Map<string, number>();
+            let total = 0;
+            let idx = 0;
+            while ((idx = text.indexOf(name, idx)) !== -1) {
+                const next = text[idx + name.length];
+                idx += name.length;
+                if (!next || !isChineseChar(next)) continue;
+                total += 1;
+                followers.set(next, (followers.get(next) ?? 0) + 1);
+            }
+            if (total < 3) continue;
+            // 后继字符唯一（说明这个词从不单独出现）
+            if (followers.size !== 1) continue;
+            const [follower, count] = Array.from(followers.entries())[0];
+            if (count / total < 0.8) continue;
+            // 不能是「名字 + 说话动词」——那不是更长的人名，是碎片
+            //（`夏皇摇头` 这类由 238 的正向归并处理，不该在这里产出候选）
+            if (DIALOGUE_VERBS.some(v => v.startsWith(follower))) continue;
+            const extended = name + follower;
+            if (candidates.has(extended)) continue;
+            out.set(extended, weight);
+        }
+        return out;
     }
 
     /**
