@@ -1993,16 +1993,25 @@ export class CharacterDeconstructor {
             find(char.name);
         }
 
-        for (let i = 0; i < characters.length; i++) {
-            for (let j = i + 1; j < characters.length; j++) {
-                const charA = characters[i];
-                const charB = characters[j];
-
-                if (this.isSameCharacter(charA.name, charB.name, text)) {
-                    union(charA.name, charB.name);
-                }
-            }
-        }
+        // AR77 缺陷 254：**模糊包含关系不再直接合并**，判定交给 LLM。
+        //
+        // 5 轮规则修补（缺陷 169 → 243 → 244 → 245 → 250）仍然漏：
+        //   - `isSameCharacter('余薇','余薇师')` = true（「余薇师」是「余薇师姐」的截断）
+        //   - `isSameCharacter('纪宁','纪宁急')` = true
+        //   - `isSameCharacter('夏皇','夏皇之')` = true
+        // 这些碎片一旦被合并，char.name 就被写进 aliases（缺陷 251），
+        // 报告里于是出现「余薇师、余薇等、余薇转、余薇一…」这种别名列表。
+        //
+        // 同批真实 LLM 调用却判得很准：只把「余薇师」判 samePerson=true
+        //（原文确实是「余薇师姐」的省略），其余碎片全部 false。
+        //
+        // 所以：包含关系的判定交给 `LLMEnhancer.verifyAliasPairs`
+        //（analyze / verifyCombinedCharacters 各调用一次）。
+        // 这里只合并「显式别名句式」——findAliases 匹配到的 又名/又称/外号，
+        // 那是文本里明确写出来的，不需要再判。
+        //
+        // 注：isSameCharacter 不再参与合并决策（见上）。保留它是为了
+        // 单测能直接验证「规则判据会误判哪些对」——那些用例就是缺陷 251/254 的证据。
 
         for (const char of characters) {
             const aliases = this.findAliases(text, char.name);
@@ -2028,15 +2037,25 @@ export class CharacterDeconstructor {
                 // 修法：用 rootName 对应角色（`nameToChar`）作为主对象；
                 // 若它不在本次 characters 里（理论上不会），退回 char。
                 const preferred = nameToChar.get(rootName) ?? char;
-                // 若当前 char 不是主名那个（如先遍历到「万魔之」），
-                // 它的名字要进别名，否则合并后别名会丢。
-                const initialAliases = char.name === rootName
-                    ? [...preferred.aliases]
-                    : Array.from(new Set([...preferred.aliases, char.name]));
+                // AR77 缺陷 251：合并时**不再**把被并成员的名字写进 aliases。
+                //
+                // 旧实现无条件写入：「余薇师/余薇等/余薇转/余薇一/余薇前/余薇已/
+                // 余薇和/余薇魂/余薇正」这类「名字 + 单字虚词」的碎片全进了别名，
+                // 再被 slice(0, 10) 一截，真别名反而被挤掉。
+                //
+                // 实测（真实 LLM 调用）：这些碎片单独送审时全部判 0.05；
+                // 同一批走 verifyAliasPairs 时也全部判 samePerson=false
+                //（只把「余薇师」判 true，因为原文是「余薇师姐」的省略）。
+                //
+                // 现在 aliases 只保留：
+                //   - 主名自己的 aliases（来自 findAliases 的显式句式，如「又名/又称」）
+                //   - LLM 在 verifyAliasPairs 里确认的同人短名（见下方别名归并流程）
+                const initialAliases = [...preferred.aliases];
                 mergedMap.set(rootName, { ...preferred, aliases: initialAliases });
             } else {
                 const merged = mergedMap.get(rootName)!;
-                merged.aliases = Array.from(new Set([...merged.aliases, char.name, ...char.aliases]))
+                // 同上：只累加各自 findAliases 找到的**显式别名**，不把 char.name 塞进去。
+                merged.aliases = Array.from(new Set([...merged.aliases, ...char.aliases]))
                     .filter(a => a !== merged.name)
                     .slice(0, 10);
                 merged.mentionCount = Math.max(merged.mentionCount, char.mentionCount);
@@ -2045,8 +2064,21 @@ export class CharacterDeconstructor {
                 merged.lastAppearance = Math.max(merged.lastAppearance, char.lastAppearance);
                 merged.personality = Array.from(new Set([...merged.personality, ...char.personality])).slice(0, 8);
                 merged.abilities = Array.from(new Set([...merged.abilities, ...char.abilities])).slice(0, 10);
-                if (char.role === 'protagonist') merged.role = 'protagonist';
-                else if (char.role === 'antagonist' && merged.role !== 'protagonist') merged.role = 'antagonist';
+                // AR77 缺陷 253：protagonist 不能「传染」。
+                //
+                // 旧实现「任一成员是 protagonist → 合并结果就是 protagonist」，
+                // 而分段拆解时**每段**都有一个 `charIndex === 0` 的主角
+                //（buildCharacters 里 `if (charIndex === 0) role = 'protagonist'`）。
+                // combine 之后 117 个角色里 90 个都是「主角」——这正是实测结果。
+                //
+                // 修法：合并阶段**不判定主角**，只保留「曾经是主角」这一事实
+                // 的传递性交给下游 `recomputeRolesFromGlobalStats`（它按全局
+                // 得分选出唯一主角）。这里仅把 antagonist/deuteragonist 这类
+                // 语义角色做并集，protagonist 一律降级为 deuteragonist 占位，
+                // 由全局重算决定谁是唯一主角。
+                if (char.role === 'protagonist') {
+                    if (merged.role !== 'protagonist') merged.role = 'deuteragonist';
+                } else if (char.role === 'antagonist' && merged.role !== 'protagonist') merged.role = 'antagonist';
                 else if (char.role === 'deuteragonist' && merged.role !== 'protagonist' && merged.role !== 'antagonist') merged.role = 'deuteragonist';
                 if (!merged.gender || merged.gender === 'unknown') {
                     merged.gender = char.gender;

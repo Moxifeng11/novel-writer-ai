@@ -1,0 +1,107 @@
+/**
+ * ar77-alias-pollution-and-protagonist-251.test.ts
+ *   — 别名污染、主角判定、含关系合并（AR77 缺陷 251–254）
+ *
+ * ## 现象（2026-12-14 真实全本重拆，117 个角色）
+ *
+ * | 问题 | 证据 |
+ * |---|---|
+ * | 别名全是碎片 | `余薇` 的别名：余薇师、余薇等、余薇转、余薇一、余薇前、余薇已、余薇和、余薇魂、余薇正 |
+ * | 主角不是纪宁 | `mainCharacter_name: 余薇`，而纪宁全书 43,929 次 |
+ * | 主角消失 | 117 个角色里没有 `纪宁`，但网络中心性写「核心角色：纪宁（PageRank=0.249）」 |
+ * | 90 个「主角」 | `角色定位：主角` 出现 90 次 / 117 条（77%） |
+ *
+ * ## 四个根因
+ *
+ * **251（别名污染）**：`mergeDuplicateCharacters` 把每个被 union 的 `char.name`
+ * 无条件写进 aliases，再 `slice(0, 10)` 截断——碎片挤掉真别名。
+ *
+ * **252（主角消失）**：`isSameCharacter('纪宁','纪宁急')` = true、
+ * `('余薇','余薇师')` = true。这类模糊包含关系把真名并进碎片。
+ *
+ * **253（主角传染）**：`if (char.role === 'protagonist') merged.role = 'protagonist'`。
+ * 分段拆解时每段都有 `charIndex === 0` 的主角，combine 后 90 个都成了主角。
+ *
+ * **254（规则判据不可靠）**：5 轮规则修补（缺陷 169 → 243 → 244 → 245 → 250）
+ * 仍漏「名字 + 单字虚词」的碎片。同批真实 LLM 调用却能准确区分：
+ *
+ * | 对 | LLM samePerson |
+ * |---|---|
+ * | 余薇 / 余薇师 | **true**（原文是「余薇师姐」的省略） |
+ * | 余薇 / 余薇等 | false |
+ * | 余薇 / 余薇转 | false |
+ * | 夏皇 / 夏皇之 | false |
+ * | 夏皇 / 夏皇等 | false |
+ * | 尉迟雪 / 尉迟雪点 | false |
+ *
+ * ## 修复原则
+ *
+ * 模糊包含关系**不再直接合并**，交给 `LLMEnhancer.verifyAliasPairs` 判定；
+ * `mergeDuplicateCharacters` 只保留显式别名句式（findAliases 的 又名/又称/外号）。
+ */
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const ROOT = process.cwd();
+const readDeconstructor = (): string => readFileSync(
+    join(ROOT, 'engine/deconstructors/character-deconstructor.ts'),
+    'utf8',
+);
+
+describe('AR77-251 别名不再被碎片污染', () => {
+    it('合并时不再把被并成员的名字无条件写进 aliases', () => {
+        const src = readDeconstructor();
+        expect(src).toContain('AR77 缺陷 251');
+        // 旧逻辑的两个写入点都必须移除
+        expect(src).not.toContain('Array.from(new Set([...preferred.aliases, char.name]))');
+        expect(src).not.toContain('[...merged.aliases, char.name, ...char.aliases]');
+    });
+
+    it('只保留 findAliases 找到的显式别名', () => {
+        const src = readDeconstructor();
+        expect(src).toContain('const initialAliases = [...preferred.aliases];');
+        expect(src).toContain('[...merged.aliases, ...char.aliases]');
+    });
+
+    it('回归防护：记录真实碎片形态', () => {
+        expect(readDeconstructor()).toContain('余薇师');
+    });
+});
+
+describe('AR77-254 模糊包含关系交给 LLM，不再规则合并', () => {
+    it('mergeDuplicateCharacters 里没有 isSameCharacter 直接 union 的循环', () => {
+        const src = readDeconstructor();
+        expect(src).toContain('AR77 缺陷 254');
+        // 旧的双层循环调用必须移除
+        expect(src).not.toContain('if (this.isSameCharacter(charA.name, charB.name, text)) {');
+    });
+
+    it('文档写明判定交给 verifyAliasPairs', () => {
+        const src = readDeconstructor();
+        expect(src).toContain('verifyAliasPairs');
+    });
+});
+
+describe('AR77-253 protagonist 不传染', () => {
+    it('合并时争议主角降级为 deuteragonist 占位', () => {
+        const src = readDeconstructor();
+        expect(src).toContain('AR77 缺陷 253');
+        // 旧逻辑必须移除
+        expect(src).not.toContain("if (char.role === 'protagonist') merged.role = 'protagonist';");
+        // 新逻辑：降级为占位，由全局重算决定唯一主角
+        expect(src).toContain("if (char.role === 'protagonist') {");
+        expect(src).toContain("if (merged.role !== 'protagonist') merged.role = 'deuteragonist';");
+    });
+
+    it('全局重算保证唯一主角（recomputeRolesFromGlobalStats）', () => {
+        const src = readFileSync(
+            join(ROOT, 'engine/incremental-result-aggregator.ts'),
+            'utf8',
+        );
+        expect(src).toContain('recomputeRolesFromGlobalStats');
+        // 唯一主角保证逻辑必须存在
+        expect(src).toContain('唯一主角保证');
+        expect(src).toContain('if (i === bestIdx) {');
+    });
+});

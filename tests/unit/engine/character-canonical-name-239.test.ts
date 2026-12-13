@@ -86,8 +86,12 @@ describe('AR77-240 主名对象必须是 rootName 对应的角色', () => {
         );
         expect(src).toContain('AR77 缺陷 240');
         expect(src).toContain('const preferred = nameToChar.get(rootName) ?? char;');
-        // 首次入 map 时，非主名成员的名字要进别名
-        expect(src).toContain('const initialAliases = char.name === rootName');
+        // AR77 缺陷 251：被并成员的名字**不再**自动写进别名。
+        // 旧逻辑 `char.name === rootName ? preferred.aliases : [...preferred.aliases, char.name]`
+        // 会把「余薇师/余薇等/余薇转…」这类碎片全塞进 aliases。
+        // 现在只有 findAliases 的显式句式（又名/又称/外号）+ LLM 确认的同人短名进别名。
+        expect(src).toContain('const initialAliases = [...preferred.aliases];');
+        expect(src).not.toContain('const initialAliases = char.name === rootName');
     });
 });
 
