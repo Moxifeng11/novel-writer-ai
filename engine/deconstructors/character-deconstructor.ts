@@ -1194,16 +1194,60 @@ export class CharacterDeconstructor {
                 }
             }
         }
-        if (fragmentToParent.size === 0) return;
-        for (const [child, parent] of fragmentToParent) {
-            const childWeight = candidates.get(child) ?? 0;
-            candidates.set(parent, (candidates.get(parent) ?? 0) + Math.floor(childWeight * 0.5));
-            candidates.delete(child);
+        if (fragmentToParent.size > 0) {
+            for (const [child, parent] of fragmentToParent) {
+                const childWeight = candidates.get(child) ?? 0;
+                candidates.set(parent, (candidates.get(parent) ?? 0) + Math.floor(childWeight * 0.5));
+                candidates.delete(child);
+            }
+            log.info(
+                `[CharacterDeconstructor] 归并 ${fragmentToParent.size} 个「真名+修饰」碎片: `
+                + Array.from(fragmentToParent.keys()).slice(0, 8).join('、'),
+            );
         }
-        log.info(
-            `[CharacterDeconstructor] 归并 ${fragmentToParent.size} 个「真名+修饰」碎片: `
-            + Array.from(fragmentToParent.keys()).slice(0, 8).join('、'),
-        );
+
+        // AR77 缺陷 244：反向归并——短名是长名的截断时，主名应选长名。
+        //
+        // 238 的判据（parentCount >= childCount * 10）只处理「长名是碎片」：
+        //   纪宁轻声(144) → 纪宁(43929)，短名是长名的 300 倍
+        //
+        // 但存在相反情形——短名是长名的截断：
+        //   高冠侍(6) vs 高冠侍者(6)，两者相当
+        //
+        // 区分依据就是次数比：短名次数 <= 长名 / 0.8 时（即长名 >= 短名 * 0.8），
+        // 长名不是碎片而是完整真名；短名是它的截断，应归并进长名。
+        //
+        // 注意：像「侯五城(140) vs 侯五城主(77)」这种长名次数远低于短名的，
+        // 本条不触发（77 < 112）；实测 LLM 会给「侯五城」0.05 直接剔除。
+        const shiftToLonger = new Map<string, string>();
+        const allNames = [...candidates.keys()];
+        for (const name of allNames) {
+            if (name.length < 2) continue;
+            const shorterCount = occurrencesOf(name);
+            if (shorterCount === 0) continue;
+            for (const add of [1, 2]) {
+                const longer = allNames.find(
+                    k => k.length === name.length + add && k.startsWith(name),
+                );
+                if (!longer) continue;
+                const longerCount = occurrencesOf(longer);
+                if (longerCount >= shorterCount * 0.8 && longerCount >= 3) {
+                    shiftToLonger.set(name, longer);
+                    break;
+                }
+            }
+        }
+        if (shiftToLonger.size > 0) {
+            for (const [child, parent] of shiftToLonger) {
+                const childWeight = candidates.get(child) ?? 0;
+                candidates.set(parent, (candidates.get(parent) ?? 0) + Math.floor(childWeight * 0.5));
+                candidates.delete(child);
+            }
+            log.info(
+                `[CharacterDeconstructor] 反向归并 ${shiftToLonger.size} 个「截断短名」: `
+                + Array.from(shiftToLonger.keys()).slice(0, 8).join('、'),
+            );
+        }
     }
 
     /**
