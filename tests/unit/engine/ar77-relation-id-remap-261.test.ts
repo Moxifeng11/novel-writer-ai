@@ -66,9 +66,12 @@ describe('AR77-261 关系 id 重映射', () => {
         expect(block).toContain('if (fromId === toId) continue;');
     });
 
-    it('合并后角色重新分配全局唯一 id', () => {
-        expect(src).toContain('characters[i].id = `char_${i}`');
-        expect(src).toContain('全局唯一 id');
+    it('合并后角色重新分配全局唯一 id（缺陷 266 修正：不在原地改 merged）', () => {
+        // 261 初版写成 `characters[i].id = \`char_${i}\``，原地改了 merged 里的对象，
+        // 导致下一轮 combine 时 id 与 segIdToName 对不上、所有关系成孤儿（缺陷 266）。
+        // 现在改为输出时复制对象再赋新 id。
+        expect(src).toContain('({ ...c, id: `char_${i}` })');
+        expect(src).not.toContain('characters[i].id = `char_${i}`');
     });
 
     it('历史数据里的孤儿边数量是真实证据（写入注释）', () => {

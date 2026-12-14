@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 164127 | 2077 | 1610 | 78% |
+| `engine/` | 381 | 164169 | 2077 | 1610 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 315 | 65038 | 2704 | 2055 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -164,7 +164,7 @@
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 4067 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 844 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 5041 | 16 | 16 |
+| `engine/deconstructors/character-deconstructor.ts` | 5070 | 16 | 16 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 161 | 4 | 4 |
@@ -234,7 +234,7 @@
 | `engine/harness/true-random.ts` | 8 | 0 | 0 |
 | `engine/heavy-task-worker-manager.ts` | 319 | 2 | 2 |
 | `engine/image-generation-service.ts` | 155 | 4 | 2 |
-| `engine/incremental-result-aggregator.ts` | 1793 | 3 | 3 |
+| `engine/incremental-result-aggregator.ts` | 1806 | 3 | 3 |
 | `engine/knowledge-base-config.ts` | 524 | 5 | 5 |
 | `engine/knowledge-injector.ts` | 2376 | 13 | 7 |
 | `engine/knowledge-tags.ts` | 630 | 2 | 2 |

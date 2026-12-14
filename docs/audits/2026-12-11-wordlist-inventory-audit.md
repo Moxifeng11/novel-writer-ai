@@ -2603,6 +2603,76 @@ this.markFinishing(taskId);   // ← 收尾开始
 
 ---
 
+## 33. 我的修复制造了更多孤儿边（缺陷 266–268）
+
+### 33.1 现象：修复 261 后指标全面恶化
+
+| 指标 | 修复 261 前 | 修复 261 后 |
+|---|---|---|
+| 角色数 | 175 | **499** |
+| 关系数 | 1162 | **2296** |
+| 孤儿边 | 258 | **1035** |
+
+「关键枢纽」仍写「余薇、孔至尊、白衣纪宁」——孔至尊不在角色表。
+关系表渲染成 `| 金剑 | - | 互动 | 100% |`。
+
+### 33.2 缺陷 266：原地改 id 破坏跨轮次一致性（我引入的）
+
+`combineCharacterResults` 被 `addSegmentResult` **反复调用**（每加一段重算一次）。
+261 的初版修复写了：
+
+```ts
+characters[i].id = `char_${i}`;   // ← 原地修改了 merged 里的对象
+```
+
+于是下一轮 combine 时，那些对象的 id 已变成全局序号，
+而新一段的 `segIdToName` 记的是段内局部 id —— 两边对不上，
+**所有关系都成孤儿**。
+
+修法：输出时复制对象再赋新 id，`merged` 保持原样：
+
+```ts
+const sortedEntries = Array.from(merged.entries())
+    .sort(([, a], [, b]) => (b.appearanceCount ?? 0) - (a.appearanceCount ?? 0));
+const characters = sortedEntries.map(([, c], i) => ({ ...c, id: `char_${i}` }));
+const keyToNewChar = new Map();
+sortedEntries.forEach(([key], i) => keyToNewChar.set(key, characters[i]));
+```
+
+**一次排序同时驱动 characters 与 key 映射**，避免两次排序错位。
+
+### 33.3 缺陷 267：渲染层不过滤孤儿边
+
+```ts
+lines.push(`| ${fromChar?.name || '-'} | ${toChar?.name || '-'} | ...`);
+```
+
+孤儿边直接渲染成 `-` 摆给用户。修复：渲染前 `charById` 过滤。
+
+### 33.4 缺陷 268：度统计给不存在的 id 建条目
+
+```ts
+degreeMap.set(rel.fromId, (degreeMap.get(rel.fromId) || 0) + 1);
+```
+
+无条件写入 → `sortedByDegree` 能捞出已删除角色 → `hubCharacters` 输出「孔至尊」。
+
+修复：两端都必须存在于 `degreeMap`；密度改用有效边数 `edgeCount`。
+
+### 33.5 新增判据（并入 §5）
+
+112. **修复本身也会引入缺陷——修完必须重跑原指标。**
+     261 修完孤儿边从 258 涨到 1035，如果我只看「代码改了」就交付，
+     会把一个更严重的问题发出去。
+113. **被反复调用的函数里不要原地修改共享状态。**
+     `combineCharacterResults` 每加一段就跑一次，`merged` 是跨调用的累积容器；
+     原地改它的对象等于污染后续全部轮次的基准。
+114. **数据层修完后，展示层仍要自己做兜底。**
+     孤儿边的成因在聚合层，但报告渲染不该假设「数据一定干净」——
+     两套数据（characters / relations）随时可能不同步。
+
+---
+
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
 
 1. **「名单命中即结论」是唯一该改造的形态。** 先问「命中之后还有谁在判断」，

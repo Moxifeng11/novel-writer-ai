@@ -808,18 +808,28 @@ export class IncrementalResultAggregator {
             if (topPersonality.length > 0) c.personality = topPersonality;
         }
 
-        const characters = Array.from(merged.values())
-            .sort((a, b) => (b.appearanceCount ?? 0) - (a.appearanceCount ?? 0));
-
-        // AR77 缺陷 261（续）：合并后的角色必须重新分配**全局唯一 id**。
+        // AR77 缺陷 261/266：合并后要给角色**全局唯一 id**，但**不能原地改 `merged` 里的对象**。
         //
-        // 每个段的角色 id 都是 `char_N` 段内编号，合并后同一个 id 会出现在
-        // 多个角色上（例如「夏皇」和「苏尤姬」可能都叫 char_3）。
-        // 关系表、弧线、时间线都按 id 引用角色，id 重复会让边挂到错误的人身上，
-        // 也让「孤儿边」判断失效。
-        for (let i = 0; i < characters.length; i += 1) {
-            characters[i].id = `char_${i}`;
-        }
+        // 每个段的角色 id 都是 `char_N` 段内编号，合并后同一个 id 会出现在多个
+        // 角色上，关系表按 id 引用会挂错人。所以需要重新编号。
+        //
+        // 但 `merged` 是 `combineCharacterResults` 内部 Map，而本方法会被
+        // `addSegmentResult` **反复调用**（每加一段就重新 combine 一次）。
+        // 旧实现 `characters[i].id = \`char_${i}\`` 原地修改了 `merged` 里的对象，
+        // 下一轮 combine 时那些对象的 id 已变成全局序号，而新一段的
+        // `segIdToName` 记的是段内局部 id —— 两边对不上，
+        // **所有关系都成了孤儿边**（实测 1035 条，比修复前的 258 条更糟）。
+        //
+        // 修法：输出时复制对象再赋新 id，`merged` 保持原样。
+        // 单次排序得到「key + 排序后位置」，供 characters 与关系重映射共用，
+        // 避免两次排序顺序不一致导致 key ↔ 角色对错位。
+        const sortedEntries = Array.from(merged.entries())
+            .sort(([, a], [, b]) => (b.appearanceCount ?? 0) - (a.appearanceCount ?? 0));
+        const characters = sortedEntries.map(([, c], i) => ({ ...c, id: `char_${i}` }));
+        const keyToNewChar = new Map<string, CharacterAnalysisResult['characters'][number]>();
+        sortedEntries.forEach(([key], i) => {
+            keyToNewChar.set(key, characters[i]);
+        });
 
         this.recomputeImportanceFromGlobalStats(characters);
         this.recomputeRolesFromGlobalStats(characters);
@@ -833,11 +843,14 @@ export class IncrementalResultAggregator {
             c => c.role === 'protagonist' || c.role === 'deuteragonist'
         ).length;
 
-        // AR77 缺陷 261（续）：关系按**段序号 + 局部 id** 重映射到合并后的角色。
+        // AR77 缺陷 261/266：关系按**段序号 + 局部 id** 重映射到合并后的角色。
+        //
+        // 注意传的是 `keyToNewChar`（合并 key → 复制后的新对象），不是 `merged`：
+        // `merged` 里的对象保留段内旧 id，复制出来的才是全局新 id。
         const relations = this.mergeCharacterRelations(
             results.flatMap((r, si) => (r.relations ?? []).map(rel => ({ ...rel, seg: si }))),
             segIdToName,
-            merged,
+            keyToNewChar,
         );
         const mainCharacter = characters[0];
 
@@ -891,19 +904,19 @@ export class IncrementalResultAggregator {
      *
      * @param relations - 带 `seg` 段序号的关系列表
      * @param segIdToName - `(段序号:局部id)` → 合并 key
-     * @param merged - 合并 key → 合并后的角色对象（用于把 key 解析成最终 id）
+     * @param keyToNewChar - 合并 key → 重新编号后的角色对象（用于把 key 解析成最终 id）
      * @returns 去重后的关系
      */
     private mergeCharacterRelations(
         relations: Array<CharacterAnalysisResult['relations'][number] & { seg?: number }>,
         segIdToName?: Map<string, string>,
-        merged?: Map<string, CharacterAnalysisResult['characters'][number]>,
+        keyToNewChar?: Map<string, CharacterAnalysisResult['characters'][number]>,
     ): CharacterAnalysisResult['relations'] {
         const remap = (seg: number | undefined, id: string): string => {
-            if (!segIdToName || !merged) return id;
+            if (!segIdToName || !keyToNewChar) return id;
             const mergedKey = segIdToName.get(`${seg ?? 0}:${id}`);
             if (!mergedKey) return id;
-            const char = merged.get(mergedKey);
+            const char = keyToNewChar.get(mergedKey);
             return char ? char.id : id;
         };
 

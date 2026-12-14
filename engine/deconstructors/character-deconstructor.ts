@@ -3437,20 +3437,32 @@ export class CharacterDeconstructor {
             };
         }
 
+        // AR77 缺陷 268：度统计必须**只算两端都存在的边**。
+        //
+        // 旧实现 `degreeMap.set(rel.fromId, ...)` 会给不存在的 id 建条目，
+        // 于是 `sortedByDegree` 能捞出「孔至尊」这种已不在角色表里的名字，
+        // 报告「关键枢纽」于是写出了一个不存在的角色。
+        //
+        // 实测（2026-12-14）：2296 条关系里 1035 条孤儿边，
+        // 关键枢纽输出「余薇、孔至尊、白衣纪宁」——孔至尊不在角色表。
         const degreeMap = new Map<string, number>();
         for (const char of characters) {
             degreeMap.set(char.id, 0);
         }
+        let edgeCount = 0;
         for (const rel of relations) {
+            // 两端都必须是真实角色
+            if (!degreeMap.has(rel.fromId) || !degreeMap.has(rel.toId)) continue;
             degreeMap.set(rel.fromId, (degreeMap.get(rel.fromId) || 0) + 1);
             degreeMap.set(rel.toId, (degreeMap.get(rel.toId) || 0) + 1);
+            edgeCount += 1;
         }
 
         const totalDegree = Array.from(degreeMap.values()).reduce((s, d) => s + d, 0);
         const averageDegree = this.round2(totalDegree / n);
 
         const maxPossibleEdges = n * (n - 1) / 2;
-        const networkDensity = this.round2((relations.length / maxPossibleEdges) * 100);
+        const networkDensity = this.round2((edgeCount / maxPossibleEdges) * 100);
 
         const protagonist = characters.find(c => c.role === 'protagonist');
         const protagDegree = protagonist ? degreeMap.get(protagonist.id) || 0 : 0;
@@ -4380,15 +4392,32 @@ export class CharacterDeconstructor {
 
         lines.push('## 人物关系网络');
         lines.push('');
-        if (result.relations.length === 0) {
+        // AR77 缺陷 267：渲染前先剔除孤儿边。
+        //
+        // 真实数据（2026-12-14 全本报告）：2296 条关系里 **1035 条两端找不到角色**，
+        // 渲染成 `| 金剑 | - | 互动 | 100% |` —— 直接把脏数据摆给用户看。
+        //
+        // 孤儿边的成因在数据层（缺陷 261/266 已修），但渲染层必须自己兜底：
+        // 关系表与角色表是两套数据，任何一边不同步都不该让报告出现 `-`。
+        const charById = new Map(result.characters.map(c => [c.id, c]));
+        const liveRelations = result.relations.filter(
+            r => charById.has(r.fromId) && charById.has(r.toId),
+        );
+        if (liveRelations.length < result.relations.length) {
+            log.debug(
+                `[CharacterDeconstructor] 渲染时剔除 ${result.relations.length - liveRelations.length} 条孤儿关系边`
+                + `（保留 ${liveRelations.length} 条）`,
+            );
+        }
+        if (liveRelations.length === 0) {
             lines.push('暂未检测到明显人物关系');
         } else {
             lines.push('| 人物A | 人物B | 关系类型 | 关系强度 |');
             lines.push('|-------|-------|----------|----------|');
-            for (const r of result.relations) {
-                const fromChar = result.characters.find(c => c.id === r.fromId);
-                const toChar = result.characters.find(c => c.id === r.toId);
-                lines.push(`| ${fromChar?.name || '-'} | ${toChar?.name || '-'} | ${r.type} | ${(r.weight * 100).toFixed(0)}% |`);
+            for (const r of liveRelations) {
+                const fromChar = charById.get(r.fromId)!;
+                const toChar = charById.get(r.toId)!;
+                lines.push(`| ${fromChar.name} | ${toChar.name} | ${r.type} | ${(r.weight * 100).toFixed(0)}% |`);
             }
         }
         lines.push('');
