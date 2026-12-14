@@ -1963,8 +1963,23 @@ export class DeconstructionScheduler {
                     // 缺陷 160：combine 之后的 LLM 增强此前完全静默，
                     // 517 万字书卡在这一段 77 分钟而界面停在分块最后一条。
                     // 90 是分块阶段上限，增强阶段给 90→99 的区间。
+                    // AR77 缺陷 276：95→99 的区间要按子阶段细分，不能一律 95。
+                    //
+                    // 真实事故（2026-12-14）：任务在 95% 停了 15 分钟以上，
+                    // 用户完全无法判断是在跑还是死了。实际进度戳一直在动
+                    //（stallSec 只有 270 秒），只是**百分比不更新**——
+                    // 校验、别名判定、向量增强、LLM 增强四个阶段全被映射成 95。
+                    //
+                    // 修法：按子阶段递增。阶段名里带「校验/别名」→ 96，
+                    //「向量」→ 97，「增强」→ 98，其余 → 95。
+                    // 这样用户至少能看到「还在往前挪」。
                     onEnhanceProgress: (_dim, message) => {
-                        onProgress(95, message);
+                        let pct = 95;
+                        if (/校验/.test(message)) pct = 96;
+                        else if (/别名/.test(message)) pct = 96;
+                        else if (/向量/.test(message)) pct = 97;
+                        else if (/增强/.test(message)) pct = 98;
+                        onProgress(pct, message);
                     },
                 }
             );

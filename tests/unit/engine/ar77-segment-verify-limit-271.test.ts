@@ -30,10 +30,13 @@ const segSrc = readFileSync(join(ROOT, 'engine/scheduler-segment-integration.ts'
 const apiSrc = readFileSync(join(ROOT, 'engine/ai-api-client.ts'), 'utf8');
 
 describe('AR77-271 分块路径也要限制送审数量', () => {
-    it('分块路径有 MAX_LLM_VERIFY 上限', () => {
-        expect(segSrc).toContain('AR77 缺陷 271');
-        expect(segSrc).toContain('const MAX_LLM_VERIFY = 120;');
-        expect(segSrc).toContain('const toVerify = ranked.slice(0, MAX_LLM_VERIFY);');
+    it('AR77-278 取代 271：移除硬上限，改为全量送审', () => {
+        // 271 曾补 Top-120 上限，但实测 1159 个候选里 754 个出场<10 次，
+        // Top-120 只覆盖高频段，低频碎片全部漏网（角色数 499→1159）。
+        // 278 改为全量送审，靠「按并发轮次算预算」兜住时间。
+        expect(segSrc).toContain('AR77 缺陷 278');
+        expect(segSrc).toContain('const MAX_LLM_VERIFY = Number.POSITIVE_INFINITY;');
+        expect(segSrc).not.toContain('const MAX_LLM_VERIFY = 120;');
     });
 
     it('可疑度加权与单块路径一致（有更短前缀候选的优先送审）', () => {
@@ -51,8 +54,9 @@ describe('AR77-271 分块路径也要限制送审数量', () => {
         expect(segSrc).toContain('个低频长尾未送审，保留统计结果');
     });
 
-    it('注释记录 499 候选 / 856 秒的真实数据', () => {
-        expect(segSrc).toContain('499 个候选全量送审');
+    it('注释记录 1159 候选 / 754 个低频的真实数据', () => {
+        expect(segSrc).toContain('1159 个候选');
+        expect(segSrc).toContain('754 个出场 < 10 次');
     });
 });
 
