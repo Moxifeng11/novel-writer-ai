@@ -617,7 +617,27 @@ export class LLMEnhancer {
             };
 
             const workerCount = Math.min(VERIFY_CONCURRENCY, batches.length);
-            await Promise.all(Array.from({ length: workerCount }, () => worker()));
+            // AR77 缺陷 263：批次池也要有总超时。
+            //
+            // 单批失败有 try/catch，但如果某个 callAI 挂住不返回（网络层不超时），
+            // `Promise.all` 会一直等 —— 与别名对判定是同一类问题。
+            // 按批数给预算：每批 60 秒，最少 3 分钟、最多 10 分钟。
+            const verifyBudgetMs = Math.min(600_000, Math.max(180_000, batches.length * 60_000));
+            let verifyTimeoutHandle: number | undefined;
+            const verifyTimeout = new Promise<never>((_, reject) => {
+                verifyTimeoutHandle = window.setTimeout(
+                    () => reject(new Error(`角色校验总超时（${Math.round(verifyBudgetMs / 60000)} 分钟）`)),
+                    verifyBudgetMs,
+                );
+            });
+            try {
+                await Promise.race([
+                    Promise.all(Array.from({ length: workerCount }, () => worker())),
+                    verifyTimeout,
+                ]);
+            } finally {
+                if (verifyTimeoutHandle !== undefined) window.clearTimeout(verifyTimeoutHandle);
+            }
 
             if (failedBatches.length > 0) {
                 log.warn(
@@ -730,14 +750,33 @@ export class LLMEnhancer {
             }));
 
             const { systemPrompt, userPrompt } = buildAliasPairPrompt(withEvidence);
-            const response = await this.caller.callAI(
-                systemPrompt,
-                userPrompt,
-                this.options.llmModel,
-                this.options.temperature ?? DEFAULT_TEMPERATURE,
-                this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
-                this.options.callOptions,
-            );
+            // AR77 缺陷 263：别名对判定必须有超时兜底。
+            //
+            // 真实事故（2026-12-14）：连续三次全本重拆都卡在 95% 不再前进，
+            // 每次超过 20 分钟。95% 是 `onEnhanceProgress` 的区间，但
+            // `verifyCombinedCharacters`（含本方法）在 `enhanceWithLLMIfNeeded`
+            // **之前**执行——它有 try/catch 但没有超时，一旦 LLM 请求挂住，
+            // 整个维度无限等待，`ENHANCE_TIMEOUT_MS` 根本管不到。
+            //
+            // 5 分钟依据：别名对通常只有个位数到几十对，正常 3–10 秒返回；
+            // 5 分钟已极宽松。超时后返回空数组（不归并），不影响主流程。
+            const ALIAS_PAIR_TIMEOUT_MS = 300_000;
+            const response = await Promise.race([
+                this.caller.callAI(
+                    systemPrompt,
+                    userPrompt,
+                    this.options.llmModel,
+                    this.options.temperature ?? DEFAULT_TEMPERATURE,
+                    this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                    this.options.callOptions,
+                ),
+                new Promise<never>((_, reject) => {
+                    window.setTimeout(
+                        () => reject(new Error(`别名对判定超时（${ALIAS_PAIR_TIMEOUT_MS / 60000} 分钟）`)),
+                        ALIAS_PAIR_TIMEOUT_MS,
+                    );
+                }),
+            ]);
             if (response.error) {
                 log.warn(`[LLMEnhancer] 别名对判定返回错误（${response.error}），跳过归并`);
                 return [];

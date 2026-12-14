@@ -2452,6 +2452,52 @@ if (context.includes(mainName)) { coOccurrenceCount++; ... }
 
 ---
 
+## 31. 增强阶段无限等待（缺陷 263）
+
+### 31.1 现象：连续三次卡在 95%
+
+修复 261/262 后连续三次全本重拆，都卡在 **95%** 不再前进，
+每次超过 20 分钟，报告文件时间戳不变。
+
+### 31.2 根因：95% 之前的调用链没有超时
+
+`onEnhanceProgress` 把进度打到 95%，看似「正在做增强」，但实际执行顺序是：
+
+```
+verifyCombinedCharacters   ← 含 verifyCharactersWithLLM + verifyAliasPairs
+    ↓
+reviewCombinedShowTell / reviewCombinedStructureOrder
+    ↓
+enhanceWithLLMIfNeeded     ← 这里有 ENHANCE_TIMEOUT_MS（10 分钟）
+```
+
+**超时只保护了最后一环。** 前面的 `verifyCombinedCharacters` 有 try/catch
+但没有超时——一旦某个 `callAI` 挂住不返回（网络层不超时），
+`Promise.all` 就会一直等，整条链路无限阻塞。
+
+### 31.3 修复
+
+两处都加超时竞速：
+
+1. `verifyAliasPairs`：5 分钟固定超时（正常 3–10 秒返回，已极宽松）
+2. `verifyCharactersWithLLM` 批次池：按批数缩放
+   `min(600_000, max(180_000, batches.length * 60_000))`
+
+超时后返回空结果（不归并 / 保留统计值），不影响主流程落盘。
+
+### 31.4 新增判据（并入 §5）
+
+104. **超时保护要覆盖整条调用链，不能只包最后一环。**
+     「有 try/catch」不等于「不会卡住」——catch 只在抛错时生效，
+     而挂住的 Promise 永远不抛。
+105. **进度百分比不是执行阶段证据。** 95% 看起来像「在做增强」，
+     但它同时也覆盖了 95% 之前的所有未完成工作。定位卡点时
+     要看代码里的实际调用顺序，不能按百分比推断。
+106. **固定超时值要说明依据。** 「5 分钟」的依据是「正常 3–10 秒」——
+     差了 30 倍以上才敢叫兜底；否则正常慢请求会被误杀。
+
+---
+
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
 
 1. **「名单命中即结论」是唯一该改造的形态。** 先问「命中之后还有谁在判断」，
