@@ -2532,6 +2532,77 @@ enhanceWithLLMIfNeeded     ← ENHANCE_TIMEOUT_MS
 
 ---
 
+## 32. 保活掩盖死锁（缺陷 265）
+
+### 32.1 现象：卡 18.5 分钟，watchdog 毫无反应
+
+真实观测（2026-12-14）：
+
+| 时间 | 进度 | verifyCache |
+|---|---|---|
+| 9.3 min | 95% | 0 |
+| 13 min | 95% | 0 |
+| 18.5 min | 95% | 0 |
+
+`STALL_TIMEOUT = 900000`（15 分钟）本该在 15 分钟时判定死锁并终止，
+但它从未触发。
+
+### 32.2 根因：两处保活的语义冲突
+
+代码里有两个保活，目的不同但共用一个 `lastProgressAt`：
+
+| 保活 | 刷新 lastSeenAlive | 刷新 lastProgressAt | 用途 |
+|---|---|---|---|
+| 维度级 `startKeepAlive` | ✅ | ❌（有意） | 分块统计期间 |
+| 任务级 `startTaskKeepAlive` | ✅ | **✅ 无条件** | 收尾阶段防误杀 |
+
+缺陷 159 的注释明确写了「维度级保活不能刷 lastProgressAt——那正是区分
+真死锁的关键」。但缺陷 161 为了救「收尾阶段被误杀」的问题，
+在任务级保活里加了**无条件**刷新，把这条保护彻底破坏：
+
+```ts
+this.lastSeenAlive.set(taskId, now);
+this.lastProgressAt.set(taskId, now);   // ← 只要保活在跑就一直在刷
+```
+
+于是 `Date.now() - lastProgressAt > STALL_TIMEOUT` 永远为假。
+
+### 32.3 修复：区分「收尾前」与「收尾中」
+
+新增 `finishingTasks: Set<string>` 与 `markFinishing(taskId)`：
+
+```ts
+// 保活里
+if (this.finishingTasks.has(taskId)) {
+    this.lastProgressAt.set(taskId, now);   // 收尾阶段才刷
+}
+```
+
+`markFinishing` 在 `runWithConcurrencyLimit`（所有维度处理完毕）之后调用：
+
+```ts
+await this.runWithConcurrencyLimit(task.dimensions, dimConcurrency, processDimension);
+// ... aborted 检查
+this.markFinishing(taskId);   // ← 收尾开始
+```
+
+效果：
+- 收尾之前：只有真实 progress 事件推进进度戳 → 死锁能被发现
+- 收尾之后：保活刷进度戳 → 不被误杀（保留缺陷 161 的修复）
+
+### 32.4 新增判据（并入 §5）
+
+109. **同一个指标被两个机制共用时，要检查两者的语义是否冲突。**
+     `lastProgressAt` 同时被「死锁检测」和「防误杀保活」使用，
+     后者的无条件刷新直接废掉了前者。这类冲突不会报错，只会让保护静默失效。
+110. **「防误杀」的修复不能靠牺牲「能发现真问题」。**
+     正确做法是细分状态（收尾前/收尾中），不是取消判据。
+111. **长任务要有「阶段 + 时间 + 内部计数器」三元组可观测。**
+     这次能定位，靠的是 `verifyCache.size` 这个内部计数器——
+     单看进度百分比和任务状态完全看不出是在跑还是死了。
+
+---
+
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
 
 1. **「名单命中即结论」是唯一该改造的形态。** 先问「命中之后还有谁在判断」，

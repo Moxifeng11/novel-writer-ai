@@ -423,6 +423,17 @@ export class DeconstructionScheduler {
      * 进度事件真正推进时更新。watchdog 用两者差值识别「假活」。
      */
     private lastProgressAt = new Map<string, number>();
+    /**
+     * 已进入「收尾阶段」的任务 ID（AR77 缺陷 265）。
+     *
+     * 收尾阶段（朱雀 API / 批量落盘 / 报告写入）没有 progress 事件但确实在工作，
+     * 需要用任务级保活刷新进度戳来避免被 STALL_TIMEOUT 误杀。
+     *
+     * 但**收尾之前**的保活绝不能刷进度戳 —— 那会把真正的死锁掩盖掉。
+     * 实测（2026-12-14）：任务卡在 95% 长达 18.5 分钟，verifyCache 始终为 0，
+     * 而 watchdog 因为任务级保活在刷 lastProgressAt 而没有判定死锁。
+     */
+    private finishingTasks = new Set<string>();
 
     private watchdogTimers = new Map<string, number>();
     private lastSeenAlive = new Map<string, number>();
@@ -1610,6 +1621,10 @@ export class DeconstructionScheduler {
                 if (aborted) {
                     throw new Error('aborted');
                 }
+
+                // AR77 缺陷 265：所有维度处理完毕 → 进入收尾阶段。
+                // 从这里开始没有 progress 事件，需要靠保活刷进度戳避免被 STALL_TIMEOUT 误杀。
+                this.markFinishing(taskId);
 
                 // 朱雀人味检测（2026-11-25）：作为**独立后置检查**，不混进 8 个统计维度。
                 //
@@ -3222,10 +3237,31 @@ export class DeconstructionScheduler {
         const timer = window.setInterval(() => {
             const now = Date.now();
             this.lastSeenAlive.set(taskId, now);
-            // 收尾阶段没有 progress 事件，但确实在工作 → 一并刷新进度戳
-            this.lastProgressAt.set(taskId, now);
+            // AR77 缺陷 265：只有**收尾阶段**才刷新进度戳。
+            //
+            // 旧实现无条件刷新，导致「保活还活着」与「进度在动」两件事被绑在一起，
+            // STALL_TIMEOUT 永远不触发 —— 实测任务卡 95% 达 18.5 分钟也没被杀。
+            //
+            // 现在：收尾之前只刷心跳（watchdog 仍能看到「进程还活着」），
+            // 进度戳只在真实 progress 事件或 markFinishing() 时前进。
+            if (this.finishingTasks.has(taskId)) {
+                this.lastProgressAt.set(taskId, now);
+            }
         }, 20000);
         this.taskKeepAliveTimers.set(taskId, timer);
+    }
+
+    /**
+     * 标记任务已进入收尾阶段（AR77 缺陷 265）。
+     *
+     * 收尾阶段没有 progress 事件，需要靠保活刷进度戳来避免被 STALL_TIMEOUT 误杀。
+     * 必须在「所有维度处理完毕、只剩落盘」的时刻调用。
+     *
+     * @param taskId - 任务 ID
+     */
+    private markFinishing(taskId: string): void {
+        this.finishingTasks.add(taskId);
+        this.lastProgressAt.set(taskId, Date.now());
     }
 
     private stopTaskKeepAlive(taskId: string): void {
@@ -3234,6 +3270,7 @@ export class DeconstructionScheduler {
             window.clearInterval(timer);
             this.taskKeepAliveTimers.delete(taskId);
         }
+        this.finishingTasks.delete(taskId);
     }
 
     private startHeartbeat(taskId: string, minProgress: number, maxProgress: number, message: string, isStepProgress = false): void {
