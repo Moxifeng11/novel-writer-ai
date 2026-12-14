@@ -531,6 +531,27 @@ export class LLMEnhancer {
             return this.applyVerifyResults(candidates, cached);
         }
 
+        // AR77 缺陷 269：批次池超时后必须**取消在途请求**。
+        //
+        // `Promise.race` 超时只是让调用方提前返回，`worker()` 里那些仍在跑的
+        // `callAI` 会继续占用 `AIApiClient` 的并发槽位（每个请求占 1 个）。
+        // 499 个候选 = 25 批、并发 4，超时后最多 4 个僵尸请求还在等网络；
+        // 它们要到自己的 per-request 超时才释放，期间新请求只能排队。
+        //
+        // 这里用一个内部 AbortController 与调用方 signal 组合：超时时 abort，
+        // 在途请求立刻结束并释放槽位。
+        const internalAbort = new AbortController();
+        const outerSignal = this.options.callOptions?.signal;
+        const onOuterAbort = (): void => internalAbort.abort();
+        if (outerSignal) {
+            if (outerSignal.aborted) internalAbort.abort();
+            else outerSignal.addEventListener('abort', onOuterAbort, { once: true });
+        }
+        const combinedCallOptions = {
+            ...(this.options.callOptions ?? {}),
+            signal: internalAbort.signal,
+        };
+
         try {
             // AR77 缺陷 230：证据式校验 + 并发批处理。
             //
@@ -586,7 +607,7 @@ export class LLMEnhancer {
                             this.options.llmModel,
                             this.options.temperature ?? DEFAULT_TEMPERATURE,
                             this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
-                            this.options.callOptions,
+                            combinedCallOptions,
                         );
                         if (response.error) {
                             failedBatches.push(batchIndex);
@@ -617,12 +638,31 @@ export class LLMEnhancer {
             };
 
             const workerCount = Math.min(VERIFY_CONCURRENCY, batches.length);
-            // AR77 缺陷 263：批次池也要有总超时。
+            // AR77 缺陷 263/270：批次池要有总超时，且预算必须按**实测吞吐量**算。
             //
             // 单批失败有 try/catch，但如果某个 callAI 挂住不返回（网络层不超时），
             // `Promise.all` 会一直等 —— 与别名对判定是同一类问题。
-            // 按批数给预算：每批 60 秒，最少 3 分钟、最多 10 分钟。
-            const verifyBudgetMs = Math.min(600_000, Math.max(180_000, batches.length * 60_000));
+            //
+            // ## 缺陷 270：上限 600 秒在慢模型下不够
+            //
+            // 真实数据（2026-12-14，sensenova-6.8-flash-lite）：
+            // - 10 个候选（1 批）：36.5 秒
+            // - 40 个候选（2 批）：68.5 秒  → 每批约 34 秒
+            // - 499 个候选（25 批）：理论 ~856 秒，**超过旧上限 600 秒**
+            //
+            // 旧预算 `min(600_000, max(180_000, batches * 60_000))`：
+            // 25 批 → 25×60=1500s，被截到 600s → 总超时 → 返回原候选 →
+            // **499 个角色一个都没校验，碎片全部落库**。
+            //
+            // 修法：按「轮次数 × 每轮实测上限」计算。
+            // 每批给 90 秒（实测 34 秒的 2.6 倍余量），按并发轮次计：
+            //   rounds = ceil(batches / VERIFY_CONCURRENCY)
+            //   budget = rounds × 90s，最少 3 分钟，最多 30 分钟
+            const rounds = Math.max(1, Math.ceil(batches.length / VERIFY_CONCURRENCY));
+            const verifyBudgetMs = Math.min(
+                1_800_000,
+                Math.max(180_000, rounds * 90_000),
+            );
             let verifyTimeoutHandle: number | undefined;
             const verifyTimeout = new Promise<never>((_, reject) => {
                 verifyTimeoutHandle = window.setTimeout(
@@ -635,8 +675,13 @@ export class LLMEnhancer {
                     Promise.all(Array.from({ length: workerCount }, () => worker())),
                     verifyTimeout,
                 ]);
+            } catch (e) {
+                // 总超时或异常：取消所有在途请求，释放并发槽位（缺陷 269）
+                internalAbort.abort();
+                throw e;
             } finally {
                 if (verifyTimeoutHandle !== undefined) window.clearTimeout(verifyTimeoutHandle);
+                if (outerSignal) outerSignal.removeEventListener('abort', onOuterAbort);
             }
 
             if (failedBatches.length > 0) {

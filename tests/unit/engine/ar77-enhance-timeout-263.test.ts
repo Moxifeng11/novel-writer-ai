@@ -30,8 +30,12 @@ describe('AR77-263 LLM 增强超时保护', () => {
         expect(src).toContain('角色校验总超时');
     });
 
-    it('超时按批数缩放（不是固定值）', () => {
-        expect(src).toContain('Math.min(600_000, Math.max(180_000, batches.length * 60_000))');
+    it('超时按并发轮次缩放（缺陷 270 修正：原公式上限 600s 在 25 批时不够）', () => {
+        // 263 初版是 min(600_000, max(180_000, batches * 60_000))，
+        // 25 批（499 候选）→ 截到 600s → 总超时 → 全部候选未校验。
+        // 270 改为 rounds × 90_000，上限 30 分钟。
+        expect(src).toContain('rounds * 90_000');
+        expect(src).not.toContain('batches.length * 60_000');
     });
 
     it('超时后清理定时器（不留悬挂 handle）', () => {
