@@ -2856,6 +2856,55 @@ caller.callAI("只输出 OK", "测试", "sensenova-6.8-flash-lite", 0.1, 16, {..
 
 ---
 
+## 37. 加了日志却一条都看不到（缺陷 274）
+
+### 37.1 现象
+
+缺陷 273 加了四段打点（`log.info`），然后重跑并挂了 `console.log` hook，
+结果 `window.__cap` 长度始终为 **0**。
+
+第一反应是「hook 没装上」或「日志走了别的通道」。实际检查：
+
+```js
+window.__cap  // hasCap: true, capLen: 0
+```
+
+hook 活着，只是**从来没有日志产生**。
+
+### 37.2 根因：logger 默认级别是 warn
+
+`shared/logger.ts`：
+
+```ts
+let globalLogLevel: LogLevel = 'warn';   // ← 默认值
+
+const shouldLog = (msgLevel) => LOG_LEVEL_PRIORITY[msgLevel] >= LOG_LEVEL_PRIORITY[effectiveLevel];
+info(...)  { if (shouldLog('info'))  console.log(...) }   // warn > info → 被过滤
+```
+
+`info` 优先级低于 `warn`，所以 `log.info(...)` 一行都不会执行。
+**我加的四段打点全部是 `log.info`** —— 等于没加。
+
+### 37.3 修复
+
+阶段打点改用 `log.warn`。理由不只是「可见」：
+
+- 这些是**长任务的关键阶段进度**，用户等 10+ 分钟时应该能看到在做什么
+- 不是调试噪音，不需要用户主动开 debug
+
+同时把「为什么用 warn」写进代码注释，避免以后有人"顺手"改回 info。
+
+### 37.4 新增判据（并入 §5）
+
+124. **加日志前先确认该级别的日志真的会输出。**
+     默认级别是 `warn` 时，所有 `log.info` 都是死代码 —— 不报错、不警告、
+     一条都不打印。诊断日志写了却看不到，排查方向会被彻底带偏。
+125. **长任务的阶段进度属于用户可见信息，不是调试信息。**
+     用 `warn` 级别不是为了"显眼"，是因为它本来就该被看到；
+     `debug`/`info` 留给开发者内部状态。
+
+---
+
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
 
 1. **「名单命中即结论」是唯一该改造的形态。** 先问「命中之后还有谁在判断」，

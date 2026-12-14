@@ -540,14 +540,18 @@ export class SchedulerSegmentIntegration {
         }
         const finalCharacters = afterMerge.length > 0 ? afterMerge : characters;
 
-        // AR77 缺陷 273：分阶段打点。
+        // AR77 缺陷 273/274：分阶段打点。
         //
         // 真实事故（2026-12-14）：任务卡 95% 达 12+ 分钟，靠 `verifyCache.size === 0`
         // 完全无法区分「校验在跑」与「卡在别处」——而缓存只在**全部批次成功后**
-        // 才写入，所以 0 并不代表没跑。加了分段日志后可直接看出停在哪一步。
+        // 才写入，所以 0 并不代表没跑。
+        //
+        // 缺陷 274：这些打点最初写成 `log.info`，而 `shared/logger` 的
+        // `globalLogLevel` 默认是 `'warn'` —— **info 全部被静默过滤**，
+        // 加了日志却一条都看不到。长任务的阶段进度必须用 `warn` 才有用户可见性。
         const verifyT0 = Date.now();
         const stamp = (): number => Date.now() - verifyT0;
-        log.info(
+        log.warn(
             `[SchedulerSegmentIntegration] 角色校验开始：候选 ${finalCharacters.length} 个`
             + `（全文 ${textSample.length} 字）`,
         );
@@ -602,7 +606,7 @@ export class SchedulerSegmentIntegration {
         }));
 
         if (candidates.length === 0) return result;
-        log.info(
+        log.warn(
             `[SchedulerSegmentIntegration] 送审 ${candidates.length} 个（准备耗时 ${stamp()}ms）`,
         );
         if (notSentNames.size > 0) {
@@ -615,7 +619,7 @@ export class SchedulerSegmentIntegration {
         // AR77 缺陷 230：verifyCharactersWithLLM 内部按候选抽原文证据，
         // 需要全文而非采样文本（采样会让后段出场的角色没有证据）。
         const verified = await enhancer.verifyCharactersWithLLM(candidates, textSample);
-        log.info(
+        log.warn(
             `[SchedulerSegmentIntegration] 角色校验返回：${verified.length} 个结果`
             + `（累计 ${stamp()}ms）`,
         );
@@ -686,12 +690,12 @@ export class SchedulerSegmentIntegration {
         // 必须问 LLM。这里做的是「长名吸收短名」——短名转为长名的别名。
         try {
             const names = filtered.map(c => String(c.name ?? '')).filter(Boolean);
-            log.info(
+            log.warn(
                 `[SchedulerSegmentIntegration] 别名对判定开始：${names.length} 个角色`
                 + `（累计 ${stamp()}ms）`,
             );
             const aliasResults = await enhancer.verifyAliasPairs(names, textSample);
-            log.info(
+            log.warn(
                 `[SchedulerSegmentIntegration] 别名对判定返回：${aliasResults.length} 对`
                 + `（累计 ${stamp()}ms）`,
             );
