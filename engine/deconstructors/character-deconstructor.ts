@@ -1013,6 +1013,21 @@ export class CharacterDeconstructor {
         if (name.length < 2 || name.length > 4) return false;
         if (COMMON_WORDS.has(name)) return false;
 
+        // AR77 缺陷 258：人名必须**全部是汉字**。
+        //
+        // 真实数据（《莽荒纪》纪宁的别名列表）：
+        //   想走？、什么?、不对。、呼。、白衣纪宁、金衣纪宁、魔神纪宁
+        //
+        // 前四个是对白片段——`dialoguePattern` 的 `[\u4e00-\u9fa5]{2,4}` 本身
+        // 只抓汉字，但姓氏正则 `surname + [\u4e00-\u9fa5]{1,2}` 与后续归并
+        // 路径都可能带出含标点的串。原实现只检查最后一个字是不是停用词，
+        // 而 `？` `?` `。` 都不在 NAME_STOP_CHARS 里，于是全部放行。
+        //
+        // 人名不可能含标点，这条判据零误杀（复姓/少数民族名/音译名都是汉字）。
+        for (const ch of name) {
+            if (!isChineseChar(ch)) return false;
+        }
+
         const lastChar = name[name.length - 1];
         if (NAME_STOP_CHARS.has(lastChar)) return false;
 
@@ -4265,7 +4280,15 @@ export class CharacterDeconstructor {
                 lines.push(`- **综合重要度**：${char.importance?.totalScore ?? 0}分`);
                 lines.push(`- **性别**：${this.genderLabel(char.gender)}`);
                 if (char.aliases.length > 0) {
-                    lines.push(`- **别名**：${char.aliases.join('、')}`);
+                    // AR77 缺陷 258：渲染层再挡一道——含标点/非汉字的别名一律不输出。
+                    // 数据层已修（isPlausibleName 要求全汉字），但历史缓存里可能残留，
+                    // 而别名是给写作用户看的，混入对白片段会直接误导。
+                    const cleanAliases = char.aliases.filter(a =>
+                        a && a !== char.name && [...a].every(ch => isChineseChar(ch)),
+                    );
+                    if (cleanAliases.length > 0) {
+                        lines.push(`- **别名**：${cleanAliases.join('、')}`);
+                    }
                 }
                 lines.push(`- **首次出场**：${(char.firstAppearance * 100).toFixed(1)}%`);
                 lines.push(`- **最后出场**：${(char.lastAppearance * 100).toFixed(1)}%`);

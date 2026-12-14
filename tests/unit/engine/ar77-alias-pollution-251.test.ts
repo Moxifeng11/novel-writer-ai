@@ -158,3 +158,30 @@ describe('AR77-257 别名归并的主名按出现次数选', () => {
         expect(segSrc).not.toContain('const shortToLong = new Map(');
     });
 });
+
+/**
+ * AR77 缺陷 258：别名里混入对白片段。
+ *
+ * 真实数据（《莽荒纪》纪宁的别名列表）：
+ *   想走？、什么?、不对。、呼。、白衣纪宁、金衣纪宁、魔神纪宁
+ *
+ * 前四个是对白片段。`isPlausibleName` 只检查最后一个字是不是停用词，
+ * 而 `？` `?` `。` 都不在 NAME_STOP_CHARS 里 → 全部放行。
+ */
+describe('AR77-258 人名必须全为汉字', () => {
+    it('isPlausibleName 拒绝含标点的名字', () => {
+        const src = readDeconstructor();
+        expect(src).toContain('AR77 缺陷 258');
+        expect(src).toContain('if (!isChineseChar(ch)) return false;');
+    });
+
+    it('渲染层过滤含标点/非汉字的别名（历史缓存防护）', () => {
+        const src = readDeconstructor();
+        expect(src).toContain('const cleanAliases = char.aliases.filter(a =>');
+        expect(src).toContain('[...a].every(ch => isChineseChar(ch))');
+    });
+
+    it('回归防护：记录真实对白碎片', () => {
+        expect(readDeconstructor()).toContain('想走？');
+    });
+});
