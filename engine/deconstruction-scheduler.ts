@@ -898,12 +898,31 @@ export class DeconstructionScheduler {
     /**
      * 重跑整本书的指定维度。
      *
+     * ## AR77 缺陷 260：重跑必须先清缓存
+     *
+     * `addTask` 的缓存键是 `bookId:dimension` + 内容哈希。**用户点「重新拆解」
+     * 时期望的是「按当前代码重算」**，而内容哈希没变 → 命中缓存 →
+     * `saveDimensionResult` 把**旧结果**再写一遍。
+     *
+     * 真实事故（2026-12-14）：修完缺陷 251–259 后连续三次 `rerunBook(character)`，
+     * 任务都显示「完成 100%」，但报告文件时间戳不变、日志里没有任何维度小节——
+     * 三次都命中了余额耗尽那轮留下的 202 个角色垃圾缓存。
+     *
+     * 缓存的本意是「同一次任务内多个维度重复读同一内容时不重算」，
+     * 不该跨「用户主动重跑」生效。
+     *
      * @param bookId - 书籍 ID
-     * @param dimensions - 参数
+     * @param dimensions - 要重跑的维度（省略则全部）
      * @returns 任务 id
      */
     async rerunBook(bookId: string, dimensions?: BreakdownDimension[]): Promise<string> {
         const sourceText = await this.knowledgeBaseManager.getSourceText(bookId);
+        // 清掉本书所有维度的缓存（不只 dimensions 里那几个：
+        // 不传 dimensions 时要重跑全部，传了也别让没列的维度继续用旧缓存骗人）
+        for (const key of Array.from(this.dimensionCache.keys())) {
+            if (key.startsWith(`${bookId}:`)) this.dimensionCache.delete(key);
+        }
+        log.info(`[DeconstructionScheduler] 重跑《${bookId}》${dimensions?.join('、') ?? '全部维度'}，已清除维度缓存`);
         return await this.addTask(bookId, sourceText, dimensions);
     }
 
