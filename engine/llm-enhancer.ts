@@ -626,7 +626,21 @@ export class LLMEnhancer {
                 );
             }
             if (allResults.length === 0) {
-                // 全部批次失败：返回原候选（调用方按统计结果继续）
+                // AR77 缺陷 259：**全部批次失败必须通知用户**。
+                //
+                // 真实事故（2026-12-14）：API 余额耗尽（HTTP 402 Insufficient Balance），
+                // 角色校验的每一批都失败，这里静默返回原候选 —— 拆解继续跑完，
+                // 报告里于是出现 202 个「角色」，其中数十个是「嘀咕/白勺/常见/
+                // 万一千/急切/余人/孙女/高速前进/于自己/傅是谁」这类碎片，
+                // 用户完全不知道 LLM 一个请求都没成功。
+                //
+                // 旧实现只有一行 log.warn —— 而拆解日志/控制台用户都不看。
+                this.notifyDegraded(
+                    'character',
+                    failedBatches.length > 0
+                        ? `角色校验全部 ${batches.length} 批失败（保留统计结果，伪角色不会被剔除）`
+                        : '角色校验未返回任何结果（保留统计结果）',
+                );
                 return candidates;
             }
 
@@ -635,6 +649,8 @@ export class LLMEnhancer {
         } catch (e) {
             const errMsg = e instanceof Error ? e.message : String(e);
             log.warn('[LLMEnhancer] 角色校验异常，降级使用原候选:', errMsg);
+            // AR77 缺陷 259：异常同样要通知用户（余额不足会走到这里或上面的全批失败）
+            this.notifyDegraded('character', `角色校验异常：${errMsg.slice(0, 60)}`);
             return candidates;
         }
     }
