@@ -105,3 +105,56 @@ describe('AR77-253 protagonist 不传染', () => {
         expect(src).toContain('if (i === bestIdx) {');
     });
 });
+
+/**
+ * AR77 缺陷 255–257（同一轮真实全本验证暴露）
+ *
+ * | 缺陷 | 现象 | 根因 |
+ * |---|---|---|
+ * | 255 | 103 个角色里 85 个标「主角」 | 向量相似度把 protagonist 当可分配标签 |
+ * | 256 | 主角纪宁消失 | （257 的表现） |
+ * | 257 | 纪宁被并进「金衣纪宁」 | 别名归并永远「短名并入长名」 |
+ */
+describe('AR77-255 向量相似度不能判主角', () => {
+    it('enhanceCharacterRoles 里向量结果不会被当成 protagonist', () => {
+        const src = readDeconstructor();
+        expect(src).toContain('AR77 缺陷 255');
+        // 向量判出的 protagonist 必须降级
+        expect(src).toContain("if (bestRole === 'protagonist') {");
+        expect(src).toContain("bestRole = 'deuteragonist';");
+    });
+
+    it('设置唯一主角前先降级其他 protagonist（唯一性保证）', () => {
+        const src = readDeconstructor();
+        expect(src).toContain('// 唯一主角保证：先把其他所有 protagonist 降级，再设置这唯一一个');
+    });
+});
+
+describe('AR77-257 别名归并的主名按出现次数选', () => {
+    it('单段路径按 appearanceCount 选主名', () => {
+        const src = readDeconstructor();
+        expect(src).toContain('AR77 缺陷 257');
+        expect(src).toContain('const keepShort = (appearanceOf.get(m.shortName) ?? 0) > (appearanceOf.get(m.longName) ?? 0);');
+        expect(src).toContain('aliasToMain');
+    });
+
+    it('分段路径同样按 appearanceCount 选主名', () => {
+        const src = readFileSync(
+            join(ROOT, 'engine/scheduler-segment-integration.ts'),
+            'utf8',
+        );
+        expect(src).toContain('AR77 缺陷 257');
+        expect(src).toContain('const keepShort = shortCount > longCount;');
+        expect(src).toContain('aliasToMain');
+    });
+
+    it('不再使用「短名并入长名」的命名（语义已改为 loser→winner）', () => {
+        const deconSrc = readDeconstructor();
+        const segSrc = readFileSync(
+            join(ROOT, 'engine/scheduler-segment-integration.ts'),
+            'utf8',
+        );
+        expect(deconSrc).not.toContain('const shortToLong = new Map(');
+        expect(segSrc).not.toContain('const shortToLong = new Map(');
+    });
+});

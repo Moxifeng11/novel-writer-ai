@@ -754,21 +754,32 @@ export class CharacterDeconstructor {
                     r => r.samePerson === true && (r.confidence ?? 0) >= ALIAS_MERGE_MIN_CONFIDENCE,
                 );
                 if (merges.length > 0) {
-                    const shortToLong = new Map(merges.map(m => [m.shortName, m.longName]));
+                    // AR77 缺陷 257：主名按出现次数选，不按字面长度。
+                    // 「纪宁」(43,929) 是他的形态「金衣纪宁」(几十) 的真正主名，
+                    // 旧实现一律短名并入长名，导致主角从报告里消失。
+                    const appearanceOf = new Map(characters.map(c => [c.name, c.appearanceCount ?? 0]));
+                    const aliasToMain = new Map<string, string>();
+                    for (const m of merges) {
+                        const keepShort = (appearanceOf.get(m.shortName) ?? 0) > (appearanceOf.get(m.longName) ?? 0);
+                        aliasToMain.set(
+                            keepShort ? m.longName : m.shortName,
+                            keepShort ? m.shortName : m.longName,
+                        );
+                    }
                     const resolve = (name: string): string => {
                         let cur = name;
                         const seen = new Set<string>();
-                        while (shortToLong.has(cur) && !seen.has(cur)) {
+                        while (aliasToMain.has(cur) && !seen.has(cur)) {
                             seen.add(cur);
-                            cur = shortToLong.get(cur)!;
+                            cur = aliasToMain.get(cur)!;
                         }
                         return cur;
                     };
                     const byName = new Map(characters.map(c => [c.name, c]));
                     const merged: Character[] = [];
                     for (const c of characters) {
-                        const target = shortToLong.get(c.name);
-                        // 短名丢弃（它的次数累加到长名）；长名与无关角色保留
+                        const target = aliasToMain.get(c.name);
+                        // 被判为别名的丢弃（它的次数累加到主名）；主名与无关角色保留
                         if (target && byName.has(resolve(target))) {
                             const dst = byName.get(resolve(target))!;
                             dst.appearanceCount = (dst.appearanceCount ?? 0) + (c.appearanceCount ?? 0);
@@ -781,7 +792,7 @@ export class CharacterDeconstructor {
                     if (merged.length < characters.length) {
                         log.info(
                             `[CharacterDeconstructor] 别名归并：${characters.length} → ${merged.length}`
-                            + `（${merges.slice(0, 6).map(m => `${m.shortName}→${m.longName}`).join('、')}）`,
+                            + `（${merges.slice(0, 6).map(m => `${m.shortName}↔${m.longName}`).join('、')}）`,
                         );
                         characters = merged;
                     }
@@ -4873,6 +4884,19 @@ export class CharacterDeconstructor {
                 }
             }
 
+            // AR77 缺陷 255：向量相似度不能用来判「谁是主角」。
+            //
+            // 真实后果（《莽荒纪》174 个角色）：85 个被标成 protagonist（49%）。
+            // 原因：`'主角 主人公 故事核心 第一主角'` 这条参考向量描述的其实是
+            // **「重要人物」的通用语义**，任何戏份多的角色都和它接近；而
+            // 「主角」在语义上是全篇唯一的，不是可以按相似度分配的标签。
+            //
+            // 修法：向量只用于区分「主要配角 / 配角 / 小角色」这类**可重数**的标签，
+            // protagonist / antagonist 由下面单独的、全篇唯一的判定决定。
+            if (bestRole === 'protagonist') {
+                bestRole = 'deuteragonist';
+            }
+
             if (mainName && char.name !== mainName) {
                 const isAntagonist = this.hasNegativeRelationWithMain(text, char.name, mainName);
                 if (isAntagonist) {
@@ -4887,6 +4911,10 @@ export class CharacterDeconstructor {
         if (protagonist) {
             const protIdx = newCharacters.findIndex(c => c.id === protagonist.id);
             if (protIdx !== -1) {
+                // 唯一主角保证：先把其他所有 protagonist 降级，再设置这唯一一个
+                for (const c of newCharacters) {
+                    if (c.role === 'protagonist') c.role = 'deuteragonist';
+                }
                 newCharacters[protIdx] = { ...newCharacters[protIdx], role: 'protagonist' };
             }
         }

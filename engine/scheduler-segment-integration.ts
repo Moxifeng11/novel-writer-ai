@@ -600,41 +600,71 @@ export class SchedulerSegmentIntegration {
                 r => r.samePerson === true && (r.confidence ?? 0) >= ALIAS_MERGE_MIN_CONFIDENCE,
             );
             if (merges.length > 0) {
-                const shortToLong = new Map(merges.map(m => [m.shortName, m.longName]));
-                const longNameSet = new Set(merges.map(m => m.longName));
-                // 冲突消解：若短名本身也是某个更长名的长名（A→B→C），
-                // 直接挂到最终目标上，避免出现链式残留
+                // AR77 缺陷 257：主名按**出现次数**选，不按字面长度。
+                //
+                // `verifyAliasPairs` 的语义是「短名 / 长名是否同一人」，
+                // 但「谁是主名」是另一个问题。真实数据：
+                //
+                // | 短名 | 次数 | 长名 | 次数 | 正确主名 |
+                // |---|---|---|---|---|
+                // | 纪宁 | 43,929 | 金衣纪宁 | 几十 | **纪宁** |
+                // | 纪宁 | 43,929 | 魔神纪宁 | 几十 | **纪宁** |
+                // | 金阳 | 73 | 金阳神君 | 56 | 金阳 |
+                // | 侯五城 | 140 | 侯五城主 | 77 | 侯五城 |
+                //
+                // 旧实现一律「短名并入长名」，于是主角「纪宁」被并进
+                // 「金衣纪宁」（他只是纪宁的一个形态），主角从报告里消失。
+                //
+                // 修法：同人组内按出现次数选主名，次数相同时才优先字面更长的
+                //（「金阳/金阳神君」这类尊称在同频时取全称）。
+                const appearanceOf = new Map<string, number>();
+                for (const c of filtered) {
+                    appearanceOf.set(String(c.name ?? ''), Number(c.appearanceCount ?? 0));
+                }
+                const aliasToMain = new Map<string, string>();
+                const mainNameSet = new Set<string>();
+                for (const m of merges) {
+                    const shortCount = appearanceOf.get(m.shortName) ?? 0;
+                    const longCount = appearanceOf.get(m.longName) ?? 0;
+                    const keepShort = shortCount > longCount;
+                    const loser = keepShort ? m.longName : m.shortName;
+                    const winner = keepShort ? m.shortName : m.longName;
+                    aliasToMain.set(loser, winner);
+                    mainNameSet.add(winner);
+                }
+                // 冲突消解：若别名本身又是另一对的别名（A→B→C），
+                // 直接挂到最终主名上，避免出现链式残留
                 const resolve = (name: string): string => {
                     let cur = name;
                     const seen = new Set<string>();
-                    while (shortToLong.has(cur) && !seen.has(cur)) {
+                    while (aliasToMain.has(cur) && !seen.has(cur)) {
                         seen.add(cur);
-                        cur = shortToLong.get(cur)!;
+                        cur = aliasToMain.get(cur)!;
                     }
                     return cur;
                 };
                 const mergedCharacters = filtered.filter(c => {
                     const n = String(c.name ?? '');
-                    // 长名本身保留；被归并的短名丢弃
-                    return !shortToLong.has(n) || longNameSet.has(n) && resolve(n) === n;
+                    // 主名保留；被判为别名的丢弃
+                    return !aliasToMain.has(n) || (mainNameSet.has(n) && resolve(n) === n);
                 });
-                // 把短名的出场次数/对话次数累加到长名
+                // 把别名的出场次数/对话次数累加到主名
                 const byName = new Map(mergedCharacters.map(c => [String(c.name ?? ''), c]));
-                for (const [shortName, longName] of shortToLong) {
-                    const target = byName.get(resolve(longName));
-                    const source = filtered.find(c => String(c.name ?? '') === shortName);
+                for (const [aliasName, mainName] of aliasToMain) {
+                    const target = byName.get(resolve(mainName));
+                    const source = filtered.find(c => String(c.name ?? '') === aliasName);
                     if (!target || !source) continue;
                     target.appearanceCount = Number(target.appearanceCount ?? 0) + Number(source.appearanceCount ?? 0);
                     target.dialogueCount = Number(target.dialogueCount ?? 0) + Number(source.dialogueCount ?? 0);
                     target.aliases = Array.from(new Set([
                         ...((target.aliases as string[] | undefined) ?? []),
-                        shortName,
+                        aliasName,
                     ]));
                 }
                 if (mergedCharacters.length < filtered.length) {
                     log.info(
                         `[SchedulerSegmentIntegration] 别名归并：${filtered.length} → ${mergedCharacters.length}`
-                        + `（${merges.slice(0, 6).map(m => `${m.shortName}→${m.longName}`).join('、')}）`,
+                        + `（${merges.slice(0, 6).map(m => `${m.shortName}↔${m.longName}`).join('、')}）`,
                     );
                     next.characters = mergedCharacters;
                     if (next.stats && typeof next.stats.totalCharacters === 'number') {
@@ -645,18 +675,18 @@ export class SchedulerSegmentIntegration {
                         const vfByName = new Map(
                             vf.characters.map(f => [String(f.characterName ?? ''), f]),
                         );
-                        for (const [shortName, longName] of shortToLong) {
-                            const targetName = resolve(longName);
-                            const src = vfByName.get(shortName);
+                        for (const [aliasName, mainName] of aliasToMain) {
+                            const targetName = resolve(mainName);
+                            const src = vfByName.get(aliasName);
                             const dst = vfByName.get(targetName);
                             if (!src) continue;
                             if (dst) {
                                 dst.dialogueCount = Number(dst.dialogueCount ?? 0) + Number(src.dialogueCount ?? 0);
-                                vfByName.delete(shortName);
+                                vfByName.delete(aliasName);
                             } else {
                                 src.characterName = targetName;
                                 vfByName.set(targetName, src);
-                                vfByName.delete(shortName);
+                                vfByName.delete(aliasName);
                             }
                         }
                         vf.characters = Array.from(vfByName.values());
