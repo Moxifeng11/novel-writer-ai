@@ -131,7 +131,16 @@ export class AIApiClient {
     /** 等待配额的非流式请求队列 */
     private static callWaiters: Array<() => void> = [];
     private static readonly MAX_CONCURRENT_DEFAULT = 2;
-    private static readonly MAX_CONCURRENT_LIGHT = 4;
+    // AR77 缺陷 279：轻量模型的并发上限从 4 提到 8。
+    //
+    // 实测（2026-12-14，sensenova-6.8-flash-lite）：8 个并发请求全部成功，
+    // 总耗时 15.4 秒（串行应约 16 秒）—— 服务端不拒绝。
+    //
+    // 为什么必须提：`LLMEnhancer.VERIFY_CONCURRENCY` 是**上层**并发，
+    // 而这个常量是**底层**配额。上层设 8、底层只放 4 时，
+    // 多出的 4 个 worker 全卡在 `acquireCallSlot` 排队，等于白设。
+    // 实测全量 1159 个候选因此花了 18 分钟（预算 12 分钟）。
+    private static readonly MAX_CONCURRENT_LIGHT = 8;
     private static readonly MAX_CONCURRENT_HEAVY = 1;
     private static rateLimitHits = 0;
     private static rateLimitBackoffUntil = 0;

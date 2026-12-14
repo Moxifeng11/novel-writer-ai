@@ -76,12 +76,13 @@ describe('AIApiClient.getMaxConcurrent', () => {
         expect(AIApiClient.getMaxConcurrent('unknown-model')).toBe(2);
     });
 
-    it('轻量模型（flash/mini/nano/haiku/air/1-8）返回并发数 4', () => {
-        expect(AIApiClient.getMaxConcurrent('gpt-4o-mini')).toBe(4);
-        expect(AIApiClient.getMaxConcurrent('claude-3-haiku-20240307')).toBe(4);
-        expect(AIApiClient.getMaxConcurrent('gemini-1.5-flash')).toBe(4);
-        expect(AIApiClient.getMaxConcurrent('gemini-1.5-nano')).toBe(4);
-        expect(AIApiClient.getMaxConcurrent('gpt-4o-air')).toBe(4);
+    // AR77 缺陷 279：轻量档 4 → 8（实测 8 并发全成功）。
+    it('轻量模型（flash/mini/nano/haiku/air/1-8）返回并发数 8', () => {
+        expect(AIApiClient.getMaxConcurrent('gpt-4o-mini')).toBe(8);
+        expect(AIApiClient.getMaxConcurrent('claude-3-haiku-20240307')).toBe(8);
+        expect(AIApiClient.getMaxConcurrent('gemini-1.5-flash')).toBe(8);
+        expect(AIApiClient.getMaxConcurrent('gemini-1.5-nano')).toBe(8);
+        expect(AIApiClient.getMaxConcurrent('gpt-4o-air')).toBe(8);
     });
 
     it('重型推理模型（reasoner/r1/opus/v4-pro）返回并发数 1', () => {
@@ -91,16 +92,16 @@ describe('AIApiClient.getMaxConcurrent', () => {
         expect(AIApiClient.getMaxConcurrent('gpt-v4-pro')).toBe(1);
     });
 
-    it('本地 Ollama 模型（qwen2.5/deepseek-r1:7b/ollama）返回并发数 4', () => {
-        expect(AIApiClient.getMaxConcurrent('qwen2.5:7b')).toBe(4);
-        expect(AIApiClient.getMaxConcurrent('qwen2.5-coder:14b')).toBe(4);
-        expect(AIApiClient.getMaxConcurrent('ollama://llama3')).toBe(4);
+    it('本地 Ollama 模型（qwen2.5/deepseek-r1:7b/ollama）返回并发数 8', () => {
+        expect(AIApiClient.getMaxConcurrent('qwen2.5:7b')).toBe(8);
+        expect(AIApiClient.getMaxConcurrent('qwen2.5-coder:14b')).toBe(8);
+        expect(AIApiClient.getMaxConcurrent('ollama://llama3')).toBe(8);
     });
 
     it('模型名称大小写不敏感', () => {
-        expect(AIApiClient.getMaxConcurrent('GPT-4O-MINI')).toBe(4);
+        expect(AIApiClient.getMaxConcurrent('GPT-4O-MINI')).toBe(8);
         expect(AIApiClient.getMaxConcurrent('DeepSeek-R1')).toBe(1);
-        expect(AIApiClient.getMaxConcurrent('QWEN2.5:7B')).toBe(4);
+        expect(AIApiClient.getMaxConcurrent('QWEN2.5:7B')).toBe(8);
     });
 });
 
