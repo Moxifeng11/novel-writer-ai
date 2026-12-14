@@ -754,11 +754,26 @@ export class IncrementalResultAggregator {
             return out;
         };
 
-        for (const r of results) {
+        // AR77 缺陷 261：分段拆解时每段都从 `char_0` 开始编号，所以
+        // **同一个 id 在不同段指向不同的人**。关系表只存 id，合并时若不重映射，
+        // 就会把「A 段的 char_32」和「B 段的 char_32」的边合并成一条，
+        // 并在最终角色表里留下指向不存在 id 的孤儿边。
+        //
+        // 实测《莽荒纪》：1162 条关系里 **258 条是孤儿**（74 orphanFrom + 184 orphanTo），
+        // 后果是「关键枢纽」算出「孔至尊」——它在 character 表里根本不存在。
+        //
+        // 修法：记录每个 (段序号, 局部 id) → 该角色的**合并 key（即主名）**，
+        // 合并关系时用 key 查最终角色对象，把 fromId/toId 换成合并后的 id。
+        const segIdToName = new Map<string, string>();
+
+        for (let si = 0; si < results.length; si += 1) {
+            const r = results[si];
             for (const c of r.characters ?? []) {
                 const key = resolveKey(c.name, c.aliases ?? []);
                 bumpFreq(abilityFreq, key, c.abilities ?? []);
                 bumpFreq(personalityFreq, key, c.personality ?? []);
+                // (段, 局部 id) → 合并 key
+                segIdToName.set(`${si}:${c.id}`, key);
                 const prev = merged.get(key);
                 if (!prev) {
                     merged.set(key, {
@@ -796,6 +811,16 @@ export class IncrementalResultAggregator {
         const characters = Array.from(merged.values())
             .sort((a, b) => (b.appearanceCount ?? 0) - (a.appearanceCount ?? 0));
 
+        // AR77 缺陷 261（续）：合并后的角色必须重新分配**全局唯一 id**。
+        //
+        // 每个段的角色 id 都是 `char_N` 段内编号，合并后同一个 id 会出现在
+        // 多个角色上（例如「夏皇」和「苏尤姬」可能都叫 char_3）。
+        // 关系表、弧线、时间线都按 id 引用角色，id 重复会让边挂到错误的人身上，
+        // 也让「孤儿边」判断失效。
+        for (let i = 0; i < characters.length; i += 1) {
+            characters[i].id = `char_${i}`;
+        }
+
         this.recomputeImportanceFromGlobalStats(characters);
         this.recomputeRolesFromGlobalStats(characters);
 
@@ -808,7 +833,12 @@ export class IncrementalResultAggregator {
             c => c.role === 'protagonist' || c.role === 'deuteragonist'
         ).length;
 
-        const relations = this.mergeCharacterRelations(results.flatMap(r => r.relations ?? []));
+        // AR77 缺陷 261（续）：关系按**段序号 + 局部 id** 重映射到合并后的角色。
+        const relations = this.mergeCharacterRelations(
+            results.flatMap((r, si) => (r.relations ?? []).map(rel => ({ ...rel, seg: si }))),
+            segIdToName,
+            merged,
+        );
         const mainCharacter = characters[0];
 
         // AR77 缺陷 248：声音指纹必须从**合并后的角色表**重建，不能继承最后一段的。
@@ -850,15 +880,44 @@ export class IncrementalResultAggregator {
         };
     }
 
+    /**
+     * 合并跨段关系（AR77 缺陷 261）。
+     *
+     * 关系只存 `fromId`/`toId`，而分段拆解时每段都从 `char_0` 开始编号——
+     * 同一个 id 在不同段指向不同的人。必须先把 (段序号, 局部 id) 映射到
+     * 合并后的角色，再按合并后的 id 去重，否则：
+     *   1. 不同段的同名局部 id 会被当成同一对角色，边被错误合并；
+     *   2. 最终表里出现指向已删除角色的孤儿边（实测 258 条）。
+     *
+     * @param relations - 带 `seg` 段序号的关系列表
+     * @param segIdToName - `(段序号:局部id)` → 合并 key
+     * @param merged - 合并 key → 合并后的角色对象（用于把 key 解析成最终 id）
+     * @returns 去重后的关系
+     */
     private mergeCharacterRelations(
-        relations: CharacterAnalysisResult['relations']
+        relations: Array<CharacterAnalysisResult['relations'][number] & { seg?: number }>,
+        segIdToName?: Map<string, string>,
+        merged?: Map<string, CharacterAnalysisResult['characters'][number]>,
     ): CharacterAnalysisResult['relations'] {
+        const remap = (seg: number | undefined, id: string): string => {
+            if (!segIdToName || !merged) return id;
+            const mergedKey = segIdToName.get(`${seg ?? 0}:${id}`);
+            if (!mergedKey) return id;
+            const char = merged.get(mergedKey);
+            return char ? char.id : id;
+        };
+
         const map = new Map<string, CharacterAnalysisResult['relations'][number]>();
         for (const rel of relations) {
-            const key = `${rel.fromId}->${rel.toId}::${rel.type}`;
+            const fromId = remap(rel.seg, rel.fromId);
+            const toId = remap(rel.seg, rel.toId);
+            // 自环（合并后两端变成同一角色）无意义
+            if (fromId === toId) continue;
+            const key = `${fromId}->${toId}::${rel.type}`;
             const prev = map.get(key);
             if (!prev) {
-                map.set(key, { ...rel });
+                const { seg: _seg, ...rest } = rel;
+                map.set(key, { ...rest, fromId, toId });
             } else {
                 prev.weight = (prev.weight ?? 0) + (rel.weight ?? 0);
             }

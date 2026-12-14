@@ -2381,6 +2381,20 @@ export class CharacterDeconstructor {
     }
 
     private hasNegativeRelationWithMain(text: string, charName: string, mainName: string): boolean {
+        // AR77 缺陷 262：角色名包含主角名时，反派判定必然误判。
+        //
+        // 真实数据（《莽荒纪》）：`白衣纪宁`(89 次) 是纪宁的一个形态，
+        // 却被标成 `role: antagonist`。原因：`charName.includes(mainName)`，
+        // 于是「白衣纪宁」的每一次出现都被算作「与主角共现」，
+        // 而 150 字窗口里必然能找到某个负面词 → negativeRatio 轻松超过 0.3。
+        //
+        // 一个名字包含主角全名的人，本身就是主角的形态/化身/别称，
+        // 不可能是主角的对立面。这类应该在别名归并里被合并掉；
+        // 若还没合并，也必须按「非反派」处理。
+        if (charName.includes(mainName) || mainName.includes(charName)) {
+            return false;
+        }
+
         const windowSize = 150;
         let negativeCount = 0;
         let coOccurrenceCount = 0;
