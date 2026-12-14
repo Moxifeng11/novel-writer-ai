@@ -169,7 +169,7 @@ const VERIFY_BATCH_SIZE = 20;
  *
  * 每批上限仍是 20（50 一批实测 180 秒且全部返回 0.5，模型输出被截断）。
  */
-const VERIFY_CONCURRENCY = 8;
+const VERIFY_CONCURRENCY = 4;
 /**
  * LLM 明确否定的判据阈值（AR77 缺陷 167）。
  *

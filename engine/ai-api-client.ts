@@ -131,16 +131,25 @@ export class AIApiClient {
     /** 等待配额的非流式请求队列 */
     private static callWaiters: Array<() => void> = [];
     private static readonly MAX_CONCURRENT_DEFAULT = 2;
-    // AR77 缺陷 279：轻量模型的并发上限从 4 提到 8。
+    // AR77 缺陷 279 / 280：轻量模型的并发上限**保持 4**。
     //
-    // 实测（2026-12-14，sensenova-6.8-flash-lite）：8 个并发请求全部成功，
-    // 总耗时 15.4 秒（串行应约 16 秒）—— 服务端不拒绝。
+    // ## 279 曾把它提到 8，280 实测推翻
     //
-    // 为什么必须提：`LLMEnhancer.VERIFY_CONCURRENCY` 是**上层**并发，
-    // 而这个常量是**底层**配额。上层设 8、底层只放 4 时，
-    // 多出的 4 个 worker 全卡在 `acquireCallSlot` 排队，等于白设。
-    // 实测全量 1159 个候选因此花了 18 分钟（预算 12 分钟）。
-    private static readonly MAX_CONCURRENT_LIGHT = 8;
+    // 8 并发下的逐请求延迟（sensenova-6.8-flash-lite，同一小 prompt）：
+    //
+    // | 请求 | 耗时 |
+    // |---|---|
+    // | 1, 3, 4, 5 | 2.5–2.7 秒 |
+    // | 6, 7 | 5.6–5.9 秒 |
+    // | 2 | **64.6 秒** |
+    // | 8 | 9.9 秒后**失败**（所有模型均不可用） |
+    //
+    // 服务端在 8 并发时严重排队：单请求延迟从 2.5 秒恶化到 64.6 秒，
+    // 且出现失败。提高并发**不会缩短总时间**——只会把延迟堆到个别请求上。
+    //
+    // 结论：4 是实测的稳定上限。要减少总耗时，只能减少批数或提高单批容量，
+    // 而后者的上限由模型输出长度决定（50/批实测会截断）。
+    private static readonly MAX_CONCURRENT_LIGHT = 4;
     private static readonly MAX_CONCURRENT_HEAVY = 1;
     private static rateLimitHits = 0;
     private static rateLimitBackoffUntil = 0;
