@@ -250,11 +250,32 @@ export class SchedulerSegmentIntegration {
                     // 索引是统计阶段在**全文**上算的。传抽样文本会让它重新切出
                     // 段数不足的数组、索引错位 → 向量算在无关段落上。
                     // 所以这里额外传全文段落（只在需要的维度用得上，其它维度忽略）。
-                    finalResult = await vectorEnhancer(
-                        finalResult,
-                        sampleTextForLLM(text),
-                        text,
-                    );
+                    //
+                    // AR77 缺陷 264：向量增强必须有超时。
+                    //
+                    // 真实事故（2026-12-14）：任务卡在 95% 超过 15 分钟不结束。
+                    // 向量增强对每个角色/每段做 embedding 请求（175 个角色 = 175 次），
+                    // 而它**在 verifyCombinedCharacters 之后、enhanceWithLLMIfNeeded 之前**，
+                    // 两个有超时的环节都盖不到它。embedding 服务慢或挂住时整条链路阻塞。
+                    //
+                    // 5 分钟依据：正常 embedding 是轻量 HTTP（bge-m3 单条几十毫秒），
+                    // 175 条并发/串行都远低于此；给 5 分钟已是极宽松。
+                    const VECTOR_ENHANCE_TIMEOUT_MS = 300_000;
+                    let vectorTimeoutHandle: number | undefined;
+                    const vectorTimeout = new Promise<never>((_, reject) => {
+                        vectorTimeoutHandle = window.setTimeout(
+                            () => reject(new Error(`向量增强超时（${VECTOR_ENHANCE_TIMEOUT_MS / 60000} 分钟）`)),
+                            VECTOR_ENHANCE_TIMEOUT_MS,
+                        );
+                    });
+                    try {
+                        finalResult = await Promise.race([
+                            vectorEnhancer(finalResult, sampleTextForLLM(text), text),
+                            vectorTimeout,
+                        ]);
+                    } finally {
+                        if (vectorTimeoutHandle !== undefined) window.clearTimeout(vectorTimeoutHandle);
+                    }
                 } catch (e) {
                     log.warn(`[SchedulerSegmentIntegration] ${dimension} 合并后向量增强失败，使用统计结果`, e);
                 }
