@@ -540,18 +540,62 @@ export class SchedulerSegmentIntegration {
         }
         const finalCharacters = afterMerge.length > 0 ? afterMerge : characters;
 
-        const candidates: CharacterCandidate[] = finalCharacters.map((c, idx) => ({
-            name: String(c.name ?? ''),
+        // AR77 缺陷 271：分块路径必须和单块路径一样**限制送审数量**。
+        //
+        // ## 真实现象（2026-12-14，sensenova-6.8-flash-lite）
+        //
+        // 499 个候选全量送审 → 25 批：
+        // - 单批实测 34–36 秒（并发被限流降级到 1 时更慢）
+        // - 理论总耗时 ~856 秒，超过当时的预算上限
+        // - 结果：要么总超时降级（499 个全部未校验），要么卡到 watchdog 杀任务
+        //
+        // 单块路径 `analyze()` 一直有 `MAX_LLM_VERIFY = 120` + 可疑度加权排序，
+        // 分块路径漏了这条 —— 于是大书走分块时送审量随候选数线性膨胀。
+        //
+        // 修法：与单块路径一致的 Top-N + 可疑度加权：
+        // - 可疑度：「候选表里存在它的更短前缀」→ 优先送审（缺陷 246）
+        // - 其余按出场次数降序
+        // - 未送审的长尾**保留**（统计门槛已过滤过一轮，删掉会误杀低频真角色）
+        const MAX_LLM_VERIFY = 120;
+        const candidateNameSet = new Set(
+            finalCharacters.map(c => String(c.name ?? '')).filter(Boolean),
+        );
+        const suspectScore = (name: string): number => {
+            for (let cut = 1; cut <= 2; cut += 1) {
+                const parent = name.slice(0, -cut);
+                if (parent.length >= 2 && candidateNameSet.has(parent)) return 1000;
+            }
+            return 0;
+        };
+        const ranked = finalCharacters
+            .map(c => ({ char: c, name: String(c.name ?? '') }))
+            .filter(x => x.name.length > 0)
+            .sort((a, b) => {
+                const sa = suspectScore(a.name) + Number(a.char.appearanceCount ?? 0);
+                const sb = suspectScore(b.name) + Number(b.char.appearanceCount ?? 0);
+                return sb - sa;
+            });
+        const toVerify = ranked.slice(0, MAX_LLM_VERIFY);
+        const notSentNames = new Set(ranked.slice(MAX_LLM_VERIFY).map(x => x.name));
+
+        const candidates: CharacterCandidate[] = toVerify.map((x, idx) => ({
+            name: x.name,
             aliases: [],
-            confidence: Math.min(1, Number(c.appearanceCount ?? 0) / 100),
+            confidence: Math.min(1, Number(x.char.appearanceCount ?? 0) / 100),
             source: 'rule' as const,
             evidence: [],
-            mentionCount: Number(c.appearanceCount ?? 0),
-            firstAppearance: idx / Math.max(1, finalCharacters.length),
-            lastAppearance: idx / Math.max(1, finalCharacters.length),
-        })).filter(c => c.name.length > 0);
+            mentionCount: Number(x.char.appearanceCount ?? 0),
+            firstAppearance: idx / Math.max(1, toVerify.length),
+            lastAppearance: idx / Math.max(1, toVerify.length),
+        }));
 
         if (candidates.length === 0) return result;
+        if (notSentNames.size > 0) {
+            log.info(
+                `[SchedulerSegmentIntegration] 角色校验送审 ${candidates.length}/${finalCharacters.length}`
+                + `（${notSentNames.size} 个低频长尾未送审，保留统计结果）`,
+            );
+        }
 
         // AR77 缺陷 230：verifyCharactersWithLLM 内部按候选抽原文证据，
         // 需要全文而非采样文本（采样会让后段出场的角色没有证据）。
@@ -564,13 +608,20 @@ export class SchedulerSegmentIntegration {
 
         // 全部被判掉时不采纳（宁可保留统计结果也不清空名单——
         // 空名单会让下游关系网/弧线全部失效）
-        if (keep.size === 0) return result;
-        // AR77 缺陷 242：全部通过时不能直接 return result ——
+        //
+        // AR77 缺陷 242：与之相对的另一端——「全部通过」时**绝不能**提前返回。
         // result 是 combine 的原始输出，里面的碎片还没被 finalCharacters 归并掉。
         // 旧实现「keep.size === candidates.length 就 return result」让「LLM 全通过」
         // 的场景白丢了碎片归并结果（实测第七轮 13 个碎片就是这样漏出来的）。
+        if (keep.size === 0) return result;
 
-        const filtered = finalCharacters.filter(c => keep.has(String(c.name ?? '')));
+        // AR77 缺陷 271：只剔除「被送审且被判掉」的；未送审的长尾保留。
+        // 与单块路径 `analyze()` 的语义保持一致。
+        const verifiedNameSet = new Set(candidates.map(c => c.name));
+        const filtered = finalCharacters.filter(c => {
+            const name = String(c.name ?? '');
+            return !verifiedNameSet.has(name) || keep.has(name);
+        });
         const kept = new Set(filtered.map(c => String(c.name ?? '')));
         const removed = candidates.map(c => c.name).filter(name => !kept.has(name));
         if (removed.length > 0) {

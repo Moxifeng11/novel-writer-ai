@@ -81,6 +81,8 @@ describe('AR77-242 LLM 全通过时不得丢弃归并结果', () => {
         // 旧的「全通过即返回」必须已改成「仅全判掉时返回」
         expect(src).not.toContain('if (keep.size === 0 || keep.size === candidates.length) return result;');
         expect(src).toContain('if (keep.size === 0) return result;');
+        // AR77 缺陷 271：全通过时更不能提前返回（否则未送审的长尾会被丢弃）
+        expect(src).not.toContain('keep.size === candidates.length) return result');
     });
 });
 
@@ -105,7 +107,10 @@ describe('AR77-241 分段集成已接入全文归并', () => {
             'utf8',
         );
         expect(src).toContain('const finalCharacters = afterMerge.length > 0 ? afterMerge : characters;');
-        expect(src).toContain('const candidates: CharacterCandidate[] = finalCharacters.map');
+        // AR77 缺陷 271 之后：候选来自 ranked（finalCharacters 的 Top-N），
+        // filtered 仍从 finalCharacters 派生，归并结果没有被绕过。
+        expect(src).toContain('const ranked = finalCharacters');
+        expect(src).toContain('const candidates: CharacterCandidate[] = toVerify.map');
         expect(src).toContain('const filtered = finalCharacters.filter');
     });
 });

@@ -213,14 +213,29 @@ export class AIApiClient {
 
     private static onRateLimitHit(): void {
         AIApiClient.rateLimitHits++;
-        const backoff = Math.min(2_000 * Math.pow(2, AIApiClient.rateLimitHits), 60_000);
+        // AR77 缺陷 272：指数退避要**封顶且可恢复**。
+        //
+        // 真实事故（2026-12-14 拆解）：499 个候选 → 25 批并发请求打满限流，
+        // `rateLimitHits` 一路涨到 5+，退避 `2^5 × 2s = 64s` 被截到 60s，
+        // 且 `rateLimitBackoffUntil` 从来不清零 —— 直到下一次命中才更新。
+        // 结果是并发长期停在 1，2 批请求串行跑了 68.5 秒（正常并发 4 只需 ~35s）。
+        //
+        // 修法：指数用 `hits - 1`（首次 2s、第二次 4s…最多 30s），
+        // 避免一次抖动就把并发锁死一分钟。
+        const exponent = Math.min(4, Math.max(0, AIApiClient.rateLimitHits - 1));
+        const backoff = Math.min(2_000 * Math.pow(2, exponent), 30_000);
         AIApiClient.rateLimitBackoffUntil = Date.now() + backoff;
         log.warn(`[小说工坊] 速率限制命中 #${AIApiClient.rateLimitHits}，并发降至1，退避 ${backoff}ms`);
     }
 
     private static onRequestSuccess(): void {
         if (AIApiClient.rateLimitHits > 0) {
-            AIApiClient.rateLimitHits = Math.max(0, AIApiClient.rateLimitHits - 0.5);
+            // 连续成功时衰减更快（-1），让并发尽快恢复；
+            // 归零时同步清空退避，避免「命中数已恢复但退避仍在」的错位。
+            AIApiClient.rateLimitHits = Math.max(0, AIApiClient.rateLimitHits - 1);
+            if (AIApiClient.rateLimitHits === 0) {
+                AIApiClient.rateLimitBackoffUntil = 0;
+            }
         }
     }
 
