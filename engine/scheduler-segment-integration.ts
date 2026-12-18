@@ -540,6 +540,37 @@ export class SchedulerSegmentIntegration {
         }
         const finalCharacters = afterMerge.length > 0 ? afterMerge : characters;
 
+        // AR77 缺陷 284：全文频次重校候选池。
+        //
+        // ## 为什么分段路径的候选池虚高（实测 1159 个）
+        //
+        // 每段（5 万字）跑 `extractNameCandidates`，它的门槛是 **weight >= 5**：
+        //   - 姓氏正则每命中一次 +2（命中 3 次就 weight 6 ≥ 5）
+        //   - 段首权重 / 标题共现再往上加
+        // 所以「段内出现 3 次」的普通词就能进候选；74 段的并集 = 1159 个。
+        // 实测其中 **754 个全文出现 < 10 次** —— 正是碎片最密集的区段。
+        //
+        // ## 修复：合并后用「全文真实出现次数」重校
+        //
+        // `appearanceCount` 在合并时是各段求和（≈ 全文出现次数）。直接要求
+        // `appearanceCount >= MIN_FULLTEXT_MENTIONS（5）`，与单块路径的
+        // 「count >= 5」同一量级，但用的是**真实次数**而不是加权分。
+        // 校准后候选池回到 ~500（1159 → 499 实测），25 批 / 并发 4 ≈ 4-5 分钟。
+        //
+        // 边界：过滤后为空则回退原集合（不能因阈值把名单清空）。
+        const MIN_FULLTEXT_MENTIONS = 5;
+        const frequencyKept = finalCharacters.filter(c => {
+            const count = Number(c.appearanceCount ?? 0);
+            return count >= MIN_FULLTEXT_MENTIONS;
+        });
+        if (frequencyKept.length > 0 && frequencyKept.length < finalCharacters.length) {
+            log.warn(
+                `[SchedulerSegmentIntegration] 全文频次重校：${finalCharacters.length} → ${frequencyKept.length}`
+                + `（剔除 ${finalCharacters.length - frequencyKept.length} 个全文出现 < ${MIN_FULLTEXT_MENTIONS} 次的候选）`,
+            );
+        }
+        const calibratedCharacters = frequencyKept.length > 0 ? frequencyKept : finalCharacters;
+
         // AR77 缺陷 273/274：分阶段打点。
         //
         // 真实事故（2026-12-14）：任务卡 95% 达 12+ 分钟，靠 `verifyCache.size === 0`
@@ -552,7 +583,7 @@ export class SchedulerSegmentIntegration {
         const verifyT0 = Date.now();
         const stamp = (): number => Date.now() - verifyT0;
         log.warn(
-            `[SchedulerSegmentIntegration] 角色校验开始：候选 ${finalCharacters.length} 个`
+            `[SchedulerSegmentIntegration] 角色校验开始：候选 ${calibratedCharacters.length} 个`
             + `（全文 ${textSample.length} 字）`,
         );
 
@@ -598,7 +629,7 @@ export class SchedulerSegmentIntegration {
         // 所以：不限制送审量，靠 270 的「按并发轮次算预算」兜住时间。
         const MAX_LLM_VERIFY = Number.POSITIVE_INFINITY;
         const candidateNameSet = new Set(
-            finalCharacters.map(c => String(c.name ?? '')).filter(Boolean),
+            calibratedCharacters.map(c => String(c.name ?? '')).filter(Boolean),
         );
         // 送审优先级（AR77 缺陷 246）：有更短前缀候选的名字优先送审。
         //
@@ -627,7 +658,7 @@ export class SchedulerSegmentIntegration {
             return 0;
         };
 
-        const ranked = finalCharacters
+        const ranked = calibratedCharacters
             .map(c => ({ char: c, name: String(c.name ?? '') }))
             .filter(x => x.name.length > 0)
             .sort((a, b) => {
@@ -685,7 +716,7 @@ export class SchedulerSegmentIntegration {
         // AR77 缺陷 271：只剔除「被送审且被判掉」的；未送审的长尾保留。
         // 与单块路径 `analyze()` 的语义保持一致。
         const verifiedNameSet = new Set(candidates.map(c => c.name));
-        const filtered = finalCharacters.filter(c => {
+        const filtered = calibratedCharacters.filter(c => {
             const name = String(c.name ?? '');
             return !verifiedNameSet.has(name) || keep.has(name);
         });

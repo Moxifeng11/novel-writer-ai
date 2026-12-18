@@ -107,10 +107,12 @@ describe('AR77-241 分段集成已接入全文归并', () => {
             'utf8',
         );
         expect(src).toContain('const finalCharacters = afterMerge.length > 0 ? afterMerge : characters;');
-        // AR77 缺陷 271 之后：候选来自 ranked（finalCharacters 的 Top-N），
-        // filtered 仍从 finalCharacters 派生，归并结果没有被绕过。
-        expect(src).toContain('const ranked = finalCharacters');
+        // AR77 缺陷 271/284 之后：候选来自 ranked（calibratedCharacters 的 Top-N，
+        // calibratedCharacters 是 finalCharacters 按全文频次重校的结果），
+        // filtered 也从 calibratedCharacters 派生，归并结果没有被绕过。
+        expect(src).toContain('const calibratedCharacters = frequencyKept.length > 0 ? frequencyKept : finalCharacters;');
+        expect(src).toContain('const ranked = calibratedCharacters');
         expect(src).toContain('const candidates: CharacterCandidate[] = toVerify.map');
-        expect(src).toContain('const filtered = finalCharacters.filter');
+        expect(src).toContain('const filtered = calibratedCharacters.filter');
     });
 });

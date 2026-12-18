@@ -424,6 +424,16 @@ export class DeconstructionScheduler {
      */
     private lastProgressAt = new Map<string, number>();
     /**
+     * 最近一次真正推进的总进度（AR77 缺陷 282）。
+     *
+     * `emitProgress` 也会被「排队中 / 已暂停 / 已取消 / 降级提示」这类
+     * **非进度事件**调用。旧实现每次都刷新 `lastProgressAt`，
+     * 等于只要有任何状态广播，STALL_TIMEOUT 就被重置 —— 与缺陷 265 同类。
+     *
+     * 现在只有 `totalProgress` 数值真的变化时才刷新进度戳。
+     */
+    private lastEmittedProgress = new Map<string, number>();
+    /**
      * 已进入「收尾阶段」的任务 ID（AR77 缺陷 265）。
      *
      * 收尾阶段（朱雀 API / 批量落盘 / 报告写入）没有 progress 事件但确实在工作，
@@ -1922,11 +1932,37 @@ export class DeconstructionScheduler {
         // 本地模型被拒时不能创建增强器：否则每个维度都会拿 localModelRejected
         // 的 callOptions 去请求默认端点（模型不存在），白跑且难排查。
         if (llmCallOptions?.localModelRejected) notifyLlmLocalModelRejected(llmModel);
+        // AR77 缺陷 281：把角色校验的批级进度回调接出来。
+        //
+        // 96% 阶段（校验）此前在界面上是完全静止的：58 批跑 14 分钟，
+        // 进度条停在 96 不动。这里把批级进度映射到 96→98，每完成一批推进一点：
+        //   - 校验批 0%..100% → 96..98（校验占增强阶段主要时间）
+        //   - 每推进一次都会走 onProgress → emitProgress → 刷 lastProgressAt
+        //   - 用户能看到「96% → 96.3% → ...」，watchdog 也能区分在跑还是卡死
+        // 仅当该维度是 character 时回调才有效（其它维度不调用 verifyCharactersWithLLM）。
+        // 回调走 breakdownDimensionWithSegments 的 onProgress → 上层统一做：
+        // task.progress、emitter、emitProgress（进而刷新 lastProgressAt）、进度落盘。
+        const onVerifyProgress = (done: number, total: number, failed: number, elapsedMs: number): void => {
+            if (total <= 0) return;
+            // AR77 缺陷 281/282：每完成一批 = 真实推进，显式刷新停滞计时。
+            // 即使 totalProgress 取整后没变（96→96），也不能让 watchdog 误判停滞。
+            this.lastProgressAt.set(task.id, Date.now());
+            const ratio = Math.min(1, done / total);
+            const pct = Math.min(98, Math.max(96, Math.round(96 + ratio * 2)));
+            const label = DIMENSION_LABELS[dimension];
+            onProgress(
+                pct,
+                `${label} 角色校验 ${done}/${total} 批`
+                    + `${failed > 0 ? `（失败 ${failed}）` : ''}`
+                    + `（已用 ${Math.round(elapsedMs / 1000)}s）`,
+            );
+        };
         const llmEnhancer = (llmEnabled && llmCaller && llmModel && !llmCallOptions?.localModelRejected)
             ? new LLMEnhancer(llmCaller, {
                 llmModel,
                 maxTokens: 4096,
                 callOptions: { ...llmCallOptions, signal },
+                onVerifyProgress,
             })
             : undefined;
         const text = this.getEffectiveSourceText(task);
@@ -3407,6 +3443,7 @@ export class DeconstructionScheduler {
         this.stopWatchdog(taskId);
         this.stopKeepAlive(taskId);
         this.lastProgressAt.delete(taskId);
+        this.lastEmittedProgress.delete(taskId);
         const task = this.tasks.get(taskId);
         if (task) {
             task.status = 'failed';
@@ -3448,8 +3485,18 @@ export class DeconstructionScheduler {
         extra: Partial<BreakdownProgress> = {}
     ): void {
         this.lastSeenAlive.set(task.id, Date.now());
-        // 缺陷 159：真实进度推进，刷新停滞计时
-        this.lastProgressAt.set(task.id, Date.now());
+        // AR77 缺陷 282：只有**真实进度推进**才刷新停滞计时。
+        //
+        // 旧实现无条件刷新 —— 「排队中 / 已暂停 / 已取消 / 降级提示」等
+        // 非进度事件也会重置 lastProgressAt，STALL_TIMEOUT 被这类广播绕开。
+        // 这里比较 totalProgress 是否真的变化（含未显式传入时用 task.progress）。
+        const totalNow = extra.totalProgress ?? task.progress;
+        const prev = this.lastEmittedProgress.get(task.id);
+        if (typeof totalNow === 'number' && totalNow !== prev) {
+            this.lastEmittedProgress.set(task.id, totalNow);
+            // 缺陷 159：真实进度推进，刷新停滞计时
+            this.lastProgressAt.set(task.id, Date.now());
+        }
 
         const emitter = this.taskEmitters.get(task.id);
         const emitterState = emitter?.getState();
@@ -4041,6 +4088,7 @@ export class DeconstructionScheduler {
         }
         this.taskKeepAliveTimers.clear();
         this.lastProgressAt.clear();
+        this.lastEmittedProgress.clear();
 
         for (const timer of this.heartbeatTimers.values()) {
             window.clearInterval(timer);

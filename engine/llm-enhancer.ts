@@ -141,6 +141,19 @@ export interface LLMEnhancerOptions {
     maxTokens?: number;
     /** 供应商路由选项：本地模型拆解时传 endpoint/apiKey，禁止回退云端 */
     callOptions?: LLMCallOptions;
+    /**
+     * 角色校验的批级进度回调（AR77 缺陷 281）。
+     *
+     * 每次有一批（成功或失败）结束时调用。上层据此把进度从 96% 推进到 98%，
+     * 并让 `lastProgressAt` 随进度刷新 —— 否则 58 批跑 14 分钟期间界面完全静止，
+     * watchdog 的 STALL_TIMEOUT 也无法区分「在跑」与「卡死」。
+     *
+     * @param done - 已完成的批数（含失败）
+     * @param total - 总批数
+     * @param failed - 其中失败的批数
+     * @param elapsedMs - 从校验开始到现在的毫秒数
+     */
+    onVerifyProgress?: (done: number, total: number, failed: number, elapsedMs: number) => void;
 }
 
 /** 默认温度：低温度保证结构化输出稳定 */
@@ -149,6 +162,16 @@ const DEFAULT_MAX_TOKENS = 2048;
 
 /** 角色校验每批候选数 */
 const VERIFY_BATCH_SIZE = 20;
+// AR77 缺陷 283：紧凑输出格式（去掉 reason）实测不可行，维持 20/批。
+//
+// 实测（2026-12-14，sensenova-6.8-flash-lite）：
+//   原格式 20 个/批：36.5 秒，20/20 条返回，碎片全部判 0.05
+//   紧凑格式 50 个/批（{name,isCharacter} 无 reason）：72.6 秒，50/50 条返回，
+//   但 **夏皇（出场 1116 次的主角级角色）被误判 false**。
+//
+// 结论：紧凑格式省了 token 但牺牲了准确率——「夏皇」这种高频真名被误判，
+// 说明模型在 50 个候选+短输出下的注意力分配变了。
+// 维持 20/批 + 完整字段（含 reason），不为了吞吐牺牲正确性。
 /**
  * 角色校验的并发批数（AR77 缺陷 230）。
  *
@@ -604,6 +627,28 @@ export class LLMEnhancer {
             const allResults: CharacterVerifyResult[] = [];
             const failedBatches: number[] = [];
 
+            // AR77 缺陷 281：批级观测 —— 每批结束都打日志 + 回调进度。
+            //
+            // 真实事故（2026-12-14）：96% 阶段持续 14 分钟，verifyCache 全程为 0，
+            // 无法区分「校验在跑」「批量失败」「总超时」。加批级日志后能直接看到：
+            // 58 批里几个失败、每批耗时多少。
+            const verifyStartMs = Date.now();
+            let doneBatches = 0;
+            const reportBatchDone = (): void => {
+                doneBatches += 1;
+                const elapsed = Date.now() - verifyStartMs;
+                const failed = failedBatches.length;
+                log.warn(
+                    `[LLMEnhancer] 角色校验批 ${doneBatches}/${batches.length}`
+                    + `（失败 ${failed}，累计 ${Math.round(elapsed / 1000)}s）`,
+                );
+                try {
+                    this.options.onVerifyProgress?.(doneBatches, batches.length, failed, elapsed);
+                } catch (e) {
+                    log.debug('[LLMEnhancer] onVerifyProgress 回调异常（忽略）:', e);
+                }
+            };
+
             let cursor = 0;
             const worker = async (): Promise<void> => {
                 while (cursor < batches.length) {
@@ -626,6 +671,7 @@ export class LLMEnhancer {
                                 `[LLMEnhancer] 角色校验第 ${batchIndex + 1}/${batches.length} 批`
                                 + `返回错误（${response.error}），该批降级`,
                             );
+                            reportBatchDone();
                             continue;
                         }
                         const parsed = this.parseJSONResponse<CharacterVerifyResult[]>(response.content);
@@ -635,15 +681,18 @@ export class LLMEnhancer {
                                 `[LLMEnhancer] 角色校验第 ${batchIndex + 1}/${batches.length} 批`
                                 + '返回无法解析为 JSON 数组，该批降级',
                             );
+                            reportBatchDone();
                             continue;
                         }
                         allResults.push(...parsed);
+                        reportBatchDone();
                     } catch (e) {
                         failedBatches.push(batchIndex);
                         log.warn(
                             `[LLMEnhancer] 角色校验第 ${batchIndex + 1}/${batches.length} 批异常，该批降级:`,
                             e,
                         );
+                        reportBatchDone();
                     }
                 }
             };
