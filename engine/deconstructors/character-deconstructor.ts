@@ -3906,6 +3906,148 @@ export class CharacterDeconstructor {
         };
     }
 
+    /**
+     * 过滤/归并角色后重算所有依赖角色名单的派生字段（AR77 缺陷 285）。
+     *
+     * ## 为什么必须重算
+     *
+     * 分段路径的 `combineCharacterResults` 用 `...results[results.length - 1]`
+     * 直接继承「最后一个分块」的 `networkStats` / `networkCentrality` /
+     * `relationDetails` / `voiceFingerprint`——这些字段从未聚合过。
+     * 随后 `verifyCombinedCharacters` 又把角色表从 1159 过滤到 164，
+     * 却不重算任何派生字段。实测 164 角色报告里：
+     *
+     * | 字段 | 实际值 | 说明 |
+     * |---|---|---|
+     * | relations | 2296（2143 条指向已删角色） | 过滤前的边 |
+     * | character.relationships | 2712 个指向已删角色 | 同上 |
+     * | relationDetails | 30 条（25 条孤儿，char_12 ↔ char_17 局部 id） | 最后一段的旧 id |
+     * | networkCentrality | 26 个角色 | 最后一个分块单独算的 |
+     * | hubCharacters | 余薇、孔至尊、白衣纪宁 | 过滤前算的 |
+     * | stats.avgAppearancePerCharacter | 34.94 | 过滤前算的（实际 258.96） |
+     *
+     * ## 重算内容
+     *
+     * 1. `relations` 只保留两端都在角色表的边（去自环、去重）
+     * 2. `character.relationships` 从存活 relations 重建（双向）
+     * 3. `relationDetails` 按 weight 取前 30 条重新抽取
+     * 4. `networkStats`（hub / density / degree）
+     * 5. `networkCentrality`（全量重算）
+     * 6. `voiceFingerprint`（全量重算）
+     * 7. `importance` 按新 relationships 重算 relationshipCentrality / totalScore / tier
+     * 8. `stats`（totalCharacters / mainCharacterCount / avgAppearancePerCharacter）
+     *
+     * @param text - 全文
+     * @param result - 过滤/归并后的结果
+     * @returns 派生字段全部与角色表一致的新结果
+     */
+    async reconcileDerivedFields(
+        text: string,
+        result: CharacterAnalysisResult,
+    ): Promise<CharacterAnalysisResult> {
+        const characters = result.characters ?? [];
+        if (characters.length === 0) return result;
+        const byId = new Map(characters.map(c => [c.id, c]));
+        const idSet = new Set(byId.keys());
+
+        // 1. relations: 只留两端都在角色表的边；自环丢弃
+        const seenEdge = new Set<string>();
+        const liveRelations: CharacterRelation[] = [];
+        for (const r of result.relations ?? []) {
+            if (!idSet.has(r.fromId) || !idSet.has(r.toId)) continue;
+            if (r.fromId === r.toId) continue;
+            const key = `${r.fromId}->${r.toId}::${r.type}`;
+            if (seenEdge.has(key)) continue;
+            seenEdge.add(key);
+            liveRelations.push(r);
+        }
+
+        // 2. character.relationships: 从存活 relations 重建（双向）
+        for (const c of characters) c.relationships = [];
+        for (const r of liveRelations) {
+            const a = byId.get(r.fromId)!;
+            const b = byId.get(r.toId)!;
+            if (!a.relationships.some(x => x.targetId === b.id && x.type === r.type)) {
+                a.relationships.push({ targetId: b.id, targetName: b.name, type: r.type });
+            }
+            if (!b.relationships.some(x => x.targetId === a.id && x.type === r.type)) {
+                b.relationships.push({ targetId: a.id, targetName: a.name, type: r.type });
+            }
+        }
+
+        // 3. relationDetails: 前 30 条重抽
+        const totalLength = Math.max(1, text.length);
+        const relationDetails: CharacterRelationDetail[] = [];
+        const topRelations = [...liveRelations]
+            .sort((x, y) => (y.weight ?? 0) - (x.weight ?? 0))
+            .slice(0, 30);
+        for (const r of topRelations) {
+            const a = byId.get(r.fromId)!;
+            const b = byId.get(r.toId)!;
+            relationDetails.push({
+                fromId: a.id,
+                toId: b.id,
+                type: r.type,
+                strength: this.round2(this.calculateRelationStrength(text, a.name, b.name, totalLength) * 100),
+                history: this.extractRelationHistory(text, a.name, b.name, totalLength),
+                keyEvents: this.extractKeyRelationEvents(text, a.name, b.name, totalLength),
+            });
+            await yieldToUI();
+        }
+        relationDetails.sort((x, y) => y.strength - x.strength);
+
+        // 4. networkStats
+        const networkStats = this.calculateNetworkStats(characters, liveRelations);
+
+        // 5. networkCentrality（全量重算）
+        const paragraphs = this.splitParagraphs(text);
+        const networkCentrality = await this.analyzeNetworkCentrality(text, paragraphs, characters);
+
+        // 6. voiceFingerprint（全量重算）
+        const voiceFingerprint = await this.analyzeVoiceFingerprint(text, characters);
+
+        // 7. importance: relationshipCentrality 按新 relationships 重算
+        const topRelationsCount = Math.max(1, ...characters.map(c => c.relationships.length));
+        for (const c of characters) {
+            if (!c.importance) continue;
+            const relationshipCentrality = this.round2((c.relationships.length / topRelationsCount) * 100);
+            const totalScore = this.round2(
+                c.importance.appearanceFrequency * 0.35
+                + c.importance.dialogueRatio * 0.20
+                + c.importance.plotDrivingScore * 0.20
+                + relationshipCentrality * 0.15
+                + c.importance.perspectiveRatio * 0.10,
+            );
+            const tier: CharacterImportance['tier'] =
+                totalScore >= 70 ? 'protagonist'
+                    : totalScore >= 45 ? 'core_supporting'
+                        : totalScore >= 25 ? 'important_supporting'
+                            : totalScore >= 10 ? 'minor_supporting'
+                                : 'extra';
+            c.importance = {
+                ...c.importance,
+                relationshipCentrality,
+                totalScore,
+                tier,
+            };
+        }
+
+        // 8. stats
+        const stats = this.calculateStats(characters);
+
+        return {
+            ...result,
+            characters,
+            mainCharacter: characters.find(c => c.role === 'protagonist') ?? result.mainCharacter,
+            relations: liveRelations,
+            relationDetails,
+            networkStats,
+            networkCentrality,
+            voiceFingerprint,
+            stats,
+        };
+    }
+
     private extractCharacterDialogues(text: string, name: string): string[] {
         const dialogues: string[] = [];
         const patterns: RegExp[] = [

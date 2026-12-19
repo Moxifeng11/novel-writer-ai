@@ -3115,6 +3115,64 @@ this.lastProgressAt.set(task.id, Date.now());   // 任何 emitProgress 都刷
 
 ---
 
+## 42. 「名单是新的，派生字段全是旧的」（缺陷 285）
+
+### 42.1 用户提问：「是否使用了旧数据进行判断」
+
+检查缓存中的最终 164 角色结果，确认**名单是新数据，派生字段全是旧数据**：
+
+| 字段 | 缓存中的值 | 应为 |
+|---|---|---|
+| `characters` | 164 | ✅ 新名单 |
+| `relations` | 2296（**2143 条**两端已不在名单） | 仅存活边 153 |
+| `character.relationships` | **2712 个**指向已删角色 | 过滤后重建 |
+| `relationDetails` | 30 条（**25 条孤儿**，`char_12 ↔ char_17` 局部 id） | 按新名单重建 |
+| `networkCentrality` | **26 个角色**（最后一个分块） | 164 个角色 |
+| `hubCharacters` | 余薇、**孔至尊**、**白衣纪宁** | 仅现存角色 |
+| `stats.avgAppearancePerCharacter` | **34.94** | 258.96（42470/164） |
+
+### 42.2 根因
+
+两层：
+
+1. `combineCharacterResults` 用 `...results[results.length - 1]` 直接继承
+   **最后一个分块**的 `networkStats` / `networkCentrality` / `relationDetails` /
+   `voiceFingerprint` —— 这些字段从未被聚合过。
+2. `verifyCombinedCharacters` 过滤角色（1159 → 164）后**没有重算任何派生字段**。
+
+### 42.3 修复
+
+新增 `CharacterDeconstructor.reconcileDerivedFields(text, result)`，重算全部派生字段：
+
+1. `relations`：只保留两端存活、去自环、去重
+2. `character.relationships`：从存活 relations 重建（双向）
+3. `relationDetails`：按 weight 取前 30 条重新抽取（history / keyEvents）
+4. `networkStats`：hub / density / degree
+5. `networkCentrality`：全量重算
+6. `voiceFingerprint`：全量重算
+7. `importance`：按新 relationships 重算 relationshipCentrality / totalScore / tier
+8. `stats`：totalCharacters / mainCharacterCount / avgAppearancePerCharacter
+
+`verifyCombinedCharacters` 在角色名单变化后调用它（实测重算耗时：中心性 7.4s +
+指纹 3.3s + 关系明细 <1s）。`DeconstructionWorkerManager` 新增
+`getCharacterDeconstructor()` 供分段层取主线程拆解器。
+
+### 42.4 新增判据（并入 §5）
+
+137. **「过滤主表」必须连带重算/过滤所有派生表。**
+     `relations`、`relationships`、`relationDetails`、`networkCentrality`、
+     `networkStats`、`voiceFingerprint`、`stats`、`importance` 都是（部分）从
+     characters 派生的；只过滤 `characters` 会让报告自相矛盾。
+138. **`...lastSegment` 继承的字段必须逐个核对来源。** 分段聚合只覆盖了
+     `characters` / `relations` / `voiceFingerprint`，其余字段（networkStats /
+     networkCentrality / relationDetails）原封不动继承最后一个分块。
+     上一轮「孤儿边 0」只是因为渲染层过滤了（缺陷 267），底层数据仍是脏的。
+139. **可观测性数据本身也可能过期。** 这次能发现「旧数据混用」，靠的是直接
+     读 `dimensionCache` 里的 result 对象对照报告正文；只看渲染后的报告会漏掉
+     底层脏数据。
+
+---
+
 ## 5. 二次清查要点（本轮确立的判据，供后续复用）
 
 1. **「名单命中即结论」是唯一该改造的形态。** 先问「命中之后还有谁在判断」，

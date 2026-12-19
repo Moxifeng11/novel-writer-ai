@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 164527 | 2077 | 1610 | 78% |
+| `engine/` | 381 | 164730 | 2077 | 1610 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 315 | 65038 | 2704 | 2055 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -163,8 +163,8 @@
 | `engine/cross-volume-outline-validator.ts` | 773 | 17 | 15 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 4130 | 14 | 10 |
-| `engine/deconstruction-worker-manager.ts` | 844 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 5070 | 16 | 16 |
+| `engine/deconstruction-worker-manager.ts` | 858 | 3 | 3 |
+| `engine/deconstructors/character-deconstructor.ts` | 5212 | 16 | 16 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 161 | 4 | 4 |
@@ -356,7 +356,7 @@
 | `engine/scene-expander.ts` | 460 | 11 | 7 |
 | `engine/scene-generation-loop.ts` | 256 | 7 | 4 |
 | `engine/scene-visit-sync.ts` | 158 | 3 | 2 |
-| `engine/scheduler-segment-integration.ts` | 1121 | 3 | 3 |
+| `engine/scheduler-segment-integration.ts` | 1168 | 3 | 3 |
 | `engine/segment-aware-breakdown.ts` | 185 | 3 | 3 |
 | `engine/semantic-analyzer.ts` | 1373 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |

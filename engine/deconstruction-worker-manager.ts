@@ -394,6 +394,20 @@ export class DeconstructionWorkerManager {
     }
 
     /**
+     * 取主线程角色拆解器（AR77 缺陷 285）。
+     *
+     * 分块路径在 `verifyCombinedCharacters` 过滤/归并角色后，必须重算
+     * `networkStats` / `networkCentrality` / `relationDetails` / `voiceFingerprint`
+     * 等派生字段——这些字段在 combine 时用的是「最后一个分块」的旧值
+     *（`...results[last]`），过滤后不重算就会把已删角色带进报告。
+     *
+     * @returns 主线程角色拆解器；未初始化时为 null
+     */
+    getCharacterDeconstructor(): CharacterDeconstructor | null {
+        return this.characterDeconstructor;
+    }
+
+    /**
      * 注入向量增强器。
      *
      * @param vectorEnhancer - 参数

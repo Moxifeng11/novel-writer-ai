@@ -874,6 +874,53 @@ export class SchedulerSegmentIntegration {
         } catch (e) { // silent-ok: 别名归并是增强步骤，失败时保留未归并的角色表（角色本身已通过人名校验，只是没合并同人条目），不能因此让整个拆解维度崩掉
             log.warn('[SchedulerSegmentIntegration] 别名对判定失败，保留未归并结果', e);
         }
+
+        // AR77 缺陷 285：过滤/归并后必须重算派生字段。
+        //
+        // ## 问题（实测：缓存中 164 角色结果）
+        //
+        // `combineCharacterResults` 用 `...results[results.length - 1]` 继承了
+        // **最后一个分块**的 networkStats / networkCentrality / relationDetails，
+        // 而 `verifyCombinedCharacters` 把角色表过滤到 164 后没有重算它们：
+        //
+        // | 字段 | 实际值 | 应该是什么 |
+        // |---|---|---|
+        // | relations | 2296（2143 条指向已删角色） | 仅两端存活的边 |
+        // | char.relationships | 2712 个指向已删角色 | 过滤后重建 |
+        // | relationDetails | 30 条（25 条孤儿，char_12 ↔ char_17） | 按新名单重建 |
+        // | networkCentrality | 26 个角色（最后一段） | 164 个角色 |
+        // | hubCharacters | 余薇、孔至尊、白衣纪宁 | 仅现存角色 |
+        // | stats.avgAppearancePerCharacter | 34.94 | 258.96（42470/164） |
+        //
+        // 只要名单发生变化就全量重算（耗时实测：中心性 7.4s + 指纹 3.3s + 关系明细 <1s）。
+        const finalChars = next.characters as Array<{ name?: string }>;
+        const originalCount = characters.length;
+        const changed = finalChars.length !== originalCount
+            || finalChars.some((c, i) => String(c.name ?? '') !== String(characters[i]?.name ?? ''));
+        if (changed) {
+            const reconcileT0 = Date.now();
+            try {
+                const dc = this.workerManager.getCharacterDeconstructor?.();
+                if (dc && typeof dc.reconcileDerivedFields === 'function') {
+                    log.warn(
+                        `[SchedulerSegmentIntegration] 重算派生字段（${originalCount} → ${finalChars.length} 个角色）...`,
+                    );
+                    const reconciled = await dc.reconcileDerivedFields(textSample, next as unknown as never);
+                    Object.assign(next, reconciled);
+                    // Object.assign 会把 characters 等引用覆盖回去，这里保留 next 的引用供后续使用
+                    const reconciledChars = (reconciled as { characters?: unknown[] }).characters;
+                    if (Array.isArray(reconciledChars)) next.characters = reconciledChars;
+                    log.warn(
+                        `[SchedulerSegmentIntegration] 派生字段重算完成（${Date.now() - reconcileT0}ms）`,
+                    );
+                } else {
+                    log.warn('[SchedulerSegmentIntegration] 无角色拆解器可用，跳过派生字段重算');
+                }
+            } catch (e) {
+                log.warn('[SchedulerSegmentIntegration] 派生字段重算失败，保留原统计值:', e);
+            }
+        }
+
         return next as unknown as T;
     }
 
