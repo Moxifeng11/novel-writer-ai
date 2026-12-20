@@ -3999,6 +3999,13 @@ export class CharacterDeconstructor {
         // 4. networkStats
         const networkStats = this.calculateNetworkStats(characters, liveRelations);
 
+        // 4b. AR77 缺陷 289：role 按过滤后的新名单全局重算。
+        // 旧实现只重算 relations/importance，role 仍沿用 combine 时（过滤前）的标签；
+        // 过滤/别名归并后名单与出场次数已变（别名计数累加到主名），role 与其余派生
+        // 字段口径不一致。口径与 IncrementalResultAggregator.recomputeRolesFromGlobalStats
+        // 保持一致：综合得分最高者唯一 protagonist，其余按阈值分档。
+        this.recomputeRolesForReconciledList(characters);
+
         // 5. networkCentrality（全量重算）
         const paragraphs = this.splitParagraphs(text);
         const networkCentrality = await this.analyzeNetworkCentrality(text, paragraphs, characters);
@@ -4046,6 +4053,48 @@ export class CharacterDeconstructor {
             voiceFingerprint,
             stats,
         };
+    }
+
+    /**
+     * 按过滤后的名单重算角色定位（AR77 缺陷 289）。
+     *
+     * 口径与 `IncrementalResultAggregator.recomputeRolesFromGlobalStats` 相同：
+     * 出场/对话/视角/关键事件加权得分最高者为唯一 protagonist，其余
+     * >=0.35 deuteragonist、>=0.1 supporting、否则 minor。
+     *
+     * @param characters - 过滤/归并后的角色表（原地修改）
+     * @returns 无
+     */
+    private recomputeRolesForReconciledList(characters: Character[]): void {
+        if (characters.length === 0) return;
+        const topAppear = Math.max(1, ...characters.map(c => c.appearanceCount ?? 0));
+        const topDialogue = Math.max(1, ...characters.map(c => c.dialogueCount ?? 0));
+        const topPerspective = Math.max(1, ...characters.map(c => c.perspectiveCount ?? 0));
+        const topKeyEvents = Math.max(1, ...characters.map(c => c.keyEventCount ?? 0));
+
+        let bestIdx = 0;
+        let bestScore = -Infinity;
+        for (let i = 0; i < characters.length; i++) {
+            const c = characters[i];
+            const appearScore = (c.appearanceCount ?? 0) / topAppear;
+            const dialogueScore = (c.dialogueCount ?? 0) / topDialogue;
+            const perspectiveScore = (c.perspectiveCount ?? 0) / topPerspective;
+            const keyEventScore = (c.keyEventCount ?? 0) / topKeyEvents;
+            const globalScore = appearScore * 0.45 + dialogueScore * 0.2 + perspectiveScore * 0.2 + keyEventScore * 0.15;
+
+            if (globalScore >= 0.35) c.role = 'deuteragonist';
+            else if (globalScore >= 0.1) c.role = 'supporting';
+            else c.role = 'minor';
+
+            if (globalScore > bestScore) {
+                bestScore = globalScore;
+                bestIdx = i;
+            }
+        }
+        characters.forEach((c, i) => {
+            if (i === bestIdx) c.role = 'protagonist';
+            else if (c.role === 'protagonist') c.role = 'deuteragonist';
+        });
     }
 
     private extractCharacterDialogues(text: string, name: string): string[] {

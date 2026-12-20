@@ -3189,3 +3189,74 @@ this.lastProgressAt.set(task.id, Date.now());   // 任何 emitProgress 都刷
 8. **随机数不能出现在结论路径上。** `Math.random()` 决定主线/支线是确定性错误。
 9. **LLM 输出必须有消费方（R-T8）。** `rhythm` 的 `events`/`pacing` 是活教材。
 10. **agent 报告要复核再采信。** R1 称「正负情绪表重叠」，实测正∩负 = 0，该条不成立。
+
+---
+
+## 43. 核验逻辑与顺序中的旧数据通道（缺陷 286–289）
+
+### 43.0 用户提问
+
+> 思考当前核验逻辑与顺序是否存在不合理情况，导致使用旧程序产生数据进行新程序结果核验，导致判断出错。
+
+逐条核查「核验链路用到的数据从哪来、是谁写的」，确认四个真问题：
+
+### 43.1 缺陷 286：维度缓存不认代码/模型，且只哈希前 10 万字
+
+- `dimensionCache` 命中只有 `cached.hash === contentHash`；`computeContentHash` 只对
+  `text.slice(0, 100000)` 做 SHA-256 —— 494 万字的《莽荒纪》后 480 万字怎么改哈希都不变。
+- 缓存条目不记版本/模型/档位/采样/分段配置；`addTask`（开始拆解、重试、补全、批量导入）
+  **完全不清理缓存**，只有 `rerunBook` 清 → 上一轮旧结果会被 `saveDimensionResult` 原样再写盘。
+- 缓存命中分支把 `{ usedVector, result }` 写进 `dimensionResults`，正常路径写裸结果 →
+  `crossValidate` 按字段路径取值全部落空，交叉验证被静默跳过。
+- 现场探针：`dimensionCache` 里存着上一轮 139 角色结果（`kb_...:character`），点「开始拆解」
+  会原样再落盘。
+
+修复：缓存条目加 `signature`（插件版本 + llmEnabled/model/providerId + 档位 + 向量 + 采样 + 分段）；
+`computeContentHash` 与 `simpleHash` 改哈希全文；`addTask` 清本书缓存；命中时写裸结果进 `dimensionResults`。
+
+### 43.2 缺陷 287：LLM 判定缓存键不含模型/文本，清缓存漏项，换模型不重建
+
+- `verifyCache` 键 = 候选名 + `textSample.slice(0,400)`（不含模型/全文/提示词版本）；
+- `aliasPairCache` 键 = 仅 `短名|长名`（连文本都不含，跨书复用）；现场挂着上一轮三对判定；
+- `clearLLMCache()` 只清 `verifyCache`/`titleCache`，漏 `aliasPairCache` 等 13 个缓存，且全仓无生产调用方；
+- `ensureLlmEnhancer()` 已有实例直接 return，改模型/供应商后继续用旧实例。
+
+修复：全部 14 个缓存键经 `scopedCacheKey`（模型|温度|maxTokens 作用域）；别名对键加文本；
+`clearLLMCache` 清全部 14 个 Map；`ensureLlmEnhancer` 比较 `llmEnhancerKey`（模型|端点|key|disableFallback）
+变化即清缓存并重建；`rerunBook` 清 LLM 判定缓存。
+
+### 43.3 缺陷 288：语料提取仍吃被废弃的旧报告格式
+
+- 缺陷 237 把报告 frontmatter 标量化后，`人设提取.md` 里已无 `{ characters: [...] }` JSON，
+  实测 `parseCharacterEntries` 返回 **0 条** → `extractCorpusUnits` 静默 `return 0` →
+  `data/corpus-units.json` 里 2026-12-12 的 86 条旧语料（51 条「主角」、触发器含「余薇师/纪宁连/余薇魂」）
+  永远不更新，继续被写作提示词消费；
+- 语料复核仍走旧 `buildCharacterVerifyPrompt`（只看前 12,000 字）且截断 Top-120。
+
+修复：`extractCorpusUnits(task, characterResult?)` 优先用本轮拆解内存里的角色结果；去掉 Top-120 截断；
+语料复核改证据式 `buildCharacterVerifyPromptWithEvidence` + `extractCandidateEvidence(全文)`；
+同书旧语料仍整体替换。
+
+### 43.4 缺陷 289：核验顺序（role 不重算 / 纯统计收口被 LLM 门住 / 别名归并断关系 / keep=0 早退）
+
+- `reconcileDerivedFields` 重算 importance/relations/network 等，但没重算 `role`（过滤后 139 份报告 138 个 minor）；
+- 分段路径 `verifyCombinedCharacters` 整体被 `options.llmEnabled && options.llmEnhancer` 门住：
+  关闭 LLM 时 241 碎片归并、284 全文频次重校、285 派生重算全不执行；
+- 别名归并只累加计数，**没把 relations 端点从 loser 改到 winner** → reconcile 把指向 loser 的边当孤儿全删；
+- `keep.size === 0` 时 `return result` 丢掉 241/284/285 全部结果。
+
+修复：`reconcileDerivedFields` 内调 `recomputeRolesForReconciledList`；两处 character 调用去掉 LLM 门控
+（enhancer 变可选）；`keep.size === 0` / 名单清空时保留归并校准后的名单继续重算；
+别名归并后重映射 relations 端点（自环丢弃、同 key 权重合并）并置 `relationsRemapped` 触发重算。
+
+### 43.5 新增判据（并入 §5）
+
+140. **「缓存命中」必须比内容 + 运行配置，不能只比内容哈希的前缀。**
+     长书只哈希前 10 万字等于后半本没有哈希；缓存键必须带版本/模型/档位签名。
+141. **LLM 判定缓存的键必须含模型作用域与文本。** 只存名字/短片段的键会跨模型、跨书复用旧判定。
+142. **报告格式变更必须同步所有解析方。** 缺陷 237 标量化 frontmatter 后，`parseCharacterEntries`
+     读新报告恒为 0 条，下游语料提取静默空转，旧语料长期滞留。
+143. **纯统计收口（归并/校准/派生重算）不得被 LLM 开关门控。** 增强器只是可选步骤，
+     关闭 LLM 时名单仍须归并、校准、重算派生字段。
+144. **归并/删除主表时必须同步重映射引用它的边。** 别名归并只累加计数不改 relations 端点，
+     下游孤儿边过滤会把整批关系删掉。

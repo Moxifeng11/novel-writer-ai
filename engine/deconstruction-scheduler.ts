@@ -124,7 +124,8 @@ import { AdaptiveDebounceManager } from '@/shared/adaptive-debounce-manager';
 import { QualityScorer, QualityScoringInput } from './quality-scorer';
 import { yieldToUI } from '@/shared/yield';
 import { parseCharacterEntries, buildCharacterCorpusUnits, parseCharacterVerifyResponse, type RawCharacterEntry } from '@/shared/corpus-builder';
-import { buildCharacterVerifyPrompt } from './llm-prompts';
+import { buildCharacterVerifyPromptWithEvidence } from './llm-prompts';
+import { extractCandidateEvidence } from '@/shared/character-evidence';
 import { getCorpusUnitStore } from '@/shared/corpus-unit-store';
 import { createLogger } from '@/shared/logger';
 import { chunkOriginalText } from '@/services/knowledge-original-chunker';
@@ -140,8 +141,6 @@ const log = createLogger('DeconstructionScheduler');
  * 高空中 305、万魔之、黄毛大、金实物…）。只校验出现次数靠前的条目：
  * 真实角色必然靠前，全量校验既贵又无收益。
  */
-/** 参与校验的候选数上限（按出现次数取前 N） */
-const CORPUS_VERIFY_TOP_N = 120;
 /** 单批校验的候选数 */
 const CORPUS_VERIFY_BATCH = 20;
 /** 单批校验的最大输出 token */
@@ -385,6 +384,8 @@ export class DeconstructionScheduler {
 
     private vectorEnhancer?: VectorEnhancer;
     private llmEnhancer?: LLMEnhancer;
+    /** 当前增强器对应的模型/供应商/端点签名（AR77 缺陷 287） */
+    private llmEnhancerKey?: string;
     private llmCallerGetter?: () => LLMCaller | undefined;
     private settingsGetter?: () => DeconstructionSchedulerSettings;
     /** 由 EngineRegistry 注入：返回当前共享 embedding 模型名（避免 services→engine 依赖） */
@@ -470,7 +471,7 @@ export class DeconstructionScheduler {
     private qualityScorer: QualityScorer;
     private pendingWrites: Map<string, string> = new Map();
 
-    private dimensionCache: Map<string, { hash: string; result: unknown }> = new Map();
+    private dimensionCache: Map<string, { hash: string; signature: string; result: unknown }> = new Map();
     /** 维度结果缓存上限：重跑去重只需覆盖最近几本书（每本最多 8 维） */
     private static readonly DIMENSION_CACHE_MAX_ENTRIES = 16;
 
@@ -871,6 +872,14 @@ export class DeconstructionScheduler {
             return active.id;
         }
 
+        // AR77 缺陷 286：新任务不得复用本会话上一轮任务的维度缓存。
+        // dimensionCache 只按 bookId:dimension 跨任务复用，且只比对内容哈希——
+        // 同一版本号内改了拆解代码/提示词/模型都无法识别，旧结果会被原样再落盘。
+        // 用户点「开始拆解 / 重试 / 补全」都期望按当前代码重算。
+        for (const key of Array.from(this.dimensionCache.keys())) {
+            if (key.startsWith(`${bookId}:`)) this.dimensionCache.delete(key);
+        }
+
         const engineSettings = this.getDeconstructionEngineSettings();
         const resolvedDimensions = dimensions?.length
             ? dimensions
@@ -943,7 +952,10 @@ export class DeconstructionScheduler {
         for (const key of Array.from(this.dimensionCache.keys())) {
             if (key.startsWith(`${bookId}:`)) this.dimensionCache.delete(key);
         }
-        log.info(`[DeconstructionScheduler] 重跑《${bookId}》${dimensions?.join('、') ?? '全部维度'}，已清除维度缓存`);
+        // AR77 缺陷 287：重跑同时清空 LLM 判定缓存（verify/alias 等），
+        // 否则同一个增强器实例会把上一轮的判定结果原样返回。
+        this.llmEnhancer?.clearLLMCache();
+        log.info(`[DeconstructionScheduler] 重跑《${bookId}》${dimensions?.join('、') ?? '全部维度'}，已清除维度缓存与 LLM 判定缓存`);
         return await this.addTask(bookId, sourceText, dimensions);
     }
 
@@ -1398,7 +1410,19 @@ export class DeconstructionScheduler {
             await this.appendBreakdownLog(task.bookName, logContent, task.bookId);
 
             try {
-                const contentHash = await this.computeContentHash(task.sourceText);
+                // AR77 缺陷 286：缓存命中必须同时满足「全文内容哈希 + 运行配置签名」。
+                // 旧实现只哈希前 10 万字且不看模型/档位/分段配置：494 万字的书
+                // 后段改动哈希不变，换 LLM 模型或开关也照样命中并写回旧结果。
+                const contentHash = await this.computeContentHash(this.getEffectiveSourceText(task));
+                const cacheSignature = this.buildDimensionCacheSignature({
+                    qualityLevel,
+                    sampleMode,
+                    sampleLimit,
+                    vectorAvailable,
+                    segEnabled,
+                    segmentThreshold,
+                    maxSegmentWords: segConfig.maxSegmentWords,
+                });
                 const totalDimensions = task.dimensions.length;
                 const dimConcurrency = Math.max(1, this.getDeconstructionEngineSettings().dimensionConcurrency);
                 const completedSet = new Set<BreakdownDimension>();
@@ -1421,7 +1445,7 @@ export class DeconstructionScheduler {
 
                     const cacheKey = `${task.bookId}:${dimension}`;
                     const cached = this.dimensionCache.get(cacheKey);
-                    if (cached && cached.hash === contentHash) {
+                    if (cached && cached.hash === contentHash && cached.signature === cacheSignature) {
                         // 缓存命中只代表「不必重算」，不代表报告已在磁盘上：
                         // 旧实现直接 return，重拆会显示 100% 但报告缺失/陈旧。
                         try {
@@ -1447,8 +1471,10 @@ export class DeconstructionScheduler {
                             failedDimensions.push({ dimension, error: `缓存命中但保存失败: ${message}` });
                             return;
                         }
-                        const dimResult = { usedVector: false, result: cached.result };
-                        dimensionResults.set(dimension, dimResult);
+                        // AR77 缺陷 286：缓存里存的是裸 result；旧实现又包了一层
+                        // `{ usedVector, result }` 写进 dimensionResults，而正常路径写的
+                        // 是裸结果——crossValidate 按字段路径取值全部落空，交叉验证被静默跳过。
+                        dimensionResults.set(dimension, cached.result);
                         completedSet.add(dimension);
                         const progress = Math.round((completedSet.size / totalDimensions) * 100);
                         task.progress = progress;
@@ -1534,7 +1560,7 @@ export class DeconstructionScheduler {
                             // 2026-11-28 修真实缺陷（无界内存）：缓存按 bookId:dimension 累积
                             // 整份维度分析结果，几十本书后不释放。设插入序上限，
                             // 超限淘汰最早条目（Map 迭代序=插入序）。
-                            this.dimensionCache.set(cacheKey, { hash: contentHash, result: dimResult });
+                            this.dimensionCache.set(cacheKey, { hash: contentHash, signature: cacheSignature, result: dimResult });
                             while (this.dimensionCache.size > DeconstructionScheduler.DIMENSION_CACHE_MAX_ENTRIES) {
                                 const oldest = this.dimensionCache.keys().next().value;
                                 if (oldest === undefined) break;
@@ -1719,7 +1745,12 @@ export class DeconstructionScheduler {
                 //
                 // 失败只记日志：语料是增强，不能反过来让拆解报失败。
                 try {
-                    await this.extractCorpusUnits(task);
+                    // AR77 缺陷 288：优先用本轮内存里的结果；报告 frontmatter 在缺陷 237
+                    // 之后只保留标量，按旧 JSON 结构解析必得 0 条 → 旧语料永远不更新。
+                    await this.extractCorpusUnits(
+                        task,
+                        dimensionResults.get('character') as CharacterAnalysisResult | undefined,
+                    );
                 } catch (e) {
                     log.warn('[DeconstructionScheduler] 语料单元生成失败（不影响拆解结果）:', e);
                 }
@@ -2289,9 +2320,9 @@ export class DeconstructionScheduler {
                 log.info('[DeconstructionScheduler] LLM 增强已关闭，清空增强器');
                 this.setLlmEnhancer(null);
             }
+            this.llmEnhancerKey = undefined;
             return;
         }
-        if (this.llmEnhancer) return;
         const caller = this.llmCallerGetter?.();
         const model = this.getDeconstructionEngineSettings().llmModel;
         if (!caller || !model) return;
@@ -2301,6 +2332,15 @@ export class DeconstructionScheduler {
             notifyLlmLocalModelRejected(model);
             return;
         }
+        // AR77 缺陷 287：模型/供应商/端点变化后必须重建增强器并清空旧缓存。
+        // 旧实现已有增强器就直接返回，让本会话后续任务继续用旧模型旧判定。
+        const key = `${model}|${callOptions?.endpoint ?? ''}|${callOptions?.apiKey ? 'key' : ''}|${callOptions?.disableFallback ? 1 : 0}`;
+        if (this.llmEnhancer && this.llmEnhancerKey === key) return;
+        if (this.llmEnhancer) {
+            log.warn('[DeconstructionScheduler] LLM 增强配置已变化，重建增强器并清空旧缓存');
+            this.llmEnhancer.clearLLMCache();
+        }
+        this.llmEnhancerKey = key;
         this.setLlmEnhancer(new LLMEnhancer(caller, {
             llmModel: model,
             maxTokens: 4096,
@@ -3548,21 +3588,40 @@ export class DeconstructionScheduler {
      * @param task - 拆解任务
      * @returns 写入的单元数
      */
-    private async extractCorpusUnits(task: BreakdownTask): Promise<number> {
+    private async extractCorpusUnits(task: BreakdownTask, characterResult?: CharacterAnalysisResult): Promise<number> {
         if (!task.dimensions.includes('character')) return 0;
 
-        const characterFile = kbBookCharacterExtractionFile(task.bookName, this.baseDir);
-        let raw = '';
-        try {
-            const fs = this.getFS();
-            if (!(await fs.exists(characterFile))) return 0;
-            raw = await fs.read(characterFile);
-        } catch (e) {
-            log.warn('[DeconstructionScheduler] 读取人设产物失败，跳过语料生成:', e);
-            return 0;
+        // AR77 缺陷 288：优先用本轮拆解内存里的角色结果，不再依赖报告文件格式。
+        // 缺陷 237 把 frontmatter 标量化后，报告里已没有 `{ characters: [...] }` JSON，
+        // parseCharacterEntries 只能返回空数组 → extractCorpusUnits 静默 return 0，
+        // 2026-12-12 的旧语料单元永远留在写作提示词里。
+        let entries: RawCharacterEntry[] = [];
+        if (characterResult && Array.isArray(characterResult.characters) && characterResult.characters.length > 0) {
+            entries = characterResult.characters.map(c => ({
+                name: c.name,
+                aliases: c.aliases ?? [],
+                role: c.role,
+                gender: c.gender,
+                appearanceCount: c.appearanceCount,
+                mentionCount: c.mentionCount,
+                personality: c.personality ?? [],
+                abilities: c.abilities ?? [],
+                firstAppearance: c.firstAppearance,
+                lastAppearance: c.lastAppearance,
+            }));
+        } else {
+            const characterFile = kbBookCharacterExtractionFile(task.bookName, this.baseDir);
+            let raw = '';
+            try {
+                const fs = this.getFS();
+                if (!(await fs.exists(characterFile))) return 0;
+                raw = await fs.read(characterFile);
+            } catch (e) {
+                log.warn('[DeconstructionScheduler] 读取人设产物失败，跳过语料生成:', e);
+                return 0;
+            }
+            entries = parseCharacterEntries(raw);
         }
-
-        const entries = parseCharacterEntries(raw);
         if (entries.length === 0) return 0;
 
         // AR77 缺陷 149：先用 LLM 清洗名单，再生成语料单元。
@@ -3581,14 +3640,11 @@ export class DeconstructionScheduler {
         // （LLM 增强禁用 Worker）往往要关掉它。语料生成是**下游消费点**，
         // 在这里补一道门，无论拆解怎么配都能保证落库的单元是干净的。
         //
-        // ## 只校验 Top N
-        //
-        // 922 条全量校验会浪费大量额度且收益递减——真实角色必然出现次数靠前。
-        // 取前 `CORPUS_VERIFY_TOP_N` 条校验，其余的按「出现次数太少」直接丢弃。
+        // AR77 缺陷 288：不再按出现次数截断 Top-120——截断是另一种「名单拍板」，
+        // 会把低频真角色直接丢弃。全部条目走证据式 LLM 校验（按批并发可控）。
         const ranked = entries
             .slice()
-            .sort((a, b) => (b.appearanceCount ?? b.mentionCount ?? 0) - (a.appearanceCount ?? a.mentionCount ?? 0))
-            .slice(0, CORPUS_VERIFY_TOP_N);
+            .sort((a, b) => (b.appearanceCount ?? b.mentionCount ?? 0) - (a.appearanceCount ?? a.mentionCount ?? 0));
         const verified = await this.verifyCorpusCharacters(ranked, task);
         if (verified.length === 0) return 0;
 
@@ -3645,13 +3701,25 @@ export class DeconstructionScheduler {
         }
 
         try {
-            const names = entries.map(e => String(e.name || '').trim()).filter(Boolean);
-            const sample = String(task.preprocessedText?.cleaned || task.sourceText || '').slice(0, 12000);
+            // AR77 缺陷 288：改走证据式校验（与 verifyCharactersWithLLM 同口径）。
+            // 旧实现只给模型看前 12,000 字（全书 0.2%）+ 名字形态——后段出场的角色
+            // 没有任何上下文，模型只能靠名字形态猜。
+            const fullText = String(task.preprocessedText?.cleaned || task.sourceText || '');
+            const entryByName = new Map<string, RawCharacterEntry>();
+            for (const e of entries) {
+                const n = String(e.name || '').trim();
+                if (n && !entryByName.has(n)) entryByName.set(n, e);
+            }
+            const names = Array.from(entryByName.keys());
+            const evidence = extractCandidateEvidence(fullText, names, {
+                maxSnippets: 3,
+                maxSnippetChars: 120,
+            });
             const verified: RawCharacterEntry[] = [];
 
-            for (let i = 0; i < names.length; i += CORPUS_VERIFY_BATCH) {
-                const batch = names.slice(i, i + CORPUS_VERIFY_BATCH);
-                const { systemPrompt, userPrompt } = buildCharacterVerifyPrompt(batch, sample);
+            for (let i = 0; i < evidence.length; i += CORPUS_VERIFY_BATCH) {
+                const batch = evidence.slice(i, i + CORPUS_VERIFY_BATCH);
+                const { systemPrompt, userPrompt } = buildCharacterVerifyPromptWithEvidence(batch);
                 const response = await caller.callAI(
                     systemPrompt,
                     userPrompt,
@@ -3661,15 +3729,18 @@ export class DeconstructionScheduler {
                 );
                 if (response.error) {
                     log.warn('[DeconstructionScheduler] 人名校验请求失败，保留该批:', response.error);
-                    verified.push(...entries.filter(e => batch.includes(String(e.name || '').trim())));
+                    for (const item of batch) {
+                        const entry = entryByName.get(item.name);
+                        if (entry) verified.push(entry);
+                    }
                     continue;
                 }
                 const results = parseCharacterVerifyResponse(response.content);
-                for (const name of batch) {
-                    const verdict = results.get(name);
+                for (const item of batch) {
+                    const verdict = results.get(item.name);
                     // 没给结论的按不保留处理（宁可少一个也不让垃圾进语料）
                     if (verdict !== undefined && verdict >= CORPUS_VERIFY_MIN_CONFIDENCE) {
-                        const entry = entries.find(e => String(e.name || '').trim() === name);
+                        const entry = entryByName.get(item.name);
                         if (entry) verified.push(entry);
                     }
                 }
@@ -4039,7 +4110,7 @@ export class DeconstructionScheduler {
 
     private simpleHash(text: string): string {
         let hash = 0;
-        const str = text.slice(0, 100000);
+        const str = text;
         for (let i = 0; i < str.length; i++) {
             const char = str.charCodeAt(i);
             hash = ((hash << 5) - hash) + char;
@@ -4048,10 +4119,43 @@ export class DeconstructionScheduler {
         return Math.abs(hash).toString(16).padStart(8, '0');
     }
 
+    /**
+     * 维度结果缓存的运行配置签名（AR77 缺陷 286）。
+     *
+     * 只比对内容哈希不够：同一版本号下改拆解代码/提示词，或用户在设置里换了
+     * LLM 模型/供应商/档位/采样/分段参数，内容哈希都没变，旧结果会被原样写回报告。
+     * 这里把影响维度结果的运行配置纳入签名。
+     *
+     * @param ctx - 本次任务的运行配置
+     * @returns 稳定签名串
+     */
+    private buildDimensionCacheSignature(ctx: {
+        qualityLevel: DeconstructionQualityLevel;
+        sampleMode: boolean;
+        sampleLimit: number;
+        vectorAvailable: boolean;
+        segEnabled: boolean;
+        segmentThreshold: number;
+        maxSegmentWords: number;
+    }): string {
+        const de = this.getDeconstructionEngineSettings();
+        const version = typeof PLUGIN_VERSION !== 'undefined' ? PLUGIN_VERSION : 'dev';
+        return [
+            `v=${version}`,
+            `llm=${de.llmEnabled ? 1 : 0}:${de.llmModel ?? ''}:${de.llmProviderId ?? ''}`,
+            `q=${ctx.qualityLevel}`,
+            `vec=${ctx.vectorAvailable && ctx.qualityLevel !== 'fast' ? 1 : 0}`,
+            `sample=${ctx.sampleMode ? 1 : 0}:${ctx.sampleLimit}`,
+            `seg=${ctx.segEnabled ? 1 : 0}:${ctx.segmentThreshold}:${ctx.maxSegmentWords}`,
+        ].join('|');
+    }
+
     private async computeContentHash(text: string): Promise<string> {
         try {
             const encoder = new TextEncoder();
-            const data = encoder.encode(text.slice(0, 100000));
+            // AR77 缺陷 286：必须哈希全文。旧实现只取前 100000 字，
+            // 长书后半段的任何修改都不会改变哈希 → 命中旧缓存。
+            const data = encoder.encode(text);
             const hashBuffer = await crypto.subtle.digest('SHA-256', data);
             const hashArray = Array.from(new Uint8Array(hashBuffer));
             return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');

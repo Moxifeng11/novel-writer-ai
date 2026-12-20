@@ -200,13 +200,17 @@ export class SchedulerSegmentIntegration {
             // 校验挪到这里做：combine 后的名单是全局的，只需一次 LLM 调用，
             // 且在主线程（持有 llmEnhancer）。
             let finalResult: T = combined!;
-            if (dimension === 'character' && options.llmEnabled && options.llmEnhancer) {
-                options.onEnhanceProgress?.(dimension, `${dimension} 角色名 LLM 校验中...`);
+            // AR77 缺陷 289：角色收口（全文碎片归并/全文频次重校）不依赖 LLM，
+            // 关闭 LLM 时也必须执行；LLM 人名校验与别名归并仅在有增强器时运行。
+            if (dimension === 'character') {
+                if (options.llmEnabled && options.llmEnhancer) {
+                    options.onEnhanceProgress?.(dimension, `${dimension} 角色名 LLM 校验中...`);
+                }
                 try {
                     finalResult = await this.verifyCombinedCharacters<T>(
                         finalResult,
                         text,
-                        options.llmEnhancer,
+                        options.llmEnabled && options.llmEnhancer ? options.llmEnhancer : undefined,
                     );
                 } catch (e) {
                     log.warn('[SchedulerSegmentIntegration] 合并后角色名 LLM 校验失败，保留统计结果', e);
@@ -341,13 +345,16 @@ export class SchedulerSegmentIntegration {
         // 分块统计跑在 Worker 里（无 llmEnhancer），`analyze()` 内部那份校验
         // 被静默跳过，实测伪角色（周围/白学宫/万象真/夏王朝）全部落库。
         let beforeEnhance: T = combined!;
-        if (dimension === 'character' && options.llmEnabled && options.llmEnhancer) {
-            options.onEnhanceProgress?.(dimension, `${dimension} 角色名 LLM 校验中...`);
+        // AR77 缺陷 289：同上方 useVector 路径——纯统计收口不受 LLM 开关门控。
+        if (dimension === 'character') {
+            if (options.llmEnabled && options.llmEnhancer) {
+                options.onEnhanceProgress?.(dimension, `${dimension} 角色名 LLM 校验中...`);
+            }
             try {
                 beforeEnhance = await this.verifyCombinedCharacters<T>(
                     beforeEnhance,
                     text,
-                    options.llmEnhancer,
+                    options.llmEnabled && options.llmEnhancer ? options.llmEnhancer : undefined,
                 );
             } catch (e) {
                 log.warn('[SchedulerSegmentIntegration] 合并后角色名 LLM 校验失败，保留统计结果', e);
@@ -487,29 +494,24 @@ export class SchedulerSegmentIntegration {
      * @param totalBlocks - 块总数
      */
     /**
-     * 对合并后的角色名单做一次 LLM 校验（AR77 缺陷 167）。
+     * 合并后的角色收口（AR77 缺陷 167/241/242/248/250/257/271/284/285/289）。
      *
-     * 为什么需要：`character-deconstructor.analyze()` 内部本就有
-     * `verifyCharactersWithLLM`，但它依赖实例上的 `llmEnhancer`。分块统计跑在
-     * Worker 里（bundle 不含增强器），于是校验被静默跳过——实测人设报告里
-     * 「周围（方位词）/ 白学宫（机构）/ 万象真（碎片）/ 夏王朝（势力）」
-     * 全部落库。
-     *
-     * 挪到 combine 之后做有两个好处：名单是全局的（一次调用覆盖全部候选），
-     * 且在主线程（持有 llmEnhancer）。
+     * 1. 全文碎片归并（241）与全文频次重校（284）——不依赖 LLM，始终执行
+     * 2. LLM 人名校验（167）与别名归并（250/257）——仅增强器可用时执行
+     * 3. 名单变化（过滤或归并）后全量重算派生字段（285/289）
      *
      * 只做**过滤与去重**，不改动统计字段（出场次数等仍来自纯统计）。
      * 校验失败时原样返回（拆解不能因校验调用失败而崩）。
      *
      * @param result - 合并后的角色分析结果
      * @param textSample - 全文（校验器按候选抽原文证据，采样会让后段角色无证据）
-     * @param enhancer - LLM 增强器
+     * @param enhancer - LLM 增强器（可选；关闭 LLM 时仍完成纯统计收口）
      * @returns 过滤后的结果
      */
     private async verifyCombinedCharacters<T>(
         result: T,
         textSample: string,
-        enhancer: LLMEnhancer,
+        enhancer?: LLMEnhancer,
     ): Promise<T> {
         const shaped = result as unknown as {
             characters?: Array<Record<string, unknown> & { name?: string; appearanceCount?: number }>;
@@ -526,6 +528,8 @@ export class SchedulerSegmentIntegration {
         // 于是碎片在各段都被保留，combine 后成了最终名单。
         //
         // 这里用全文重跑一次归并——全文频次才是判据的依据。
+        // AR77 缺陷 289：本段不依赖 LLM，关闭 LLM 时也必须跑完（此前整体被
+        // `options.llmEnabled && options.llmEnhancer` 门住，关 LLM 时全部跳过）。
         const normalizedNames = characters
             .map(c => c.name)
             .filter((n): n is string => typeof n === 'string' && n.length > 0);
@@ -571,6 +575,37 @@ export class SchedulerSegmentIntegration {
         }
         const calibratedCharacters = frequencyKept.length > 0 ? frequencyKept : finalCharacters;
 
+        // 基础输出对象：即使 LLM 关闭，也带上 241/284 的归并校准结果（缺陷 289）。
+        const next = { ...shaped, characters: calibratedCharacters.slice() } as unknown as {
+            characters: Array<Record<string, unknown> & { name?: string; appearanceCount?: number }>;
+            voiceFingerprint?: { characters?: Array<Record<string, unknown>> };
+            stats?: { totalCharacters?: number };
+            relations?: Array<{ fromId: string; toId: string; type: string; weight?: number }>;
+        };
+        next.relations = Array.isArray((shaped as { relations?: unknown }).relations)
+            ? (shaped as { relations: Array<{ fromId: string; toId: string; type: string; weight?: number }> }).relations.map(r => ({ ...r }))
+            : [];
+
+        // AR77 缺陷 248：声音指纹的说话人也要跟着角色表过滤。
+        // 它来自**块级** analyzeVoiceFingerprint，说话人是块内统计出的候选，
+        // 从没经过人名校验——实测《莽荒纪》报告尾部仍有
+        // 厄孔担心 / 余薇没 / 传音安抚 / 有些不甘 这类「名字+动词」碎片。
+        const filterVoiceTo = (allowed: Set<string>): void => {
+            const vf = next.voiceFingerprint;
+            if (!vf || !Array.isArray(vf.characters)) return;
+            const before = vf.characters.length;
+            const vfKept = vf.characters.filter(
+                f => allowed.has(String(f.characterName ?? '')),
+            );
+            vf.characters = vfKept;
+            if (vfKept.length < before) {
+                log.info(
+                    `[SchedulerSegmentIntegration] 声音指纹同步过滤：${before} → ${vfKept.length}`,
+                );
+            }
+        };
+        filterVoiceTo(new Set(calibratedCharacters.map(c => String(c.name ?? ''))));
+
         // AR77 缺陷 273/274：分阶段打点。
         //
         // 真实事故（2026-12-14）：任务卡 95% 达 12+ 分钟，靠 `verifyCache.size === 0`
@@ -584,7 +619,7 @@ export class SchedulerSegmentIntegration {
         const stamp = (): number => Date.now() - verifyT0;
         log.warn(
             `[SchedulerSegmentIntegration] 角色校验开始：候选 ${calibratedCharacters.length} 个`
-            + `（全文 ${textSample.length} 字）`,
+            + `（全文 ${textSample.length} 字，LLM ${enhancer ? '开启' : '关闭'}）`,
         );
 
         // AR77 缺陷 271（已被 278 取代）：分块路径曾限制送审数量，方向错误。
@@ -627,132 +662,119 @@ export class SchedulerSegmentIntegration {
         // - 1159 个 = 58 批 / 并发 4 = 15 轮 × 36s ≈ 9 分钟（可接受）
         //
         // 所以：不限制送审量，靠 270 的「按并发轮次算预算」兜住时间。
-        const MAX_LLM_VERIFY = Number.POSITIVE_INFINITY;
-        const candidateNameSet = new Set(
-            calibratedCharacters.map(c => String(c.name ?? '')).filter(Boolean),
-        );
-        // 送审优先级（AR77 缺陷 246）：有更短前缀候选的名字优先送审。
-        //
-        // ## 已试错并撤回的方案（缺陷 277）
-        //
-        // 试过用「前驱/后继字符种类数」判碎片，实测不成立：
-        //
-        // | 类型 | 名字 | 次数 | 多样性 | 比值 |
-        // |---|---|---|---|---|
-        // | 碎片 | 嘀咕 | 193 | 57 | 0.30 |
-        // | 碎片 | 白勺 | 27 | 25 | **0.93** |
-        // | 真名 | 崔府君 | 97 | 44 | 0.45 |
-        // | 真名 | 冬峮真仙 | 27 | 23 | **0.85** |
-        // | 真名 | 金枪天神 | 9 | 8 | 0.89 |
-        //
-        // 真名与碎片的多样性**完全重叠**：低次数名字的多样性上限就是出现次数，
-        // 单字/双字碎片也可能出现在各种搭配里。绝对值和比值都不可用。
-        //
-        // 这与用户的规矩一致：**不用名单、不靠统计拍板，判定交给 LLM**。
-        // 统计只负责「送审顺序」，不负责「是不是角色」。
-        const suspectScore = (name: string): number => {
-            for (let cut = 1; cut <= 2; cut += 1) {
-                const parent = name.slice(0, -cut);
-                if (parent.length >= 2 && candidateNameSet.has(parent)) return 1000;
-            }
-            return 0;
-        };
-
-        const ranked = calibratedCharacters
-            .map(c => ({ char: c, name: String(c.name ?? '') }))
-            .filter(x => x.name.length > 0)
-            .sort((a, b) => {
-                const sa = suspectScore(a.name) + Number(a.char.appearanceCount ?? 0);
-                const sb = suspectScore(b.name) + Number(b.char.appearanceCount ?? 0);
-                return sb - sa;
-            });
-        const toVerify = ranked.slice(0, MAX_LLM_VERIFY);
-        const notSentNames = new Set(ranked.slice(MAX_LLM_VERIFY).map(x => x.name));
-
-        const candidates: CharacterCandidate[] = toVerify.map((x, idx) => ({
-            name: x.name,
-            aliases: [],
-            confidence: Math.min(1, Number(x.char.appearanceCount ?? 0) / 100),
-            source: 'rule' as const,
-            evidence: [],
-            mentionCount: Number(x.char.appearanceCount ?? 0),
-            firstAppearance: idx / Math.max(1, toVerify.length),
-            lastAppearance: idx / Math.max(1, toVerify.length),
-        }));
-
-        if (candidates.length === 0) return result;
-        log.warn(
-            `[SchedulerSegmentIntegration] 送审 ${candidates.length} 个（准备耗时 ${stamp()}ms）`,
-        );
-        if (notSentNames.size > 0) {
-            log.info(
-                `[SchedulerSegmentIntegration] 角色校验送审 ${candidates.length}/${finalCharacters.length}`
-                + `（${notSentNames.size} 个低频长尾未送审，保留统计结果）`,
+        if (enhancer) {
+            const MAX_LLM_VERIFY = Number.POSITIVE_INFINITY;
+            const candidateNameSet = new Set(
+                calibratedCharacters.map(c => String(c.name ?? '')).filter(Boolean),
             );
-        }
+            // 送审优先级（AR77 缺陷 246）：有更短前缀候选的名字优先送审。
+            //
+            // ## 已试错并撤回的方案（缺陷 277）
+            //
+            // 试过用「前驱/后继字符种类数」判碎片，实测不成立：
+            //
+            // | 类型 | 名字 | 次数 | 多样性 | 比值 |
+            // |---|---|---|---|---|
+            // | 碎片 | 嘀咕 | 193 | 57 | 0.30 |
+            // | 碎片 | 白勺 | 27 | 25 | **0.93** |
+            // | 真名 | 崔府君 | 97 | 44 | 0.45 |
+            // | 真名 | 冬峮真仙 | 27 | 23 | **0.85** |
+            // | 真名 | 金枪天神 | 9 | 8 | 0.89 |
+            //
+            // 真名与碎片的多样性**完全重叠**：低次数名字的多样性上限就是出现次数，
+            // 单字/双字碎片也可能出现在各种搭配里。绝对值和比值都不可用。
+            //
+            // 这与用户的规矩一致：**不用名单、不靠统计拍板，判定交给 LLM**。
+            // 统计只负责「送审顺序」，不负责「是不是角色」。
+            const suspectScore = (name: string): number => {
+                for (let cut = 1; cut <= 2; cut += 1) {
+                    const parent = name.slice(0, -cut);
+                    if (parent.length >= 2 && candidateNameSet.has(parent)) return 1000;
+                }
+                return 0;
+            };
 
-        // AR77 缺陷 230：verifyCharactersWithLLM 内部按候选抽原文证据，
-        // 需要全文而非采样文本（采样会让后段出场的角色没有证据）。
-        const verified = await enhancer.verifyCharactersWithLLM(candidates, textSample);
-        log.warn(
-            `[SchedulerSegmentIntegration] 角色校验返回：${verified.length} 个结果`
-            + `（累计 ${stamp()}ms）`,
-        );
-        const keep = new Set(
-            verified
-                .filter(v => (v.confidence ?? 0) >= LLM_VERIFY_MIN_CONFIDENCE)
-                .map(v => v.name),
-        );
+            const ranked = calibratedCharacters
+                .map(c => ({ char: c, name: String(c.name ?? '') }))
+                .filter(x => x.name.length > 0)
+                .sort((a, b) => {
+                    const sa = suspectScore(a.name) + Number(a.char.appearanceCount ?? 0);
+                    const sb = suspectScore(b.name) + Number(b.char.appearanceCount ?? 0);
+                    return sb - sa;
+                });
+            const toVerify = ranked.slice(0, MAX_LLM_VERIFY);
+            const notSentNames = new Set(ranked.slice(MAX_LLM_VERIFY).map(x => x.name));
 
-        // 全部被判掉时不采纳（宁可保留统计结果也不清空名单——
-        // 空名单会让下游关系网/弧线全部失效）
-        //
-        // AR77 缺陷 242：与之相对的另一端——「全部通过」时**绝不能**提前返回。
-        // result 是 combine 的原始输出，里面的碎片还没被 finalCharacters 归并掉。
-        // 旧实现「keep.size === candidates.length 就 return result」让「LLM 全通过」
-        // 的场景白丢了碎片归并结果（实测第七轮 13 个碎片就是这样漏出来的）。
-        if (keep.size === 0) return result;
+            const candidates: CharacterCandidate[] = toVerify.map((x, idx) => ({
+                name: x.name,
+                aliases: [],
+                confidence: Math.min(1, Number(x.char.appearanceCount ?? 0) / 100),
+                source: 'rule' as const,
+                evidence: [],
+                mentionCount: Number(x.char.appearanceCount ?? 0),
+                firstAppearance: idx / Math.max(1, toVerify.length),
+                lastAppearance: idx / Math.max(1, toVerify.length),
+            }));
 
-        // AR77 缺陷 271：只剔除「被送审且被判掉」的；未送审的长尾保留。
-        // 与单块路径 `analyze()` 的语义保持一致。
-        const verifiedNameSet = new Set(candidates.map(c => c.name));
-        const filtered = calibratedCharacters.filter(c => {
-            const name = String(c.name ?? '');
-            return !verifiedNameSet.has(name) || keep.has(name);
-        });
-        const kept = new Set(filtered.map(c => String(c.name ?? '')));
-        const removed = candidates.map(c => c.name).filter(name => !kept.has(name));
-        if (removed.length > 0) {
-            log.info(
-                `[SchedulerSegmentIntegration] 合并后角色校验剔除 ${removed.length} 个伪角色：`
-                + removed.slice(0, 12).join('、'),
-            );
-        }
-
-        const next = { ...shaped, characters: filtered } as unknown as {
-            characters: unknown[];
-            voiceFingerprint?: { characters?: Array<Record<string, unknown>> };
-            stats?: { totalCharacters?: number };
-        };
-        // AR77 缺陷 248：声音指纹的说话人也要跟着角色表过滤。
-        // 它来自**块级** analyzeVoiceFingerprint，说话人是块内统计出的候选，
-        // 从没经过人名校验——实测《莽荒纪》报告尾部仍有
-        // 厄孔担心 / 余薇没 / 传音安抚 / 有些不甘 这类「名字+动词」碎片。
-        const vf = next.voiceFingerprint;
-        if (vf && Array.isArray(vf.characters)) {
-            const before = vf.characters.length;
-            const vfKept = vf.characters.filter(
-                f => kept.has(String(f.characterName ?? '')),
-            );
-            vf.characters = vfKept;
-            if (vfKept.length < before) {
-                log.info(
-                    `[SchedulerSegmentIntegration] 声音指纹同步过滤：${before} → ${vfKept.length}`,
+            if (candidates.length > 0) {
+                log.warn(
+                    `[SchedulerSegmentIntegration] 送审 ${candidates.length} 个（准备耗时 ${stamp()}ms）`,
                 );
+                if (notSentNames.size > 0) {
+                    log.info(
+                        `[SchedulerSegmentIntegration] 角色校验送审 ${candidates.length}/${finalCharacters.length}`
+                        + `（${notSentNames.size} 个低频长尾未送审，保留统计结果）`,
+                    );
+                }
+
+                // AR77 缺陷 230：verifyCharactersWithLLM 内部按候选抽原文证据，
+                // 需要全文而非采样文本（采样会让后段出场的角色没有证据）。
+                const verified = await enhancer.verifyCharactersWithLLM(candidates, textSample);
+                log.warn(
+                    `[SchedulerSegmentIntegration] 角色校验返回：${verified.length} 个结果`
+                    + `（累计 ${stamp()}ms）`,
+                );
+                const keep = new Set(
+                    verified
+                        .filter(v => (v.confidence ?? 0) >= LLM_VERIFY_MIN_CONFIDENCE)
+                        .map(v => v.name),
+                );
+
+                // 全部被判掉时不采纳 LLM 过滤，但**不能**返回 combine 的原始 result：
+                // 那会丢掉 241 的碎片归并与 284 的全文频次重校（AR77 缺陷 289）。
+                // 这里保留 calibratedCharacters 继续走派生字段重算。
+                //
+                // AR77 缺陷 242：与之相对的另一端——「全部通过」时**绝不能**提前返回。
+                // result 是 combine 的原始输出，里面的碎片还没被 finalCharacters 归并掉。
+                if (keep.size === 0) {
+                    log.warn('[SchedulerSegmentIntegration] 角色校验全部判否，保留全文归并/校准后的统计名单');
+                } else {
+                    // AR77 缺陷 271：只剔除「被送审且被判掉」的；未送审的长尾保留。
+                    // 与单块路径 `analyze()` 的语义保持一致。
+                    const verifiedNameSet = new Set(candidates.map(c => c.name));
+                    const filtered = calibratedCharacters.filter(c => {
+                        const name = String(c.name ?? '');
+                        return !verifiedNameSet.has(name) || keep.has(name);
+                    });
+                    if (filtered.length > 0) {
+                        const kept = new Set(filtered.map(c => String(c.name ?? '')));
+                        const removed = candidates.map(c => c.name).filter(name => !kept.has(name));
+                        if (removed.length > 0) {
+                            log.info(
+                                `[SchedulerSegmentIntegration] 合并后角色校验剔除 ${removed.length} 个伪角色：`
+                                + removed.slice(0, 12).join('、'),
+                            );
+                        }
+                        next.characters = filtered;
+                        filterVoiceTo(kept);
+                        if (next.stats && typeof next.stats.totalCharacters === 'number') {
+                            next.stats.totalCharacters = filtered.length;
+                        }
+                    } else {
+                        log.warn('[SchedulerSegmentIntegration] 角色校验把名单清空，保留全文归并/校准后的统计名单');
+                    }
+                }
             }
-        }
-        if (next.stats && typeof next.stats.totalCharacters === 'number') {
-            next.stats.totalCharacters = filtered.length;
         }
 
         // AR77 缺陷 250：人名校验只判「是不是角色」，不判「是不是同一个人」。
@@ -762,117 +784,152 @@ export class SchedulerSegmentIntegration {
         // 出场次数、关系网、弧线，主角判定也因此错乱。
         //
         // 次数比判据分不开它们（同人组 0.55–0.79、不同指代组 0.22–0.23 重叠），
-        // 必须问 LLM。这里做的是「长名吸收短名」——短名转为长名的别名。
-        try {
-            const names = filtered.map(c => String(c.name ?? '')).filter(Boolean);
-            log.warn(
-                `[SchedulerSegmentIntegration] 别名对判定开始：${names.length} 个角色`
-                + `（累计 ${stamp()}ms）`,
-            );
-            const aliasResults = await enhancer.verifyAliasPairs(names, textSample);
-            log.warn(
-                `[SchedulerSegmentIntegration] 别名对判定返回：${aliasResults.length} 对`
-                + `（累计 ${stamp()}ms）`,
-            );
-            const merges = aliasResults.filter(
-                r => r.samePerson === true && (r.confidence ?? 0) >= ALIAS_MERGE_MIN_CONFIDENCE,
-            );
-            if (merges.length > 0) {
-                // AR77 缺陷 257：主名按**出现次数**选，不按字面长度。
-                //
-                // `verifyAliasPairs` 的语义是「短名 / 长名是否同一人」，
-                // 但「谁是主名」是另一个问题。真实数据：
-                //
-                // | 短名 | 次数 | 长名 | 次数 | 正确主名 |
-                // |---|---|---|---|---|
-                // | 纪宁 | 43,929 | 金衣纪宁 | 几十 | **纪宁** |
-                // | 纪宁 | 43,929 | 魔神纪宁 | 几十 | **纪宁** |
-                // | 金阳 | 73 | 金阳神君 | 56 | 金阳 |
-                // | 侯五城 | 140 | 侯五城主 | 77 | 侯五城 |
-                //
-                // 旧实现一律「短名并入长名」，于是主角「纪宁」被并进
-                // 「金衣纪宁」（他只是纪宁的一个形态），主角从报告里消失。
-                //
-                // 修法：同人组内按出现次数选主名，次数相同时才优先字面更长的
-                //（「金阳/金阳神君」这类尊称在同频时取全称）。
-                const appearanceOf = new Map<string, number>();
-                for (const c of filtered) {
-                    appearanceOf.set(String(c.name ?? ''), Number(c.appearanceCount ?? 0));
-                }
-                const aliasToMain = new Map<string, string>();
-                const mainNameSet = new Set<string>();
-                for (const m of merges) {
-                    const shortCount = appearanceOf.get(m.shortName) ?? 0;
-                    const longCount = appearanceOf.get(m.longName) ?? 0;
-                    const keepShort = shortCount > longCount;
-                    const loser = keepShort ? m.longName : m.shortName;
-                    const winner = keepShort ? m.shortName : m.longName;
-                    aliasToMain.set(loser, winner);
-                    mainNameSet.add(winner);
-                }
-                // 冲突消解：若别名本身又是另一对的别名（A→B→C），
-                // 直接挂到最终主名上，避免出现链式残留
-                const resolve = (name: string): string => {
-                    let cur = name;
-                    const seen = new Set<string>();
-                    while (aliasToMain.has(cur) && !seen.has(cur)) {
-                        seen.add(cur);
-                        cur = aliasToMain.get(cur)!;
+        // 必须问 LLM。这里做的是「主名按次数选，别名并入主名」。
+        let relationsRemapped = false;
+        if (enhancer && next.characters.length > 1) {
+            try {
+                const filtered = next.characters;
+                const names = filtered.map(c => String(c.name ?? '')).filter(Boolean);
+                log.warn(
+                    `[SchedulerSegmentIntegration] 别名对判定开始：${names.length} 个角色`
+                    + `（累计 ${stamp()}ms）`,
+                );
+                const aliasResults = await enhancer.verifyAliasPairs(names, textSample);
+                log.warn(
+                    `[SchedulerSegmentIntegration] 别名对判定返回：${aliasResults.length} 对`
+                    + `（累计 ${stamp()}ms）`,
+                );
+                const merges = aliasResults.filter(
+                    r => r.samePerson === true && (r.confidence ?? 0) >= ALIAS_MERGE_MIN_CONFIDENCE,
+                );
+                if (merges.length > 0) {
+                    // AR77 缺陷 257：主名按**出现次数**选，不按字面长度。
+                    //
+                    // `verifyAliasPairs` 的语义是「短名 / 长名是否同一人」，
+                    // 但「谁是主名」是另一个问题。真实数据：
+                    //
+                    // | 短名 | 次数 | 长名 | 次数 | 正确主名 |
+                    // |---|---|---|---|---|
+                    // | 纪宁 | 43,929 | 金衣纪宁 | 几十 | **纪宁** |
+                    // | 纪宁 | 43,929 | 魔神纪宁 | 几十 | **纪宁** |
+                    // | 金阳 | 73 | 金阳神君 | 56 | 金阳 |
+                    // | 侯五城 | 140 | 侯五城主 | 77 | 侯五城 |
+                    //
+                    // 旧实现一律「短名并入长名」，于是主角「纪宁」被并进
+                    // 「金衣纪宁」（他只是纪宁的一个形态），主角从报告里消失。
+                    //
+                    // 修法：同人组内按出现次数选主名，次数相同时才优先字面更长的
+                    //（「金阳/金阳神君」这类尊称在同频时取全称）。
+                    const appearanceOf = new Map<string, number>();
+                    for (const c of filtered) {
+                        appearanceOf.set(String(c.name ?? ''), Number(c.appearanceCount ?? 0));
                     }
-                    return cur;
-                };
-                const mergedCharacters = filtered.filter(c => {
-                    const n = String(c.name ?? '');
-                    // 主名保留；被判为别名的丢弃
-                    return !aliasToMain.has(n) || (mainNameSet.has(n) && resolve(n) === n);
-                });
-                // 把别名的出场次数/对话次数累加到主名
-                const byName = new Map(mergedCharacters.map(c => [String(c.name ?? ''), c]));
-                for (const [aliasName, mainName] of aliasToMain) {
-                    const target = byName.get(resolve(mainName));
-                    const source = filtered.find(c => String(c.name ?? '') === aliasName);
-                    if (!target || !source) continue;
-                    target.appearanceCount = Number(target.appearanceCount ?? 0) + Number(source.appearanceCount ?? 0);
-                    target.dialogueCount = Number(target.dialogueCount ?? 0) + Number(source.dialogueCount ?? 0);
-                    target.aliases = Array.from(new Set([
-                        ...((target.aliases as string[] | undefined) ?? []),
-                        aliasName,
-                    ]));
-                }
-                if (mergedCharacters.length < filtered.length) {
-                    log.info(
-                        `[SchedulerSegmentIntegration] 别名归并：${filtered.length} → ${mergedCharacters.length}`
-                        + `（${merges.slice(0, 6).map(m => `${m.shortName}↔${m.longName}`).join('、')}）`,
-                    );
-                    next.characters = mergedCharacters;
-                    if (next.stats && typeof next.stats.totalCharacters === 'number') {
-                        next.stats.totalCharacters = mergedCharacters.length;
+                    const aliasToMain = new Map<string, string>();
+                    const mainNameSet = new Set<string>();
+                    for (const m of merges) {
+                        const shortCount = appearanceOf.get(m.shortName) ?? 0;
+                        const longCount = appearanceOf.get(m.longName) ?? 0;
+                        const keepShort = shortCount > longCount;
+                        const loser = keepShort ? m.longName : m.shortName;
+                        const winner = keepShort ? m.shortName : m.longName;
+                        aliasToMain.set(loser, winner);
+                        mainNameSet.add(winner);
                     }
-                    // 声音指纹同步：短名的指纹合并到长名（取对话数多的那份）
-                    if (vf && Array.isArray(vf.characters)) {
-                        const vfByName = new Map(
-                            vf.characters.map(f => [String(f.characterName ?? ''), f]),
-                        );
-                        for (const [aliasName, mainName] of aliasToMain) {
-                            const targetName = resolve(mainName);
-                            const src = vfByName.get(aliasName);
-                            const dst = vfByName.get(targetName);
-                            if (!src) continue;
-                            if (dst) {
-                                dst.dialogueCount = Number(dst.dialogueCount ?? 0) + Number(src.dialogueCount ?? 0);
-                                vfByName.delete(aliasName);
-                            } else {
-                                src.characterName = targetName;
-                                vfByName.set(targetName, src);
-                                vfByName.delete(aliasName);
-                            }
+                    // 冲突消解：若别名本身又是另一对的别名（A→B→C），
+                    // 直接挂到最终主名上，避免出现链式残留
+                    const resolve = (name: string): string => {
+                        let cur = name;
+                        const seen = new Set<string>();
+                        while (aliasToMain.has(cur) && !seen.has(cur)) {
+                            seen.add(cur);
+                            cur = aliasToMain.get(cur)!;
                         }
-                        vf.characters = Array.from(vfByName.values());
+                        return cur;
+                    };
+                    const mergedCharacters = filtered.filter(c => {
+                        const n = String(c.name ?? '');
+                        // 主名保留；被判为别名的丢弃
+                        return !aliasToMain.has(n) || (mainNameSet.has(n) && resolve(n) === n);
+                    });
+                    // 把别名的出场次数/对话次数累加到主名
+                    const byName = new Map(mergedCharacters.map(c => [String(c.name ?? ''), c]));
+                    for (const [aliasName, mainName] of aliasToMain) {
+                        const target = byName.get(resolve(mainName));
+                        const source = filtered.find(c => String(c.name ?? '') === aliasName);
+                        if (!target || !source) continue;
+                        target.appearanceCount = Number(target.appearanceCount ?? 0) + Number(source.appearanceCount ?? 0);
+                        target.dialogueCount = Number(target.dialogueCount ?? 0) + Number(source.dialogueCount ?? 0);
+                        target.aliases = Array.from(new Set([
+                            ...((target.aliases as string[] | undefined) ?? []),
+                            aliasName,
+                        ]));
+                    }
+                    if (mergedCharacters.length < filtered.length) {
+                        log.info(
+                            `[SchedulerSegmentIntegration] 别名归并：${filtered.length} → ${mergedCharacters.length}`
+                            + `（${merges.slice(0, 6).map(m => `${m.shortName}↔${m.longName}`).join('、')}）`,
+                        );
+                        next.characters = mergedCharacters;
+                        if (next.stats && typeof next.stats.totalCharacters === 'number') {
+                            next.stats.totalCharacters = mergedCharacters.length;
+                        }
+                        // 声音指纹同步：短名的指纹合并到长名（取对话数多的那份）
+                        const vf = next.voiceFingerprint;
+                        if (vf && Array.isArray(vf.characters)) {
+                            const vfByName = new Map(
+                                vf.characters.map(f => [String(f.characterName ?? ''), f]),
+                            );
+                            for (const [aliasName, mainName] of aliasToMain) {
+                                const targetName = resolve(mainName);
+                                const src = vfByName.get(aliasName);
+                                const dst = vfByName.get(targetName);
+                                if (!src) continue;
+                                if (dst) {
+                                    dst.dialogueCount = Number(dst.dialogueCount ?? 0) + Number(src.dialogueCount ?? 0);
+                                    vfByName.delete(aliasName);
+                                } else {
+                                    src.characterName = targetName;
+                                    vfByName.set(targetName, src);
+                                    vfByName.delete(aliasName);
+                                }
+                            }
+                            vf.characters = Array.from(vfByName.values());
+                        }
+
+                        // AR77 缺陷 289：别名归并后必须把 relations 端点从 loser 改到 winner。
+                        // 旧实现只累加计数，loser 的 id 已不在新名单 → 紧接着的
+                        // reconcileDerivedFields 把指向它的边当孤儿全部删除，
+                        // 主角与别名之间的整批关系边凭空消失。
+                        const winnerIdByOldName = new Map<string, string>();
+                        for (const c of mergedCharacters) winnerIdByOldName.set(String(c.name ?? ''), String(c.id ?? ''));
+                        const remapId = (id: string): string => {
+                            for (const c of filtered) {
+                                if (String(c.id ?? '') !== id) continue;
+                                const n = String(c.name ?? '');
+                                if (!aliasToMain.has(n)) return id;
+                                return winnerIdByOldName.get(resolve(n)) ?? id;
+                            }
+                            return id;
+                        };
+                        if (Array.isArray(next.relations)) {
+                            const dedup = new Map<string, { fromId: string; toId: string; type: string; weight?: number }>();
+                            for (const r of next.relations) {
+                                const newFromId = remapId(r.fromId);
+                                const newToId = remapId(r.toId);
+                                if (newFromId !== r.fromId || newToId !== r.toId) relationsRemapped = true;
+                                if (newFromId === newToId) continue;
+                                const key = `${newFromId}->${newToId}::${r.type}`;
+                                const prev = dedup.get(key);
+                                if (prev) prev.weight = (prev.weight ?? 0) + (r.weight ?? 0);
+                                else dedup.set(key, { ...r, fromId: newFromId, toId: newToId });
+                            }
+                            next.relations = Array.from(dedup.values());
+                        }
                     }
                 }
+            } catch (e) { // silent-ok: 别名归并是增强步骤，失败时保留未归并的角色表（角色本身已通过人名校验，只是没合并同人条目），不能因此让整个拆解维度崩掉
+                log.warn('[SchedulerSegmentIntegration] 别名对判定失败，保留未归并结果', e);
             }
-        } catch (e) { // silent-ok: 别名归并是增强步骤，失败时保留未归并的角色表（角色本身已通过人名校验，只是没合并同人条目），不能因此让整个拆解维度崩掉
-            log.warn('[SchedulerSegmentIntegration] 别名对判定失败，保留未归并结果', e);
         }
 
         // AR77 缺陷 285：过滤/归并后必须重算派生字段。
@@ -896,7 +953,8 @@ export class SchedulerSegmentIntegration {
         const finalChars = next.characters as Array<{ name?: string }>;
         const originalCount = characters.length;
         const changed = finalChars.length !== originalCount
-            || finalChars.some((c, i) => String(c.name ?? '') !== String(characters[i]?.name ?? ''));
+            || finalChars.some((c, i) => String(c.name ?? '') !== String(characters[i]?.name ?? ''))
+            || relationsRemapped;
         if (changed) {
             const reconcileT0 = Date.now();
             try {
@@ -909,7 +967,9 @@ export class SchedulerSegmentIntegration {
                     Object.assign(next, reconciled);
                     // Object.assign 会把 characters 等引用覆盖回去，这里保留 next 的引用供后续使用
                     const reconciledChars = (reconciled as { characters?: unknown[] }).characters;
-                    if (Array.isArray(reconciledChars)) next.characters = reconciledChars;
+                    if (Array.isArray(reconciledChars)) {
+                        next.characters = reconciledChars as Array<Record<string, unknown> & { name?: string; appearanceCount?: number }>;
+                    }
                     log.warn(
                         `[SchedulerSegmentIntegration] 派生字段重算完成（${Date.now() - reconcileT0}ms）`,
                     );

@@ -500,6 +500,21 @@ export class LLMEnhancer {
     }
 
     /**
+     * AR77 缺陷 287：所有 LLM 判定缓存键都必须带「模型 + 温度 + 输出上限」作用域。
+     *
+     * 旧实现的键只有候选名/证据片段，换模型、换供应商、改 prompt 后仍命中
+     * 上一轮的旧判定（实测 aliasPairCache 的键甚至只有「短名|长名」，连文本都不含）。
+     * 缓存只在同一增强器实例内有效；实例随配置变化重建（见 scheduler.ensureLlmEnhancer）。
+     *
+     * @param raw - 原始键材料
+     * @returns 带模型作用域的哈希键
+     */
+    private scopedCacheKey(raw: string): string {
+        const scope = `${this.options.llmModel ?? ''}|${this.options.temperature ?? DEFAULT_TEMPERATURE}|${this.options.maxTokens ?? DEFAULT_MAX_TOKENS}`;
+        return this.simpleHash(`${scope}::${raw}`);
+    }
+
+    /**
      * 简单哈希函数，用于生成缓存 key
      */
     private simpleHash(str: string): string {
@@ -556,7 +571,7 @@ export class LLMEnhancer {
             return candidates;
         }
 
-        const cacheKey = this.simpleHash(
+        const cacheKey = this.scopedCacheKey(
             candidates.map(c => c.name).join('|') + '::' + textSample.slice(0, 400),
         );
         const cached = this.getFromCache(this.verifyCache, cacheKey);
@@ -833,7 +848,12 @@ export class LLMEnhancer {
         }
         if (pairs.length === 0) return [];
 
-        const cacheKey = this.simpleHash(pairs.map(p => `${p.shortName}|${p.longName}`).join(','));
+        // AR77 缺陷 287：别名对缓存键必须含文本证据——同一对名字在不同书/不同上下文里
+        // 可能是「同一人」也可能是「不同指代」，旧键只有名字会跨书误用。
+        const cacheKey = this.scopedCacheKey(
+            pairs.map(p => `${p.shortName}|${p.longName}`).join(',')
+            + `::len=${text.length}::` + text.slice(0, 400),
+        );
         const cached = this.getFromCache(this.aliasPairCache, cacheKey);
         if (cached) {
             log.debug(`[LLMEnhancer] 别名对判定命中缓存，${pairs.length} 对`);
@@ -964,7 +984,7 @@ export class LLMEnhancer {
             return [];
         }
 
-        const cacheKey = this.simpleHash(
+        const cacheKey = this.scopedCacheKey(
             candidates.map(c => c.name).join('|') + '::title::' + textSample
         );
         const cached = this.getFromCache(this.titleCache, cacheKey);
@@ -1055,11 +1075,23 @@ export class LLMEnhancer {
     }
 
     /**
-     * 清空 LLM 调用缓存
+     * 清空 LLM 调用缓存（AR77 缺陷 287：清全部判定缓存，不再漏 aliasPairCache 等）
      */
     clearLLMCache(): void {
         this.verifyCache.clear();
         this.titleCache.clear();
+        this.aliasPairCache.clear();
+        this.relationCache.clear();
+        this.entityTypeCache.clear();
+        this.entityMiningCache.clear();
+        this.techniqueVerifyCache.clear();
+        this.worldbuildingMineCache.clear();
+        this.worldbuildingClassifyCache.clear();
+        this.commercialReviewCache.clear();
+        this.rhythmReviewCache.clear();
+        this.qualityReviewCache.clear();
+        this.structureOrderCache.clear();
+        this.showTellReviewCache.clear();
     }
 
     /**
@@ -1169,7 +1201,7 @@ export class LLMEnhancer {
                 cursor += 1;
                 const offset = batchOffsets[batchIndex];
                 const batch = pairs.slice(offset, offset + RELATION_BATCH_SIZE);
-                const cacheKey = this.simpleHash(
+                const cacheKey = this.scopedCacheKey(
                     batch.map(p => `${p.a}|${p.b}|${(p.contexts || []).join('')}`).join('::'),
                 );
                 const cached = this.getFromCache(this.relationCache, cacheKey);
@@ -1268,7 +1300,7 @@ export class LLMEnhancer {
 
         for (let offset = 0; offset < items.length; offset += ENTITY_TYPE_BATCH_SIZE) {
             const batch = items.slice(offset, offset + ENTITY_TYPE_BATCH_SIZE);
-            const cacheKey = this.simpleHash(
+            const cacheKey = this.scopedCacheKey(
                 batch.map(i => `${i.name}|${(i.contexts || []).join('')}`).join('::'),
             );
             const cached = this.getFromCache(this.entityTypeCache, cacheKey);
@@ -1356,7 +1388,7 @@ export class LLMEnhancer {
 
         for (let offset = 0; offset < candidates.length; offset += ENTITY_MINING_BATCH_SIZE) {
             const batch = candidates.slice(offset, offset + ENTITY_MINING_BATCH_SIZE);
-            const cacheKey = this.simpleHash(`mine::${batch.join('|')}::${sampleText.slice(0, 200)}`);
+            const cacheKey = this.scopedCacheKey(`mine::${batch.join('|')}::${sampleText.slice(0, 200)}`);
             const cached = this.getFromCache(this.entityMiningCache, cacheKey);
             if (cached) {
                 found.push(...cached);
@@ -1433,7 +1465,7 @@ export class LLMEnhancer {
         const out = new Map<number, { exists: number; reason: string }>();
         if (!Array.isArray(candidates) || candidates.length === 0) return out;
 
-        const cacheKey = this.simpleHash(
+        const cacheKey = this.scopedCacheKey(
             `tech::${candidates.map(c => c.name).join('|')}::${sampleText.slice(0, 200)}`,
         );
         const cached = this.getFromCache(this.techniqueVerifyCache, cacheKey);
@@ -1521,7 +1553,7 @@ export class LLMEnhancer {
 
         for (let offset = 0; offset < candidates.length; offset += WORLDBUILDING_BATCH_SIZE) {
             const batch = candidates.slice(offset, offset + WORLDBUILDING_BATCH_SIZE);
-            const cacheKey = this.simpleHash(`wbmine::${batch.join('|')}::${sampleText.slice(0, 200)}`);
+            const cacheKey = this.scopedCacheKey(`wbmine::${batch.join('|')}::${sampleText.slice(0, 200)}`);
             const cached = this.getFromCache(this.worldbuildingMineCache, cacheKey);
             if (cached) {
                 found.push(...cached);
@@ -1603,7 +1635,7 @@ export class LLMEnhancer {
 
         for (let offset = 0; offset < items.length; offset += ENTITY_TYPE_BATCH_SIZE) {
             const batch = items.slice(offset, offset + ENTITY_TYPE_BATCH_SIZE);
-            const cacheKey = this.simpleHash(
+            const cacheKey = this.scopedCacheKey(
                 batch.map(i => `${i.name}|${(i.contexts || []).join('')}`).join('::'),
             );
             const cached = this.getFromCache(this.worldbuildingClassifyCache, cacheKey);
@@ -1700,7 +1732,7 @@ export class LLMEnhancer {
         if (!Array.isArray(items) || items.length === 0) return out;
 
         const VALID = new Set(['strong', 'reasonable', 'weak', 'absent']);
-        const cacheKey = this.simpleHash(
+        const cacheKey = this.scopedCacheKey(
             `comm::${items.map(i => `${i.key}:${i.ruleScore}`).join('|')}::${chapterText.slice(0, 200)}`,
         );
         const cached = this.getFromCache(this.commercialReviewCache, cacheKey);
@@ -1806,7 +1838,7 @@ export class LLMEnhancer {
     }>> {
         if (hooks.length === 0 && coolPoints.length === 0) return [];
 
-        const cacheKey = this.simpleHash(
+        const cacheKey = this.scopedCacheKey(
             `rhythm::${hooks.map(h => `${h.chapterIndex}:${h.type}`).join('|')}`
             + `::${coolPoints.map(c => `${c.type}`).join('|')}`
             + `::${sampleText.slice(0, 200)}`,
@@ -1906,7 +1938,7 @@ export class LLMEnhancer {
         if (!Array.isArray(items) || items.length === 0) return out;
 
         const VALID = new Set(['strong', 'reasonable', 'weak', 'absent']);
-        const cacheKey = this.simpleHash(
+        const cacheKey = this.scopedCacheKey(
             `wqe::${items.map(i => `${i.key}:${i.ruleScore.toFixed(0)}`).join('|')}::${chapterText.slice(0, 200)}`,
         );
         const cached = this.getFromCache(this.qualityReviewCache, cacheKey);
@@ -1994,7 +2026,7 @@ export class LLMEnhancer {
         const out = new Map<number, { verdict: 'confirmed' | 'rejected'; reason: string }>();
         if (!Array.isArray(candidates) || candidates.length === 0) return out;
 
-        const cacheKey = this.simpleHash(
+        const cacheKey = this.scopedCacheKey(
             `structorder::${candidates.map(c => `${c.position.toFixed(2)}:${c.matchedWord}`).join('|')}`
             + `::${sampleText.slice(0, 200)}`,
         );
@@ -2076,7 +2108,7 @@ export class LLMEnhancer {
         const out = new Map<number, { type: 'show' | 'tell' | 'mixed'; reason: string }>();
         if (!Array.isArray(segments) || segments.length === 0) return out;
 
-        const cacheKey = this.simpleHash(
+        const cacheKey = this.scopedCacheKey(
             `showtell::${segments.map(s => `${s.index}:${s.ruleType}`).join('|')}`
             + `::${sampleText.slice(0, 200)}`,
         );

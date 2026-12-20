@@ -80,7 +80,10 @@ describe('AR77-242 LLM 全通过时不得丢弃归并结果', () => {
         expect(src).toContain('AR77 缺陷 242');
         // 旧的「全通过即返回」必须已改成「仅全判掉时返回」
         expect(src).not.toContain('if (keep.size === 0 || keep.size === candidates.length) return result;');
-        expect(src).toContain('if (keep.size === 0) return result;');
+        // AR77 缺陷 289：全判掉时也不能 return result（会丢掉 241/284 的归并校准结果），
+        // 改为保留归并/校准后的名单继续走派生字段重算。
+        expect(src).toContain('if (keep.size === 0) {');
+        expect(src).not.toContain('if (keep.size === 0) return result;');
         // AR77 缺陷 271：全通过时更不能提前返回（否则未送审的长尾会被丢弃）
         expect(src).not.toContain('keep.size === candidates.length) return result');
     });
