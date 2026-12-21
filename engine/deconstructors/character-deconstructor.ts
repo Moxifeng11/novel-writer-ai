@@ -26,6 +26,7 @@ import { SemanticAnalyzer } from '@/engine/semantic-analyzer';
 import { createLogger } from '@/shared/logger';
 import { writeVaultText } from '@/shared/file-system-port';
 import { buildGuardedReport } from '@/shared/report-size-guard';
+import { extractCandidateEvidence } from '@/shared/character-evidence';
 
 
 const log = createLogger('CharacterDeconstructor');
@@ -287,6 +288,45 @@ const DIALOGUE_VERBS = [
     '说', '道', '喊', '叫', '问', '答', '笑', '叹', '怒道', '冷笑',
     '低语', '喃喃', '轻声', '大声', '心想', '暗道', '暗想', '默念'
 ];
+
+/** 视角提示词（紧跟在名字之后，AR77 缺陷 302） */
+const PERSPECTIVE_MARKERS = ['心想', '暗道', '暗想', '默念', '心中', '觉得', '知道'];
+
+/** 剧情关键词（AR77 缺陷 302：全文重算关键事件计数与 buildCharacters 共用同一份） */
+const PLOT_EVENT_KEYWORDS = [
+    '决定', '计划', '命令', '带领', '发起', '阻止', '成功', '失败',
+    '杀死', '击败', '战胜', '拯救', '帮助', '背叛', '复仇', '突破',
+    '获得', '失去', '发现', '揭开', '秘密', '真相', '阴谋', '危机',
+];
+
+/**
+ * 性别称谓后缀（AR77 缺陷 303）。
+ *
+ * 这是**语言形态**（称谓词尾），不是人物名单：用于从原文句子中
+ * 「名字后紧跟的称谓」和「名字本身的性别化词尾」获得性别线索，
+ * 与代词归属一起作为统计证据，最终可被 LLM 复核修正。
+ */
+const FEMALE_GENDER_TITLES = [
+    '姑娘', '小姐', '女子', '少女', '妇人', '女人', '妹妹', '师姐', '师妹',
+    '妻子', '母亲', '女儿', '郡主', '仙子', '女仙', '女将', '巫女', '夫人',
+    '公主', '娘娘', '姑姑', '婆婆', '姐姐',
+];
+
+/** 男性称谓后缀（AR77 缺陷 303） */
+const MALE_GENDER_TITLES = [
+    '先生', '公子', '少爷', '男子', '汉子', '男人', '小哥', '少年', '老者',
+    '老头', '师兄', '师弟', '师父', '父亲', '儿子', '道人', '真人', '道君',
+    '帝君', '至尊', '神君', '大哥', '老祖', '叔', '伯', '兄', '爷', '哥',
+];
+
+/** 代词排除前缀/后缀片段（「其他/他们/他乡/其她」等不是单独人称代词，AR77 缺陷 303） */
+const PRONOUN_EXCLUDE_NEXT = '们人日乡处国族物方年时者';
+const PRONOUN_EXCLUDE_PREV = '其';
+
+/** 名字本身的性别词尾（语言形态，不是人名表；AR77 缺陷 303） */
+const FEMALE_NAME_SUFFIX = /(女将|巫女|圣女|郡主|公主|夫人|娘娘|仙子|姑娘|婆婆|姑姑|姐姐|妹妹|婆|娘|姑|姐|妹|妃|嫂|姨|女)$/;
+/** 男性名字/称谓词尾（缺省判据；AR77 缺陷 303） */
+const MALE_NAME_SUFFIX = /(公子|少爷|男子|汉子|少年|老者|老头|道人|真人|道君|帝君|至尊|神君|师兄|师弟|大哥|师尊|判官|祖)$/;
 
 const APPEARANCE_KEYWORDS = [
     '长得', '相貌', '面容', '身材', '容貌', '眉目', '眼神', '气质',
@@ -1516,6 +1556,7 @@ export class CharacterDeconstructor {
     ): Character[] {
         const characters: Character[] = [];
         const totalMentions = Array.from(mentions.values()).reduce((sum, m) => sum + m.count, 0);
+        const allNames = Array.from(mentions.keys());
         let charIndex = 0;
 
         for (const [name, data] of mentions.entries()) {
@@ -1538,7 +1579,7 @@ export class CharacterDeconstructor {
             const personality = this.extractPersonality(text, name);
             const abilities = this.extractAbilities(text, name);
             const background = this.extractBackground(text, name);
-            const gender = this.detectGender(text, name);
+            const gender = this.detectGender(text, name, allNames);
             const aliases = this.findAliases(text, name);
             const growthStages = this.extractGrowthStages(text, name, totalLength);
 
@@ -1921,34 +1962,512 @@ export class CharacterDeconstructor {
         return descriptions.length > 0 ? descriptions.join('；') : undefined;
     }
 
-    private detectGender(text: string, name: string): 'male' | 'female' | 'unknown' {
+    /**
+     * 清理「名字被更长角色名吞掉」的重复条目（AR77 缺陷 302）。
+     *
+     * ## 问题
+     *
+     * 分段聚合后同一人可能以「短名 + 长名」各占一条（如 `黎星` 与 `黎星宫主`、
+     * `白邬` 与 `白邬祖神`），短名的实体统计仍独立存在。
+     * 若一个短名的出现**绝大多数**都落在更长角色名的出现区间内，它就不是独立角色。
+     *
+     * 判据（纯统计，不用词表）：短名 S 是长名 L（角色表内）的子串，且 S 的总出现中
+     * ≥ 85% 落在 L 的出现区间里 → 把 S 合并进 L（别名并入、计数累加），**不**动
+     * 那些独立出现占比高的短名（例如「老祖」大多独立使用，是泛称，交给 LLM 校验）。
+     *
+     * @param text - 全文
+     * @param characters - 角色表（原地修改）
+     */
+    private dropSubstringDuplicateCharacters(text: string, characters: Character[]): Map<string, string> {
+        const remapId = new Map<string, string>();
+        if (characters.length < 2) return remapId;
+        const remove = new Set<Character>();
+        for (const short of characters) {
+            if (remove.has(short) || short.name.length < 2) continue;
+            const longerMatches = characters.filter(c =>
+                c !== short && c.name.length > short.name.length && c.name.includes(short.name),
+            );
+            if (longerMatches.length === 0) continue;
+
+            // 统计短名总出现次数，以及落在任一更长角色名区间内的次数
+            const intervals: Array<{ start: number; end: number }> = [];
+            for (const longer of longerMatches) {
+                let i = 0;
+                while ((i = text.indexOf(longer.name, i)) !== -1) {
+                    intervals.push({ start: i, end: i + longer.name.length });
+                    i += longer.name.length;
+                }
+            }
+            if (intervals.length === 0) continue;
+            let total = 0;
+            let inside = 0;
+            let idx = 0;
+            while ((idx = text.indexOf(short.name, idx)) !== -1) {
+                total += 1;
+                const pos = idx;
+                if (intervals.some(iv => pos >= iv.start && pos + short.name.length <= iv.end)) inside += 1;
+                idx += short.name.length;
+            }
+            if (total < 3 || inside / total < 0.8) continue;
+
+            // 合并进出现次数最多的那个更长角色
+            let target = longerMatches[0];
+            let targetCount = -1;
+            for (const longer of longerMatches) {
+                const cnt = Number(longer.appearanceCount ?? 0);
+                if (cnt > targetCount) { targetCount = cnt; target = longer; }
+            }
+            const aliasSet = new Set([...(target.aliases ?? []), short.name]);
+            aliasSet.delete(target.name);
+            target.aliases = Array.from(aliasSet).slice(0, 10);
+            target.appearanceCount = Number(target.appearanceCount ?? 0) + Number(short.appearanceCount ?? 0);
+            target.mentionCount = Number(target.mentionCount ?? 0) + Number(short.mentionCount ?? 0);
+            if (short.id && target.id) remapId.set(String(short.id), String(target.id));
+            remove.add(short);
+        }
+        if (remove.size === 0) return remapId;
+        const kept = characters.filter(c => !remove.has(c));
+        characters.length = 0;
+        characters.push(...kept);
+        return remapId;
+    }
+
+    /**
+     * AR77 缺陷 306：名字是否**独立出现**在句子里，而不是更长名字的一部分。
+     *
+     * 例：`老祖` 在「菩提老祖也喜欢她」里只是 `菩提` 的别名片段——
+     * 句子级共现/关系历史不能把 `老祖` 当成独立角色与 `菩提` 配对。
+     * 当 `otherName` 包含 `name` 时，先剥掉 `otherName` 的全部出现再查。
+     *
+     * @param sentence - 句子
+     * @param name - 待查名字
+     * @param otherName - 同句另一个名字
+     * @returns 是否独立出现
+     */
+    private containsNameOutsideOther(sentence: string, name: string, otherName: string): boolean {
+        // 复合称呼：otherName + name 或 name + otherName（如 菩提 + 老祖 = 菩提老祖）
+        let cleaned = sentence;
+        const compounds = new Set<string>();
+        if (otherName.includes(name)) compounds.add(otherName);
+        compounds.add(otherName + name);
+        compounds.add(name + otherName);
+        let changed = true;
+        while (changed) {
+            changed = false;
+            for (const c of compounds) {
+                if (c.length <= name.length) continue;
+                if (cleaned.includes(c)) {
+                    cleaned = cleaned.split(c).join('\u0000'.repeat(c.length));
+                    changed = true;
+                }
+            }
+        }
+        return cleaned.includes(name);
+    }
+
+    /**
+     * 角色性别判定（AR77 缺陷 303）。
+     *
+     * ## 旧实现的问题
+     *
+     * 旧实现取每个名字出现位置 ±50 字窗口，数窗口里出现多少个「他/她/
+     * 男子/女子」等词——窗口里提的往往是**别人**（「尉迟雪看着儿子」
+     * 的「他」指儿子），于是《莽荒纪》报告 116 male / 3 female / 20 unknown：
+     * 尉迟雪、苏尤姬、九莲被判 unknown/male，吕祖被判 female。
+     *
+     * ## 现在的判据
+     *
+     * 1. 名字本身的性别词尾/称谓（女将/郡主/公子/老者）优先；
+     * 2. 句子作用域：只统计「同时提到该角色的句子」里的代词；
+     * 3. 代词归属：排除「他们/她们/其他/他日/其她」等组合词后，
+     *    句子只提到该角色或该角色是句首主语时归他；
+     * 4. 名字后紧跟称谓（姑娘/师姐/公子/老者）按称谓计票；
+     * 5. 证据不足判 `unknown`，不硬猜。
+     *
+     * @param text - 全文或分段文本
+     * @param name - 角色名
+     * @param rosterNames - 同段的全部候选名（用于多名称句子的主语归属）
+     * @returns 性别
+     */
+    private detectGender(
+        text: string,
+        name: string,
+        rosterNames: string[] = [],
+    ): 'male' | 'female' | 'unknown' {
+        if (FEMALE_NAME_SUFFIX.test(name)) return 'female';
+        if (MALE_NAME_SUFFIX.test(name)) return 'male';
+
+        const roster = [...new Set([name, ...rosterNames.filter(n => n && n !== name)])]
+            .sort((a, b) => b.length - a.length);
+        const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const master = new RegExp(roster.map(escapeRe).join('|'), 'g');
+
         let maleScore = 0;
         let femaleScore = 0;
+        let titleMale = 0;
+        let titleFemale = 0;
 
-        const malePronouns = ['他', '先生', '公子', '少爷', '男子', '汉子', '男人', '小哥'];
-        const femalePronouns = ['她', '小姐', '姑娘', '女子', '少女', '妇人', '女人', '妹妹'];
-
-        const contextWindow = 50;
+        const SENTENCE_BOUND = /[。！？；\n]/;
+        const seenSentences = new Set<string>();
         let idx = 0;
-
         while ((idx = text.indexOf(name, idx)) !== -1) {
-            const start = Math.max(0, idx - contextWindow);
-            const end = Math.min(text.length, idx + name.length + contextWindow);
-            const context = text.substring(start, end);
-
-            for (const p of malePronouns) {
-                if (context.includes(p)) maleScore++;
-            }
-            for (const p of femalePronouns) {
-                if (context.includes(p)) femaleScore++;
-            }
-
+            let start = idx;
+            while (start > 0 && !SENTENCE_BOUND.test(text[start - 1])) start -= 1;
+            let end = idx + name.length;
+            while (end < text.length && !SENTENCE_BOUND.test(text[end])) end += 1;
+            const nameEnd = idx + name.length;
             idx += name.length;
+            const sentence = text.slice(start, end);
+            if (seenSentences.has(sentence)) continue;
+            seenSentences.add(sentence);
+
+            const after = text.slice(nameEnd, nameEnd + 2);
+            if (FEMALE_GENDER_TITLES.some(t => after.startsWith(t))) titleFemale += 1;
+            else if (MALE_GENDER_TITLES.some(t => after.startsWith(t))) titleMale += 1;
+
+            // 句子内提及：按最长名匹配（避免「菩提老祖」被拆成「菩提」+「老祖」）
+            master.lastIndex = 0;
+            const mentions: Array<{ pos: number; ci: string }> = [];
+            let mm: RegExpExecArray | null;
+            while ((mm = master.exec(sentence)) !== null) {
+                mentions.push({ pos: mm.index, ci: mm[0] });
+            }
+            if (mentions.length === 0) continue;
+            const distinct = new Set(mentions.map(x => x.ci));
+            const firstMention = mentions[0];
+            const firstPos = sentence.indexOf(name);
+
+            for (let p = 0; p < sentence.length; p += 1) {
+                const ch = sentence[p];
+                if (ch !== '他' && ch !== '她') continue;
+                const next = sentence[p + 1] ?? '';
+                const prev = sentence[p - 1] ?? '';
+                if (PRONOUN_EXCLUDE_NEXT.includes(next) || prev === PRONOUN_EXCLUDE_PREV) continue;
+                if (p < firstPos) continue;
+                const owned = distinct.size === 1 || (p >= firstMention.pos && firstMention.ci === name);
+                if (!owned) continue;
+                if (ch === '他') maleScore += 1;
+                else femaleScore += 1;
+            }
         }
 
-        if (maleScore > femaleScore * 2) return 'male';
-        if (femaleScore > maleScore * 2) return 'female';
+        const m = maleScore + titleMale * 3;
+        const f = femaleScore + titleFemale * 3;
+        if (m < 3 && f < 3) return 'unknown';
+        if (f >= 3 && f >= m * 1.15) return 'female';
+        if (m >= 3 && m > f * 1.3) return 'male';
         return 'unknown';
+    }
+
+    /**
+     * 用全文高频串 + 言语/动作邻接发现「姓氏表 / 对话正则漏掉」的角色名（AR77 缺陷 304）。
+     *
+     * ## 为什么需要
+     *
+     * `SURNAMES` 是 116 个常见姓氏的静态表，不含「纪 / 九 / 菩 / 木 / 少 / 殿」等字；
+     * 分段统计时 Worker 没有 LLM，`appendMinedNameCandidates` 直接 return。
+     * 结果《莽荒纪》里的主角「纪宁」在某些段里根本进不了候选池，
+     * 而 女娲 / 九尘 / 三清 / 后羿 / 刑天 / 应龙 等全书高频角色完全消失。
+     *
+     * ## 判据（无姓氏表、无人物名单）
+     *
+     * 1. `mineFrequentStrings(全文)` 取高频 2–4 字中文串（只说明「反复出现」）；
+     * 2. 言语/动作动词邻接：候选紧挨在「说/道/问/答/传音/点头/看着…」前
+     *    （最典型的角色主语位置）；句首 + 谓词边界额外加分；
+     * 3. 过滤：不合法名字（`isPlausibleName`）、已在角色表、是现有名字的
+     *    子串/超串（避免「白袍」与「白袍老者」重复进入）；
+     * 4. 人工上限只用于**控制一次 LLM 送审的规模**，候选判定本身仍交给 LLM
+     *    （这些候选会和原有名单一起走 `verifyCharactersWithLLM`）。
+     *
+     * @param text - 全文
+     * @param characters - 已有角色表（用于去重/包含过滤）
+     * @param limit - 最多返回多少个新候选
+     * @returns 新发现的候选角色（带全文统计基础字段）
+     */
+    discoverMissingCharactersFromFullText(
+        text: string,
+        characters: Character[],
+        limit: number = 250,
+    ): Character[] {
+        if (!text || text.length < 200) return [];
+        const existing = new Set<string>();
+        for (const c of characters) {
+            if (c.name) existing.add(c.name);
+            for (const a of c.aliases ?? []) if (a) existing.add(a);
+        }
+        const existingArr = Array.from(existing).filter(n => n.length >= 2);
+        const mined = mineFrequentStrings(text, { maxCandidates: 3000 });
+        const pool = new Set<string>();
+        for (const item of mined) {
+            const w = item.word;
+            if (w.length < 2 || w.length > 4) continue;
+            if (existing.has(w)) continue;
+            if (existingArr.some(e => e.includes(w) || w.includes(e))) continue;
+            if (!this.isPlausibleName(w)) continue;
+            pool.add(w);
+        }
+        if (pool.size === 0) return [];
+
+        const SPEECH_VERBS = ['说', '道', '问', '答', '喊', '叫', '笑', '叹', '怒道', '冷笑', '低语', '喃喃', '轻声', '大声', '心想', '暗道', '暗想', '默念', '传音', '低喝', '沉声', '开口'];
+        const ACTION_VERBS = ['点头', '摇头', '看着', '看向', '皱眉', '转身', '走来', '站起', '坐下', '抬头', '低头'];
+        const score = new Map<string, number>();
+        const add = (w: string, v: number): void => {
+            if (pool.has(w)) score.set(w, (score.get(w) ?? 0) + v);
+        };
+        for (const v of SPEECH_VERBS) {
+            let i = 0;
+            while ((i = text.indexOf(v, i)) !== -1) {
+                // 只对「说话动词 + 冒号/引号」的强归属给高分；裸动词仅给低分
+                const after = text[i + v.length] ?? '';
+                const strong = /[：:“"「『]/.test(after);
+                for (let len = 2; len <= 4; len += 1) {
+                    if (i - len >= 0) add(text.slice(i - len, i), strong ? 2 : 1);
+                }
+                i += v.length;
+            }
+        }
+        for (const v of ACTION_VERBS) {
+            let i = 0;
+            while ((i = text.indexOf(v, i)) !== -1) {
+                for (let len = 2; len <= 4; len += 1) {
+                    if (i - len >= 0) add(text.slice(i - len, i), 0.5);
+                }
+                i += v.length;
+            }
+        }
+        // 句首主语位置（须已被高频串池收录，避免引入未经验证的普通词）
+        const SENT_BOUND = /[。！？；\n]/;
+        for (let i = 0; i < text.length; i += 1) {
+            if (i > 0 && !SENT_BOUND.test(text[i - 1])) continue;
+            let j = i;
+            while (j < text.length && /[\s“"「『‘'（(]/.test(text[j])) j += 1;
+            for (let len = 2; len <= 4; len += 1) {
+                const w = text.slice(j, j + len);
+                if (!pool.has(w)) continue;
+                const after = text[j + len] ?? '';
+                if (/[，,。！？；：、]/.test(after) || /[说问道答笑叹看听走站坐转点摇皱喝]/.test(after)) add(w, 1);
+            }
+        }
+
+        const ranked = Array.from(score.entries())
+            .filter(([, v]) => v >= 1)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, limit);
+
+        const out: Character[] = [];
+        const totalLength = Math.max(1, text.length);
+        for (const [name] of ranked) {
+            let count = 0;
+            let first = -1;
+            let last = -1;
+            let idx = 0;
+            while ((idx = text.indexOf(name, idx)) !== -1) {
+                if (first < 0) first = idx;
+                last = idx;
+                count += 1;
+                idx += name.length;
+            }
+            if (count < 5) continue;
+            const dialogueCount = DIALOGUE_VERBS.reduce((acc, v) => {
+                let c = 0;
+                let p = 0;
+                const pat = name + v;
+                while ((p = text.indexOf(pat, p)) !== -1) { c += 1; p += pat.length; }
+                return acc + c;
+            }, 0);
+            out.push({
+                id: `discovered_${out.length}`,
+                name,
+                aliases: [],
+                role: 'minor',
+                gender: this.detectGender(text, name, Array.from(pool)),
+                personality: [],
+                abilities: [],
+                firstAppearance: first >= 0 ? this.clamp01(first / totalLength) : 0,
+                lastAppearance: last >= 0 ? this.clamp01(last / totalLength) : 1,
+                appearanceCount: count,
+                mentionCount: count,
+                dialogueCount,
+                perspectiveCount: 0,
+                keyEventCount: 0,
+                growthStages: [],
+                relationships: [],
+            });
+        }
+        return out;
+    }
+
+    /**
+     * 用全文重数角色的全部统计字段（AR77 缺陷 302）。
+     *
+     * ## 问题
+     *
+     * 分段路径每个段独立跑 `extractNameCandidates` + `countCharacterMentions`，
+     * 候选池取决于段内姓氏正则/门槛，于是名字在部分段里根本没进候选：
+     * 《莽荒纪》报告纪宁 26160 次（全文 43929）、菩提 155（1236）、
+     * 纪一川 120（755）、罗睺 42（139）；`dialogueCount`/`perspectiveCount`/
+     * `keyEventCount` 同样少计。reconcile 此前只重算 first/lastAppearance。
+     *
+     * ## 做法
+     *
+     * 用「全部角色名 + 别名」构造最长优先的主正则，单遍扫描全文：
+     * - `appearanceCount` / `mentionCount`：匹配次数（别名不重复计）；
+     * - `firstAppearance` / `lastAppearance`：首次/末次匹配位置；
+     * - `dialogueCount`：名字后紧跟对话动词；
+     * - `perspectiveCount`：名字后紧跟视角提示词；
+     * - `keyEventCount`：剧情关键词 ±100 字窗口里出现过的角色（每窗口一次）。
+     *
+     * @param text - 全文
+     * @param characters - 角色表（原地更新）
+     */
+    recountCharacterCountsFromFullText(text: string, characters: Character[]): void {
+        if (!text || characters.length === 0) return;
+        const totalLength = Math.max(1, text.length);
+        const nameToChar = new Map<string, Character>();
+        for (const c of characters) {
+            for (const n of [c.name, ...(c.aliases ?? [])]) {
+                if (!n || nameToChar.has(n)) continue;
+                nameToChar.set(n, c);
+            }
+        }
+        const names = Array.from(nameToChar.keys()).sort((a, b) => b.length - a.length);
+        const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const master = new RegExp(names.map(escapeRe).join('|'), 'g');
+
+        for (const c of characters) {
+            c.appearanceCount = 0;
+            c.mentionCount = 0;
+            c.dialogueCount = 0;
+            c.perspectiveCount = 0;
+            c.keyEventCount = 0;
+        }
+
+        const firstPos = new Map<Character, number>();
+        const lastPos = new Map<Character, number>();
+        let m: RegExpExecArray | null;
+        while ((m = master.exec(text)) !== null) {
+            const c = nameToChar.get(m[0]);
+            if (!c) continue;
+            c.appearanceCount = (c.appearanceCount ?? 0) + 1;
+            c.mentionCount = (c.mentionCount ?? 0) + 1;
+            if (!firstPos.has(c)) firstPos.set(c, m.index);
+            lastPos.set(c, m.index);
+            const tail = text.slice(m.index + m[0].length, m.index + m[0].length + 4);
+            if (DIALOGUE_VERBS.some(v => tail.startsWith(v))) {
+                c.dialogueCount = (c.dialogueCount ?? 0) + 1;
+            }
+            if (PERSPECTIVE_MARKERS.some(v => tail.startsWith(v))) {
+                c.perspectiveCount = (c.perspectiveCount ?? 0) + 1;
+            }
+        }
+        for (const c of characters) {
+            const f = firstPos.get(c);
+            const l = lastPos.get(c);
+            if (f !== undefined) c.firstAppearance = this.clamp01(f / totalLength);
+            if (l !== undefined) c.lastAppearance = this.clamp01(l / totalLength);
+        }
+
+        // 关键事件：剧情关键词窗口（±100 字）内出现过的角色；每窗口只计一次
+        const windowRadius = 100;
+        for (const keyword of PLOT_EVENT_KEYWORDS) {
+            let idx = 0;
+            while ((idx = text.indexOf(keyword, idx)) !== -1) {
+                const start = Math.max(0, idx - windowRadius);
+                const end = Math.min(text.length, idx + keyword.length + windowRadius);
+                const window = text.slice(start, end);
+                master.lastIndex = 0;
+                const seen = new Set<Character>();
+                let mm: RegExpExecArray | null;
+                while ((mm = master.exec(window)) !== null) {
+                    const c = nameToChar.get(mm[0]);
+                    if (c) seen.add(c);
+                }
+                for (const c of seen) c.keyEventCount = (c.keyEventCount ?? 0) + 1;
+                idx += keyword.length;
+            }
+        }
+    }
+
+    /**
+     * 用全文重判角色性别（AR77 缺陷 303）。
+     *
+     * 与 `recountCharacterCountsFromFullText` 配套：以整张角色表（含别名）做
+     * 主正则，句子级归属代词、统计名字后的称谓、名字本身性别词尾，一次性重判。
+     *
+     * @param text - 全文
+     * @param characters - 角色表（原地更新 gender）
+     */
+    recomputeGendersFromFullText(text: string, characters: Character[]): void {
+        if (!text || characters.length === 0) return;
+        const ownerByName = new Map<string, Character>();
+        for (const c of characters) {
+            for (const n of [c.name, ...(c.aliases ?? [])]) {
+                if (!n || ownerByName.has(n)) continue;
+                ownerByName.set(n, c);
+            }
+        }
+        const names = Array.from(ownerByName.keys()).sort((a, b) => b.length - a.length);
+        const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const master = new RegExp(names.map(escapeRe).join('|'), 'g');
+
+        const male = new Map<Character, number>();
+        const female = new Map<Character, number>();
+        const titleM = new Map<Character, number>();
+        const titleF = new Map<Character, number>();
+        const bump = (map: Map<Character, number>, c: Character, by = 1): void => {
+            map.set(c, (map.get(c) ?? 0) + by);
+        };
+
+        // 1) 名字后紧跟称谓
+        master.lastIndex = 0;
+        let m: RegExpExecArray | null;
+        while ((m = master.exec(text)) !== null) {
+            const c = ownerByName.get(m[0])!;
+            const after = text.slice(m.index + m[0].length, m.index + m[0].length + 2);
+            if (FEMALE_GENDER_TITLES.some(t => after.startsWith(t))) bump(titleF, c);
+            else if (MALE_GENDER_TITLES.some(t => after.startsWith(t))) bump(titleM, c);
+        }
+
+        // 2) 句子级代词归属（单名句归该名；多名句归句首主语）
+        const sentenceRe = /[^。！？；\n]+/g;
+        let sm: RegExpExecArray | null;
+        while ((sm = sentenceRe.exec(text)) !== null) {
+            const sentence = sm[0];
+            if (!sentence.includes('他') && !sentence.includes('她')) continue;
+            master.lastIndex = 0;
+            const mentions: Array<{ pos: number; end: number; c: Character }> = [];
+            let mm: RegExpExecArray | null;
+            while ((mm = master.exec(sentence)) !== null) {
+                const c = ownerByName.get(mm[0]);
+                if (c) mentions.push({ pos: mm.index, end: mm.index + mm[0].length, c });
+            }
+            if (mentions.length === 0) continue;
+            const distinct = new Set(mentions.map(x => x.c));
+            const first = mentions[0];
+            for (let p = 0; p < sentence.length; p += 1) {
+                const ch = sentence[p];
+                if (ch !== '他' && ch !== '她') continue;
+                const next = sentence[p + 1] ?? '';
+                const prev = sentence[p - 1] ?? '';
+                if (PRONOUN_EXCLUDE_NEXT.includes(next) || prev === PRONOUN_EXCLUDE_PREV) continue;
+                if (p < first.pos) continue;
+                const owner = distinct.size === 1 ? mentions[0].c : (p >= first.end ? first.c : undefined);
+                if (!owner) continue;
+                if (ch === '他') bump(male, owner);
+                else bump(female, owner);
+            }
+        }
+
+        for (const c of characters) {
+            if (FEMALE_NAME_SUFFIX.test(c.name)) { c.gender = 'female'; continue; }
+            if (MALE_NAME_SUFFIX.test(c.name)) { c.gender = 'male'; continue; }
+            const mScore = (male.get(c) ?? 0) + (titleM.get(c) ?? 0) * 3;
+            const fScore = (female.get(c) ?? 0) + (titleF.get(c) ?? 0) * 3;
+            if (mScore < 3 && fScore < 3) { c.gender = 'unknown'; continue; }
+            if (fScore >= 3 && fScore >= mScore * 1.15) c.gender = 'female';
+            else if (mScore >= 3 && mScore > fScore * 1.3) c.gender = 'male';
+            else c.gender = 'unknown';
+        }
     }
 
     private findAliases(text: string, name: string): string[] {
@@ -3473,15 +3992,20 @@ export class CharacterDeconstructor {
         const SENTENCE_BOUND = /[。！？；\n]/;
         const GAP_PUNCT = /[。！？；，,、\n]/;
         const HISTORY_MAX_GAP = 10;
-        const nearestGap = (sentence: string, name: string, kwIdx: number): number => {
+        const nearestGap = (sentence: string, name: string, kwIdx: number, otherName: string): number => {
             let best = Infinity;
+            // AR77 缺陷 306：`name` 若是 `otherName` 的子串（老祖 ⊂ 菩提老祖），
+            // 先把 otherName 的出现抹掉，避免把对方名字的一部分算成自己的位置。
+            const cleaned = otherName.includes(name)
+                ? sentence.split(otherName).join('\u0000'.repeat(otherName.length))
+                : sentence;
             let p = 0;
-            while ((p = sentence.indexOf(name, p)) !== -1) {
+            while ((p = cleaned.indexOf(name, p)) !== -1) {
                 const lo = Math.min(kwIdx, p);
                 const hi = Math.max(kwIdx, p);
                 let blocked = false;
                 for (let k = lo; k < hi; k++) {
-                    if (GAP_PUNCT.test(sentence[k])) { blocked = true; break; }
+                    if (GAP_PUNCT.test(cleaned[k])) { blocked = true; break; }
                 }
                 if (!blocked && hi - lo < best) best = hi - lo;
                 p += name.length;
@@ -3497,10 +4021,12 @@ export class CharacterDeconstructor {
                 let end = idx + keyword.length;
                 while (end < text.length && !SENTENCE_BOUND.test(text[end])) end += 1;
                 const sentence = text.slice(start, end);
-                if (sentence.includes(nameA) && sentence.includes(nameB)) {
+                const hasA = this.containsNameOutsideOther(sentence, nameA, nameB);
+                const hasB = this.containsNameOutsideOther(sentence, nameB, nameA);
+                if (hasA && hasB) {
                     const kwIdx = idx - start;
-                    const gapA = nearestGap(sentence, nameA, kwIdx);
-                    const gapB = nearestGap(sentence, nameB, kwIdx);
+                    const gapA = nearestGap(sentence, nameA, kwIdx, nameB);
+                    const gapB = nearestGap(sentence, nameB, kwIdx, nameA);
                     if (gapA <= HISTORY_MAX_GAP && gapB <= HISTORY_MAX_GAP) {
                         history.push({
                             position: this.clamp01(idx / totalLength),
@@ -3540,7 +4066,8 @@ export class CharacterDeconstructor {
             const sentence = text.slice(start, end).replace(LEADING_JUNK, '').trim();
             idx += nameA.length;
 
-            if (!sentence.includes(nameB)) continue;
+            if (!this.containsNameOutsideOther(sentence, nameB, nameA)) continue;
+            if (!this.containsNameOutsideOther(sentence, nameA, nameB)) continue;
             if (sentence.length <= 10) continue;
             if (events.some(e => e === sentence)) continue;
             events.push(sentence);
@@ -4070,15 +4597,11 @@ export class CharacterDeconstructor {
     ): Promise<CharacterAnalysisResult> {
         const characters = result.characters ?? [];
         if (characters.length === 0) return result;
-        const byId = new Map(characters.map(c => [c.id, c]));
-        const idSet = new Set(byId.keys());
 
         const totalLength = Math.max(1, text.length);
 
-        // 0. AR77 缺陷 296：分段拆解时每段的 firstAppearance/lastAppearance 是
-        // **块内局部比例**（0–1）。combine 用 min/max 合并后，角色首次出场变成
-        // 「最早所在块内的位置」（余薇报告 0.6%，全文实际 13.0%），最后出场被
-        // max 推到末端。这里用全文 indexOf/lastIndexOf 重算（含别名）。
+        // 0a. AR77 缺陷 296：分段拆解时每段的 firstAppearance/lastAppearance 是
+        // **块内局部比例**（0–1）。这里用全文 indexOf/lastIndexOf（含别名）兜底重算。
         for (const c of characters) {
             const names = [c.name, ...(c.aliases ?? [])].filter(Boolean);
             let first = -1;
@@ -4093,12 +4616,49 @@ export class CharacterDeconstructor {
             if (last >= 0) c.lastAppearance = this.clamp01(last / totalLength);
         }
 
+        // 0b. AR77 缺陷 302/303/306/308：分段统计的计数（出场/提及/对话/视角/关键事件）
+        // 只统计「进了该段候选池」的名字，且性别按 ±50 字窗口乱数。
+        // 在 reconcile 里用**全文**一次性重数 + 重判性别；同时做「名字包含关系」
+        // 清理：若短名的出现**绝大多数**落在更长角色名区间内，合并进长名。
+        this.recountCharacterCountsFromFullText(text, characters);
+        // AR77 缺陷 308：全文里一次都没匹配到的名字（长名被更短/并列名在正则交替中
+        // 「吃」掉，如 `波万月` 先匹配掉 `波万月尊主` 里的字符）必须剔除——
+        // 否则报告里出现「0 次出场却有弧光/关系」的幽灵角色。
+        const beforeZeroDrop = characters.length;
+        const nonZero = characters.filter(c => Number(c.appearanceCount ?? 0) > 0);
+        if (nonZero.length > 0 && nonZero.length < beforeZeroDrop) {
+            const zeroNames = characters
+                .filter(c => Number(c.appearanceCount ?? 0) <= 0)
+                .map(c => c.name);
+            log.warn(
+                `[CharacterDeconstructor] 全文零次匹配角色剔除 ${beforeZeroDrop - nonZero.length} 个：`
+                + zeroNames.slice(0, 10).join('、'),
+            );
+            characters.length = 0;
+            characters.push(...nonZero);
+        }
+        this.recomputeGendersFromFullText(text, characters);
+        const removedIdRemap = this.dropSubstringDuplicateCharacters(text, characters);
+
+        // 包含关系清理可能删除角色条目：byId/idSet 必须在 0b 之后重建；
+        // 同时把 relations 中指向被删短名的边改挂到目标长名（AR77 缺陷 306）。
+        const byId = new Map(characters.map(c => [c.id, c]));
+        const idSet = new Set(byId.keys());
+        let relationsList = result.relations ?? [];
+        if (removedIdRemap.size > 0) {
+            relationsList = relationsList.map(r => ({
+                ...r,
+                fromId: removedIdRemap.get(r.fromId) ?? r.fromId,
+                toId: removedIdRemap.get(r.toId) ?? r.toId,
+            }));
+        }
+
         // 1. relations: 只留两端都在角色表的边；自环丢弃。
         // AR77 缺陷 291：按**无向对**合并（A↔B 与 B↔A 是同一条关系），
         // 同一对只留一条边；类型优先具体关系（非「互动」）；权重封顶 1。
         const pairKeyOf = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
         const byPair = new Map<string, CharacterRelation>();
-        for (const r of result.relations ?? []) {
+        for (const r of relationsList) {
             if (!idSet.has(r.fromId) || !idSet.has(r.toId)) continue;
             if (r.fromId === r.toId) continue;
             const key = pairKeyOf(r.fromId, r.toId);
@@ -4283,14 +4843,17 @@ export class CharacterDeconstructor {
         if (!llm || characters.length < 2 || relations.length === 0) return result;
 
         const byId = new Map(characters.map(c => [c.id, c]));
-        const generic = relations.filter(
-            r => r.type === '互动' && byId.has(r.fromId) && byId.has(r.toId),
+        // AR77 缺陷 304：不再只复核「互动」边——规则判定的具体类型同样可能错
+        //（实测 纪宁↔余薇 被判「师兄」、纪宁↔九莲「师兄」，LLM 复核为「恋人 0.95」）。
+        // 全部两端存活的边都送审，让 LLM 有权威正规则关系；置信度阈值区分升级/改判。
+        const verifiable = relations.filter(
+            r => byId.has(r.fromId) && byId.has(r.toId),
         );
-        if (generic.length === 0) return result;
+        if (verifiable.length === 0) return result;
 
         // 避免对超多低频共现对全量烧钱：按权重取 Top-N（与 analyzeRelations 一致）
         const MAX_LLM_RELATION_PAIRS = 80;
-        const candidates = generic
+        const candidates = verifiable
             .slice()
             .sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0))
             .slice(0, MAX_LLM_RELATION_PAIRS);
@@ -4326,29 +4889,35 @@ export class CharacterDeconstructor {
             );
             const RELATION_LLM_MIN_CONFIDENCE = 0.3;
             const upgraded = new Map<number, string>();
+            const demotedToInteraction = new Map<number, true>();
             for (const [idx, value] of judged) {
                 if (value.confidence < RELATION_LLM_MIN_CONFIDENCE) continue;
-                if (!value.relation || value.relation === '互动') continue;
+                if (!value.relation) continue;
+                // AR77 缺陷 304：LLM 判定为「互动」也要生效——规则版可能误判成具体关系
+                if (value.relation === '互动') {
+                    if (candidates[idx] && candidates[idx].type !== '互动') demotedToInteraction.set(idx, true);
+                    continue;
+                }
                 upgraded.set(idx, value.relation);
             }
-            if (upgraded.size === 0) {
+            if (upgraded.size === 0 && demotedToInteraction.size === 0) {
                 log.info(
-                    `[CharacterDeconstructor] 合并后关系复核：${candidates.length} 对判完，无新增明确关系`,
+                    `[CharacterDeconstructor] 合并后关系复核：${candidates.length} 对判完，无类型变化`,
                 );
                 return result;
             }
 
-            // 用无向对 key 写回类型
+            // 用无向对 key 写回类型（含「改判为互动」）
             const pairKeyOf = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
             const typeByPair = new Map<string, string>();
             candidates.forEach((r, idx) => {
                 const t = upgraded.get(idx);
                 if (t) typeByPair.set(pairKeyOf(r.fromId, r.toId), t);
+                else if (demotedToInteraction.get(idx)) typeByPair.set(pairKeyOf(r.fromId, r.toId), '互动');
             });
             const newRelations = relations.map(r => {
-                if (r.type !== '互动') return r;
                 const t = typeByPair.get(pairKeyOf(r.fromId, r.toId));
-                return t ? { ...r, type: t } : r;
+                return t && t !== r.type ? { ...r, type: t } : r;
             });
 
             // 同步 character.relationships 与 relationDetails 的类型
@@ -4358,20 +4927,21 @@ export class CharacterDeconstructor {
                     ...c,
                     relationships: c.relationships.map(rel => {
                         const t = typeByPair.get(pairKeyOf(c.id, rel.targetId));
-                        return t ? { ...rel, type: t } : rel;
+                        return t && t !== rel.type ? { ...rel, type: t } : rel;
                     }),
                 };
             });
             const newRelationDetails = Array.isArray(result.relationDetails)
                 ? result.relationDetails.map(d => {
                     const t = typeByPair.get(pairKeyOf(d.fromId, d.toId));
-                    return t ? { ...d, type: t } : d;
+                    return t && t !== d.type ? { ...d, type: t } : d;
                 })
                 : result.relationDetails;
 
             log.info(
                 `[CharacterDeconstructor] 合并后关系复核：${candidates.length} 对送审，`
-                + `${upgraded.size} 对升级为明确关系（${Array.from(upgraded.values()).slice(0, 6).join('、')}）`,
+                + `${upgraded.size} 对明确关系、${demotedToInteraction.size} 对改判互动`
+                + `（${Array.from(upgraded.values()).slice(0, 6).join('、')}）`,
             );
 
             return {
@@ -4382,6 +4952,132 @@ export class CharacterDeconstructor {
             };
         } catch (e) {
             log.warn('[CharacterDeconstructor] 合并后关系复核失败，保留规则关系类型:', e);
+            return result;
+        }
+    }
+
+    /**
+     * 用 LLM 复核角色性格标签（AR77 缺陷 305）。
+     *
+     * 统计版性格来自 5 条 behaviorTraits 的段落命中（单字「怒」→ 易怒），
+     * 《莽荒纪》148 角色只有 59 个有标签且几乎全是易怒/温和——用户要求
+     * 「不用词表拍板，交给 LLM」。这里按证据句子让 LLM 归纳 2–4 个标签。
+     *
+     * @param text - 全文
+     * @param result - 角色分析结果
+     * @param enhancer - LLM 增强器
+     * @returns 性格复核后的结果
+     */
+    async refinePersonalitiesWithLLM(
+        text: string,
+        result: CharacterAnalysisResult,
+        enhancer?: LLMEnhancer,
+    ): Promise<CharacterAnalysisResult> {
+        const llm = enhancer ?? this.llmEnhancer;
+        const characters = result.characters ?? [];
+        if (!llm || characters.length === 0) return result;
+        if (typeof llm.verifyPersonalityWithLLM !== 'function') return result;
+
+        try {
+            const MAX_PERSONALITY_REVIEW = 100;
+            // 优先送审有出场次数的高频角色，未送审的保留统计标签
+            const ranked = characters
+                .slice()
+                .sort((a, b) => (b.appearanceCount ?? 0) - (a.appearanceCount ?? 0));
+            const targets = ranked.slice(0, MAX_PERSONALITY_REVIEW);
+            const evidence = extractCandidateEvidence(
+                text,
+                targets.map(c => c.name),
+                { maxSnippets: 3, maxSnippetChars: 100 },
+            );
+            const judged = await llm.verifyPersonalityWithLLM(
+                evidence.map(e => ({ name: e.name, snippets: e.snippets })),
+            );
+            if (judged.size === 0) return result;
+            const PERSONALITY_LLM_MIN_CONFIDENCE = 0.4;
+            let changed = 0;
+            const nextCharacters = characters.map(c => {
+                const verdict = judged.get(c.name);
+                if (!verdict || verdict.confidence < PERSONALITY_LLM_MIN_CONFIDENCE) return c;
+                const labels = verdict.personality
+                    .map(tag => this.normalizeTraitText(tag))
+                    .filter(tag => tag.length >= 2 && tag.length <= 8)
+                    .slice(0, 4);
+                if (labels.length === 0) return c;
+                const merged = Array.from(new Set([...labels, ...(c.personality ?? [])])).slice(0, 6);
+                if (merged.join('|') === (c.personality ?? []).join('|')) return c;
+                changed += 1;
+                return { ...c, personality: merged };
+            });
+            if (changed === 0) return result;
+            log.warn(`[CharacterDeconstructor] LLM 性格复核更新 ${changed} 个角色`);
+            const mainCharacter = result.mainCharacter
+                ? (nextCharacters.find(c => c.id === result.mainCharacter!.id) ?? result.mainCharacter)
+                : result.mainCharacter;
+            return { ...result, characters: nextCharacters, mainCharacter };
+        } catch (e) {
+            log.warn('[CharacterDeconstructor] LLM 性格复核失败，保留统计结果:', e);
+            return result;
+        }
+    }
+
+    /**
+     * 用 LLM 复核角色性别（AR77 缺陷 303）。
+     *
+     * 统计版（`recomputeGendersFromFullText`）按句子代词归属 + 称谓 + 字尾给出初判；
+     * 这里把每个角色的 2–3 个真实句子片段送 LLM，按置信度覆盖统计值。
+     * 失败时原样返回（不阻塞拆解）。
+     *
+     * @param text - 全文
+     * @param result - 角色分析结果
+     * @param enhancer - LLM 增强器
+     * @returns 性别复核后的结果
+     */
+    async refineGendersWithLLM(
+        text: string,
+        result: CharacterAnalysisResult,
+        enhancer?: LLMEnhancer,
+    ): Promise<CharacterAnalysisResult> {
+        const llm = enhancer ?? this.llmEnhancer;
+        const characters = result.characters ?? [];
+        if (!llm || characters.length === 0) return result;
+        if (typeof llm.verifyGendersWithLLM !== 'function') return result;
+
+        try {
+            const MAX_GENDER_REVIEW = 120;
+            const targets = characters.slice(0, MAX_GENDER_REVIEW);
+            const evidence = extractCandidateEvidence(
+                text,
+                targets.map(c => c.name),
+                { maxSnippets: 3, maxSnippetChars: 100 },
+            );
+            const items = evidence.map(e => ({ name: e.name, snippets: e.snippets }));
+            const judged = await llm.verifyGendersWithLLM(items);
+            if (judged.size === 0) return result;
+            const GENDER_LLM_MIN_CONFIDENCE = 0.5;
+            let changed = 0;
+            const nextCharacters = characters.map(c => {
+                const verdict = judged.get(c.name);
+                if (!verdict || verdict.confidence < GENDER_LLM_MIN_CONFIDENCE) return c;
+                // AR77 缺陷 309：LLM 判「unknown」不得覆盖统计已定下的 male/female。
+                // 实测（158 角色重跑）：统计全文重判出 尉迟雪 female / 菩提 male /
+                // 纪一川 male，LLM 看 3 句证据给 unknown（0.5+）又全部冲掉，
+                // 造成 31 个 unknown 里 9 个是统计已确定的角色。
+                // 规则：LLM 只做**改判**（male↔female）；unknown 只用于统计本来也是
+                // unknown 的情况（无变化）。
+                if (verdict.gender === 'unknown') return c;
+                if (verdict.gender === c.gender) return c;
+                changed += 1;
+                return { ...c, gender: verdict.gender };
+            });
+            if (changed === 0) return result;
+            log.warn(`[CharacterDeconstructor] LLM 性别复核修正 ${changed} 个角色`);
+            const mainCharacter = result.mainCharacter
+                ? (nextCharacters.find(c => c.id === result.mainCharacter!.id) ?? result.mainCharacter)
+                : result.mainCharacter;
+            return { ...result, characters: nextCharacters, mainCharacter };
+        } catch (e) {
+            log.warn('[CharacterDeconstructor] LLM 性别复核失败，保留统计结果:', e);
             return result;
         }
     }

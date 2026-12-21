@@ -47,13 +47,16 @@ describe('AR77-289 reconcileDerivedFields 重算 role', () => {
         expect(deconSrc).toContain('AR77 缺陷 289');
         expect(deconSrc).toContain('private recomputeRolesForReconciledList(');
         const rc = deconSrc.indexOf('async reconcileDerivedFields(');
-        const block = deconSrc.slice(rc, rc + 6000);
+        // 函数因 302-308 变长：窗口取到下一个方法声明为止
+        const nextMethod = deconSrc.indexOf('private dropSubstringDuplicateCharacters(', rc);
+        const block = deconSrc.slice(rc, nextMethod > rc ? nextMethod : rc + 16000);
         expect(block).toContain('this.recomputeRolesForReconciledList(characters);');
     });
 
     it('行为：过滤后只剩 2 人时，高分者唯一主角、另一人按阈值分档', async () => {
         const dc = new CharacterDeconstructor();
-        const text = '纪宁点头。纪宁笑道。余薇看着纪宁。'.repeat(10);
+        // AR77 缺陷 302 起 reconcile 用全文重数：纪宁 100 次、余薇 2 次，差距悬殊 → 余薇落 minor
+        const text = '纪宁点头。'.repeat(50) + '纪宁笑道。'.repeat(50) + '余薇看着纪宁。'.repeat(2);
         const characters = [
             mkChar('char_0', '纪宁', 100, { role: 'minor', dialogueCount: 50, perspectiveCount: 20, keyEventCount: 30 }),
             mkChar('char_1', '余薇', 10, { role: 'minor', dialogueCount: 0, perspectiveCount: 0, keyEventCount: 0 }),

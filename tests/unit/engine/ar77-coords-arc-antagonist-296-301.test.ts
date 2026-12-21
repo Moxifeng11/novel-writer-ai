@@ -158,9 +158,10 @@ describe('AR77-299 antagonist 在 reconcile 中用全文重判', () => {
 describe('AR77-300 keyEvents 只取同句含两名字的句子', () => {
     it('extractKeyRelationEvents 用句子级并要求 sentence.includes(nameB)', () => {
         const idx = deconSrc.indexOf('private extractKeyRelationEvents(');
-        const block = deconSrc.slice(idx, idx + 1500);
+        const block = deconSrc.slice(idx, idx + 1700);
         expect(block).toContain('AR77 缺陷 300');
-        expect(block).toContain('if (!sentence.includes(nameB)) continue;');
+        // AR77 缺陷 306 起改用 containsNameOutsideOther（排除「老祖 ⊂ 菩提老祖」误配）
+        expect(block).toContain('this.containsNameOutsideOther(sentence, nameB, nameA)');
         expect(block).toContain('LEADING_JUNK');
     });
 

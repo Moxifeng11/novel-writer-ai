@@ -1426,6 +1426,16 @@ export function buildCharacterVerifyPromptWithEvidence(
 4. **被切断的词语碎片**：明显是某个更长的词被截断
    例：万象真（←万象真人）、夏王（←夏王朝）
 5. **普通名词/方位词/副词**：周围、范围、高空中、随即、石头
+6. **临时外貌/身份描述（不是固定称呼）**：白发老者、白衣少年、青甲身影、高瘦男子、
+   白袍老者、白衣男子——它们描述的是「某一场面里穿什么、长什么样的人」，
+   不是可唯一指代的个人角色；除非证据显示它是全文反复使用的固定绰号
+   （如「白叔」「老牛」这种特指昵称才保留）。
+7. **不带名字的泛称**：老祖、教主、妖王、长老、大人、前辈、师尊、师姐、师兄、
+   师弟、师妹、族长、城主、府主、星主、神王、魔手、黑袍——单独出现时指代不唯一
+   （「老祖」「师姐」在不同句子可能指不同的人），不是某个具体角色；
+   只有带姓氏/名字/封号的（菩提老祖、金钟老祖、崔府君、黎星宫主）才算个人角色。
+8. **亲属称谓泛称**：父亲、母亲、师傅、师父、师兄、师姐——单独出现时是关系称谓，
+   不是具体人名；只有带姓名/独特绰号的（崔府君、白叔）才算。
 
 ## 判断方法（重要）
 
@@ -1467,6 +1477,53 @@ JSON 结构（每项）：
 - isCharacter: 0-1 置信度
 - reason: 不超过 20 字，说明它「是什么」（如「姓名」「势力名」「境界」「方位词」）`,
         userPrompt: `待判断的候选（共 ${evidence.length} 个，每个附原文证据）：
+
+${blocks}
+
+请以 JSON 数组格式返回结果：`,
+    };
+}
+
+/**
+ * 角色性别复核 prompt（AR77 缺陷 303）。
+ *
+ * 纯统计按「句子代词归属 + 称谓 + 名字词尾」给出初判，但中文里
+ * 「她」经常指句子里的其他人（「余薇看着吕祖，她…」），统计仍可能出错。
+ * 让 LLM 看每个角色的真实句子证据，直接判 male / female / unknown。
+ *
+ * @param items - 待复核角色（名字 + 证据片段）
+ * @returns LLM prompt
+ */
+export function buildGenderVerifyPrompt(
+    items: Array<{ name: string; snippets: string[] }>,
+): LLMPromptPair {
+    const blocks = items.map((item, i) => {
+        const snip = item.snippets.length > 0
+            ? item.snippets.map(s => `   原文：${s}`).join('\n')
+            : '   原文：（无）';
+        return `${i + 1}. ${item.name}\n${snip}`;
+    }).join('\n\n');
+
+    return {
+        systemPrompt: `你是一个中文小说角色分析专家。给定一批角色名和它们在原文中的真实句子片段，逐个判断该角色的**性别**。
+
+## 判断规则
+
+1. 只依据给出的原文证据判断，不要引入外部知识（即便你认识这部作品，也以证据为准）；
+2. 证据里出现「她」「姑娘」「师姐」「郡主」「女子」「少女」「夫人」等指向该角色的称谓 → female；
+3. 出现「他」「公子」「男子」「老者」「少年」「师兄」「帝君」「至尊」等 → male；
+4. 名字本身带性别词（女将、郡主、仙子、老者、公子）可直接作为证据；
+5. 证据不足或互相矛盾 → unknown，不要硬猜。
+
+## 输出要求
+
+只输出一个 JSON 数组，不要解释、不要 Markdown 代码块。每项：
+- name: 角色名（原样返回）
+- gender: "male" | "female" | "unknown"
+- confidence: 0-1
+
+**每个角色都必须有一项输出。**`,
+        userPrompt: `待判断的角色（共 ${items.length} 个，每个附原文证据）：
 
 ${blocks}
 
@@ -1572,6 +1629,60 @@ JSON 结构（每项）：
 - confidence: 0-1
 - reason: 不超过 30 字`,
         userPrompt: `待判断的组合（共 ${pairs.length} 个）：
+
+${blocks}
+
+请以 JSON 数组格式返回结果：`,
+    };
+}
+
+/**
+ * 角色性格复核 prompt（AR77 缺陷 305）。
+ *
+ * ## 问题
+ *
+ * 《莽荒纪》148 个角色里只有 59 个有性格标签，且几乎全是「易怒 / 温和」——
+ * 来自 generic 预设的 5 条 behaviorTraits（大笑/怒/哭/沉思/微笑）按段落命中，
+ * 单字「怒」在句中出现就记「易怒」。90 个角色性格为空。
+ *
+ * ## 方案
+ *
+ * 按角色给真实句子证据，让 LLM 直接归纳 2–4 个性格标签；
+ * 统计标签只在 LLM 给不出结果时保留。
+ *
+ * @param items - 待复核角色（名字 + 证据片段）
+ * @returns LLM prompt
+ */
+export function buildCharacterPersonalityPrompt(
+    items: Array<{ name: string; snippets: string[] }>,
+): LLMPromptPair {
+    const blocks = items.map((item, i) => {
+        const snip = item.snippets.length > 0
+            ? item.snippets.map(s => `   原文：${s}`).join('\n')
+            : '   原文：（无）';
+        return `${i + 1}. ${item.name}\n${snip}`;
+    }).join('\n\n');
+
+    return {
+        systemPrompt: `你是一个中文小说角色分析专家。给定一批角色名和它们在原文中的真实句子片段，逐个归纳该角色的**性格标签**。
+
+## 判断规则
+
+1. 只依据给出的原文证据，不要引入外部知识（即便你认识这部作品，也以证据为准）；
+2. 每个角色给 2–4 个标签，每个标签 2–6 个汉字（如「沉稳」「重情义」「杀伐果断」「心思缜密」）；
+3. 标签必须能从证据句子的行为/言语/心理看出来，不要凭名字猜；
+4. 证据不足以判断性格时，personality 返回空数组，confidence 给 0.3 以下；
+5. 不要输出过于空泛的标签（如「好人」「厉害」「正常」）。
+
+## 输出要求
+
+只输出一个 JSON 数组，不要解释、不要 Markdown 代码块。每项：
+- name: 角色名（原样返回）
+- personality: string[]（2–4 个标签，或空数组）
+- confidence: 0-1
+
+**每个角色都必须有一项输出。**`,
+        userPrompt: `待判断的角色（共 ${items.length} 个，每个附原文证据）：
 
 ${blocks}
 

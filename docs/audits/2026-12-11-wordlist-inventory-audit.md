@@ -3370,3 +3370,98 @@ this.lastProgressAt.set(task.id, Date.now());   // 任何 emitProgress 都刷
 155. **「句子」的抽取不能带引号残片。** 从引号中段起头的句子要以引号/句读为左边界裁掉。
 156. **正则捕获片段必须做语法校验。** `(擅长|精通|掌握)(.{2,4})` 会把「掌握一条道」的宾语
      「一条道」当能力名；捕获后要过虚词/结构助词校验。
+
+---
+
+## 46. 「过程级」缺陷：分段统计链的计数/性别/遗漏/性格/包含污染（缺陷 302–306）
+
+### 46.0 来源
+
+第 45 节修复后真实重跑《莽荒纪》人设（task_mxwne735_h8xt9ey2，148 角色），
+用全文逐项对照报告 / `dimensionCache` 结果对象，发现 5 个过程级缺陷：
+
+| # | 现场数据 | 根因 |
+|---|---|---|
+| 302 | 纪宁报告 **26160** 次 vs 全文 **43929**；菩提 155 vs 1236；纪一川 120 vs 755；罗睺 42 vs 139；`dialogueCount`/`perspectiveCount`/`keyEventCount` 同样少计 | 每段独立 `extractNameCandidates` + `countCharacterMentions`：名字没进该段候选池则该段不计数；reconcile 只重算 first/lastAppearance |
+| 303 | 性别 116 male / 3 female / 25 unknown：尉迟雪 male、苏尤姬/九莲 unknown、吕祖 female | `detectGender` 取 ±50 字窗口数「他/她/称谓」——窗口里的「他」常指别人 |
+| 304 | 纪宁/九莲/菩提/少炎农等无姓氏字角色部分段不进候选池；女娲/九尘/三清/后羿/刑天/应龙 完全消失 | `SURNAMES` 116 个静态姓氏不含纪/九/菩/木/少/殿；Worker 无 LLM 时 `appendMinedNameCandidates` 直接 return |
+| 305 | 148 角色只有 59 个有性格标签，且几乎全是「易怒/温和」 | 统计版只靠 5 条 `behaviorTraits` 单字命中（怒/微笑…），无 LLM 归纳 |
+| 306 | `老祖` 与 `菩提` 各占一条；`老祖↔菩提` 关系历史出现「认识→师徒」「朋友→暧昧」 | 短名是长名子串时仍当独立角色；关系历史/keyEvents 的 `sentence.includes(name)` 把「菩提老祖」当成「老祖」的出现 |
+
+### 46.1 修复
+
+- **302**：新增 `CharacterDeconstructor.recountCharacterCountsFromFullText(text, characters)`：
+  以「所有主名 + 别名」最长优先主正则单遍扫描全文，重算 `appearanceCount`/`mentionCount`/
+  `firstAppearance`/`lastAppearance`、`dialogueCount`（名字后紧跟对话动词）、
+  `perspectiveCount`（名字后紧跟视角提示词）、`keyEventCount`（剧情关键词 ±100 字窗口）；
+  `verifyCombinedCharacters` 在**全文频次重校与 LLM 校验之前**先跑一遍（避免用旧口径计数
+  决定谁被删 / LLM 置信度），`reconcileDerivedFields` 再兜底一遍。
+- **303**：`detectGender` 改句子级：只统计含该角色的句子，排除 `他们/她们/其他/他日/其她` 等组合词；
+  句子只提到该角色或该角色是句首主语时代词归他；叠加名字后称谓（姑娘/师姐/公子/老者）
+  与名字本身性别词尾（女将/郡主/公子/老者）；证据不足判 unknown。
+  新增 `recomputeGendersFromFullText` 按全角色表一次性重判；新增 `LLMEnhancer.verifyGendersWithLLM`
+  + `buildGenderVerifyPrompt`，`CharacterDeconstructor.refineGendersWithLLM` 在收口阶段复核。
+  （离线对照 32 个已知性别角色：32/32 正确，分布 male 95 / female 15 / unknown 38。）
+- **304**：新增 `CharacterDeconstructor.discoverMissingCharactersFromFullText`：
+  全文高频串（`mineFrequentStrings`）+ 言语/动作动词邻接 + 句首谓词边界打分，
+  过滤已存在名字及子串/超串，产出候选角色；`verifyCombinedCharacters` 把发现结果送
+  `verifyCharactersWithLLM`，只有置信度 ≥ `LLM_VERIFY_MIN_CONFIDENCE` 的才加入名单。
+- **305**：新增 `buildCharacterPersonalityPrompt` + `LLMEnhancer.verifyPersonalityWithLLM`
+  + `CharacterDeconstructor.refinePersonalitiesWithLLM`：按高频角色（Top 100）的证据句子
+  让 LLM 归纳 2–4 个性格标签（置信度 ≥0.4 才合并），`verifyCombinedCharacters` 收口阶段调用。
+- **306**：`dropSubstringDuplicateCharacters` 在 reconcile 里合并「短名出现 ≥80% 落在更长角色名
+  区间内」的重复条目（别名并入、计数累加、返回 id 重映射，relations 端点同步改挂）；
+  `containsNameOutsideOther` 在 `extractRelationHistory` / `extractKeyRelationEvents` 里
+  先剥掉 `name+otherName` / `otherName+name` 复合称呼，避免「菩提老祖」被拆成「老祖」与「菩提」共现。
+  另：人名校验 prompt 增补第 6/7 条边界——临时外貌描述（白发老者/白衣少年/青甲身影）
+  与不带名字的泛称（老祖/教主/妖王/长老）不算可唯一指代的个人角色。
+
+### 46.1b 真实重跑补漏（缺陷 307–309）
+
+第一次重跑（task_mxwzza4e_3pbdzhf7，178 角色，全文计数已对齐：纪宁 43929/43929、
+九莲 709/709、菩提 1236/1236）暴露 3 个新缺陷：
+
+| # | 现场数据 | 根因 |
+|---|---|---|
+| 307 | 发现候选里 师姐/教主/母亲/族长/师尊/城主/府主 等泛称被放行 | 补发现只按 `confidence >= 0.08` 判断，未检查 `source === 'llm'`；LLM 漏答/批失败时 `applyVerifyResults` 保留原始统计置信度（最高 1.0）→ 泛称直接通过 |
+| 308 | `万月尊主` 0 次出场却有弧光/关系；全文实际是「波万月尊主」103 次 | 主正则交替中更短并列名 `波万月` 先匹配走字符 → `波万月尊主`/`万月尊主` 0 匹配；reconcile 未剔除 0 次角色 |
+| 309 | 第二次重跑 158 角色 31 unknown：尉迟雪/菩提/纪一川 统计已判 female/male 又变 unknown | `refineGendersWithLLM` 无条件用 LLM 判定覆盖：LLM 只看 3 句证据常给 unknown(0.5+) |
+
+- **307**：补发现验收条件改为 `v.source === 'llm' && v.confidence >= 0.08`；
+  LLM 未给结论的候选记录 warn 并按未通过处理。
+- **308**：reconcile 在 `recountCharacterCountsFromFullText` 之后过滤
+  `appearanceCount <= 0` 的幽灵角色（记录 warn）。
+- **309**：`refineGendersWithLLM` 只允许 LLM 做 `male ↔ female` 改判；
+  LLM 判 `unknown` 时保留统计结果（统计本身 unknown 时不变）。
+- 同步扩充人名校验 prompt 第 7/8 条：泛称/亲属称谓（师尊/师姐/族长/城主/府主/
+  星主/神王/母亲/父亲…）单独出现不算个人角色；`南海` 类复姓/封号仍在。
+
+真实重跑（task_mxx1eb4o_sg2gik19，158 角色 → 修 309 后 task_mxx1wuro_pe0x5qdc，161 角色）核对：
+- 分类型缺席角色（师姐/教主/母亲/族长/城主/府主等）**全部消失**；0 次出场幽灵角色 **0 个**；
+- 全文计数一致：纪宁 43929/43929、余薇 1316/1316、菩提 1236/1236、纪一川 755/755、
+  九莲 709/709、苏尤姬 1033/1033、尉迟雪 358/358、吕祖 68/68；
+- 新发现角色入榜：女娲 1355 / 九尘 2185 / 三清 312 / 后羿 394 / 应龙 / 伏羲；
+- 性别 117 male / 23 female / 21 unknown（修 309 前 108/19/31；尉迟雪/菩提/纪一川
+  恢复为统计判定的 female/male，剩余 unknown 多为低频配角）；
+- role 分布 1 主角 / 21 主要配角 / 79 配角 / 57 小角色 / 3 反派；
+- 性格有标签 87/161（LLM 归纳出「沉默寡言 / 内敛含蓄 / 深情专注 / 沉稳内敛 / 立场分明」等）；
+- `obsidian dev:errors` 无错误；预检 13367 通过 + 全量 preflight EXIT=0。
+
+### 46.2 新增判据（并入 §5）
+
+157. **派生字段的「全文重算」必须在用它做判断之前跑。** 先用分段旧计数做频次重校/LLM 置信度，
+     再用全文重算，等于拿旧数据做了新决策（缺陷 302）。
+158. **性别归属看句子主语，不看窗口共现。** ±50 字窗口里的「他」常指另一个人；
+     代词要按句子作用域 + 句首主语/唯一提名归属，再叠加称谓与名字词形。
+159. **姓氏表覆盖不到的名字要靠「言语邻接」发现，不能靠加表。** 加姓氏是补不完的名单；
+     高频串 + 「说/道/问/答/传音 + 冒号引号」主语位置是通用结构判据，最后交给 LLM 复核。
+160. **统计标签只是候选，性格/性别这类语义属性要 LLM 按证据定稿。** 5 条 behaviorTraits
+     单字命中在 148 角色里 89 个为空、59 个有标签里 42 个是「易怒」。
+161. **关系共现判定要排除「复合称呼」的包含关系。** `老祖` 与 `菩提` 同句时，句子里的
+     「菩提老祖」只指菩提一人，不能当作「老祖」独立出现。
+162. **LLM 未给结论 ≠ 通过。** 校验结果被统计置信度兜底时会保留原始值（最高 1.0）；
+     新候选入榜必须确认 `source === 'llm'` 且超过阈值（缺陷 307）。
+163. **全文重数后 0 次匹配的角色是幽灵，必须剔除。** 正则交替中短名先吃字符会让长名
+     全文 0 匹配却仍带弧光/关系（缺陷 308）。
+164. **LLM 复核只能改判，不能把统计已确定的分类冲回 unknown。** 看 3 句证据的 LLM
+     常给 unknown；unknown 覆盖会抹掉全文统计的明确结论（缺陷 309）。

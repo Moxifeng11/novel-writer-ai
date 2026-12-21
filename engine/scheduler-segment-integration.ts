@@ -544,6 +544,22 @@ export class SchedulerSegmentIntegration {
         }
         const finalCharacters = afterMerge.length > 0 ? afterMerge : characters;
 
+        // AR77 缺陷 302：在「全文频次重校 / LLM 校验」**之前**先用全文重数一遍出场/提及/
+        // 对话/视角/关键事件——否则重校与 AI 置信度都用的是分段候选池口径的旧数
+        //（纪宁 26160 vs 全文 43929、菩提 155 vs 1236），部分真角色甚至因块内少计
+        // 低于 5 次被误删。
+        try {
+            const dcRecount = this.workerManager.getCharacterDeconstructor?.();
+            if (dcRecount && typeof dcRecount.recountCharacterCountsFromFullText === 'function') {
+                dcRecount.recountCharacterCountsFromFullText(
+                    textSample,
+                    finalCharacters as unknown as never,
+                );
+            }
+        } catch (e) {
+            log.warn('[SchedulerSegmentIntegration] 全文计数重算失败，沿用分段统计:', e);
+        }
+
         // AR77 缺陷 284：全文频次重校候选池。
         //
         // ## 为什么分段路径的候选池虚高（实测 1159 个）
@@ -939,6 +955,73 @@ export class SchedulerSegmentIntegration {
             }
         }
 
+        // AR77 缺陷 304：分段候选池依赖姓氏正则 + 段内门槛（Worker 无 LLM），
+        // 无姓氏角色（纪宁 / 九莲 / 菩提 / 少炎农…）在部分段里根本进不了池子。
+        // 合并后用全文高频串 + 言语/动作邻接补发现，送 LLM 验证通过后才加入名单。
+        if (enhancer) {
+            try {
+                const dc = this.workerManager.getCharacterDeconstructor?.();
+                if (dc && typeof dc.discoverMissingCharactersFromFullText === 'function') {
+                    const existing = next.characters as unknown as Array<{ name?: string }>;
+                    const discovered = dc.discoverMissingCharactersFromFullText(
+                        textSample,
+                        existing as never,
+                        200,
+                    );
+                    if (discovered.length > 0) {
+                        const dCandidates: CharacterCandidate[] = discovered.map(c => ({
+                            name: c.name,
+                            aliases: [],
+                            confidence: Math.min(1, (c.appearanceCount ?? 0) / 100),
+                            source: 'rule' as const,
+                            evidence: [],
+                            mentionCount: c.appearanceCount ?? 0,
+                            firstAppearance: c.firstAppearance,
+                            lastAppearance: c.lastAppearance,
+                        }));
+                        const verifiedNew = await enhancer.verifyCharactersWithLLM(dCandidates, textSample);
+                        // AR77 缺陷 307：只有 `applyVerifyResults` 真正拿到 LLM 结论的候选
+                        //（source 变为 'llm'）才算通过。LLM 漏答 / 批次失败时原始统计置信度
+                        // 会被保留（高达 1.0），若只看 confidence 会把「师姐 / 教主 / 母亲」
+                        // 这类泛称按旧置信度放行。
+                        const acceptedNames = new Set(
+                            verifiedNew
+                                .filter(v => v.source === 'llm' && (v.confidence ?? 0) >= LLM_VERIFY_MIN_CONFIDENCE)
+                                .map(v => v.name),
+                        );
+                        const omittedByLLM = verifiedNew
+                            .filter(v => v.source !== 'llm')
+                            .map(v => v.name);
+                        if (omittedByLLM.length > 0) {
+                            log.warn(
+                                `[SchedulerSegmentIntegration] 补发现候选 ${omittedByLLM.length} 个未获 LLM 结论（按未通过处理）：`
+                                + omittedByLLM.slice(0, 10).join('、'),
+                            );
+                        }
+                        const additions = discovered.filter(c => acceptedNames.has(c.name));
+                        if (additions.length > 0) {
+                            const usedIds = new Set(next.characters.map(c => String(c.id ?? '')));
+                            for (const c of additions) {
+                                let id = c.id;
+                                while (usedIds.has(id)) id = `${id}_`;
+                                usedIds.add(id);
+                                next.characters.push({
+                                    ...(c as unknown as Record<string, unknown>),
+                                    id,
+                                });
+                            }
+                            log.warn(
+                                `[SchedulerSegmentIntegration] 全文补发现角色：${additions.length} 个`
+                                + `（${additions.slice(0, 8).map(c => c.name).join('、')}）`,
+                            );
+                        }
+                    }
+                }
+            } catch (e) {
+                log.warn('[SchedulerSegmentIntegration] 全文补发现角色失败，保留原名单:', e);
+            }
+        }
+
         // AR77 缺陷 285：过滤/归并后必须重算派生字段。
         //
         // ## 问题（实测：缓存中 164 角色结果）
@@ -1015,6 +1098,47 @@ export class SchedulerSegmentIntegration {
                 }
             } catch (e) {
                 log.warn('[SchedulerSegmentIntegration] 合并后关系类型复核失败，保留规则类型:', e);
+            }
+        }
+
+        // AR77 缺陷 305：性格标签 LLM 复核（统计版只有 5 条 behaviorTraits，
+        // 148 角色里 89 个性格为空、有标签的几乎全是易怒/温和）。
+        if (enhancer && Array.isArray(next.characters) && next.characters.length > 0) {
+            try {
+                const dc = this.workerManager.getCharacterDeconstructor?.();
+                if (dc && typeof dc.refinePersonalitiesWithLLM === 'function') {
+                    const t0 = Date.now();
+                    log.warn(`[SchedulerSegmentIntegration] 合并后性格复核开始（${next.characters.length} 个角色）...`);
+                    const refined = await dc.refinePersonalitiesWithLLM(
+                        textSample,
+                        next as unknown as never,
+                        enhancer,
+                    );
+                    Object.assign(next, refined);
+                    log.warn(`[SchedulerSegmentIntegration] 合并后性格复核完成（${Date.now() - t0}ms）`);
+                }
+            } catch (e) {
+                log.warn('[SchedulerSegmentIntegration] 合并后性格复核失败，保留统计性格:', e);
+            }
+        }
+
+        // AR77 缺陷 303：性别 LLM 复核（统计版按代词归属 + 称谓初判，LLM 按证据句子定稿）。
+        if (enhancer && Array.isArray(next.characters) && next.characters.length > 0) {
+            try {
+                const dc = this.workerManager.getCharacterDeconstructor?.();
+                if (dc && typeof dc.refineGendersWithLLM === 'function') {
+                    const t0 = Date.now();
+                    log.warn(`[SchedulerSegmentIntegration] 合并后性别复核开始（${next.characters.length} 个角色）...`);
+                    const refined = await dc.refineGendersWithLLM(
+                        textSample,
+                        next as unknown as never,
+                        enhancer,
+                    );
+                    Object.assign(next, refined);
+                    log.warn(`[SchedulerSegmentIntegration] 合并后性别复核完成（${Date.now() - t0}ms）`);
+                }
+            } catch (e) {
+                log.warn('[SchedulerSegmentIntegration] 合并后性别复核失败，保留统计性别:', e);
             }
         }
 

@@ -33,6 +33,8 @@ import {
     buildStructureOrderReviewPrompt,
     buildCharacterVerifyPromptWithEvidence,
     buildAliasPairPrompt,
+    buildGenderVerifyPrompt,
+    buildCharacterPersonalityPrompt,
     type AliasPairResult,
     type CharacterVerifyResult,
     type TitleAliasResult,
@@ -281,6 +283,10 @@ export class LLMEnhancer {
     private showTellReviewCache: Map<string, CacheEntry<Array<{ index: number; type: 'show' | 'tell' | 'mixed'; reason: string }>>>;
     /** AR77 缺陷 250：别名对判定缓存 */
     private aliasPairCache: Map<string, CacheEntry<AliasPairResult[]>>;
+    /** AR77 缺陷 303：角色性别复核缓存 */
+    private genderVerifyCache: Map<string, CacheEntry<Array<{ name: string; gender: string; confidence: number }>>>;
+    /** AR77 缺陷 305：角色性格复核缓存 */
+    private personalityVerifyCache: Map<string, CacheEntry<Array<{ name: string; personality: string[]; confidence: number }>>>;
 
     constructor(caller: LLMCaller, options?: LLMEnhancerOptions) {
         this.caller = caller;
@@ -299,6 +305,8 @@ export class LLMEnhancer {
         this.structureOrderCache = new Map();
         this.showTellReviewCache = new Map();
         this.aliasPairCache = new Map();
+        this.genderVerifyCache = new Map();
+        this.personalityVerifyCache = new Map();
     }
 
     /**
@@ -1092,6 +1100,8 @@ export class LLMEnhancer {
         this.qualityReviewCache.clear();
         this.structureOrderCache.clear();
         this.showTellReviewCache.clear();
+        this.genderVerifyCache.clear();
+        this.personalityVerifyCache.clear();
     }
 
     /**
@@ -1162,6 +1172,155 @@ export class LLMEnhancer {
             }
         }
     }
+    /**
+     * 用 LLM 复核角色性别（AR77 缺陷 303）。
+     *
+     * ## 为什么需要
+     *
+     * 纯统计用「句子代词归属 + 称谓 + 名字词尾」能修正大部分误判
+     *（尉迟雪/苏尤姬/九莲/吕祖），但中文里「她」常指句中另一人，
+     * 统计口径仍可能出错。性别是语义判断，交给 LLM 看证据句子定。
+     *
+     * @param items - 待复核角色（名字 + 原文证据片段）
+     * @returns name → gender/confidence（解析失败返回空 Map，调用方保留统计值）
+     */
+    async verifyGendersWithLLM(
+        items: Array<{ name: string; snippets: string[] }>,
+    ): Promise<Map<string, { gender: 'male' | 'female' | 'unknown'; confidence: number }>> {
+        const out = new Map<string, { gender: 'male' | 'female' | 'unknown'; confidence: number }>();
+        if (!Array.isArray(items) || items.length === 0) return out;
+
+        const VALID = new Set(['male', 'female', 'unknown']);
+        const GENDER_BATCH = 20;
+        for (let offset = 0; offset < items.length; offset += GENDER_BATCH) {
+            const batch = items.slice(offset, offset + GENDER_BATCH);
+            const cacheKey = this.scopedCacheKey(
+                'gender::' + batch.map(i => `${i.name}|${(i.snippets || []).join('')}`).join('::'),
+            );
+            const cached = this.getFromCache(this.genderVerifyCache, cacheKey);
+            if (cached) {
+                for (const item of cached) {
+                    if (VALID.has(item.gender)) {
+                        out.set(item.name, {
+                            gender: item.gender as 'male' | 'female' | 'unknown',
+                            confidence: item.confidence,
+                        });
+                    }
+                }
+                continue;
+            }
+            const { systemPrompt, userPrompt } = buildGenderVerifyPrompt(batch);
+            let response: { content: string; error?: string };
+            try {
+                response = await this.caller.callAI(
+                    systemPrompt,
+                    userPrompt,
+                    this.options.llmModel,
+                    this.options.temperature ?? DEFAULT_TEMPERATURE,
+                    this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                    this.options.callOptions,
+                );
+            } catch (e) {
+                log.warn('[LLMEnhancer] 性别复核调用异常，本批跳过:', e);
+                continue;
+            }
+            if (response.error) {
+                log.warn(`[LLMEnhancer] 性别复核返回错误（${response.error}），本批跳过`);
+                continue;
+            }
+            const parsed = this.parseJSONResponse<Array<{ name: string; gender: string; confidence: number }>>(response.content);
+            if (!Array.isArray(parsed)) {
+                log.warn('[LLMEnhancer] 性别复核返回无法解析为 JSON 数组，本批跳过');
+                continue;
+            }
+            const batchSet = new Set(batch.map(b => b.name));
+            const normalized = parsed
+                .filter(item => item && typeof item.name === 'string' && batchSet.has(item.name))
+                .filter(item => typeof item.gender === 'string' && VALID.has(item.gender))
+                .map(item => ({
+                    name: item.name,
+                    gender: item.gender,
+                    confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0)),
+                }));
+            this.setInCache(this.genderVerifyCache, cacheKey, normalized);
+            for (const item of normalized) {
+                out.set(item.name, {
+                    gender: item.gender as 'male' | 'female' | 'unknown',
+                    confidence: item.confidence,
+                });
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 用 LLM 归纳角色性格标签（AR77 缺陷 305）。
+     *
+     * @param items - 角色名 + 原文证据片段
+     * @returns name → 标签数组/置信度（解析失败返回空 Map）
+     */
+    async verifyPersonalityWithLLM(
+        items: Array<{ name: string; snippets: string[] }>,
+    ): Promise<Map<string, { personality: string[]; confidence: number }>> {
+        const out = new Map<string, { personality: string[]; confidence: number }>();
+        if (!Array.isArray(items) || items.length === 0) return out;
+
+        const PERSONA_BATCH = 16;
+        for (let offset = 0; offset < items.length; offset += PERSONA_BATCH) {
+            const batch = items.slice(offset, offset + PERSONA_BATCH);
+            const cacheKey = this.scopedCacheKey(
+                'persona::' + batch.map(i => `${i.name}|${(i.snippets || []).join('')}`).join('::'),
+            );
+            const cached = this.getFromCache(this.personalityVerifyCache, cacheKey);
+            if (cached) {
+                for (const item of cached) {
+                    out.set(item.name, { personality: item.personality, confidence: item.confidence });
+                }
+                continue;
+            }
+            const { systemPrompt, userPrompt } = buildCharacterPersonalityPrompt(batch);
+            let response: { content: string; error?: string };
+            try {
+                response = await this.caller.callAI(
+                    systemPrompt,
+                    userPrompt,
+                    this.options.llmModel,
+                    this.options.temperature ?? DEFAULT_TEMPERATURE,
+                    this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                    this.options.callOptions,
+                );
+            } catch (e) {
+                log.warn('[LLMEnhancer] 性格复核调用异常，本批跳过:', e);
+                continue;
+            }
+            if (response.error) {
+                log.warn(`[LLMEnhancer] 性格复核返回错误（${response.error}），本批跳过`);
+                continue;
+            }
+            const parsed = this.parseJSONResponse<Array<{ name: string; personality: unknown; confidence: number }>>(response.content);
+            if (!Array.isArray(parsed)) {
+                log.warn('[LLMEnhancer] 性格复核返回无法解析为 JSON 数组，本批跳过');
+                continue;
+            }
+            const batchSet = new Set(batch.map(b => b.name));
+            const normalized = parsed
+                .filter(item => item && typeof item.name === 'string' && batchSet.has(item.name))
+                .map(item => ({
+                    name: item.name,
+                    personality: Array.isArray(item.personality)
+                        ? item.personality.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+                            .map(x => x.trim()).slice(0, 4)
+                        : [],
+                    confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0)),
+                }));
+            this.setInCache(this.personalityVerifyCache, cacheKey, normalized);
+            for (const item of normalized) {
+                out.set(item.name, { personality: item.personality, confidence: item.confidence });
+            }
+        }
+        return out;
+    }
+
     /**
      * 用 LLM 判定角色对之间的关系类型（AR77 缺陷 171）。
      *

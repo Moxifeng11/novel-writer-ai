@@ -77,9 +77,10 @@ describe('AR77-285 reconcileDerivedFields 行为', () => {
         }
         expect(out.characters[0].relationships.length).toBe(2);
 
-        // stats 与新角色表一致
+        // stats 与新角色表一致。
+        // AR77 缺陷 302 起 reconcile 用全文重数计数：该文本 纪宁 7 次 / 余薇 5 次 / 夏皇 3 次
         expect(out.stats.totalCharacters).toBe(3);
-        expect(out.stats.avgAppearancePerCharacter).toBeCloseTo((10 + 6 + 4) / 3, 1);
+        expect(out.stats.avgAppearancePerCharacter).toBeCloseTo((7 + 5 + 3) / 3, 1);
 
         // centrality / hub 不再含已删角色
         const ncNames = out.networkCentrality.centrality.map((x: any) => x.characterName);
