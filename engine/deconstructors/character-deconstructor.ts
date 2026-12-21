@@ -1581,7 +1581,8 @@ export class CharacterDeconstructor {
 
             const appearanceDesc = this.extractAppearance(text, name);
             const personality = this.extractPersonality(text, name);
-            const abilities = this.extractAbilities(text, name);
+            // AR77 缺陷 316：能力归属需要全角色名做分句主语/引语说话人判定。
+            const abilities = this.extractAbilities(text, name, allNames);
             const background = this.extractBackground(text, name);
             const gender = this.detectGender(text, name, allNames);
             const aliases = this.findAliases(text, name);
@@ -1954,7 +1955,7 @@ export class CharacterDeconstructor {
         };
     }
 
-    private extractAbilities(text: string, name: string): string[] {
+    private extractAbilities(text: string, name: string, rosterNames?: string[]): string[] {
         // 从 adaptiveGenreConfig.abilityKeywords 读取能力词
         const abilityKeywords = this.adaptiveGenreConfig.abilityKeywords;
         if (!abilityKeywords || abilityKeywords.length === 0) {
@@ -1963,6 +1964,14 @@ export class CharacterDeconstructor {
 
         const abilities: string[] = [];
         const contextWindow = 80;
+        // AR77 缺陷 316：同句含名 ≠ 能力属于该角色。纪宁的句子
+        //「木晓真人看纪宁表情，不由感叹：“我并不擅长治病…”」里「治病」属于木晓真人；
+        //「九莲说道，“…我的莲花法术…纪宁师弟…”」里「莲花法术」属于九莲；
+        //「江三思摇头，“…等他掌握部落大权，以他对纪宁的仇恨…”」里「部落大权」属于江三思。
+        // 用分句主语 / 引语说话人归属（纯句法），把「同句提到」降级为「同句属于」。
+        const namesRe = rosterNames && rosterNames.length > 0
+            ? this.buildNameRegex(rosterNames)
+            : null;
 
         for (const keyword of abilityKeywords) {
             let idx = 0;
@@ -1974,7 +1983,7 @@ export class CharacterDeconstructor {
                 if (context.includes(name)) {
                     // AR77 缺陷 310：窗口含名 ≠ 句子含名——必须同句含角色名才算他的能力。
                     const sentence = this.extractOwnedSentence(context, keyword, name);
-                    if (sentence) {
+                    if (sentence && (!namesRe || this.isKeywordOwnedByRole(sentence, keyword, name, namesRe))) {
                         const ability = this.extractAbilityName(sentence, keyword);
                         if (ability && this.isValidAbilityName(ability) && !abilities.includes(ability)) {
                             abilities.push(ability);
@@ -1986,6 +1995,97 @@ export class CharacterDeconstructor {
         }
 
         return abilities.slice(0, 10);
+    }
+
+    /**
+     * 构造角色名主正则（长名优先，避免短名先吃掉长名）。
+     *
+     * @param names - 角色名/别名集合
+     * @returns 全局匹配正则
+     */
+    private buildNameRegex(names: string[]): RegExp {
+        const uniq = Array.from(new Set(names.filter(n => typeof n === 'string' && n.length >= 2)))
+            .sort((a, b) => b.length - a.length);
+        if (uniq.length === 0) return /(?!)/g;
+        const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp(uniq.map(escapeRe).join('|'), 'g');
+    }
+
+    /**
+     * 判断关键词（能力/属性词）是否归属指定角色（AR77 缺陷 316）。
+     *
+     * ## 判据（纯句法，不依赖词表）
+     *
+     * 1. **引语内**：关键词位于引号内时，看引号内关键词之前最近出现的角色名
+     *    （「这纪宁擅长用剑」→ 纪宁）；引号内没有名字时，看引号前归属分句的
+     *    **主语**（「木晓真人看纪宁表情，不由感叹：“我并不擅长治病”」→ 木晓真人，
+     *    而不是被提到的纪宁）。
+     * 2. **叙述句**：取关键词所在分句，先看分句内关键词之前的名字（最后出现者），
+     *    再看关键词之后的名字（「擅长攻伐的纪宁」），都没有时回退到前面最近
+     *    分句的主语（第一个名字）。
+     *
+     * @param sentence - 含关键词与角色名的整句
+     * @param keyword - 触发词（擅长/精通/掌握/功法…）
+     * @param roleName - 待判角色名
+     * @param namesRe - 全角色名主正则（全局模式）
+     * @returns 关键词是否属于该角色
+     */
+    private isKeywordOwnedByRole(
+        sentence: string,
+        keyword: string,
+        roleName: string,
+        namesRe: RegExp,
+    ): boolean {
+        const idx = sentence.indexOf(keyword);
+        if (idx === -1) return false;
+        const namesIn = (str: string): string[] => {
+            if (!str) return [];
+            namesRe.lastIndex = 0;
+            const out: string[] = [];
+            let m: RegExpExecArray | null;
+            while ((m = namesRe.exec(str)) !== null) out.push(m[0]);
+            return out;
+        };
+        const pre = sentence.slice(0, idx);
+        const openPos = Math.max(pre.lastIndexOf('“'), pre.lastIndexOf('"'), pre.lastIndexOf('「'), pre.lastIndexOf('『'));
+        const closePos = Math.max(pre.lastIndexOf('”'), pre.lastIndexOf('"'), pre.lastIndexOf('」'), pre.lastIndexOf('』'));
+        const inQuote = openPos > closePos;
+        if (inQuote) {
+            const quoteEnds = [
+                sentence.indexOf('”', idx), sentence.indexOf('"', idx),
+                sentence.indexOf('」', idx), sentence.indexOf('』', idx),
+            ].filter(x => x !== -1);
+            const qEnd = quoteEnds.length > 0 ? Math.min(...quoteEnds) : sentence.length;
+            const quoteText = sentence.slice(openPos + 1, qEnd);
+            const kq = quoteText.indexOf(keyword);
+            const before = quoteText.slice(0, kq === -1 ? quoteText.length : kq);
+            const inQ = namesIn(before);
+            if (inQ.length > 0) return inQ[inQ.length - 1] === roleName;
+            // 引语内没有点名主语 → 说话人 = 引语前归属分句的主语（第一个名字）
+            const attrClauses = sentence.slice(0, openPos).split(/[，,；;。！？：:\n]/);
+            for (let i = attrClauses.length - 1; i >= 0; i -= 1) {
+                const ns = namesIn(attrClauses[i]);
+                if (ns.length > 0) return ns[0] === roleName;
+            }
+            return false;
+        }
+        const CLAUSE = /[，,；;：:。！？\n]/;
+        let cs = idx;
+        while (cs > 0 && !CLAUSE.test(sentence[cs - 1])) cs -= 1;
+        let ce = idx;
+        while (ce < sentence.length && !CLAUSE.test(sentence[ce])) ce += 1;
+        const clause = sentence.slice(cs, ce);
+        const kIn = clause.indexOf(keyword);
+        const beforeClause = namesIn(clause.slice(0, kIn));
+        if (beforeClause.length > 0) return beforeClause[beforeClause.length - 1] === roleName;
+        const afterClause = namesIn(clause.slice(kIn + keyword.length));
+        if (afterClause.length > 0) return afterClause[0] === roleName;
+        const prevClauses = sentence.slice(0, cs).split(CLAUSE);
+        for (let i = prevClauses.length - 1; i >= 0; i -= 1) {
+            const ns = namesIn(prevClauses[i]);
+            if (ns.length > 0) return ns[0] === roleName;
+        }
+        return false;
     }
 
     private extractBackground(text: string, name: string): string | undefined {
@@ -2247,7 +2347,14 @@ export class CharacterDeconstructor {
             for (const a of c.aliases ?? []) if (a) existing.add(a);
         }
         const existingArr = Array.from(existing).filter(n => n.length >= 2);
-        const mined = mineFrequentStrings(text, { maxCandidates: 3000 });
+        // AR77 缺陷 321：保留「切片」候选（keepSlices）。旧实现先跑 dropSlicedStrings，
+        // 1.5 倍频次门槛把「万神道君 / 魔手道祖 / 应龙道祖 / 三寿道人 / 三清道人」
+        // 这类「短名 + 称谓」的完整人名当切片删掉，只剩短片段「万神 / 魔手 / 应龙」，
+        // 于是补发现把片段当新角色送审（实测 172 人里 6 个片段假名）。
+        // 完整名必须参与最长匹配，才能让 LLM 在同批对照里拒掉片段、接受完整名。
+        // 321：候选池上限 3000 会把频次靠后的完整名（万神道君 169 次 / 魔手道祖 197 次，
+        // 排名 >3000）直接截掉——保留切片后词池约 5800 条，上限必须放到 6000。
+        const mined = mineFrequentStrings(text, { maxCandidates: 6000, keepSlices: true });
         const pool = new Set<string>();
         for (const item of mined) {
             const w = item.word;
@@ -2297,6 +2404,64 @@ export class CharacterDeconstructor {
                 if (!pool.has(w)) continue;
                 const after = text[j + len] ?? '';
                 if (/[，,。！？；：、]/.test(after) || /[说问道答笑叹看听走站坐转点摇皱喝]/.test(after)) add(w, 1);
+            }
+        }
+
+        // AR77 缺陷 321：补发现子串假名（万神 / 魔手 / 三寿 / 三清 / 应龙）。
+        //
+        // 根因有三层：
+        // 1. `dropSlicedStrings` 把「短名 + 称谓」的完整人名（万神道君 169 次、
+        //    魔手道祖 197 次、三寿道人 188 次、三清道人 254 次）当切片删掉，
+        //    候选池里只剩短片段；
+        // 2. 完整名在叙述里很少紧跟说话动词，单靠「动词邻接」评分进不了前 200，
+        //    于是送审名单里只有片段、没有完整名可对照 → LLM 把片段当新角色放行
+        //    （实测 172 人名单里混入万神 / 魔手 / 溯风 / 应龙 / 叶真人 / 江仙人）；
+        // 3. 片段与完整名如果都在同一批送审，LLM 按「相近候选」对照能正确区分
+        //    （实测 万神 0.05 vs 万神道君 0.69、魔手 0.05 vs 魔手道祖 0.69）。
+        //
+        // 修法：保留切片候选（keepSlices）+ 两轮「主导扩展提升」——若某已得分
+        // 短名的出现有 >= 50% 紧接同一个 1–2 字扩展成池内更长的词 E，则 E 继承
+        // 短名分数（第二轮继续向上提升，万神 → 万神道 → 万神道君）。片段与完整名
+        // 一起进入送审名单，由 LLM 的「相近候选」规则判片段 0.05、完整名通过。
+        const scoreSnapshot = (): Array<[string, number]> => Array.from(score.entries());
+        for (let round = 0; round < 2; round += 1) {
+            const promoted: Array<[string, number]> = [];
+            for (const [w, sc] of scoreSnapshot()) {
+                if (w.length < 2 || w.length > 3) continue;
+                let i = 0;
+                let total = 0;
+                const ext = new Map<string, number>();
+                while ((i = text.indexOf(w, i)) !== -1) {
+                    total += 1;
+                    for (let len = 1; len <= 2; len += 1) {
+                        const suf = text.slice(i + w.length, i + w.length + len);
+                        if (suf.length === len && [...suf].every(ch => isChineseChar(ch))) {
+                            const e = w + suf;
+                            if (e.length <= 4 && pool.has(e)) ext.set(e, (ext.get(e) ?? 0) + 1);
+                        }
+                        const ps = i - len;
+                        if (ps >= 0) {
+                            const pre = text.slice(ps, i);
+                            if ([...pre].every(ch => isChineseChar(ch))) {
+                                const e = pre + w;
+                                if (e.length <= 4 && pool.has(e)) ext.set(e, (ext.get(e) ?? 0) + 1);
+                            }
+                        }
+                    }
+                    i += w.length;
+                }
+                let bc = 0;
+                const cands: string[] = [];
+                for (const [e, c] of ext) {
+                    if (c > bc) { bc = c; cands.length = 0; cands.push(e); } else if (c === bc) cands.push(e);
+                }
+                cands.sort((a, b) => b.length - a.length);
+                const best = cands[0] ?? null;
+                if (!best || total < 5 || bc / total < 0.5) continue;
+                promoted.push([best, sc]);
+            }
+            for (const [e, sc] of promoted) {
+                score.set(e, Math.max(score.get(e) ?? 0, sc));
             }
         }
 
@@ -2862,9 +3027,43 @@ export class CharacterDeconstructor {
             }
         }
 
-        return stages
+        // AR77 缺陷 318：同一句命中多个成长关键词会生成多条相同 description
+        //（实测 549 条 growthStages 里 106 条重复），按句子去重。
+        const seen = new Set<string>();
+        const deduped = stages
             .sort((a, b) => a.position - b.position)
-            .slice(0, 10);
+            .filter(s => {
+                if (seen.has(s.description)) return false;
+                seen.add(s.description);
+                return true;
+            });
+        return deduped.slice(0, 10);
+    }
+
+    /**
+     * 截断句子但**保留角色名**（AR77 缺陷 318）。
+     *
+     * 旧实现 `sentence.substring(0, 30) + '...'` 直接取前 30 字——名字出现在句首
+     * 之后（如「《炼魔劫抄本》《血魔不灭体》…幸好纪宁来到这世界」）就会被切掉，
+     * 实测 growthNodes 643 条里 117 条不含角色名。
+     *
+     * @param sentence - 原句
+     * @param name - 角色名
+     * @param maxLen - 最大长度（含省略号）
+     * @returns 截断后的句子（尽量含角色名）
+     */
+    private clipSentenceKeepingName(sentence: string, name: string, maxLen: number = 30): string {
+        if (sentence.length <= maxLen) return sentence;
+        const nameIdx = sentence.indexOf(name);
+        if (nameIdx === -1 || nameIdx + name.length <= maxLen - 3) {
+            return sentence.substring(0, maxLen - 3) + '...';
+        }
+        // 名字落在截断窗口之后：以名字为中心开窗
+        const budget = maxLen - 3 - name.length;
+        const lead = Math.min(Math.max(0, Math.floor(budget / 2)), nameIdx);
+        const start = Math.max(0, nameIdx - lead);
+        const end = Math.min(sentence.length, start + budget + name.length);
+        return sentence.substring(start, end) + '...';
     }
 
     private extractSentence(context: string, keyword: string): string {
@@ -3449,10 +3648,12 @@ export class CharacterDeconstructor {
     }
 
     private analyzeCharacterArcs(text: string, characters: Character[], totalLength: number): void {
+        // AR77 缺陷 316：能力归属需要全角色名（含别名）做分句主语/引语说话人判定。
+        const rosterNames = characters.flatMap(c => [c.name, ...(c.aliases ?? [])]);
         for (const char of characters) {
-            const initialState = this.extractInitialState(text, char, totalLength);
+            const initialState = this.extractInitialState(text, char, totalLength, rosterNames);
             const growthNodes = this.extractGrowthNodes(text, char, totalLength);
-            const finalState = this.extractFinalState(text, char, totalLength);
+            const finalState = this.extractFinalState(text, char, totalLength, rosterNames);
             const transformationType = this.determineTransformationType(char, growthNodes);
             const completeness = this.calculateArcCompleteness(char, growthNodes, totalLength);
 
@@ -3466,10 +3667,10 @@ export class CharacterDeconstructor {
         }
     }
 
-    private extractInitialState(text: string, char: Character, totalLength: number): CharacterArc['initialState'] {
+    private extractInitialState(text: string, char: Character, totalLength: number, rosterNames?: string[]): CharacterArc['initialState'] {
         const startPortion = text.substring(0, Math.floor(totalLength * 0.2));
         const personality = this.extractPersonality(startPortion, char.name);
-        const abilities = this.extractAbilities(startPortion, char.name);
+        const abilities = this.extractAbilities(startPortion, char.name, rosterNames);
         const goals = this.extractGoals(startPortion, char.name);
         const description = this.extractFirstSentenceDescription(text, char.name);
 
@@ -3481,11 +3682,11 @@ export class CharacterDeconstructor {
         };
     }
 
-    private extractFinalState(text: string, char: Character, totalLength: number): CharacterArc['finalState'] {
+    private extractFinalState(text: string, char: Character, totalLength: number, rosterNames?: string[]): CharacterArc['finalState'] {
         const startIdx = Math.floor(totalLength * 0.7);
         const endPortion = text.substring(startIdx);
         const personality = this.extractPersonality(endPortion, char.name);
-        const abilities = this.extractAbilities(endPortion, char.name);
+        const abilities = this.extractAbilities(endPortion, char.name, rosterNames);
         const description = this.extractFirstSentenceDescription(endPortion, char.name);
 
         return {
@@ -3510,7 +3711,8 @@ export class CharacterDeconstructor {
             const sentenceMatch = context.match(/[^。！？]+[。！？]/);
             if (sentenceMatch && sentenceMatch[0].includes(name)) {
                 const sentence = sentenceMatch[0].trim();
-                return sentence.length > 60 ? sentence.substring(0, 60) + '...' : sentence;
+                // AR77 缺陷 318：截断时保留角色名。
+                return this.clipSentenceKeepingName(sentence, name, 60);
             }
             idx += name.length;
         }
@@ -3532,8 +3734,8 @@ export class CharacterDeconstructor {
                     // AR77 缺陷 310：同句必须含角色名。
                     const sentence = this.extractOwnedSentence(context, keyword, name);
                     if (sentence) {
-                        // 提炼：截取前 30 字作为简短目标描述
-                        const refined = sentence.length > 30 ? sentence.substring(0, 30) + '...' : sentence;
+                        // AR77 缺陷 318：截断时保留角色名（旧实现直接取前 30 字会切掉名字）。
+                        const refined = this.clipSentenceKeepingName(sentence, name, 30);
                         if (!goals.includes(refined)) {
                             goals.push(refined);
                         }
@@ -3585,8 +3787,8 @@ export class CharacterDeconstructor {
                     if (sentence) {
                         const position = idx / totalLength;
                         const trigger = this.findTrigger(context, keyword);
-                        // 提炼：截取前 30 字作为简短事件描述
-                        const refinedEvent = sentence.length > 30 ? sentence.substring(0, 30) + '...' : sentence;
+                        // AR77 缺陷 318：截断时保留角色名（旧实现直接取前 30 字会切掉名字）。
+                        const refinedEvent = this.clipSentenceKeepingName(sentence, char.name, 30);
                         nodes.push({
                             position: this.clamp01(position),
                             event: refinedEvent,
@@ -3599,9 +3801,17 @@ export class CharacterDeconstructor {
             }
         }
 
-        return nodes
+        // AR77 缺陷 318：同一句命中多个成长关键词（突破/掌握/获得…）会生成多条
+        // 完全相同的节点（实测 643 条 growthNodes 里 162 条重复），按 event 去重。
+        const seen = new Set<string>();
+        const deduped = nodes
             .sort((a, b) => a.position - b.position)
-            .slice(0, 15);
+            .filter(n => {
+                if (seen.has(n.event)) return false;
+                seen.add(n.event);
+                return true;
+            });
+        return deduped.slice(0, 15);
     }
 
     private findTrigger(context: string, keyword: string): string | undefined {
@@ -4989,11 +5199,18 @@ export class CharacterDeconstructor {
             }
         }
 
-        // 4d. AR77 缺陷 296/297：成长阶段、弧光节点、时间线在分段路径里是
+        // 4d. AR77 缺陷 296/297/317：成长阶段、弧光节点、时间线在分段路径里是
         // **块内局部坐标**（且 growthStages 跨段直接拼接：纪宁 464 条、全量 1206 条）。
         // 用全文重算这三组叙事字段（实测 ~16s，远小于 watchdog 15 分钟）。
+        // 317：补发现角色（discovered_*）加入时 abilities/appearance/background 全为空
+        //（实测 40/40 三个字段都空），此处统一用全文补齐——分段角色也顺带按新口径重算
+        //（316 的能力归属修复只对 analyze 路径生效，reconcile 后的名单必须同一口径）。
+        const rosterNames = characters.flatMap(c => [c.name, ...(c.aliases ?? [])]);
         for (const c of characters) {
             c.growthStages = this.extractGrowthStages(text, c.name, totalLength);
+            c.abilities = this.extractAbilities(text, c.name, rosterNames);
+            c.appearance = this.extractAppearance(text, c.name);
+            c.background = this.extractBackground(text, c.name);
         }
         this.analyzeCharacterArcs(text, characters, totalLength);
         this.buildCharacterTimelines(text, characters, totalLength);
@@ -5012,6 +5229,10 @@ export class CharacterDeconstructor {
         }
 
         // 8. stats
+        // AR77 缺陷 320：补发现角色是 push 到数组末尾的（出场 3058 的北冥排在
+        // 出场 6 的白角后面，firstOutOfOrder=7），名单顺序与出场次数脱节。
+        // 统一按出场次数降序重排（角色 id 不变，relations 按 id 引用不受影响）。
+        characters.sort((a, b) => Number(b.appearanceCount ?? 0) - Number(a.appearanceCount ?? 0));
         const stats = this.calculateStats(characters);
 
         return {
@@ -5234,7 +5455,10 @@ export class CharacterDeconstructor {
         if (typeof llm.verifyPersonalityWithLLM !== 'function') return result;
 
         try {
-            const MAX_PERSONALITY_REVIEW = 100;
+            // AR77 缺陷 319/320：旧上限 100 只覆盖高频段（172 人里 72 人不送审，
+            // 保留「易怒/温和」统计标签）；且旧实现把 LLM 标签与旧统计标签**合并**，
+            // 实测 49 人同时带「易怒/温和/开朗」和 LLM 标签。改为全量送审 + 替换。
+            const MAX_PERSONALITY_REVIEW = 300;
             // 优先送审有出场次数的高频角色，未送审的保留统计标签
             const ranked = characters
                 .slice()
@@ -5259,7 +5483,10 @@ export class CharacterDeconstructor {
                     .filter(tag => tag.length >= 2 && tag.length <= 8)
                     .slice(0, 4);
                 if (labels.length === 0) return c;
-                const merged = Array.from(new Set([...labels, ...(c.personality ?? [])])).slice(0, 6);
+                // AR77 缺陷 319：LLM 给出了有效标签就**替换**旧统计标签
+                //（统计版来自 5 条 behaviorTraits 单字命中：易怒/温和/开朗/理性），
+                // 不再合并——否则「易怒/温和」会永久留在角色性格里污染报告。
+                const merged = Array.from(new Set(labels)).slice(0, 4);
                 if (merged.join('|') === (c.personality ?? []).join('|')) return c;
                 changed += 1;
                 return { ...c, personality: merged };
@@ -5299,8 +5526,14 @@ export class CharacterDeconstructor {
         if (typeof llm.verifyGendersWithLLM !== 'function') return result;
 
         try {
-            const MAX_GENDER_REVIEW = 120;
-            const targets = characters.slice(0, MAX_GENDER_REVIEW);
+            // AR77 缺陷 320：旧实现按数组顺序 slice(0, 120) 送审——reconcile 后
+            // 补发现角色（出场 3058 的北冥等）排在 120 名之后，永远不送审。
+            // 改为按出场次数降序 + 上限覆盖全量（300）。
+            const MAX_GENDER_REVIEW = 300;
+            const targets = characters
+                .slice()
+                .sort((a, b) => (b.appearanceCount ?? 0) - (a.appearanceCount ?? 0))
+                .slice(0, MAX_GENDER_REVIEW);
             const evidence = extractCandidateEvidence(
                 text,
                 targets.map(c => c.name),

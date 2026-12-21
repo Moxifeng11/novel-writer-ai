@@ -342,14 +342,27 @@ describe('CharacterDeconstructor - P2 人设提取修复', () => {
             const text = buildMilitaryTestText();
             const deconstructor = new CharacterDeconstructor(undefined, undefined, militaryConfig);
             const result = await deconstructor.analyze(text);
-            // 帝林应有能力标签
+            // AR77 缺陷 316：能力按「分句主语 / 引语说话人」归属——
+            // 帝林在引语里夸的是「紫川秀，…你的谋略确实不错」→ 谋略属于紫川秀；
+            // 斯特林夸的是「紫川秀，…你的统帅才能」→ 统帅才能属于紫川秀；
+            // 紫川秀夸的是「斯特林，你的军事才能」→ 军事才能属于斯特林。
+            const zi = result.characters.find(c => c.name === '紫川秀');
+            const si = result.characters.find(c => c.name === '斯特林');
             const diLin = result.characters.find(c => c.name === '帝林');
+            if (zi) {
+                expect(zi.abilities.length).toBeGreaterThan(0);
+                expect(zi.abilities.some(a => a.includes('谋略') || a.includes('统帅'))).toBe(true);
+            }
+            if (si) {
+                expect(si.abilities.some(a => a.includes('军事才能'))).toBe(true);
+            }
+            // 帝林只评论别人，不应把别人的能力记在自己头上
             if (diLin) {
-                expect(diLin.abilities.length).toBeGreaterThan(0);
-                // 能力标签应为有意义标签（如"谋略"/"军事才能"），而非关键词本身
-                for (const ability of diLin.abilities) {
+                expect(diLin.abilities.some(a => a.includes('谋略'))).toBe(false);
+            }
+            for (const c of [zi, si, diLin]) {
+                for (const ability of c?.abilities ?? []) {
                     expect(ability.length).toBeGreaterThanOrEqual(2);
-                    // 不应包含旧的无意义碎片
                     expect(['能力', '掌', '哗啦', '经', '功']).not.toContain(ability);
                 }
             }

@@ -47,7 +47,7 @@ export interface MinedCandidate {
  */
 export function mineFrequentStrings(
     text: string,
-    options: { maxCandidates?: number; minCount?: number } = {},
+    options: { maxCandidates?: number; minCount?: number; keepSlices?: boolean } = {},
 ): MinedCandidate[] {
     const raw = String(text ?? '');
     if (raw.length < 100) return [];
@@ -82,8 +82,10 @@ export function mineFrequentStrings(
         out.push({ word, count });
     }
     out.sort((a, b) => b.count - a.count);
-    // AR77 缺陷 176：切掉「含更高频子串」的长串（滑动窗口产出的动作短语）
-    const cleaned = dropSlicedStrings(out);
+    // AR77 缺陷 321：`dropSlicedStrings` 的 1.5 倍频次门槛会把「短名+称谓」的
+    // 完整人名（万神道君/魔手道祖/三寿道人…）当切片删掉，只留下短片段（万神/魔手）。
+    // 角色补发现需要完整名参与最长匹配，所以允许调用方保留切片候选。
+    const cleaned = options.keepSlices === true ? out : dropSlicedStrings(out);
     return cleaned.slice(0, maxCandidates);
 }
 

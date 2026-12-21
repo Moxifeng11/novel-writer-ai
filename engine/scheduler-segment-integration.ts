@@ -798,6 +798,81 @@ export class SchedulerSegmentIntegration {
             }
         }
 
+        // AR77 缺陷 321：补发现必须在别名归并**之前**跑——
+        // 旧顺序是先别名归并（只判当时名单）、再补发现，于是补发现新加入的角色
+        //（龙鲸妖王 / 绯雪城主 / 金钟老祖…）永远不会被 verifyAliasPairs 复核，
+        // 实测「龙鲸 ↔ 龙鲸妖王」LLM 判同一人 0.85 但名单里仍是两条，
+        // 「绯雪 ↔ 绯雪城主」也并存。
+        // 补发现先跑，新角色与老角色一起进别名归并 → 同一人合成一条。
+        if (enhancer) {
+            try {
+                const dc = this.workerManager.getCharacterDeconstructor?.();
+                if (dc && typeof dc.discoverMissingCharactersFromFullText === 'function') {
+                    const existing = next.characters as unknown as Array<{ name?: string }>;
+                    // AR77 缺陷 321：候选池保留切片后，完整名（万神道君 / 魔手道祖 /
+                    // 三寿道人…）与短片段（万神 / 魔手…）会同时进入前 400，送审时
+                    // 同批对照（extractCandidateEvidence 的「相近候选」），由 LLM 判
+                    // 片段 0.05、完整名 0.69；上限 200 会截掉后半段真角色（贝塔莱厄 /
+                    // 燧人氏 / 留真 / 相柳方 等 9 个）。
+                    const discovered = dc.discoverMissingCharactersFromFullText(
+                        textSample,
+                        existing as never,
+                        400,
+                    );
+                    if (discovered.length > 0) {
+                        const dCandidates: CharacterCandidate[] = discovered.map(c => ({
+                            name: c.name,
+                            aliases: [],
+                            confidence: Math.min(1, (c.appearanceCount ?? 0) / 100),
+                            source: 'rule' as const,
+                            evidence: [],
+                            mentionCount: c.appearanceCount ?? 0,
+                            firstAppearance: c.firstAppearance,
+                            lastAppearance: c.lastAppearance,
+                        }));
+                        const verifiedNew = await enhancer.verifyCharactersWithLLM(dCandidates, textSample);
+                        // AR77 缺陷 307：只有 `applyVerifyResults` 真正拿到 LLM 结论的候选
+                        //（source 变为 'llm'）才算通过。LLM 漏答 / 批次失败时原始统计置信度
+                        // 会被保留（高达 1.0），若只看 confidence 会把「师姐 / 教主 / 母亲」
+                        // 这类泛称按旧置信度放行。
+                        const acceptedNames = new Set(
+                            verifiedNew
+                                .filter(v => v.source === 'llm' && (v.confidence ?? 0) >= LLM_VERIFY_MIN_CONFIDENCE)
+                                .map(v => v.name),
+                        );
+                        const omittedByLLM = verifiedNew
+                            .filter(v => v.source !== 'llm')
+                            .map(v => v.name);
+                        if (omittedByLLM.length > 0) {
+                            log.warn(
+                                `[SchedulerSegmentIntegration] 补发现候选 ${omittedByLLM.length} 个未获 LLM 结论（按未通过处理）：`
+                                + omittedByLLM.slice(0, 10).join('、'),
+                            );
+                        }
+                        const additions = discovered.filter(c => acceptedNames.has(c.name));
+                        if (additions.length > 0) {
+                            const usedIds = new Set(next.characters.map(c => String(c.id ?? '')));
+                            for (const c of additions) {
+                                let id = c.id;
+                                while (usedIds.has(id)) id = `${id}_`;
+                                usedIds.add(id);
+                                next.characters.push({
+                                    ...(c as unknown as Record<string, unknown>),
+                                    id,
+                                });
+                            }
+                            log.warn(
+                                `[SchedulerSegmentIntegration] 全文补发现角色：${additions.length} 个`
+                                + `（${additions.slice(0, 8).map(c => c.name).join('、')}）`,
+                            );
+                        }
+                    }
+                }
+            } catch (e) {
+                log.warn('[SchedulerSegmentIntegration] 全文补发现角色失败，保留原名单:', e);
+            }
+        }
+
         // AR77 缺陷 250：人名校验只判「是不是角色」，不判「是不是同一个人」。
         //
         // 实测《莽荒纪》123 个「角色」里有 9 组是别名对：金阳/金阳神君、
@@ -957,73 +1032,6 @@ export class SchedulerSegmentIntegration {
                 }
             } catch (e) { // silent-ok: 别名归并是增强步骤，失败时保留未归并的角色表（角色本身已通过人名校验，只是没合并同人条目），不能因此让整个拆解维度崩掉
                 log.warn('[SchedulerSegmentIntegration] 别名对判定失败，保留未归并结果', e);
-            }
-        }
-
-        // AR77 缺陷 304：分段候选池依赖姓氏正则 + 段内门槛（Worker 无 LLM），
-        // 无姓氏角色（纪宁 / 九莲 / 菩提 / 少炎农…）在部分段里根本进不了池子。
-        // 合并后用全文高频串 + 言语/动作邻接补发现，送 LLM 验证通过后才加入名单。
-        if (enhancer) {
-            try {
-                const dc = this.workerManager.getCharacterDeconstructor?.();
-                if (dc && typeof dc.discoverMissingCharactersFromFullText === 'function') {
-                    const existing = next.characters as unknown as Array<{ name?: string }>;
-                    const discovered = dc.discoverMissingCharactersFromFullText(
-                        textSample,
-                        existing as never,
-                        200,
-                    );
-                    if (discovered.length > 0) {
-                        const dCandidates: CharacterCandidate[] = discovered.map(c => ({
-                            name: c.name,
-                            aliases: [],
-                            confidence: Math.min(1, (c.appearanceCount ?? 0) / 100),
-                            source: 'rule' as const,
-                            evidence: [],
-                            mentionCount: c.appearanceCount ?? 0,
-                            firstAppearance: c.firstAppearance,
-                            lastAppearance: c.lastAppearance,
-                        }));
-                        const verifiedNew = await enhancer.verifyCharactersWithLLM(dCandidates, textSample);
-                        // AR77 缺陷 307：只有 `applyVerifyResults` 真正拿到 LLM 结论的候选
-                        //（source 变为 'llm'）才算通过。LLM 漏答 / 批次失败时原始统计置信度
-                        // 会被保留（高达 1.0），若只看 confidence 会把「师姐 / 教主 / 母亲」
-                        // 这类泛称按旧置信度放行。
-                        const acceptedNames = new Set(
-                            verifiedNew
-                                .filter(v => v.source === 'llm' && (v.confidence ?? 0) >= LLM_VERIFY_MIN_CONFIDENCE)
-                                .map(v => v.name),
-                        );
-                        const omittedByLLM = verifiedNew
-                            .filter(v => v.source !== 'llm')
-                            .map(v => v.name);
-                        if (omittedByLLM.length > 0) {
-                            log.warn(
-                                `[SchedulerSegmentIntegration] 补发现候选 ${omittedByLLM.length} 个未获 LLM 结论（按未通过处理）：`
-                                + omittedByLLM.slice(0, 10).join('、'),
-                            );
-                        }
-                        const additions = discovered.filter(c => acceptedNames.has(c.name));
-                        if (additions.length > 0) {
-                            const usedIds = new Set(next.characters.map(c => String(c.id ?? '')));
-                            for (const c of additions) {
-                                let id = c.id;
-                                while (usedIds.has(id)) id = `${id}_`;
-                                usedIds.add(id);
-                                next.characters.push({
-                                    ...(c as unknown as Record<string, unknown>),
-                                    id,
-                                });
-                            }
-                            log.warn(
-                                `[SchedulerSegmentIntegration] 全文补发现角色：${additions.length} 个`
-                                + `（${additions.slice(0, 8).map(c => c.name).join('、')}）`,
-                            );
-                        }
-                    }
-                }
-            } catch (e) {
-                log.warn('[SchedulerSegmentIntegration] 全文补发现角色失败，保留原名单:', e);
             }
         }
 
