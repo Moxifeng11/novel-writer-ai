@@ -197,8 +197,9 @@ describe('AR77-289 别名归并重映射 relations 端点（行为）', () => {
         }
         const toMain = out.relations.filter((r: any) => r.toId === 'char_1');
         expect(toMain.length).toBe(1);
-        // AR77 缺陷 291：权重语义是 0–1 的关系强度（无向对取最大值并封顶 1），
-        // 不再把两条边的权重相加成 1.3（那会在 74 段合并时膨胀到 600%）。
-        expect(toMain[0].weight).toBeCloseTo(0.8, 5);
+        // AR77 缺陷 291/298：权重语义是 0–1 的关系强度，由全文 calculateRelationStrength
+        // 重算（不再把两条边的权重相加成 1.3）。该测试文本下 纪宁↔白袍 全文强度 = 0.87。
+        expect(toMain[0].weight).toBeGreaterThan(0.8);
+        expect(toMain[0].weight).toBeLessThanOrEqual(1);
     });
 });

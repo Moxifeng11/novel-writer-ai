@@ -3320,3 +3320,53 @@ this.lastProgressAt.set(task.id, Date.now());   // 任何 emitProgress 都刷
      必须限定同句 + 词界。
 150. **元词不能进关键词表，也不能拼词。** 「能力/才能」是元词，进 abilityKeywords 或
      用于「关键词+后续字」会产出「如此才能」这类噪声；名词/副词用法要靠句法区分。
+
+---
+
+## 45. 重跑 139 角色报告暴露的 6 个新缺陷（缺陷 296–301）
+
+### 45.0 来源
+
+第 44 节修复后真实重跑《莽荒纪》人设（task_mxwjo34v_lkeaux10，139 角色），
+逐字段核对报告与 `dimensionCache` 结果对象，发现：
+
+| # | 现场数据 | 根因 |
+|---|---|---|
+| 296 | 余薇首次出场 **0.6%**（全文实际 13.0%）、菩提 0.4%（21.2%）、陆吾 24.7%（51.5%）、全员 lastAppearance≈100% | 分段聚合后 first/lastAppearance、growthStages、timeline、characterArc 全是**块内局部** 0–1 坐标 |
+| 297 | 纪宁 **growthStages 464 条**、全量 1206 条（单段应 ≤10） | combine 直接拼接各段 growthStages，无去重无上限 |
+| 298 | 105 条关系里 **95 条权重 100%**（封顶饱和） | 291 改为取各段 max + 封顶 1 后，各段 0.8+ 全部变成 1.0，强度信息丢失 |
+| 299 | 139 角色 **0 个 antagonist** | combine 的全局重算把 antagonist 覆盖成 supporting/minor，reconcile 后从不再判 |
+| 300 | 146 条 keyEvents 里仅 **20 条**同时含两名字；58 条以 `”` 残片开头 | extractKeyRelationEvents 取 nameA ±150 字窗口、不要求句子含 nameB；extractSentence 可从句中引号起头 |
+| 301 | 187 条能力里 **32 条**碎片（一条道/的是什么/的感悟的/一条完整） | 模式 2 `(擅长\|精通\|掌握)(.{2,4})` 无边界，抓到「掌握一条道」→「一条道」 |
+
+另发现（未在本轮修）：性别 116 male / 3 female / 20 unknown；性格标签仅 54/139 有、以「易怒/温和」为主（规则命中行为词）。
+
+### 45.1 修复
+
+- **296**：`reconcileDerivedFields` 开头用**全文** `indexOf/lastIndexOf`（含别名）重算每个角色的
+  `firstAppearance`/`lastAppearance`；分段 `verifyCombinedCharacters` 的 reconcile 改为**无条件执行**
+  （不再只在名单变化时跑）。
+- **297**：`combineCharacterResults` 合并 `growthStages` 时 `dedupGrowthStages`（按 description 去重、
+  按 position 排序、封顶 10 条）；reconcile 再用全文重算 `extractGrowthStages`。
+- **298**：`reconcileDerivedFields` 对每条无向关系用全文 `calculateRelationStrength` 重算 weight
+  （实测 106 对 0.6s，分布 0.009–0.811，不再饱和）。
+- **299**：`hasNegativeRelationWithMain` 改**句子级**（同句同时含主角+角色名才算共现）、
+  只认同句多字负面词、阈值 `>=2 且 ratio>0.2`；reconcile 里在 `recomputeRolesForReconciledList`
+  之后用全文对非主角角色重判 antagonist。
+- **300**：`extractKeyRelationEvents` 改句子级、要求 `sentence.includes(nameB)`、
+  去掉开头引号/标点残片（`LEADING_JUNK`）。
+- **301**：`extractAbilityName` 模式 2 改非贪婪 + 前瞻边界（`…(?=[，。！？；、\s的了着过者所]|$)`），
+  新增 `isValidAbilityName`（2–6 汉字、不以虚词/数词/指示词开头、不含「的/了/是」），
+  `extractAbilities` 所有返回值再过一遍校验。
+
+### 45.2 新增判据（并入 §5）
+
+151. **分段聚合的每个坐标字段都必须换算成全文坐标。** 只换 `qcchSegments`/`rhythmUnits`
+     不够，角色 `first/lastAppearance`、`growthStages`、`timeline`、`characterArc` 同样是块内 0–1。
+152. **跨段拼接的列表必须有去重与上限。** `growthStages` 直接展开累加让 139 个角色膨胀到 1206 条。
+153. **「取 max + 封顶」会丢信息。** 关系权重各段都接近 1 时 max 后全变 1；应回到全文重算原始强度。
+154. **全局重算不能覆盖语义字段。** `recomputeRolesFromGlobalStats` 把 antagonist 抹成 supporting；
+     重算后必须恢复/重判语义角色。
+155. **「句子」的抽取不能带引号残片。** 从引号中段起头的句子要以引号/句读为左边界裁掉。
+156. **正则捕获片段必须做语法校验。** `(擅长|精通|掌握)(.{2,4})` 会把「掌握一条道」的宾语
+     「一条道」当能力名；捕获后要过虚词/结构助词校验。

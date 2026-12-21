@@ -1885,7 +1885,7 @@ export class CharacterDeconstructor {
                     const sentence = this.extractSentence(context, keyword);
                     if (sentence) {
                         const ability = this.extractAbilityName(sentence, keyword);
-                        if (ability && !abilities.includes(ability)) {
+                        if (ability && this.isValidAbilityName(ability) && !abilities.includes(ability)) {
                             abilities.push(ability);
                         }
                     }
@@ -2314,6 +2314,28 @@ export class CharacterDeconstructor {
         return context.substring(start, end).trim();
     }
 
+    /**
+     * 能力名是否可信（AR77 缺陷 301）。
+     *
+     * 纯句法校验：2–6 个汉字、不是常见词、不以虚词/数词/指示词开头、
+     * 不含「的/了/是」等结构助词——把「一条道」「的是什么」「的感悟的」这类
+     * 从动词后截出来的短语碎片挡掉。
+     *
+     * @param name - 候选能力名
+     * @returns 是否可信
+     */
+    private isValidAbilityName(name: string): boolean {
+        if (!name) return false;
+        const a = name.trim();
+        if (a.length < 2 || a.length > 6) return false;
+        if (![...a].every(ch => isChineseChar(ch))) return false;
+        if (COMMON_WORDS.has(a)) return false;
+        if (/^[的了着过是在有和与就都也才则又很更最不没一这那他她它其些]/.test(a)) return false;
+        if (/[的了着过是]/.test(a)) return false;
+        if (/(什么|怎么|这样|那样|一些|等等|时候|东西)$/.test(a)) return false;
+        return true;
+    }
+
     private extractAbilityName(sentence: string, keyword: string): string {
         const keywordIdx = sentence.indexOf(keyword);
         if (keywordIdx === -1) return '';
@@ -2352,8 +2374,19 @@ export class CharacterDeconstructor {
         }
 
         // 模式2: "擅长XX" / "精通XX" / "掌握XX" - 提取后的 2-4 字
-        const skillMatch = sentence.match(/(?:擅长|精通|掌握)([\u4e00-\u9fa5]{2,4})/);
-        if (skillMatch && skillMatch[1]) {
+        //
+        // AR77 缺陷 301：旧的 `(擅长|精通|掌握)([\u4e00-\u9fa5]{2,4})` 无边界，
+        // 把「掌握一条道」切成「一条道」、「擅长的是身法」切成「的就是身」、
+        // 「擅长短剑的杀手」切成「短剑的杀」、「擅长阵法的很少」切成「阵法的很」。
+        // 实测 187 条角色能力里 32 条是这类碎片。
+        //
+        // 收紧：
+        //  1) 匹配在**标点/虚词边界**处停止（非贪婪 + 前瞻）；
+        //  2) 结果过 isValidAbilityName（首字不是虚词/数词、不含「的/了/是」等）。
+        const skillMatch = sentence.match(
+            /(?:擅长|精通|掌握)([\u4e00-\u9fa5]{2,4}?)(?=[，。！？；、\s的了着过者所]|$)/,
+        );
+        if (skillMatch && skillMatch[1] && this.isValidAbilityName(skillMatch[1])) {
             return skillMatch[1];
         }
 
@@ -2432,28 +2465,39 @@ export class CharacterDeconstructor {
             return false;
         }
 
-        const windowSize = 150;
+        // AR77 缺陷 299：旧实现取 ±150 字窗口，窗口里同时出现「角色名 + 主角名 + 任意
+        // 负面词」就算一次敌对——实测 139 角色里 92 个命中（含余薇/夏皇/尉迟雪等盟友），
+        // 整本书级别的窗口把无关句子里的「杀/灭」都算到两个人头上；而分段聚合后
+        // 这一判定又被 role 全局重算覆盖，最终 139 角色 0 个 antagonist。
+        //
+        // 判据收紧为**同一句**：只统计「同一句里同时出现主角与角色名」的共现句；
+        // 负面词与盟友词都只在同一句内判断；只认同句的多字负面词（单字「杀/击」
+        // 误伤「击败过…」「攻击」等），并要求至少 2 次且占比 > 0.2。
+        const SENTENCE_BOUND = /[。！？；\n]/;
+        const negWords = NEGATIVE_RELATION_WORDS.filter(w => w.length >= 2);
         let negativeCount = 0;
         let coOccurrenceCount = 0;
         let idx = 0;
 
         while ((idx = text.indexOf(charName, idx)) !== -1) {
-            const start = Math.max(0, idx - windowSize);
-            const end = Math.min(text.length, idx + charName.length + windowSize);
-            const context = text.substring(start, end);
+            let start = idx;
+            while (start > 0 && !SENTENCE_BOUND.test(text[start - 1])) start -= 1;
+            let end = idx + charName.length;
+            while (end < text.length && !SENTENCE_BOUND.test(text[end])) end += 1;
+            const sentence = text.slice(start, end);
 
-            if (context.includes(mainName)) {
+            if (sentence.includes(mainName)) {
                 coOccurrenceCount++;
 
-                // 盟友判定前置检查：若存在盟友关系词，跳过 antagonist 判定
-                const hasAllyRelation = ALLY_RELATION_WORDS.some(w => context.includes(w));
+                // 盟友判定前置检查：若同句存在盟友关系词，跳过 antagonist 判定
+                const hasAllyRelation = ALLY_RELATION_WORDS.some(w => sentence.includes(w));
                 if (hasAllyRelation) {
                     idx += charName.length;
                     continue;
                 }
 
-                for (const negWord of NEGATIVE_RELATION_WORDS) {
-                    if (context.includes(negWord)) {
+                for (const negWord of negWords) {
+                    if (sentence.includes(negWord)) {
                         negativeCount++;
                         break;
                     }
@@ -2462,9 +2506,8 @@ export class CharacterDeconstructor {
             idx += charName.length;
         }
 
-        // 新阈值：negativeCount >= 3 且 negativeRatio > 0.3
         const negativeRatio = coOccurrenceCount > 0 ? negativeCount / coOccurrenceCount : 0;
-        return negativeCount >= 3 && negativeRatio > 0.3;
+        return negativeCount >= 2 && negativeRatio > 0.2;
     }
 
     private determineMainCharacter(characters: Character[], text?: string): Character | undefined {
@@ -3476,21 +3519,31 @@ export class CharacterDeconstructor {
     }
 
     private extractKeyRelationEvents(text: string, nameA: string, nameB: string, totalLength: number): string[] {
+        // AR77 缺陷 300：旧实现取 nameA 前后 150 字窗口，要求窗口内出现 nameB，
+        // 再用 extractSentence 抽出含 nameA 的那一句——**从不检查句子本身是否含 nameB**。
+        // 实测 146 条关键事件里只有 20 条真正同时含两个角色名（13.7%），
+        // 其余都是单角色句子；且 extractSentence 允许以引号/句读起头，
+        // 58/146 条以 `”` 等残片开头。
+        //
+        // 收紧：只取**句子级**（不跨句末标点）、**同句同时含 nameA 与 nameB** 的句子，
+        // 去掉开头标点/引号残片，去重，最多 5 条。
         const events: string[] = [];
-        const contextWindow = 150;
+        const SENTENCE_BOUND = /[。！？；\n]/;
+        const LEADING_JUNK = /^[”’"'‘“。，,、；;：:！？!?\s]+/;
 
         let idx = 0;
         while ((idx = text.indexOf(nameA, idx)) !== -1 && events.length < 5) {
-            const start = Math.max(0, idx - contextWindow);
-            const end = Math.min(text.length, idx + nameA.length + contextWindow);
-            const window = text.substring(start, end);
-            if (window.includes(nameB)) {
-                const sentence = this.extractSentence(window, nameA);
-                if (sentence && sentence.length > 10 && !events.some(e => e === sentence)) {
-                    events.push(sentence);
-                }
-            }
+            let start = idx;
+            while (start > 0 && !SENTENCE_BOUND.test(text[start - 1])) start -= 1;
+            let end = idx + nameA.length;
+            while (end < text.length && !SENTENCE_BOUND.test(text[end])) end += 1;
+            const sentence = text.slice(start, end).replace(LEADING_JUNK, '').trim();
             idx += nameA.length;
+
+            if (!sentence.includes(nameB)) continue;
+            if (sentence.length <= 10) continue;
+            if (events.some(e => e === sentence)) continue;
+            events.push(sentence);
         }
 
         return events.slice(0, 5);
@@ -4020,6 +4073,26 @@ export class CharacterDeconstructor {
         const byId = new Map(characters.map(c => [c.id, c]));
         const idSet = new Set(byId.keys());
 
+        const totalLength = Math.max(1, text.length);
+
+        // 0. AR77 缺陷 296：分段拆解时每段的 firstAppearance/lastAppearance 是
+        // **块内局部比例**（0–1）。combine 用 min/max 合并后，角色首次出场变成
+        // 「最早所在块内的位置」（余薇报告 0.6%，全文实际 13.0%），最后出场被
+        // max 推到末端。这里用全文 indexOf/lastIndexOf 重算（含别名）。
+        for (const c of characters) {
+            const names = [c.name, ...(c.aliases ?? [])].filter(Boolean);
+            let first = -1;
+            let last = -1;
+            for (const n of names) {
+                const f = text.indexOf(n);
+                if (f !== -1 && (first === -1 || f < first)) first = f;
+                const l = text.lastIndexOf(n);
+                if (l !== -1 && l > last) last = l;
+            }
+            if (first >= 0) c.firstAppearance = this.clamp01(first / totalLength);
+            if (last >= 0) c.lastAppearance = this.clamp01(last / totalLength);
+        }
+
         // 1. relations: 只留两端都在角色表的边；自环丢弃。
         // AR77 缺陷 291：按**无向对**合并（A↔B 与 B↔A 是同一条关系），
         // 同一对只留一条边；类型优先具体关系（非「互动」）；权重封顶 1。
@@ -4040,6 +4113,17 @@ export class CharacterDeconstructor {
         }
         const liveRelations: CharacterRelation[] = Array.from(byPair.values());
 
+        // 1b. AR77 缺陷 298：分段权重是各段 coOccurrenceScore*5 封顶后的 max——
+        // 实测 105 条关系里 95 条封顶成 100%，强度信息全丢。这里在全文上重算每个
+        // 无向对的 calculateRelationStrength（0–1，实测 106 对耗时 0.6s，
+        // 分布 0.009–0.811，不再饱和）。
+        for (const r of liveRelations) {
+            const a = byId.get(r.fromId);
+            const b = byId.get(r.toId);
+            if (!a || !b) continue;
+            r.weight = this.round2(this.calculateRelationStrength(text, a.name, b.name, totalLength));
+        }
+
         // 2. character.relationships: 从存活 relations 重建（双向）
         for (const c of characters) c.relationships = [];
         for (const r of liveRelations) {
@@ -4054,7 +4138,6 @@ export class CharacterDeconstructor {
         }
 
         // 3. relationDetails: 前 30 条重抽
-        const totalLength = Math.max(1, text.length);
         const relationDetails: CharacterRelationDetail[] = [];
         const topRelations = [...liveRelations]
             .sort((x, y) => (y.weight ?? 0) - (x.weight ?? 0))
@@ -4083,6 +4166,28 @@ export class CharacterDeconstructor {
         // 字段口径不一致。口径与 IncrementalResultAggregator 共享（shared/character-scoring）：
         // 对数刻度得分最高者唯一 protagonist，其余按阈值分档（AR77 缺陷 292 改对数）。
         this.recomputeRolesForReconciledList(characters);
+
+        // 4c. AR77 缺陷 299：antagonist 在 combine 的全局重算里被覆盖成
+        // deuteragonist/supporting（分段路径 139 角色 0 个 antagonist）。
+        // 在全文上按句子级判据重标反派。
+        const protagonist = characters.find(c => c.role === 'protagonist');
+        if (protagonist) {
+            for (const c of characters) {
+                if (c.id === protagonist.id) continue;
+                if (this.hasNegativeRelationWithMain(text, c.name, protagonist.name)) {
+                    c.role = 'antagonist';
+                }
+            }
+        }
+
+        // 4d. AR77 缺陷 296/297：成长阶段、弧光节点、时间线在分段路径里是
+        // **块内局部坐标**（且 growthStages 跨段直接拼接：纪宁 464 条、全量 1206 条）。
+        // 用全文重算这三组叙事字段（实测 ~16s，远小于 watchdog 15 分钟）。
+        for (const c of characters) {
+            c.growthStages = this.extractGrowthStages(text, c.name, totalLength);
+        }
+        this.analyzeCharacterArcs(text, characters, totalLength);
+        this.buildCharacterTimelines(text, characters, totalLength);
 
         // 5. networkCentrality（全量重算）
         const paragraphs = this.splitParagraphs(text);

@@ -962,13 +962,17 @@ export class SchedulerSegmentIntegration {
         const changed = finalChars.length !== originalCount
             || finalChars.some((c, i) => String(c.name ?? '') !== String(characters[i]?.name ?? ''))
             || relationsRemapped;
-        if (changed) {
+        // AR77 缺陷 296-299：reconcile 不再只在「名单变化」时跑——分段合并产出的
+        // first/lastAppearance、growthStages、characterArc、timeline 全是块内局部
+        // 坐标，关系权重是各段封顶后的 max（98% 饱和在 100%），antagonist 也在
+        // combine 全局重算里被覆盖成非反派。这些必须无条件用全文重算。
+        {
             const reconcileT0 = Date.now();
             try {
                 const dc = this.workerManager.getCharacterDeconstructor?.();
                 if (dc && typeof dc.reconcileDerivedFields === 'function') {
                     log.warn(
-                        `[SchedulerSegmentIntegration] 重算派生字段（${originalCount} → ${finalChars.length} 个角色）...`,
+                        `[SchedulerSegmentIntegration] 重算派生字段（${originalCount} → ${finalChars.length} 个角色）${changed ? '（名单已变化）' : ''}...`,
                     );
                     const reconciled = await dc.reconcileDerivedFields(textSample, next as unknown as never);
                     Object.assign(next, reconciled);

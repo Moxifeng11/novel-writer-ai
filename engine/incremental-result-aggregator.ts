@@ -727,6 +727,18 @@ export class IncrementalResultAggregator {
 
         const uniq = (arr: string[]): string[] => Array.from(new Set((arr ?? []).filter(Boolean)));
 
+        const dedupGrowthStages = (list: NonNullable<CharacterT['growthStages']>): NonNullable<CharacterT['growthStages']> => {
+            const seen = new Set<string>();
+            const out: NonNullable<CharacterT['growthStages']> = [];
+            for (const g of list) {
+                const k = String(g?.description ?? '').slice(0, 40);
+                if (!k || seen.has(k)) continue;
+                seen.add(k);
+                out.push(g);
+            }
+            return out.sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).slice(0, 10);
+        };
+
         const bumpFreq = (store: Map<string, Map<string, number>>, key: string, items: string[]) => {
             let m = store.get(key);
             if (!m) { m = new Map(); store.set(key, m); }
@@ -797,7 +809,10 @@ export class IncrementalResultAggregator {
                 prev.lastAppearance = Math.max(prev.lastAppearance ?? 0, c.lastAppearance ?? 0);
                 prev.aliases = uniq([...(prev.aliases ?? []), ...(c.aliases ?? [])]);
                 prev.personality = uniq([...(prev.personality ?? []), ...(c.personality ?? [])]);
-                prev.growthStages = [...(prev.growthStages ?? []), ...(c.growthStages ?? [])];
+                // AR77 缺陷 297：分段路径每段各自产出 growthStages（块内局部坐标），
+                // 直接拼接会让纪宁累到 464 条、全量 1206 条。合并阶段去重并封顶 10 条
+                // （reconcile 阶段会按全文重算，这里先保证未重算路径不再膨胀）。
+                prev.growthStages = dedupGrowthStages([...(prev.growthStages ?? []), ...(c.growthStages ?? [])]);
                 prev.relationships = [...(prev.relationships ?? []), ...dedupRelationships(key, c.relationships ?? [])];
                 if (!prev.background && c.background) prev.background = c.background;
                 if (c.dialogueCount) prev.dialogueCount = (prev.dialogueCount ?? 0) + c.dialogueCount;

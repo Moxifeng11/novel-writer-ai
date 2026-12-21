@@ -58,7 +58,9 @@ describe('AR77-285 reconcileDerivedFields 实现', () => {
 
     it('重算 networkStats / networkCentrality / voiceFingerprint / stats', () => {
         const idx = deconSrc.indexOf('async reconcileDerivedFields(');
-        const block = deconSrc.slice(idx, idx + 6000);
+        // AR77 缺陷 296-301 后函数变长：取到下一个方法声明为止，避免固定窗口截断断言
+        const nextMethod = deconSrc.indexOf('private recomputeRolesForReconciledList(', idx);
+        const block = deconSrc.slice(idx, nextMethod > idx ? nextMethod : idx + 12000);
         expect(block).toContain('this.calculateNetworkStats(characters, liveRelations)');
         expect(block).toContain('this.analyzeNetworkCentrality(text, paragraphs, characters)');
         expect(block).toContain('this.analyzeVoiceFingerprint(text, characters)');
@@ -83,7 +85,7 @@ describe('AR77-285 verifyCombinedCharacters 调用重算', () => {
 
     it('重算失败不崩任务', () => {
         const idx = segSrc.indexOf('AR77 缺陷 285');
-        const block = segSrc.slice(idx, idx + 2500);
+        const block = segSrc.slice(idx, idx + 6000);
         expect(block).toContain('派生字段重算失败，保留原统计值');
     });
 
