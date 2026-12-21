@@ -895,7 +895,24 @@ export class SchedulerSegmentIntegration {
                     `[SchedulerSegmentIntegration] 别名对判定返回：${aliasResults.length} 对`
                     + `（累计 ${stamp()}ms）`,
                 );
-                const merges = aliasResults.filter(
+                // AR77 缺陷 326：道号/绰号/尊称这类**无语义字面重合**的别名
+                //（北冥=纪宁、火仙子=苏尤姬、白叔=白水泽、吕祖=吕洞宾）不在
+                // verifyAliasPairs 的「差 1–2 字前后缀」候选集里，永远并不到一起。
+                // 用标记词句子（道号/本名/自称/名叫/称呼）筛候选对交 LLM 判 samePerson。
+                let semanticResults: Array<{ shortName: string; longName: string; samePerson: boolean; confidence: number }> = [];
+                if (typeof enhancer.verifySemanticAliasPairs === 'function') {
+                    try {
+                        semanticResults = await enhancer.verifySemanticAliasPairs(names, textSample);
+                        log.warn(
+                            `[SchedulerSegmentIntegration] 语义别名判定返回：${semanticResults.length} 对`
+                            + `（累计 ${stamp()}ms）`,
+                        );
+                    } catch (e) {
+                        log.warn('[SchedulerSegmentIntegration] 语义别名判定失败，跳过:', e);
+                    }
+                }
+                const allAliasResults = [...aliasResults, ...semanticResults];
+                const merges = allAliasResults.filter(
                     r => r.samePerson === true && (r.confidence ?? 0) >= ALIAS_MERGE_MIN_CONFIDENCE,
                 );
                 if (merges.length > 0) {
@@ -1086,6 +1103,61 @@ export class SchedulerSegmentIntegration {
             } catch (e) {
                 log.warn('[SchedulerSegmentIntegration] 派生字段重算失败，保留原统计值:', e);
             }
+        }
+
+        // AR77 缺陷 324：频次门槛（>=5）必须**后置**到补发现/别名归并/reconcile 之后。
+        //
+        // 旧顺序：先按分段计数过滤 >=5 → 再补发现（可新增角色）→ 再别名归并
+        //（短名并入长名）→ 再 reconcile 用全文重数。于是：
+        // - 补发现新增的角色没经过频次门槛（`石兄` 全文仅 1 次，分段 char_696 仍在）；
+        // - 别名归并后短名计数累加进主名，长名可能本来 <5 但合并后 >=5。
+        // 这里在 reconcile 之后用**全文重数后的最终计数**再过滤一次 <5 的。
+        // 边界：过滤后为空则保留原集合（不能因阈值把名单清空）。
+        try {
+            const dcFreq = this.workerManager.getCharacterDeconstructor?.();
+            if (dcFreq && typeof dcFreq.recountCharacterCountsFromFullText === 'function' && Array.isArray(next.characters)) {
+                dcFreq.recountCharacterCountsFromFullText(textSample, next.characters as never);
+                const MIN_FINAL_MENTIONS = 5;
+                const before = next.characters.length;
+                const kept = next.characters.filter(c => Number((c as { appearanceCount?: number }).appearanceCount ?? 0) >= MIN_FINAL_MENTIONS);
+                if (kept.length > 0 && kept.length < before) {
+                    const dropped = next.characters
+                        .filter(c => !kept.includes(c))
+                        .map(c => `${String((c as { name?: string }).name ?? '')}(${Number((c as { appearanceCount?: number }).appearanceCount ?? 0)})`);
+                    log.warn(
+                        `[SchedulerSegmentIntegration] 最终频次复核（reconcile 后）：${before} → ${kept.length}`
+                        + `（剔除全文出现 < ${MIN_FINAL_MENTIONS} 次的 ${before - kept.length} 个：${dropped.slice(0, 10).join('、')}）`,
+                    );
+                    const keptIds = new Set(kept.map(c => String((c as { id?: string }).id ?? '')));
+                    next.characters = kept;
+                    if (Array.isArray(next.relations)) {
+                        next.relations = next.relations.filter(r => keptIds.has(r.fromId) && keptIds.has(r.toId));
+                    }
+                    // 同步清理 character.relationships 里指向被剔除角色的条目
+                    for (const c of next.characters) {
+                        const rels = (c as { relationships?: Array<{ targetId?: string }> }).relationships;
+                        if (Array.isArray(rels)) {
+                            (c as { relationships?: Array<{ targetId?: string }> }).relationships = rels.filter(
+                                r => keptIds.has(String(r.targetId ?? '')),
+                            );
+                        }
+                    }
+                    filterVoiceTo(new Set(kept.map(c => String((c as { name?: string }).name ?? ''))));
+                    const statsObj = next.stats as Record<string, number> | undefined;
+                    if (statsObj) {
+                        if (typeof statsObj.totalCharacters === 'number') statsObj.totalCharacters = kept.length;
+                        const totalApp = kept.reduce(
+                            (sum, c) => sum + Number((c as { appearanceCount?: number }).appearanceCount ?? 0),
+                            0,
+                        );
+                        if (typeof statsObj.avgAppearancePerCharacter === 'number' && kept.length > 0) {
+                            statsObj.avgAppearancePerCharacter = Math.round((totalApp / kept.length) * 100) / 100;
+                        }
+                    }
+                }
+            }
+        } catch (e) {
+            log.warn('[SchedulerSegmentIntegration] 最终频次复核失败，保留原名单:', e);
         }
 
         // AR77 缺陷 290：分段路径的 LLM 关系类型复核。

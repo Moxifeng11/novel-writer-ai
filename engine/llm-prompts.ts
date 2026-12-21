@@ -441,8 +441,10 @@ export function buildRelationTypePrompt(
 ): LLMPromptPair {
     const pairsList = pairs
         .map((p, i) => {
+            // AR77 缺陷 325：采样器给 3 句（关系词句优先），旧实现只渲染前 2 句，
+            // 第 3 句（通常是均匀补充的非关系词句）被丢掉。
             const ctx = (p.contexts || [])
-                .slice(0, 2)
+                .slice(0, 3)
                 .map(c => `      「${String(c).replace(/\s+/g, ' ').slice(0, 120)}」`)
                 .join('\n');
             return `${i + 1}. ${p.a} ↔ ${p.b}\n${ctx || '      （无上下文）'}`;
@@ -1401,7 +1403,14 @@ export function buildCharacterVerifyPromptWithEvidence(
             ? '\n   相近候选（也在候选表里，注意区分谁才是完整人名）：'
                 + item.related.map(r => `${r.name}（${r.occurrences} 次）`).join('、')
             : '';
-        return `${i + 1}. ${item.name}${countLine}\n${snippetLines}${relatedLine}`;
+        // AR77 缺陷 323：该候选大部分出现其实落在更长词内部时，明确告诉模型。
+        // 例：江仙人 39 次里 38 次是「巫江仙人」；石兄 8 次里 7 次是「青石兄/黑石兄」。
+        const embeddedLine = item.embeddedIn && item.embeddedIn.length > 0
+            ? `\n   注意：该词仅独立出现 ${item.independentOccurrences ?? 0} 次（共 ${item.totalOccurrences} 次），`
+                + `其余都嵌在更长词里：`
+                + item.embeddedIn.map(r => `${r.name}（${r.occurrences} 次）`).join('、')
+            : '';
+        return `${i + 1}. ${item.name}${countLine}\n${snippetLines}${relatedLine}${embeddedLine}`;
     }).join('\n\n');
 
     return {
@@ -1434,6 +1443,10 @@ export function buildCharacterVerifyPromptWithEvidence(
    师弟、师妹、族长、城主、府主、星主、神王、魔手、黑袍——单独出现时指代不唯一
    （「老祖」「师姐」在不同句子可能指不同的人），不是某个具体角色；
    只有带姓氏/名字/封号的（菩提老祖、金钟老祖、崔府君、黎星宫主）才算个人角色。
+   **判断「是不是更长的固定称呼被切断」**：如果证据提示「该词仅独立出现 N 次、
+   其余都嵌在更长词里」（如 江仙人 ⊂ 巫江仙人、石兄 ⊂ 青石兄、大魔神 ⊂ 刺修大魔神、
+   应龙 ⊂ 应龙卫、白袍 ⊂ 白袍少年），且独立出现的句子也不能证明它是固定称呼，
+   判 0.05（它是长词的碎片，不是独立角色）。
 8. **亲属称谓泛称**：父亲、母亲、师傅、师父、师兄、师姐——单独出现时是关系称谓，
    不是具体人名；只有带姓名/独特绰号的（崔府君、白叔）才算。
 

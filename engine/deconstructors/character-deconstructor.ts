@@ -800,7 +800,18 @@ export class CharacterDeconstructor {
             try {
                 const names = characters.map(c => c.name);
                 const aliasResults = await this.llmEnhancer.verifyAliasPairs(names, text);
-                const merges = aliasResults.filter(
+                // AR77 缺陷 326：道号/绰号/尊称等无语义字面重合的别名（北冥=纪宁、
+                // 火仙子=苏尤姬、白叔=白水泽）补一次标记词句子判定。
+                let semanticResults: Array<{ shortName: string; longName: string; samePerson: boolean; confidence: number }> = [];
+                if (typeof this.llmEnhancer.verifySemanticAliasPairs === 'function') {
+                    try {
+                        semanticResults = await this.llmEnhancer.verifySemanticAliasPairs(names, text);
+                    } catch (e) {
+                        log.warn('[CharacterDeconstructor] 语义别名判定失败，跳过:', e);
+                    }
+                }
+                const allAliasResults = [...aliasResults, ...semanticResults];
+                const merges = allAliasResults.filter(
                     r => r.samePerson === true && (r.confidence ?? 0) >= ALIAS_MERGE_MIN_CONFIDENCE,
                 );
                 if (merges.length > 0) {
@@ -3392,10 +3403,10 @@ export class CharacterDeconstructor {
                 // 共现度极低的配对（偶尔同段出现一次）判出来的「互动」关系
                 // 对写作几乎没有价值，反而会稀释关系网的密度。
                 //
-                // AR77 缺陷 315：单段分析时最多也就几十个角色，但全文 merge 后候选
+                // AR77 缺陷 315/325：单段分析时最多也就几十个角色，但全文 merge 后候选
                 // 可达数百对；上限 80 + 纯按 coOccurrence 排序会让主角的多数伙伴对
-                // 进不了 LLM 分类。改为 200 且主角关联对优先。
-                const MAX_LLM_RELATION_PAIRS = 200;
+                // 进不了 LLM 分类。改为 500 覆盖全量。
+                const MAX_LLM_RELATION_PAIRS = 500;
                 const rankedPairs = candidates
                     .map((c, index) => ({ index, co: c.coOccurrenceScore }))
                     .sort((x, y) => y.co - x.co)
@@ -5323,9 +5334,11 @@ export class CharacterDeconstructor {
 
         // AR77 缺陷 315：全文重建后关系图约 300 条边，旧上限 80 会把主角的多数边
         // 永远挡在送审之外（rank 99 的 纪宁↔纪一川、rank 133 的 纪宁↔夏皇）。
-        // 改为上限 200，且**主角关联的边优先**送审——关系网的语义价值集中在主角周围。
-        // 成本：200 对 / 16 批 = 13 批 / 并发 4 ≈ 4 波（约 20–30s），可接受。
-        const MAX_LLM_RELATION_PAIRS = 200;
+        // AR77 缺陷 325：重建后关系图 464 条边，上限 200 仍漏掉 264 条非主角边
+        //（实测 464 条里 407 条是「互动」，具体类型 60 条全来自主角边）。
+        // 改为 500 覆盖全量，主角边仍优先。
+        // 成本：464 对 / 16 批 = 29 批 / 并发 4 ≈ 8 波（约 50–70s），可接受。
+        const MAX_LLM_RELATION_PAIRS = 500;
         const mainId = characters.find(c => c.role === 'protagonist')?.id ?? characters[0]?.id;
         const touchesMain = (r: CharacterRelation): number =>
             (r.fromId === mainId || r.toId === mainId ? 1 : 0);
@@ -5475,24 +5488,44 @@ export class CharacterDeconstructor {
             if (judged.size === 0) return result;
             const PERSONALITY_LLM_MIN_CONFIDENCE = 0.4;
             let changed = 0;
+            let cleared = 0;
+            // AR77 缺陷 322：旧实现「LLM 空标签 / 低置信 → 保留统计标签」，
+            // 于是 8 个角色（夏皇/苏尤姬/北山百微/鸿然至尊/龙鲸/罗奕/夏芒紫山/石九）
+            // 继续带着「易怒/温和/开朗」这类 5 条 behaviorTraits 单字命中的旧标签；
+            // 弧光 initialState/finalState.personality 也还是旧统计标签（55 人）。
+            // 现在：只要 LLM 对该角色有结论（judged.has），空标签或低置信一律**清空**
+            // 旧统计标签，并同步弧光；LLM 完全没返回的（未送审/漏答）才保留原值。
             const nextCharacters = characters.map(c => {
                 const verdict = judged.get(c.name);
-                if (!verdict || verdict.confidence < PERSONALITY_LLM_MIN_CONFIDENCE) return c;
+                if (!verdict) return c;
                 const labels = verdict.personality
                     .map(tag => this.normalizeTraitText(tag))
                     .filter(tag => tag.length >= 2 && tag.length <= 8)
                     .slice(0, 4);
-                if (labels.length === 0) return c;
-                // AR77 缺陷 319：LLM 给出了有效标签就**替换**旧统计标签
-                //（统计版来自 5 条 behaviorTraits 单字命中：易怒/温和/开朗/理性），
-                // 不再合并——否则「易怒/温和」会永久留在角色性格里污染报告。
-                const merged = Array.from(new Set(labels)).slice(0, 4);
-                if (merged.join('|') === (c.personality ?? []).join('|')) return c;
+                const trusted = verdict.confidence >= PERSONALITY_LLM_MIN_CONFIDENCE && labels.length > 0;
+                const merged = trusted ? Array.from(new Set(labels)).slice(0, 4) : [];
+                const before = c.personality ?? [];
+                // 弧光里的初始/最终性格同步为 LLM 定稿（或清空旧统计标签）
+                const syncedArc = c.characterArc
+                    ? {
+                        ...c.characterArc,
+                        initialState: { ...c.characterArc.initialState, personality: merged.slice(0, 5) },
+                        finalState: { ...c.characterArc.finalState, personality: merged.slice(0, 5) },
+                    }
+                    : c.characterArc;
+                const beforeArcInit = (c.characterArc?.initialState?.personality ?? []).join('|');
+                const beforeArcFinal = (c.characterArc?.finalState?.personality ?? []).join('|');
+                const arcChanged = c.characterArc
+                    ? (beforeArcInit !== merged.slice(0, 5).join('|') || beforeArcFinal !== merged.slice(0, 5).join('|'))
+                    : false;
+                const charChanged = merged.join('|') !== before.join('|') || merged.length !== before.length;
+                if (!charChanged && !arcChanged) return c;
+                if (merged.length === 0 && before.length > 0) cleared += 1;
                 changed += 1;
-                return { ...c, personality: merged };
+                return { ...c, personality: merged, characterArc: syncedArc };
             });
             if (changed === 0) return result;
-            log.warn(`[CharacterDeconstructor] LLM 性格复核更新 ${changed} 个角色`);
+            log.warn(`[CharacterDeconstructor] LLM 性格复核更新 ${changed} 个角色（其中清除旧统计标签 ${cleared} 个）`);
             const mainCharacter = result.mainCharacter
                 ? (nextCharacters.find(c => c.id === result.mainCharacter!.id) ?? result.mainCharacter)
                 : result.mainCharacter;
@@ -5601,7 +5634,17 @@ export class CharacterDeconstructor {
 
         const SENT = /[。！？；\n]/;
         const seen = new Set<string>();
+        // AR77 缺陷 325：旧实现纯均匀采样 3 句共现句——对高频主角对，抽到的
+        // 往往是「纪宁和夏皇同时出现在场景里」的泛泛句子，LLM 只能判「互动」；
+        // 实测 纪宁↔余薇 抽到「余薇看了眼纪宁 / 两人站在塔楼 / 纪宁吻余薇」→ 互动 0.35，
+        // 而带关系词的句子（「妻子余薇」「道侣」）一给就判「恋人 0.95」。
+        // 现在：**关系词紧邻两个名字**的句子优先（最多 2 句），剩余名额再均匀补。
         const coSentences: string[] = [];
+        const kwSentences: string[] = [];
+        const RELATION_WORDS = [
+            ...RELATION_KEYWORDS.flatMap(r => r.words),
+            '妻子', '丈夫', '道侣', '儿子', '女儿', '救命之恩', '恩人', '结拜',
+        ];
         for (const pos of anchors) {
             let start = pos;
             while (start > 0 && !SENT.test(text[start - 1])) start -= 1;
@@ -5612,14 +5655,64 @@ export class CharacterDeconstructor {
             if (seen.has(sentence)) continue;
             seen.add(sentence);
             coSentences.push(sentence.slice(0, 120));
+            if (this.sentenceRelatesNames(sentence, nameA, nameB, RELATION_WORDS)) {
+                kwSentences.push(sentence.slice(0, 120));
+            }
         }
         if (coSentences.length <= maxContexts) return coSentences;
         const picked: string[] = [];
-        for (let k = 0; k < maxContexts; k++) {
-            const idx = Math.round((k / (maxContexts - 1)) * (coSentences.length - 1));
-            picked.push(coSentences[idx]);
+        const kwPick = kwSentences.length <= 2
+            ? kwSentences
+            : [kwSentences[0], kwSentences[kwSentences.length - 1]];
+        picked.push(...kwPick);
+        const remaining = Math.max(0, maxContexts - picked.length);
+        if (remaining > 0) {
+            const rest = coSentences.filter(s => !picked.includes(s));
+            if (rest.length <= remaining) {
+                picked.push(...rest);
+            } else {
+                for (let k = 0; k < remaining; k++) {
+                    const idx = Math.round((k / Math.max(1, remaining - 1)) * (rest.length - 1));
+                    picked.push(rest[idx]);
+                }
+            }
         }
-        return picked;
+        return picked.slice(0, maxContexts);
+    }
+
+    /**
+     * 句子中是否有关系词紧邻两个名字（AR77 缺陷 325）。
+     *
+     * @param sentence - 候选句
+     * @param nameA - 角色 A
+     * @param nameB - 角色 B
+     * @param relationWords - 关系词集合
+     * @returns 是否命中
+     */
+    private sentenceRelatesNames(
+        sentence: string,
+        nameA: string,
+        nameB: string,
+        relationWords: string[],
+    ): boolean {
+        const posA: number[] = [];
+        const posB: number[] = [];
+        let i = 0;
+        while ((i = sentence.indexOf(nameA, i)) !== -1) { posA.push(i); i += nameA.length; }
+        i = 0;
+        while ((i = sentence.indexOf(nameB, i)) !== -1) { posB.push(i); i += nameB.length; }
+        if (posA.length === 0 || posB.length === 0) return false;
+        for (const kw of relationWords) {
+            let k = 0;
+            while ((k = sentence.indexOf(kw, k)) !== -1) {
+                const kEnd = k + kw.length;
+                const nearA = posA.some(p => Math.abs(p - k) <= 12 || Math.abs(p - kEnd) <= 12);
+                const nearB = posB.some(p => Math.abs(p - k) <= 12 || Math.abs(p - kEnd) <= 12);
+                if (nearA && nearB) return true;
+                k += kw.length;
+            }
+        }
+        return false;
     }
 
     private extractCharacterDialogues(text: string, name: string): string[] {

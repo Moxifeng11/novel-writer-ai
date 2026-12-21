@@ -3659,3 +3659,74 @@ this.lastProgressAt.set(task.id, Date.now());   // 任何 emitProgress 都刷
      会永久污染；复核覆盖全量，不能按数组顺序只取前 N（缺陷 319/320）。
 175. **补发现要在别名归并之前跑。** 否则新加入的角色（龙鲸妖王/绯雪城主）永远不被
      verifyAliasPairs 复核；候选池要保留切片候选 + 主导扩展提升，让完整名与片段同批送审对照（缺陷 321）。
+
+## 49. 四次「过程级」缺陷：性格旧标签清除、人名证据子串过滤、频次门槛后置、关系上下文优先、语义别名（缺陷 322–326）
+
+### 49.0 来源
+
+第 48 节修复后真实重跑（task_mxxheyyk_fytzw5ib，199 角色）残余 4 条，加上对 322–326 的专项核对：
+
+| # | 现场数据 | 根因 |
+|---|---|---|
+| 322 | 8 人仍带旧统计性格标签（易怒/温和/开朗/理性）；55 人弧光 `initialState/finalState.personality` 仍是旧统计标签 | `refinePersonalitiesWithLLM` 在 LLM 空标签/低置信时 `return c` 保留旧标签，且从不回写 `characterArc.personality` |
+| 323 | 补发现混入 `江仙人`（巫江仙人）、`大魔神`（刺修大魔神）、`石兄`（青石兄）、`应龙`（应龙卫）、`白袍`（白袍少年） | `verifyCharactersWithLLM` 证据只给「出现次数 + 片段」，短名被更长高频词包住时次数虚高，LLM 放行 |
+| 324 | 分段先过滤 `>=5` → 补发现/别名归并/reconcile 之后未再过滤：`石兄`(1)、`谢公子`(10) 等低次条目进入名单 | 频次门槛在补发现之前执行，补发现/合并后计数未复核 |
+| 325 | 关系 464 条里 407 条「互动」，非主角边 264 条未送审；高频对采样 3 句都是泛场景句 | `MAX_LLM_RELATION_PAIRS=200` 只覆盖主角边；`collectPairContextsEvenly` 纯均匀采样忽略关系词句；prompt 只给 2 句上下文 |
+| 326 | 北冥=纪宁、火仙子=苏尤姬、白叔=白水泽、吕祖=吕洞宾 这类道号/尊称别名无字面重合，`verifyAliasPairs` 只判差 1–2 字对 → 永不合并；语义候选批 16 偶发漏项 | 别名归并仅覆盖字面前后缀差异对；无「标记词句子」通道 |
+
+### 49.1 修复
+
+- **322**：`refinePersonalitiesWithLLM` 只要 `judged.has(c.name)`（LLM 有结论）就覆盖：
+  `trusted = confidence >= 0.4 && labels.length > 0`，不可信则 `merged = []` 清空旧统计标签；
+  同步 `characterArc.initialState/finalState.personality = merged.slice(0, 5)`，
+  即使 `personality` 未变但弧光仍旧标签也写回（`!charChanged && !arcChanged` 才跳过）；日志增加「清除旧统计标签 N 个」。
+- **323**：`shared/character-evidence.ts` 统计每个候选的「独立出现次数」（命中位置不被更长候选词覆盖）
+  与 `embeddedIn`（覆盖 ≥30% 的更长词 top3）；`buildCharacterVerifyPromptWithEvidence` 增加
+  「仅独立出现 N 次（共 M 次），其余嵌在更长词里」提示；systemPrompt 增加「更长的固定称呼被切断」判据
+  （江仙人 ⊂ 巫江仙人 → 0.05）。
+- **324**：`scheduler-segment-integration.ts` 在 reconcile 之后增加「最终频次复核」：
+  `recountCharacterCountsFromFullText` 重数 → 过滤 `< 5` → 清理 `relations` / `character.relationships.targetId`
+  / `filterVoiceTo` / `stats.totalCharacters` / `avgAppearancePerCharacter`（过滤后为空则保留原集合）。
+- **325**：`collectPairContextsEvenly` 新增 `sentenceRelatesNames`（关系词距两名都 ≤12 字）优先句
+  （最多 2 句：首尾各 1），剩余名额再均匀补；`refineRelationTypesWithLLM` 与 `analyzeRelations`
+  的 `MAX_LLM_RELATION_PAIRS` 200→500；`buildRelationTypePrompt` 上下文 `.slice(0,2)` → `.slice(0,3)`。
+- **326**：`LLMEnhancer.verifySemanticAliasPairs(names, text)` 新增：标记词句子扫描
+  （`道号/本名/真名/名叫/名为/叫做/就叫/自称/绰号/外号/别名/尊称/称呼/转世/人称/称为`），
+  同句两名且 `nearAliasMarker`（标记词距两名都 ≤12 字）才成候选对；批大小 16→8、
+  未覆盖对重试一轮（`MAX_ROUNDS=2`）；`samePerson=true && aliasKind='无'` 视为描述性修饰不采纳；
+  `CharacterDeconstructor.analyze` 与 `verifyCombinedCharacters` 把语义别名结果与 `verifyAliasPairs` 合并后按
+  `confidence >= ALIAS_MERGE_MIN_CONFIDENCE` 过滤。
+
+### 49.2 真实重跑验收（task_mxxsxkvc_vj0vlx77，《莽荒纪》人设，182 角色）
+
+> 测试期间 DeepSeek 余额耗尽（HTTP 402），临时切换 `opencode / deepseek-v4.1-flash` 完成验收，
+> 之后已恢复原配置（`deconstructionEngine.llmModel = "deepseek-flash"`，`llmProviderId` 已删除，已验证）。
+> `npm run preflight` EXIT=0（1381 files / 13415 passed / 3 skipped）。
+
+| 缺陷 | 重跑实测（修前 → 修后） |
+|---|---|
+| 322 | 旧统计性格标签残留 8→**0**：探针 r72 确认「弧光带旧标签但性格已清」= **0**（弧光同步生效）；r60 报的 7 个 `withOld`（易波帝君/北山百微/丹尊者/木晓真人/冬峮真仙/金毛神鹰/枯龙天神）经逐条核对全是 LLM 自己生成的标签里含「温和/易怒/开朗/理性」字样，非统计旧标签 |
+| 323 | `江仙人`/`大魔神`/`石兄`/`白袍` 未进入最终名单；残余 `应龙`(507)/`通合`(261)/`刑天`(616)/`谢公子`(10)（LLM 仍放行，下一轮候选） |
+| 324 | `low = []`：182 人全部 `appearanceCount >= 5`（修前 `石兄`(1)、`白毛异族`(7) 等）；日志可见「最终频次复核（reconcile 后）：N → M」 |
+| 325 | 关系 394 条 = 互动 251 / 敌人 72 / 朋友 21 / 师兄 18 / 师父 15 / 亲人 9 / 恋人 2 / 父亲 2 / 母亲 2 / 徒弟 2；具体类型 **143/394（36.3%）**（修前 57/464=12.3%）；非主角边具体类型 **64/224**（修前 ≈0）；纪宁↔余薇 恋人 0.82、纪宁↔纪一川 父亲 0.70、纪宁↔木子朔 师兄 0.81、纪宁↔九莲 师兄 0.78、纪宁↔九尘 朋友 0.86、纪宁↔苏尤姬 互动 0.80、纪宁↔白水泽 互动 0.80 |
+| 326 | 语义别名生效（35 人有别名）：纪宁=[金衣纪宁,魔神纪宁,北冥兄,北冥道君,**北冥**]（北冥并入）、吕洞宾=[**吕祖**]、苏尤姬=[**火仙子**]、白水泽=[**白叔**]、三寿=[三寿道人]、通合=[通合天仙]、金钟老祖=[金钟,金钟天仙,金钟夭仙]、魔手=[魔手道祖]、万神=[万神道君]、三清道人=[三清]、邋遢真人=[张启]、九尘=[九尘教主]、菩提=[菩提老祖]、易波帝君=[易波]、伏羲=[伏羲氏]、波林=[波林至尊]、红雪=[红雪天神]、轩辕=[轩辕黄帝,黄帝]；`三寿道人` 不再误并 `黄毛大熊`（nearAliasMarker 邻接过滤） |
+
+- 性别 141 male / 21 female / 20 unknown；role 分布 1 主角 / 19 主要配角 / 108 配角 / 3 反派 / 51 小角色。
+- `obsidian dev:errors`：`No errors captured.`；`dev:console level=error`：`No console messages captured.`
+
+### 49.3 本轮真实重跑暴露的残余（下一轮候选 327+）
+
+1. **仍混入非人名条目**：`应龙`(507)（应龙卫/应龙道祖）、`通合`(261)（通合天仙）、`刑天`(616)（刑天神）、`谢公子`(10)（泛称）。
+2. **关系类型采样波动**：纪宁↔菩提 从 师父 退化为 互动(0.76)、纪宁↔夏皇 从 敌人 退化为 互动(0.67)
+   ——关键词优先采样改变了上下文，且本次换用不同 provider/模型，需确认关键词句是否命中、上下文条数是否够。
+3. **别名漏并**：`白衣纪宁` 未进纪宁 aliases（上一轮有、本轮无）。
+4. **旧标签检查脚本假阳性**：LLM 自己会输出含「温和/易怒」字样的标签，报告需标注 personality 来源（LLM / 统计），
+   不能只按字面匹配判断「旧统计标签残留」。
+
+### 49.4 新增判据（并入 §5）
+
+176. **LLM 有结论就必须覆盖旧值。** 空标签/低置信 → 清空旧统计标签，而不是保留；弧光里的 personality 必须同步（缺陷 322）。
+177. **证据要给「独立出现次数」，不能只给总次数。** 被更长高频串包住的短名（江仙人 ⊂ 巫江仙人）次数虚高，LLM 会放行（缺陷 323）。
+178. **频次门槛要后置到补发现/别名归并/reconcile 之后**，用全文重数的最终计数过滤，并同步清理关系/语音/统计（缺陷 324）。
+179. **关系复核上下文要优先给「关系词紧邻两名」的句子**，上限要覆盖非主角边（500），prompt 上下文 3 句（缺陷 325）。
+180. **别名归并要覆盖「无字面重合」的道号/尊称**：标记词句子筛候选 + 标记词与两名 ≤12 字邻接 + 批 8 + 漏项重试（缺陷 326）。

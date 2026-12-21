@@ -42,6 +42,21 @@ export interface CandidateEvidence {
     /** 全书出现次数（供调用方参考，不影响 prompt） */
     totalOccurrences: number;
     /**
+     * 独立出现次数（AR77 缺陷 323）——剔除「落在更长高频词内部」的命中后剩下的次数。
+     *
+     * 「江仙人」39 次里有 38 次其实是「巫江仙人」的一部分；「白袍」425 次里
+     * 192 次是「白袍少年/白袍老者」；「石兄」8 次里 7 次是「青石兄/黑石兄」。
+     * 这些命中不是本名的独立使用，拿它们当证据会让 LLM 把片段判成真角色。
+     */
+    independentOccurrences?: number;
+    /**
+     * 吞掉该候选的更长高频词（AR77 缺陷 323）。
+     *
+     * 只收录「覆盖 ≥ 30% 出现次数、且自身出现 ≥ max(5, 10% 总次数)」的更长词；
+     * 供 prompt 提示模型「该词大部分出现在更长词中」。
+     */
+    embeddedIn?: RelatedCandidate[];
+    /**
      * 相近候选（AR77 缺陷 247）——只差 1–2 字、互为前缀/后缀的其它候选。
      *
      * 中文小说里「名字 + 副词」会被统计成独立候选（孟俊连 ← 孟俊 + 连），
@@ -143,20 +158,62 @@ export function extractCandidateEvidence(
             return { name: key, snippets: [], totalOccurrences: 0 };
         }
 
+        // AR77 缺陷 323：剔除「落在更长高频词内部」的命中。
+        //
+        // 「江仙人」39 次里 38 次是「巫江仙人」；「大魔神」258 次里 248 次是
+        // 「刺修大魔神」；「白袍」425 次里 192 次是「白袍少年/白袍老者」；
+        // 「石兄」8 次里 7 次是「青石兄/黑石兄」；「应龙」507 次里 418 次是「应龙卫」。
+        // 这些命中不是该词独立使用，拿它们做证据会让 LLM 把片段判成真角色。
+        //
+        // 判据（纯文本统计）：在候选出现位置左右各扩展 1–2 字组成更长词 E，
+        // E 的出现次数 ≥ max(5, 10% 候选总次数) 且 E 覆盖 ≥ 30% 候选出现 → 视为吞并词；
+        // 被吞并的命中不进入证据采样（仍计入 totalOccurrences，并在 embeddedIn 里列出）。
+        const extCount = new Map<string, number>();
+        const CJK_ONLY = /^[一-龥]+$/;
+        for (const pos of positions) {
+            for (let pre = 0; pre <= 2; pre += 1) {
+                for (let suf = 0; suf <= 2; suf += 1) {
+                    if (pre === 0 && suf === 0) continue;
+                    const start = pos - pre;
+                    const end = pos + key.length + suf;
+                    if (start < 0 || end > source.length) continue;
+                    const w = source.slice(start, end);
+                    if (w.length <= key.length || !CJK_ONLY.test(w)) continue;
+                    extCount.set(w, (extCount.get(w) ?? 0) + 1);
+                }
+            }
+        }
+        const minCover = Math.max(5, Math.ceil(positions.length * 0.1));
+        const covering = Array.from(extCount.entries())
+            .filter(([, c]) => c >= minCover)
+            .map(([w, c]) => ({ w, c, off: w.indexOf(key) }))
+            .sort((a, b) => b.c - a.c || b.w.length - a.w.length);
+        const isCovered = (pos: number): boolean =>
+            covering.some(cv => {
+                const st = pos - cv.off;
+                return st >= 0 && source.startsWith(cv.w, st);
+            });
+        const independent = positions.filter(p => !isCovered(p));
+        const embeddedIn: RelatedCandidate[] = covering
+            .filter(cv => cv.c >= positions.length * 0.3)
+            .slice(0, 3)
+            .map(cv => ({ name: cv.w, occurrences: cv.c }));
+        const samplePositions = independent.length > 0 ? independent : positions;
+
         // 等距采样：从全书均匀取 maxSnippets 处。
         //
         // 用 ratio = k / (n - 1) 再乘 (len - 1)，而不是 k * len / n：
         // 后者在 k = 0..n-1 时只覆盖到 [0, len - len/n]，**永远取不到最后一处**。
         // 测试用「开头密集 + 结尾孤立」的文本抓到了这个问题。
         const picked: number[] = [];
-        if (positions.length <= maxSnippets) {
-            picked.push(...positions);
+        if (samplePositions.length <= maxSnippets) {
+            picked.push(...samplePositions);
         } else if (maxSnippets === 1) {
-            picked.push(positions[0]);
+            picked.push(samplePositions[0]);
         } else {
             for (let k = 0; k < maxSnippets; k += 1) {
                 const ratio = k / (maxSnippets - 1);
-                picked.push(positions[Math.round(ratio * (positions.length - 1))]);
+                picked.push(samplePositions[Math.round(ratio * (samplePositions.length - 1))]);
             }
         }
 
@@ -169,7 +226,18 @@ export function extractCandidateEvidence(
             snippets.push(s);
         }
 
-        return { name: key, snippets, totalOccurrences: positions.length };
+        const out: CandidateEvidence = {
+            name: key,
+            snippets,
+            totalOccurrences: positions.length,
+        };
+        if (embeddedIn.length > 0 || independent.length < positions.length) {
+            out.independentOccurrences = independent.length;
+        }
+        if (embeddedIn.length > 0) {
+            out.embeddedIn = embeddedIn;
+        }
+        return out;
     });
 
     // AR77 缺陷 247：给每个候选挂上「相近候选」对照。

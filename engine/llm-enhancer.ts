@@ -933,6 +933,255 @@ export class LLMEnhancer {
     }
 
     /**
+     * 标记词是否紧邻两个名字（各 ≤12 字）——AR77 缺陷 326 补。
+     *
+     * @param sentence - 候选句
+     * @param a - 名字 A
+     * @param b - 名字 B
+     * @param markers - 标记词表
+     * @returns 命中的标记词与最大距离；未命中返回 null
+     */
+    private nearAliasMarker(
+        sentence: string,
+        a: string,
+        b: string,
+        markers: string[],
+    ): { keyword: string; distance: number } | null {
+        const posA: number[] = [];
+        const posB: number[] = [];
+        let p = 0;
+        while ((p = sentence.indexOf(a, p)) !== -1) { posA.push(p); p += a.length; }
+        p = 0;
+        while ((p = sentence.indexOf(b, p)) !== -1) { posB.push(p); p += b.length; }
+        if (posA.length === 0 || posB.length === 0) return null;
+        let best: { keyword: string; distance: number } | null = null;
+        for (const kw of markers) {
+            let k = 0;
+            while ((k = sentence.indexOf(kw, k)) !== -1) {
+                const kEnd = k + kw.length;
+                let da = Infinity;
+                for (const x of posA) da = Math.min(da, Math.abs(x - k), Math.abs(x - kEnd));
+                let db = Infinity;
+                for (const y of posB) db = Math.min(db, Math.abs(y - k), Math.abs(y - kEnd));
+                if (da <= 12 && db <= 12) {
+                    const d = Math.max(da, db);
+                    if (!best || d < best.distance) best = { keyword: kw, distance: d };
+                }
+                k += kw.length;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * 用「道号 / 绰号 / 尊称」等语义线索归并别名（AR77 缺陷 326）。
+     *
+     * ## 为什么 `verifyAliasPairs` 抓不到
+     *
+     * `verifyAliasPairs` 只构造「只差 1–2 字、互为前缀/后缀」的候选对
+     *（黎星↔黎星宫主、金阳↔金阳神君）。但《莽荒纪》里主角纪宁的道号是「北冥」，
+     * 苏尤姬的绰号是「火仙子」，吕洞宾被尊称「吕祖」，白水泽被叫「白叔」——
+     * 这些**语义别名**与主名毫无字面重合，199 人名单里始终两条并存，
+     * 各自的出场次数、关系网、弧线被拆成两半（北冥 3058 次 / 纪宁 43845 次）。
+     *
+     * ## 做法
+     *
+     * 1. 只对「同句出现两个角色名，且句子含道号/本名/自称/名叫/称呼等标记词」
+     *    的候选对送审（实测《莽荒纪》199 角色全文只筛出 82 对，6 批）；
+     * 2. 每对附上这些标记句作为证据，让 LLM 判 samePerson；
+     * 3. 只接受 `samePerson === true` 且 `confidence >= ALIAS_MERGE_MIN_CONFIDENCE`
+     *    的结果；主名由调用方按出现次数选。
+     *
+     * ## 防误并
+     *
+     * 「白袍」是描述性前缀（白袍纪宁 / 白袍鸿然），不是固定称呼；prompt 里明确
+     * 「描述性修饰不算别名」，并要求 `aliasKind` 只能是 道号/绰号/尊称/本名/简称/无。
+     * 只有 aliasKind !== '无' 的才采纳。
+     *
+     * @param names - 角色名列表（已完成人名校验/补发现）
+     * @param text - 全文
+     * @returns 判定为同一人的配对
+     */
+    async verifySemanticAliasPairs(
+        names: string[],
+        text: string,
+    ): Promise<AliasPairResult[]> {
+        if (names.length < 2 || !text) return [];
+
+        // 1. 标记词句子扫描：同句出现两个名字 + 标记词 → 候选对
+        const nameSet = new Set(names.filter(n => n && n.length >= 2));
+        if (nameSet.size < 2) return [];
+        const sorted = Array.from(nameSet).sort((a, b) => b.length - a.length);
+        const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const nameRe = new RegExp(sorted.map(escapeRe).join('|'), 'g');
+        // AR77 缺陷 326 补：转世/人称/称为 也属于别名标记词——
+        // 实测「吕洞宾本是东华帝君，转世成为吕祖后」这句没有「道号/本名」，
+        // 漏掉「转世」就漏掉 吕祖↔吕洞宾 这一对。
+        const MARKERS = [
+            '道号', '本名', '真名', '名叫', '名为', '叫做', '就叫', '自称',
+            '绰号', '外号', '别名', '尊称', '称呼', '转世', '人称', '称为',
+        ];
+        const SENT = /[。！？；\n]/;
+        const pairSentences = new Map<string, string[]>();
+        let i = 0;
+        let start = 0;
+        while (i <= text.length) {
+            if (i < text.length && !SENT.test(text[i])) { i += 1; continue; }
+            const sent = text.slice(start, i);
+            start = i + 1;
+            i += 1;
+            if (sent.length < 4 || sent.length > 160) continue;
+            if (!MARKERS.some(k => sent.includes(k))) continue;
+            const found: string[] = [];
+            nameRe.lastIndex = 0;
+            let m: RegExpExecArray | null;
+            while ((m = nameRe.exec(sent)) !== null) {
+                if (!found.includes(m[0])) found.push(m[0]);
+            }
+            if (found.length < 2) continue;
+            for (let x = 0; x < found.length; x += 1) {
+                for (let y = x + 1; y < found.length; y += 1) {
+                    // AR77 缺陷 326 补：标记词必须**紧邻两个名字**（各 ≤12 字），
+                    // 否则引语里并列的称呼列表会被误当别名证据——实测
+                    // 「黄毛大熊……主人的称呼，也多的很，有三寿道人、摘星道人…」
+                    // 让 LLM 把 三寿道人 与 黄毛大熊 判成同一人（0.95）并合并，
+                    // 而 北冥↔纪宁 的「就叫北冥剑」句（名字在句首、标记词在句尾）
+                    // 反而占了 3 个证据名额，把真正的「我之道号，就叫北冥」挤掉 → 判 false。
+                    const near = this.nearAliasMarker(sent, found[x], found[y], MARKERS);
+                    if (!near) continue;
+                    const key = [found[x], found[y]].sort().join('|');
+                    const list = pairSentences.get(key) ?? [];
+                    if (list.length < 3) list.push(sent.replace(/\s+/g, ' ').trim().slice(0, 110));
+                    pairSentences.set(key, list);
+                }
+            }
+        }
+        const keys = Array.from(pairSentences.keys());
+        if (keys.length === 0) return [];
+
+        // 2. 缓存键含文本指纹（AR77 缺陷 287 同类）
+        const cacheKey = this.scopedCacheKey(
+            'semalias::' + keys.join(',') + `::len=${text.length}::` + text.slice(0, 400),
+        );
+        const cached = this.getFromCache(this.aliasPairCache, cacheKey);
+        if (cached) return cached;
+
+        // AR77 缺陷 326 补：批次大小 16 → 8，且「漏答对重试一轮」。
+        //
+        // 真实重跑（task_mxxp88cn_ww5a4tf1）：92 个候选对分 6 批，模型在 16 对/批
+        // 时输出偶发漏项/截断（直接探针 92 对只返回 79 条结果），漏掉的批次被静默
+        // 跳过 → 北冥↔纪宁（LLM 判 true 0.95）恰好落在漏项里，190 人名单里仍是两条。
+        // 现在：批大小减半到 8（输出更短不易截断），且每批未覆盖的候选对再重试一轮。
+        const SEMANTIC_ALIAS_BATCH = 8;
+        const MAX_ROUNDS = 2;
+        const systemPrompt = `你是一个中文小说实体消歧专家。给定若干「名字A / 名字B」组合，以及它们在原文中出现的句子片段（通常含「道号/本名/名叫/称呼/自称」等线索），判断两个名字**是否指同一个人物角色**。
+
+## 什么算同一个人
+
+- 一个是另一个的道号、外号、别称、本名、尊称（如「纪宁，道号北冥」→ 同一人；「我叫苏尤姬，一般称呼我火仙子」→ 同一人；「白叔就是一头神兽，名为白水泽」→ 同一人）
+- 别名/尊称/简称
+
+## 什么不算
+
+1. 句子只是并列提到两个人（如「父亲叫纪一川，母亲就叫尉迟雪」→ 两人不是同一人）
+2. 只是师徒/兄弟/亲属关系
+3. 只是同名/同姓/同族
+4. 名字出现在物品/功法/地名里（如「北冥剑」不是人）
+5. 描述性修饰（「白袍」= 白袍纪宁/白袍鸿然/白袍少年）不是固定称呼，不算别名
+
+## 输出要求
+
+只输出 JSON 数组，每项：
+- shortName: 名字A（原样返回）
+- longName: 名字B（原样返回）
+- samePerson: true / false
+- confidence: 0-1
+- reason: 不超过 30 字
+- aliasKind: "道号" | "绰号" | "尊称" | "本名" | "简称" | "无"（samePerson=false 时填 "无"）
+
+**每个组合都必须有一项输出，不要遗漏。**`;
+
+        try {
+            const answered = new Map<string, AliasPairResult>();
+            let pending = keys.slice();
+            for (let round = 0; round < MAX_ROUNDS && pending.length > 0; round += 1) {
+                const nextPending: string[] = [];
+                for (let off = 0; off < pending.length; off += SEMANTIC_ALIAS_BATCH) {
+                    const batch = pending.slice(off, off + SEMANTIC_ALIAS_BATCH);
+                    const blocks = batch.map((k, idx) => {
+                        const [a, b] = k.split('|');
+                        const sents = pairSentences.get(k) ?? [];
+                        return `${idx + 1}. 「${a}」 vs 「${b}」\n   原文：${sents.join('\n   原文：')}`;
+                    }).join('\n\n');
+                    const userPrompt = `待判断的组合（共 ${batch.length} 个）：\n\n${blocks}\n\n请以 JSON 数组格式返回结果：`;
+                    let parsed: Array<{
+                        shortName?: string; longName?: string; samePerson?: boolean;
+                        confidence?: number; reason?: string; aliasKind?: string;
+                    }> | null = null;
+                    try {
+                        const response = await this.caller.callAI(
+                            systemPrompt,
+                            userPrompt,
+                            this.options.llmModel,
+                            this.options.temperature ?? DEFAULT_TEMPERATURE,
+                            this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                            this.options.callOptions,
+                        );
+                        if (response.error) {
+                            log.warn(`[LLMEnhancer] 语义别名判定返回错误（${response.error}），该批稍后重试`);
+                        } else {
+                            const p = this.parseJSONResponse<Array<{
+                                shortName?: string; longName?: string; samePerson?: boolean;
+                                confidence?: number; reason?: string; aliasKind?: string;
+                            }>>(response.content);
+                            if (Array.isArray(p)) parsed = p;
+                            else log.warn('[LLMEnhancer] 语义别名判定返回无法解析为 JSON 数组，该批稍后重试');
+                        }
+                    } catch (e) {
+                        log.warn('[LLMEnhancer] 语义别名判定调用异常，该批稍后重试:', e);
+                    }
+                    const batchSet = new Set(batch);
+                    const covered = new Set<string>();
+                    if (parsed) {
+                        for (const r of parsed) {
+                            if (!r || typeof r.shortName !== 'string' || typeof r.longName !== 'string') continue;
+                            if (typeof r.samePerson !== 'boolean' || typeof r.confidence !== 'number') continue;
+                            const k = [r.shortName, r.longName].sort().join('|');
+                            if (!batchSet.has(k)) continue;
+                            covered.add(k);
+                            const kind = typeof r.aliasKind === 'string' ? r.aliasKind : '';
+                            // 显式 aliasKind=无 且 samePerson=true → 视为描述性修饰，不采纳；
+                            // aliasKind 缺失（模型偶发漏字段）时按 samePerson/confidence 采纳。
+                            if (r.samePerson === true && kind === '无') continue;
+                            answered.set(k, {
+                                shortName: r.shortName,
+                                longName: r.longName,
+                                samePerson: r.samePerson,
+                                confidence: Math.max(0, Math.min(1, r.confidence)),
+                                reason: typeof r.reason === 'string' ? r.reason.slice(0, 40) : '',
+                            });
+                        }
+                    }
+                    for (const k of batch) {
+                        if (!covered.has(k)) nextPending.push(k);
+                    }
+                }
+                pending = nextPending;
+            }
+            if (pending.length > 0) {
+                log.warn(`[LLMEnhancer] 语义别名判定重试后仍有 ${pending.length} 对未获结论：${pending.slice(0, 8).join('、')}`);
+            }
+            const results = Array.from(answered.values());
+            this.setInCache(this.aliasPairCache, cacheKey, results);
+            return results;
+        } catch (e) {
+            const errMsg = e instanceof Error ? e.message : String(e);
+            log.warn('[LLMEnhancer] 语义别名判定异常，跳过:', errMsg);
+            return [];
+        }
+    }
+
+    /**
      * 将 LLM 校验结果应用到候选列表，更新置信度
      */
     private applyVerifyResults(

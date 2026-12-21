@@ -133,7 +133,8 @@ describe('AR77-319 性格复核替换旧统计标签 + 全量送审', () => {
     it('源码中 personality 不再与旧标签合并、上限 300', () => {
         expect(deconSrc).toContain('AR77 缺陷 319');
         expect(deconSrc).toContain('const MAX_PERSONALITY_REVIEW = 300;');
-        expect(deconSrc).toContain('const merged = Array.from(new Set(labels)).slice(0, 4);');
+        // AR77 缺陷 322：LLM 有结论但空标签/低置信 → 清空旧统计标签（merged = []）
+        expect(deconSrc).toContain('const merged = trusted ? Array.from(new Set(labels)).slice(0, 4) : [];');
     });
 
     it('行为：LLM 标签替换「易怒/温和」旧统计标签', async () => {

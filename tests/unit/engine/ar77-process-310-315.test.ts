@@ -165,7 +165,8 @@ describe('AR77-314 目录行「章节目录 第X章」不得进入正文句级�
 describe('AR77-315 LLM 关系分类上限 200 + 主角边优先', () => {
     it('源码上限 200 且排序时主角边优先', () => {
         expect(deconSrc).toContain('AR77 缺陷 315');
-        expect(deconSrc).toContain('const MAX_LLM_RELATION_PAIRS = 200;');
+        // AR77 缺陷 325：上限 200 → 500（464 条边全量送审）
+        expect(deconSrc).toContain('const MAX_LLM_RELATION_PAIRS = 500;');
         expect(deconSrc).toContain('const touchesMain = (r: CharacterRelation): number =>');
     });
 

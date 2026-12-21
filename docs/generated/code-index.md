@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 166943 | 2079 | 1612 | 78% |
+| `engine/` | 381 | 167370 | 2079 | 1612 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 316 | 65281 | 2719 | 2061 | 76% |
+| `shared/` | 316 | 65349 | 2719 | 2061 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122340 | 1246 | 984 | 79% |
@@ -164,7 +164,7 @@
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 4234 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 858 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 6786 | 16 | 16 |
+| `engine/deconstructors/character-deconstructor.ts` | 6879 | 16 | 16 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 163 | 4 | 4 |
@@ -249,8 +249,8 @@
 | `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 2328 | 8 | 4 |
-| `engine/llm-prompts.ts` | 1692 | 23 | 18 |
+| `engine/llm-enhancer.ts` | 2577 | 8 | 4 |
+| `engine/llm-prompts.ts` | 1705 | 23 | 18 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |
@@ -356,7 +356,7 @@
 | `engine/scene-expander.ts` | 460 | 11 | 7 |
 | `engine/scene-generation-loop.ts` | 256 | 7 | 4 |
 | `engine/scene-visit-sync.ts` | 158 | 3 | 2 |
-| `engine/scheduler-segment-integration.ts` | 1402 | 3 | 3 |
+| `engine/scheduler-segment-integration.ts` | 1474 | 3 | 3 |
 | `engine/segment-aware-breakdown.ts` | 185 | 3 | 3 |
 | `engine/semantic-analyzer.ts` | 1373 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
@@ -526,7 +526,7 @@
 | `shared/chapter-table.ts` | 128 | 9 | 8 |
 | `shared/chapter-target.ts` | 123 | 5 | 5 |
 | `shared/chapter-version-port.ts` | 23 | 1 | 1 |
-| `shared/character-evidence.ts` | 215 | 4 | 4 |
+| `shared/character-evidence.ts` | 283 | 4 | 4 |
 | `shared/character-rules.ts` | 180 | 10 | 6 |
 | `shared/character-scoring.ts` | 203 | 14 | 5 |
 | `shared/clipboard.ts` | 43 | 1 | 1 |
