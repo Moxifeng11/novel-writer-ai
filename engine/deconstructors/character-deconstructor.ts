@@ -7,7 +7,7 @@
  */
 
 import { kbBookCharacterExtractionFile } from '@/shared/paths';
-import { isChineseChar, splitParagraphsWithoutTitles } from '@/shared/text-utils';
+import { isChineseChar, splitParagraphsWithoutTitles, blankChapterTitleLines } from '@/shared/text-utils';
 import {
     computeCharacterScoreTops,
     computeCharacterRoleScore,
@@ -662,6 +662,10 @@ export class CharacterDeconstructor {
             return this.getEmptyResult();
         }
 
+        // AR77 缺陷 314：txt 书稿的整行「章节目录 第X章 …」是目录元数据，不是正文。
+        // 等长空白化保留字符偏移（不影响 totalLength / indexOf 坐标），
+        // 但让下面所有句级统计（人物候选/关系/弧线/时间线）不再把标题当叙事句。
+        text = blankChapterTitleLines(text);
         const totalLength = text.length;
         const paragraphs = this.splitParagraphs(text);
 
@@ -1619,7 +1623,9 @@ export class CharacterDeconstructor {
                 const context = text.substring(start, end);
 
                 if (context.includes(name)) {
-                    const sentence = this.extractSentence(context, keyword);
+                    // AR77 缺陷 310：窗口里有名字不代表抽出来的句子有名字——
+                    // extractSentence 只按关键词定位，窗口里另一半可能是别人的句子。
+                    const sentence = this.extractOwnedSentence(context, keyword, name);
                     if (sentence && !descriptions.includes(sentence)) {
                         descriptions.push(sentence);
                     }
@@ -1629,6 +1635,49 @@ export class CharacterDeconstructor {
         }
 
         return descriptions.length > 0 ? descriptions.join('；') : undefined;
+    }
+
+    /**
+     * 在窗口上下文中取「同时含关键词与角色名」的整句（AR77 缺陷 310）。
+     *
+     * ## 问题
+     *
+     * 旧调用链 `if (context.includes(name)) { const s = extractSentence(context, keyword) }`
+     * 只验证 **±80~120 字窗口**里出现了名字，然后 `extractSentence` 只按**关键词**
+     * 边界切句——切出来的句子本身可以完全不含该角色：
+     * - 《莽荒纪》161 角色：growthStages 745/843 条、characterArc 1063/1158 条的
+     *   句子里根本没有角色名；appearance 66 人（纪宁 20/23）、background 101 人
+     *   的摘要全部混入了别人的句子；
+     * - 纪宁的能力出现「用剑/逃命/传说中/两条」——实为虞祁、小青、北冥道君、别人的能力。
+     *
+     * ## 判据
+     *
+     * 找到关键词（或名字）所在句；只有**同一句**同时包含 roleName 与 keyword 才返回。
+     * 若窗口跨越句界，则用第二个名字/关键词的位置重新取句。
+     *
+     * @param context - 窗口上下文（±80~120 字）
+     * @param keyword - 触发词
+     * @param roleName - 角色名
+     * @returns 匹配的句子；同句无角色名时返回 ''
+     */
+    private extractOwnedSentence(context: string, keyword: string, roleName: string): string {
+        // AR77 缺陷 310/314：窗口内可能有多个关键词出现，逐一取句；
+        // 只接受「同句同时含 keyword 与 roleName」的句子，避免把窗口里
+        // 别人的句子（纪宁 20/23 条 appearance、745/843 条 growthStages 曾混入）当成本人的。
+        let from = 0;
+        while (from < context.length) {
+            const keywordIdx = context.indexOf(keyword, from);
+            if (keywordIdx === -1) return '';
+            let start = keywordIdx;
+            while (start > 0 && !/[。！？!?；;\n]/.test(context[start - 1])) start -= 1;
+            let end = keywordIdx + keyword.length;
+            while (end < context.length && !/[。！？!?；;\n]/.test(context[end])) end += 1;
+            if (end < context.length) end += 1;
+            const sentence = context.slice(start, end).trim();
+            if (sentence.includes(roleName) && sentence.includes(keyword)) return sentence;
+            from = keywordIdx + keyword.length;
+        }
+        return '';
     }
 
     private extractPersonality(text: string, name: string): string[] {
@@ -1923,7 +1972,8 @@ export class CharacterDeconstructor {
                 const context = text.substring(start, end);
 
                 if (context.includes(name)) {
-                    const sentence = this.extractSentence(context, keyword);
+                    // AR77 缺陷 310：窗口含名 ≠ 句子含名——必须同句含角色名才算他的能力。
+                    const sentence = this.extractOwnedSentence(context, keyword, name);
                     if (sentence) {
                         const ability = this.extractAbilityName(sentence, keyword);
                         if (ability && this.isValidAbilityName(ability) && !abilities.includes(ability)) {
@@ -1950,7 +2000,8 @@ export class CharacterDeconstructor {
                 const context = text.substring(start, end);
 
                 if (context.includes(name)) {
-                    const sentence = this.extractSentence(context, keyword);
+                    // AR77 缺陷 310：同句必须含角色名（旧实现窗口含名就收，混入他人句子）。
+                    const sentence = this.extractOwnedSentence(context, keyword, name);
                     if (sentence && !descriptions.includes(sentence)) {
                         descriptions.push(sentence);
                     }
@@ -2797,7 +2848,8 @@ export class CharacterDeconstructor {
                 const context = text.substring(start, end);
 
                 if (context.includes(name)) {
-                    const sentence = this.extractSentence(context, keyword);
+                    // AR77 缺陷 310：同句必须含角色名（旧实现只验窗口）。
+                    const sentence = this.extractOwnedSentence(context, keyword, name);
                     if (sentence) {
                         const position = idx / totalLength;
                         stages.push({
@@ -2849,9 +2901,15 @@ export class CharacterDeconstructor {
         if (a.length < 2 || a.length > 6) return false;
         if (![...a].every(ch => isChineseChar(ch))) return false;
         if (COMMON_WORDS.has(a)) return false;
-        if (/^[的了着过是在有和与就都也才则又很更最不没一这那他她它其些]/.test(a)) return false;
+        // AR77 缺陷 311：数词/量词/指示词开头的不是能力名（「两条」「两条道」「哪些」）。
+        if (/^[的了着过是在有和与就都也才则又很更最不没一这那他她它其些两几数多哪每各已曾将刚正用]/.test(a)) return false;
         if (/[的了着过是]/.test(a)) return false;
         if (/(什么|怎么|这样|那样|一些|等等|时候|东西)$/.test(a)) return false;
+        // 元话语/形容词/泛指短语不是能力：「传说中」「已经圆满」「相似」「数个方面」
+        // 「水府一切」「用衣袖」。
+        if (/^(传说|听说|据说|已经|似乎|好像|仿佛|可能|大概|非常|十分|特别|比较)/.test(a)) return false;
+        if (/(相似|相同|一样|不同|如此|这么|那么|如何|怎样|一切|所有|全部)$/.test(a)) return false;
+        if (/(方面|种类|部分|东西|事情|时候)$/.test(a)) return false;
         return true;
     }
 
@@ -3135,8 +3193,10 @@ export class CharacterDeconstructor {
                 // 共现度极低的配对（偶尔同段出现一次）判出来的「互动」关系
                 // 对写作几乎没有价值，反而会稀释关系网的密度。
                 //
-                // 取 Top 80 对 → 5 批 → 并发 4 → 2 波 ≈ 10 秒。
-                const MAX_LLM_RELATION_PAIRS = 80;
+                // AR77 缺陷 315：单段分析时最多也就几十个角色，但全文 merge 后候选
+                // 可达数百对；上限 80 + 纯按 coOccurrence 排序会让主角的多数伙伴对
+                // 进不了 LLM 分类。改为 200 且主角关联对优先。
+                const MAX_LLM_RELATION_PAIRS = 200;
                 const rankedPairs = candidates
                     .map((c, index) => ({ index, co: c.coOccurrenceScore }))
                     .sort((x, y) => y.co - x.co)
@@ -3203,24 +3263,24 @@ export class CharacterDeconstructor {
     }
 
     private calculateCoOccurrence(text: string, nameA: string, nameB: string, totalLength: number): number {
+        // AR77 缺陷 313：旧实现只按 nameA 出现次数做分母（单向）。角色表按出现次数
+        // 降序排列时 A 恒为主角，单向比率天然偏小（纪宁→余薇 0.056 vs 余薇→纪宁 0.948）。
+        // 改为双向取大：任意一方经常提到对方都算强共现。
         const windowSize = 200;
-        let coCount = 0;
-        let totalA = 0;
-
-        let idx = 0;
-        while ((idx = text.indexOf(nameA, idx)) !== -1) {
-            totalA++;
-            const start = Math.max(0, idx - windowSize);
-            const end = Math.min(text.length, idx + nameA.length + windowSize);
-            const window = text.substring(start, end);
-
-            if (window.includes(nameB)) {
-                coCount++;
+        const directed = (from: string, to: string): number => {
+            let total = 0;
+            let co = 0;
+            let idx = 0;
+            while ((idx = text.indexOf(from, idx)) !== -1) {
+                total += 1;
+                const start = Math.max(0, idx - windowSize);
+                const end = Math.min(text.length, idx + from.length + windowSize);
+                if (text.slice(start, end).includes(to)) co += 1;
+                idx += from.length;
             }
-            idx += nameA.length;
-        }
-
-        return totalA > 0 ? coCount / totalA : 0;
+            return total > 0 ? co / total : 0;
+        };
+        return Math.max(directed(nameA, nameB), directed(nameB, nameA));
     }
 
     /**
@@ -3469,7 +3529,8 @@ export class CharacterDeconstructor {
                 const end = Math.min(text.length, idx + keyword.length + contextWindow);
                 const context = text.substring(start, end);
                 if (context.includes(name)) {
-                    const sentence = this.extractSentence(context, keyword);
+                    // AR77 缺陷 310：同句必须含角色名。
+                    const sentence = this.extractOwnedSentence(context, keyword, name);
                     if (sentence) {
                         // 提炼：截取前 30 字作为简短目标描述
                         const refined = sentence.length > 30 ? sentence.substring(0, 30) + '...' : sentence;
@@ -3519,7 +3580,8 @@ export class CharacterDeconstructor {
                 const end = Math.min(text.length, idx + keyword.length + contextWindow);
                 const context = text.substring(start, end);
                 if (context.includes(char.name)) {
-                    const sentence = this.extractSentence(context, keyword);
+                    // AR77 缺陷 310：同句必须含角色名（旧实现只验窗口）。
+                    const sentence = this.extractOwnedSentence(context, keyword, char.name);
                     if (sentence) {
                         const position = idx / totalLength;
                         const trigger = this.findTrigger(context, keyword);
@@ -3860,7 +3922,8 @@ export class CharacterDeconstructor {
                 const end = Math.min(text.length, idx + keyword.length + contextWindow);
                 const context = text.substring(start, end);
                 if (context.includes(char.name)) {
-                    const sentence = this.extractSentence(context, keyword);
+                    // AR77 缺陷 310：同句必须含角色名（旧实现只验窗口）。
+                    const sentence = this.extractOwnedSentence(context, keyword, char.name);
                     if (sentence) {
                         events.push({
                             position: this.clamp01(idx / totalLength),
@@ -3914,42 +3977,224 @@ export class CharacterDeconstructor {
             .slice(0, 30);
     }
 
-    private calculateRelationStrength(text: string, nameA: string, nameB: string, totalLength: number): number {
-        const windowSize = 200;
-        let coCount = 0;
-        let totalA = 0;
-        let totalB = 0;
-        let closeInteraction = 0;
+    /**
+     * 用全文重建角色关系图（AR77 缺陷 312/313）。
+     *
+     * ## 为什么必须重建而不是只重算权重
+     *
+     * 分段路径的关系来自每一段的 `analyzeRelations()`：段内只看得见该段的角色
+     * 子集，很多「同一句反复出现」的全局关系在**每一段**里都凑不够阈值
+     * （实测《莽荒纪》161 角色只有 99 条边、88 个角色零关系，补发现的 38 个角色
+     * 一条边也没有；纪宁↔纪一川同句共现 146 次却不在关系网里）。
+     * reconcile 若只遍历「旧边」重算权重，这些缺失边永远补不回来。
+     *
+     * ## 判据（全文级、对称）
+     *
+     * 1. **句级共现**：同一句（`。！？；\n` 切分，目录行已空白化）同时出现两个角色
+     *    记 1；要求 `sentCount >= 2` 且 `sentCount / min(两人句子总数) >= 0.05`；
+     * 2. **旧边保留**：分段已有边且 `窗口共现率 >= 0.03` 或 `sentCount >= 1` 保留
+     *    （保住规则/LLM 判定的具体关系类型）；
+     * 3. **强度（0–1，对称）**：取两个方向共现率/近距离率的**较大值**
+     *    （`max` 而不是只按 A→B；主角色排在数组首位时单向公式把权重压到 1/17），
+     *    再叠加句级共现的 log 归一化与出现次数均衡度。
+     *
+     * @param text - 全文（建议已空白化目录行）
+     * @param characters - 角色表
+     * @param oldRelations - 分段合并后的旧边（用于保留具体关系类型）
+     * @returns 重建后的关系列表（按 weight 降序）
+     */
+    rebuildRelationsFromFullText(
+        text: string,
+        characters: Character[],
+        oldRelations: CharacterRelation[],
+    ): CharacterRelation[] {
+        if (characters.length < 2 || !text) return oldRelations;
 
-        let idx = 0;
-        while ((idx = text.indexOf(nameA, idx)) !== -1) {
-            totalA++;
-            const start = Math.max(0, idx - windowSize);
-            const end = Math.min(text.length, idx + nameA.length + windowSize);
-            const window = text.substring(start, end);
-            if (window.includes(nameB)) {
-                coCount++;
-                const smallWindow = text.substring(
-                    Math.max(0, idx - 50),
-                    Math.min(text.length, idx + nameA.length + 50)
-                );
-                if (smallWindow.includes(nameB)) {
-                    closeInteraction++;
+        const nameToId = new Map<string, string>();
+        const byId = new Map<string, Character>();
+        for (const c of characters) {
+            byId.set(c.id, c);
+            for (const n of [c.name, ...(c.aliases ?? [])]) {
+                if (n && !nameToId.has(n)) nameToId.set(n, c.id);
+            }
+        }
+        const names = Array.from(nameToId.keys()).sort((a, b) => b.length - a.length);
+        if (names.length === 0) return oldRelations;
+        const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\    private calculateRelationStrength(text: string, nameA: string, nameB: string, totalLength: number): number {');
+        const master = new RegExp(names.map(escapeRe).join('|'), 'g');
+        const pairKeyOf = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+        // 1) 位置表
+        const posById = new Map<string, number[]>();
+        master.lastIndex = 0;
+        let m: RegExpExecArray | null;
+        while ((m = master.exec(text)) !== null) {
+            const id = nameToId.get(m[0]);
+            if (!id) continue;
+            let arr = posById.get(id);
+            if (!arr) { arr = []; posById.set(id, arr); }
+            arr.push(m.index);
+        }
+
+        // 2) 句级共现
+        const sentTotal = new Map<string, number>();
+        const pairSent = new Map<string, number>();
+        const SENTENCE_BOUND = /[。！？；\n]/;
+        let sentStart = 0;
+        for (let i = 0; i <= text.length; i += 1) {
+            if (i < text.length && !SENTENCE_BOUND.test(text[i])) continue;
+            const sentence = text.slice(sentStart, i);
+            sentStart = i + 1;
+            if (sentence.trim().length === 0) continue;
+            master.lastIndex = 0;
+            const seen = new Set<string>();
+            let mm: RegExpExecArray | null;
+            while ((mm = master.exec(sentence)) !== null) {
+                const id = nameToId.get(mm[0]);
+                if (id) seen.add(id);
+            }
+            if (seen.size === 0) continue;
+            const ids = Array.from(seen);
+            for (const id of ids) sentTotal.set(id, (sentTotal.get(id) ?? 0) + 1);
+            for (let x = 0; x < ids.length; x += 1) {
+                for (let y = x + 1; y < ids.length; y += 1) {
+                    const k = pairKeyOf(ids[x], ids[y]);
+                    pairSent.set(k, (pairSent.get(k) ?? 0) + 1);
                 }
             }
-            idx += nameA.length;
         }
 
-        idx = 0;
-        while ((idx = text.indexOf(nameB, idx)) !== -1) {
-            totalB++;
-            idx += nameB.length;
+        const oldByPair = new Map<string, CharacterRelation>();
+        for (const r of oldRelations) {
+            if (!byId.has(r.fromId) || !byId.has(r.toId) || r.fromId === r.toId) continue;
+            const k = pairKeyOf(r.fromId, r.toId);
+            if (!oldByPair.has(k)) oldByPair.set(k, r);
         }
+        const candidateKeys = new Set<string>(pairSent.keys());
+        for (const k of oldByPair.keys()) candidateKeys.add(k);
+        if (candidateKeys.size === 0) return [];
 
-        const cooccurrenceRatio = totalA > 0 ? coCount / totalA : 0;
-        const closeRatio = coCount > 0 ? closeInteraction / coCount : 0;
-        const mentionBalance = Math.min(totalA, totalB) / Math.max(totalA, totalB, 1);
+        // 3) 逐对算对称指标
+        const WINDOW = 200;
+        const CLOSE_WINDOW = 50;
+        const countWithin = (from: number[], to: number[], window: number): number => {
+            let co = 0;
+            let lo = 0;
+            for (const p of from) {
+                while (lo < to.length && to[lo] < p - window) lo += 1;
+                let k = lo;
+                let found = false;
+                while (k < to.length && to[k] <= p + window) {
+                    if (Math.abs(to[k] - p) <= window) { found = true; break; }
+                    k += 1;
+                }
+                if (found) co += 1;
+            }
+            return co;
+        };
+        const hasNameContainment = (a: Character, b: Character): boolean => {
+            const na = [a.name, ...(a.aliases ?? [])];
+            const nb = [b.name, ...(b.aliases ?? [])];
+            return na.some(x => nb.some(y => x !== y && (x.includes(y) || y.includes(x))));
+        };
 
+        type PairStats = {
+            key: string;
+            a: string;
+            b: string;
+            sentCount: number;
+            sentRatio: number;
+            coMaxRatio: number;
+            closeMaxRatio: number;
+            balance: number;
+        };
+        const stats: PairStats[] = [];
+        for (const key of candidateKeys) {
+            const [idA, idB] = key.split('|');
+            const ca = byId.get(idA);
+            const cb = byId.get(idB);
+            if (!ca || !cb) continue;
+            if (hasNameContainment(ca, cb)) continue;
+            const posA = posById.get(idA) ?? [];
+            const posB = posById.get(idB) ?? [];
+            if (posA.length === 0 || posB.length === 0) continue;
+            const coA = countWithin(posA, posB, WINDOW);
+            const coB = countWithin(posB, posA, WINDOW);
+            const closeA = countWithin(posA, posB, CLOSE_WINDOW);
+            const closeB = countWithin(posB, posA, CLOSE_WINDOW);
+            const coMaxRatio = Math.max(coA / posA.length, coB / posB.length);
+            const closeMaxRatio = Math.max(coA > 0 ? closeA / coA : 0, coB > 0 ? closeB / coB : 0);
+            const balance = Math.min(posA.length, posB.length) / Math.max(posA.length, posB.length, 1);
+            const sentCount = pairSent.get(key) ?? 0;
+            const rarerSent = Math.min(sentTotal.get(idA) ?? 0, sentTotal.get(idB) ?? 0);
+            const sentRatio = rarerSent > 0 ? sentCount / rarerSent : 0;
+            const graphEdge = sentCount >= 2 && sentRatio >= 0.05;
+            const keepOld = oldByPair.has(key) && (coMaxRatio >= 0.03 || sentCount >= 1);
+            if (!graphEdge && !keepOld) continue;
+            stats.push({ key, a: idA, b: idB, sentCount, sentRatio, coMaxRatio, closeMaxRatio, balance });
+        }
+        if (stats.length === 0) return [];
+
+        let maxSent = 1;
+        for (const st of stats) if (st.sentCount > maxSent) maxSent = st.sentCount;
+        const logNorm = (v: number): number => (v <= 0 ? 0 : Math.min(1, Math.log10(v + 1) / Math.log10(maxSent + 1)));
+
+        const out: CharacterRelation[] = [];
+        for (const st of stats) {
+            // AR77 缺陷 313：对称强度 = 双向共现率较大值 0.40 + 句级共现 log 归一化 0.35
+            // + 近距离率 0.15 + 出现均衡度 0.10。
+            const weight = this.clamp01(
+                st.coMaxRatio * 0.40 + logNorm(st.sentCount) * 0.35 + st.closeMaxRatio * 0.15 + st.balance * 0.10,
+            );
+            const old = oldByPair.get(st.key);
+            out.push({
+                fromId: st.a,
+                toId: st.b,
+                type: old && old.type && old.type !== '互动' ? old.type : '互动',
+                weight: this.round2(weight),
+            });
+        }
+        return out.sort((x, y) => (y.weight ?? 0) - (x.weight ?? 0));
+    }
+
+    private calculateRelationStrength(text: string, nameA: string, nameB: string, totalLength: number): number {
+        // AR77 缺陷 313：旧公式只按「从 nameA 出发」的方向算 coCount/totalA。
+        // 角色数组按 mentionCount 降序，A 总是更常出现的一方（如 纪宁 43929 vs 余薇 1316）：
+        // 从 纪宁 出发的 ratio 只有 0.056，从 余薇 出发是 0.948 —— 同一个关系两向差 17 倍，
+        // 落到报告里 纪宁↔余薇 只剩 0.19（全文真实共现很强）。
+        // 改为**双向对称**：两边各自算共现率/近距离率，取较大值（只要任意一方
+        // 经常提到对方，关系就成立），再叠加出现次数均衡度（避免 1 次偶遇被高估）。
+        const windowSize = 200;
+        const closeWindow = 50;
+        const directed = (from: string, to: string) => {
+            let total = 0;
+            let co = 0;
+            let close = 0;
+            let idx = 0;
+            while ((idx = text.indexOf(from, idx)) !== -1) {
+                total += 1;
+                const start = Math.max(0, idx - windowSize);
+                const end = Math.min(text.length, idx + from.length + windowSize);
+                if (text.slice(start, end).includes(to)) {
+                    co += 1;
+                    const cStart = Math.max(0, idx - closeWindow);
+                    const cEnd = Math.min(text.length, idx + from.length + closeWindow);
+                    if (text.slice(cStart, cEnd).includes(to)) close += 1;
+                }
+                idx += from.length;
+            }
+            return {
+                total,
+                coRatio: total > 0 ? co / total : 0,
+                closeRatio: co > 0 ? close / co : 0,
+            };
+        };
+        const a = directed(nameA, nameB);
+        const b = directed(nameB, nameA);
+        if (a.total === 0 || b.total === 0) return 0;
+        const cooccurrenceRatio = Math.max(a.coRatio, b.coRatio);
+        const closeRatio = Math.max(a.closeRatio, b.closeRatio);
+        const mentionBalance = Math.min(a.total, b.total) / Math.max(a.total, b.total, 1);
         return this.clamp01(cooccurrenceRatio * 0.5 + closeRatio * 0.3 + mentionBalance * 0.2);
     }
 
@@ -4598,6 +4843,9 @@ export class CharacterDeconstructor {
         const characters = result.characters ?? [];
         if (characters.length === 0) return result;
 
+        // AR77 缺陷 314：句级派生字段（关系历史/keyEvents/关系图重建/性别）同样
+        // 不能把「章节目录 第X章 …」目录行当成正文句（实测它被当成 纪宁↔余薇 的证据句）。
+        text = blankChapterTitleLines(text);
         const totalLength = Math.max(1, text.length);
 
         // 0a. AR77 缺陷 296：分段拆解时每段的 firstAppearance/lastAppearance 是
@@ -4671,18 +4919,19 @@ export class CharacterDeconstructor {
                 prev.weight = Math.min(1, Math.max(prev.weight ?? 0, weight));
             }
         }
-        const liveRelations: CharacterRelation[] = Array.from(byPair.values());
+        const oldRelations: CharacterRelation[] = Array.from(byPair.values());
 
-        // 1b. AR77 缺陷 298：分段权重是各段 coOccurrenceScore*5 封顶后的 max——
-        // 实测 105 条关系里 95 条封顶成 100%，强度信息全丢。这里在全文上重算每个
-        // 无向对的 calculateRelationStrength（0–1，实测 106 对耗时 0.6s，
-        // 分布 0.009–0.811，不再饱和）。
-        for (const r of liveRelations) {
-            const a = byId.get(r.fromId);
-            const b = byId.get(r.toId);
-            if (!a || !b) continue;
-            r.weight = this.round2(this.calculateRelationStrength(text, a.name, b.name, totalLength));
-        }
+        // 1b. AR77 缺陷 298/312/313：分段合并只留下「各段内看得见」的旧边（161 角色 99 条、
+        // 88 人零关系、补发现 38 人全孤立），只重算旧边权重永远补不回缺失边。
+        // 298 曾用单向 calculateRelationStrength 重算旧边权重（封顶 1 → 0.009–0.811），
+        // 但主角色排在数组首位时把 纪宁↔余薇 压到 0.19（反方向 0.71）且补不出缺失边。
+        // 现改为 rebuildRelationsFromFullText：全文重建关系图（句级共现 + 双向对称强度；
+        // 旧边的具体关系类型保留）。
+        const liveRelations: CharacterRelation[] = this.rebuildRelationsFromFullText(
+            text,
+            characters,
+            oldRelations,
+        );
 
         // 2. character.relationships: 从存活 relations 重建（双向）
         for (const c of characters) c.relationships = [];
@@ -4709,7 +4958,7 @@ export class CharacterDeconstructor {
                 fromId: a.id,
                 toId: b.id,
                 type: r.type,
-                strength: this.round2(this.calculateRelationStrength(text, a.name, b.name, totalLength) * 100),
+                strength: this.round2((r.weight ?? 0) * 100),
                 history: this.extractRelationHistory(text, a.name, b.name, totalLength),
                 keyEvents: this.extractKeyRelationEvents(text, a.name, b.name, totalLength),
             });
@@ -4851,11 +5100,17 @@ export class CharacterDeconstructor {
         );
         if (verifiable.length === 0) return result;
 
-        // 避免对超多低频共现对全量烧钱：按权重取 Top-N（与 analyzeRelations 一致）
-        const MAX_LLM_RELATION_PAIRS = 80;
+        // AR77 缺陷 315：全文重建后关系图约 300 条边，旧上限 80 会把主角的多数边
+        // 永远挡在送审之外（rank 99 的 纪宁↔纪一川、rank 133 的 纪宁↔夏皇）。
+        // 改为上限 200，且**主角关联的边优先**送审——关系网的语义价值集中在主角周围。
+        // 成本：200 对 / 16 批 = 13 批 / 并发 4 ≈ 4 波（约 20–30s），可接受。
+        const MAX_LLM_RELATION_PAIRS = 200;
+        const mainId = characters.find(c => c.role === 'protagonist')?.id ?? characters[0]?.id;
+        const touchesMain = (r: CharacterRelation): number =>
+            (r.fromId === mainId || r.toId === mainId ? 1 : 0);
         const candidates = verifiable
             .slice()
-            .sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0))
+            .sort((a, b) => (touchesMain(b) - touchesMain(a)) || ((b.weight ?? 0) - (a.weight ?? 0)))
             .slice(0, MAX_LLM_RELATION_PAIRS);
 
         // 预计算出现位置，供均匀采样上下文

@@ -102,9 +102,13 @@ describe('AR77-297 growthStages 去重封顶', () => {
 });
 
 describe('AR77-298 关系权重按全文强度重算', () => {
-    it('reconcileDerivedFields 用 calculateRelationStrength 覆盖封顶权重', () => {
+    it('reconcileDerivedFields 用全文重建关系图覆盖封顶权重（312/313 取代 298 的逐边重算）', () => {
         expect(deconSrc).toContain('AR77 缺陷 298');
-        expect(deconSrc).toContain('r.weight = this.round2(this.calculateRelationStrength(text, a.name, b.name, totalLength));');
+        expect(deconSrc).toContain('rebuildRelationsFromFullText');
+        // 312：不再只遍历旧边重算权重，改为全文重建（句级共现 + 对称强度）
+        const rc = deconSrc.indexOf('async reconcileDerivedFields(');
+        const block = deconSrc.slice(rc, rc + 8000);
+        expect(block).toContain('this.rebuildRelationsFromFullText(');
     });
 
     it('行为：封顶为 1 的两条边重算后得到不同的全文强度', async () => {

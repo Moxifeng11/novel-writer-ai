@@ -144,3 +144,43 @@ export function splitParagraphsWithoutTitles(text: string): string[] {
         });
 }
 
+/**
+ * 把文本中的**整行章节目录/标题行**替换为等长空白（保留字符偏移）。
+ *
+ * ## 为什么需要（AR77 缺陷 314）
+ *
+ * `splitParagraphsWithoutTitles` 只服务按段拆分的统计，但角色拆解的大量
+ * 句级扫描直接遍历**全文**：
+ * - `collectPairContextsEvenly` / `recomputeGendersFromFullText` / 关系重建；
+ * - 实测《莽荒纪》有 **1548 行** `章节目录 第X章 …`（含角色名的标题），
+ *   它们被当成「同一句里有 纪宁 和 余薇」的真实共现，结果 LLM 关系分类
+ *   的 3 条上下文里出现「章节目录 第七卷 第四十一章 余薇和纪宁（本卷终章）」。
+ *
+ * 用等长空白替换（不是删除）以保持所有字符偏移、`indexOf` 位置与行数不变，
+ * 下游无需任何坐标换算。
+ *
+ * @param text - 文本内容
+ * @returns 抹掉标题行后的文本（长度与原文本一致）
+ * @example
+ * blankChapterTitleLines('章节目录 第一章 地府\n纪宁点头。').slice(0, 5); // '     \u3000' 形状的空白
+ */
+export function blankChapterTitleLines(text: string): string {
+    const source = String(text ?? '');
+    if (!source) return '';
+    let out = '';
+    let lineStart = 0;
+    for (let i = 0; i <= source.length; i += 1) {
+        if (i < source.length && source[i] !== '\n') continue;
+        const line = source.slice(lineStart, i);
+        const title = isChapterTitleLine(line);
+        if (title) {
+            // 保留换行符，内容替换为等长空格
+            out += line.replace(/[^\r]/g, ' ') + (i < source.length ? source[i] : '');
+        } else {
+            out += line + (i < source.length ? source[i] : '');
+        }
+        lineStart = i + 1;
+    }
+    return out;
+}
+

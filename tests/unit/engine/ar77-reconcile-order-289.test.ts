@@ -77,7 +77,8 @@ describe('AR77-289 verifyCombinedCharacters 不再被 LLM 开关门控', () => {
     it('两处调用都只在 dimension === character 时进入，enhancer 可空', () => {
         expect(segSrc).toContain('options.llmEnabled && options.llmEnhancer ? options.llmEnhancer : undefined');
         expect(segSrc).not.toContain("if (dimension === 'character' && options.llmEnabled && options.llmEnhancer)");
-        expect(segSrc).toContain('private async verifyCombinedCharacters<T>(\n        result: T,\n        textSample: string,\n        enhancer?: LLMEnhancer,\n    ): Promise<T> {');
+        // AR77 缺陷 314：参数 textSample 改名 rawText（内部 blankChapterTitleLines → textSample）
+        expect(segSrc).toContain('private async verifyCombinedCharacters<T>(\n        result: T,\n        rawText: string,\n        enhancer?: LLMEnhancer,\n    ): Promise<T> {');
     });
 
     it('keep.size === 0 分支不再 return result（保留归并校准后的名单）', () => {

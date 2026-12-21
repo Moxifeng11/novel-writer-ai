@@ -32,6 +32,7 @@ import { ALIAS_MERGE_MIN_CONFIDENCE } from './deconstructors/character-deconstru
 import { reviewStructureOrderWithLLM } from './deconstructors/structure-deconstructor';
 import { reviewShowTellWithLLM } from './deconstructors/readability-deconstructor';
 import { createLogger } from '@/shared/logger';
+import { blankChapterTitleLines } from '@/shared/text-utils';
 
 /**
  * 调度器分段选项列表结构定义。
@@ -510,9 +511,13 @@ export class SchedulerSegmentIntegration {
      */
     private async verifyCombinedCharacters<T>(
         result: T,
-        textSample: string,
+        rawText: string,
         enhancer?: LLMEnhancer,
     ): Promise<T> {
+        // AR77 缺陷 314：全文里的「章节目录 第X章 …」整行不是正文叙事句。
+        // 等长空白化后再做碎片归并/全文重数/LLM 证据抽取/别名判定/关系重建，
+        // 避免目录标题（如「余薇和纪宁（本卷终章）」）被当成真实共现证据。
+        const textSample = blankChapterTitleLines(rawText);
         const shaped = result as unknown as {
             characters?: Array<Record<string, unknown> & { name?: string; appearanceCount?: number }>;
             stats?: Record<string, number>;
