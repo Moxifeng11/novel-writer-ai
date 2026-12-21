@@ -197,6 +197,8 @@ describe('AR77-289 别名归并重映射 relations 端点（行为）', () => {
         }
         const toMain = out.relations.filter((r: any) => r.toId === 'char_1');
         expect(toMain.length).toBe(1);
-        expect(toMain[0].weight).toBeCloseTo(1.3, 5);
+        // AR77 缺陷 291：权重语义是 0–1 的关系强度（无向对取最大值并封顶 1），
+        // 不再把两条边的权重相加成 1.3（那会在 74 段合并时膨胀到 600%）。
+        expect(toMain[0].weight).toBeCloseTo(0.8, 5);
     });
 });

@@ -3260,3 +3260,63 @@ this.lastProgressAt.set(task.id, Date.now());   // 任何 emitProgress 都刷
      关闭 LLM 时名单仍须归并、校准、重算派生字段。
 144. **归并/删除主表时必须同步重映射引用它的边。** 别名归并只累加计数不改 relations 端点，
      下游孤儿边过滤会把整批关系删掉。
+
+---
+
+## 44. 重跑 146 角色报告暴露的 6 个新缺陷（缺陷 290–295）
+
+### 44.0 来源
+
+缺陷 286–289 修复后真实重跑《莽荒纪》人设（task_mxwffeno_yrd07zvf，146 角色，506s），
+逐字段核对报告与 `dimensionCache` 结果对象，发现：
+
+| # | 现场数据 | 根因 |
+|---|---|---|
+| 290 | 129 条关系里 **125 条「互动」**（96.9%） | 分块统计走 Worker（无 llmEnhancer），`analyzeRelations` 的 LLM 关系判定整段跳过；combine 后没补 |
+| 291 | 关系强度 **600%**；同一对出现 A→B 与 B→A 两条；同对同时「师兄」+「互动」 | `mergeCharacterRelations` 按有向 `fromId->toId::type` 去重，权重跨段直接相加；reconcile 也只按有向去重 |
+| 292 | 146 角色 = 1 主角 + **145「小角色」**；**143「路人角色」** | role/importance 用 `value / top` 线性归一化：主角 26160 vs 第二名 1258 → 除主角外得分全贴近 0 |
+| 293 | 关系历史满屏「暧昧→情侣」（孟俊↔孟忻、纪宁↔余薇、夏皇↔吕洞宾…） | `extractRelationHistory` 取关键词 ±120 字窗口，窗口里同时有两名字就命中「喜欢/在一起」 |
+| 294 | 纪宁别名数据层仍有「想走？/什么?/不对。/呼。」（渲染层已拦） | `findAliases` 的 `“[^”]+”.*?即NAME` 可跨句，还匹配「纪宁当即」里的「即」；且不过滤标点 |
+| 295 | 语料 97 条里 **72 条**能力含「才能」（如此才能/才能真正/才能抵达/纪宁才能…） | generic 预设 `abilityKeywords` 含「能力/才能」元词；「XX才能」判据不区分名词与副词「才+能」 |
+
+另发现：能力/关系类「泛称」（老祖/教主/白发老者/妖王）经 LLM 校验后仍被保留
+（实测 confidence 0.68–0.74）——LLM 把它们判成「外号/称谓」，属 prompt 边界，
+记入遗留、未在本轮改。
+
+### 44.1 修复
+
+- **290**：`CharacterDeconstructor.refineRelationTypesWithLLM(text, result, enhancer?)`——
+  对权重最高 80 条「互动」边用**均匀采样**共现句（`collectPairContextsEvenly`，以出现
+  较少的一方为锚点等距取 3 句）调用 `classifyRelationsWithLLM`，高于阈值且非「互动」
+  写回 relations / character.relationships / relationDetails；
+  `verifyCombinedCharacters` 在归并/重算后调用（有 enhancer 时）。
+  实测均匀采样把 纪宁↔余薇 从「互动 0.3」判为「恋人 0.95」、纪宁↔尉迟雪「母亲 0.9」。
+- **291**：聚合器 `mergeCharacterRelations` + reconcile + 别名重映射三处统一改**无向对**
+  去重（`A|B` 排序 key）、类型优先具体关系（非「互动」），权重取各段最大值并**封顶 1**。
+- **292**：新增 `shared/character-scoring.ts`（纯函数）：`logNormalize`（`log10(v+1)/log10(top+1)`）、
+  `computeCharacterScoreTops` / `computeCharacterRoleScore` / `computeCharacterImportanceScores` /
+  `roleFromScore`；聚合器与拆解器四处重算全部改用它。146 角色实测分布：
+  role = 1 主角 / 7 主要配角 / 58 配角 / 80 小角色；tier = 1 / 10 / 59 / 65 / 11。
+- **293**：`extractRelationHistory` 改「句子边界 + 关键词与两名字各自 ≤10 字且中间无句读」
+  （与 `detectRelationType` 同一紧邻判据）。真邻句保留（纪宁↔余薇「结为道侣」），
+  同场景无紧邻的配对不再产出「暧昧→情侣」。
+- **294**：`findAliases` 四个正则全部限定同句（不跨 `。！？；\n`），「即」模式要求
+  引号后紧跟「即/即是」；别名必须 2–6 个纯汉字（`isAliasName`）。
+- **295**：generic 预设 `abilityKeywords` 去掉「能力/才能」（保留 擅长/精通/掌握）；
+  `extractAbilityName` 的「XX才能」只在名词性用法（「才能」后接标点/空白/和与及等的）
+  才提取，模式 4 不再用模式词（能力/才能/擅长/精通/掌握）拼「关键词+后续字」。
+
+### 44.2 新增判据（并入 §5）
+
+145. **两条代码路径的 LLM 环节必须对齐。** 单块 `analyzeRelations` 有 LLM 关系判定，
+     分段走 Worker 没有且 combine 后没补 → 96.9% 关系退化成「互动」。
+146. **权重语义要先定义再合并。** 「0–1 强度」跨段相加必然溢出（600%）；合并前先确定
+     是取值、取最大还是求和。
+147. **归一化分母要抗长尾。** `value/top` 在主角与配角差 20 倍时会把所有人压成同一档；
+     对数刻度保留第一名=1 且中间梯队可分。
+148. **语义判定不能用宽窗口共现。** ±120 字窗口内两个名字同时出现 ≠ 有关系；
+     与关系类型判定一致，用句子边界 + 紧邻。
+149. **正则的 `.*?` 没有句界。** `“[^”]+”.*?即NAME` 会跨句、跨引号、命中「当即」——
+     必须限定同句 + 词界。
+150. **元词不能进关键词表，也不能拼词。** 「能力/才能」是元词，进 abilityKeywords 或
+     用于「关键词+后续字」会产出「如此才能」这类噪声；名词/副词用法要靠句法区分。

@@ -8,7 +8,7 @@
         { "word": "沉思", "trait": "理性" },
         { "word": "微笑", "trait": "温和" }
     ],
-    "abilityKeywords": ["能力", "才能", "擅长", "精通", "掌握"],
+    "abilityKeywords": ["擅长", "精通", "掌握"],
     "techniqueKeywords": ["伏笔", "转折", "高潮", "冲突", "悬念"],
     "foreshadowTypes": ["伏笔", "暗示", "预兆"],
     "conflictKeywords": ["冲突", "争吵", "战斗", "对峙"],

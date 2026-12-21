@@ -912,16 +912,23 @@ export class SchedulerSegmentIntegration {
                             return id;
                         };
                         if (Array.isArray(next.relations)) {
+                            // AR77 缺陷 291：无向对去重 + 类型优先具体关系 + 权重封顶 1
+                            const pairKeyOf = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
                             const dedup = new Map<string, { fromId: string; toId: string; type: string; weight?: number }>();
                             for (const r of next.relations) {
                                 const newFromId = remapId(r.fromId);
                                 const newToId = remapId(r.toId);
                                 if (newFromId !== r.fromId || newToId !== r.toId) relationsRemapped = true;
                                 if (newFromId === newToId) continue;
-                                const key = `${newFromId}->${newToId}::${r.type}`;
+                                const key = pairKeyOf(newFromId, newToId);
+                                const weight = Math.min(1, Math.max(0, Number(r.weight ?? 0)));
                                 const prev = dedup.get(key);
-                                if (prev) prev.weight = (prev.weight ?? 0) + (r.weight ?? 0);
-                                else dedup.set(key, { ...r, fromId: newFromId, toId: newToId });
+                                if (!prev) {
+                                    dedup.set(key, { ...r, fromId: newFromId, toId: newToId, weight });
+                                } else {
+                                    if (prev.type === '互动' && r.type !== '互动') prev.type = r.type;
+                                    prev.weight = Math.min(1, Math.max(prev.weight ?? 0, weight));
+                                }
                             }
                             next.relations = Array.from(dedup.values());
                         }
@@ -978,6 +985,32 @@ export class SchedulerSegmentIntegration {
                 }
             } catch (e) {
                 log.warn('[SchedulerSegmentIntegration] 派生字段重算失败，保留原统计值:', e);
+            }
+        }
+
+        // AR77 缺陷 290：分段路径的 LLM 关系类型复核。
+        //
+        // 分块统计走 Worker（bundle 不含 llmEnhancer），每块 analyzeRelations() 的
+        // LLM 关系判定整段被跳过 → 落库关系几乎全是规则兜底的「互动」
+        //（实测 146 角色报告：129 条关系里 125 条「互动」）。
+        // 单块路径有 LLM、分段路径没有，两条路径口径不一致。
+        // combine/过滤/别名归并后在这里对「互动」边统一补一次分类。
+        if (enhancer && Array.isArray(next.relations) && next.relations.length > 0) {
+            try {
+                const dc = this.workerManager.getCharacterDeconstructor?.();
+                if (dc && typeof dc.refineRelationTypesWithLLM === 'function') {
+                    const refineT0 = Date.now();
+                    log.warn(`[SchedulerSegmentIntegration] 合并后关系类型复核开始（${next.relations.length} 条边）...`);
+                    const refined = await dc.refineRelationTypesWithLLM(
+                        textSample,
+                        next as unknown as never,
+                        enhancer,
+                    );
+                    Object.assign(next, refined);
+                    log.warn(`[SchedulerSegmentIntegration] 合并后关系类型复核完成（${Date.now() - refineT0}ms）`);
+                }
+            } catch (e) {
+                log.warn('[SchedulerSegmentIntegration] 合并后关系类型复核失败，保留规则类型:', e);
             }
         }
 

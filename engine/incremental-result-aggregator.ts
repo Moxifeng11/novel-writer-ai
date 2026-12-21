@@ -19,6 +19,12 @@ import type { ForeshadowAnalysisResult } from './deconstructors/foreshadow-decon
 import type { CommercialAnalysisResult } from './deconstructors/commercial-deconstructor';
 import type { ReadabilityAnalysisResult } from './deconstructors/readability-deconstructor';
 import type { DeconstructDimension } from './deconstruction-worker-manager';
+import {
+    computeCharacterScoreTops,
+    computeCharacterRoleScore,
+    computeCharacterImportanceScores,
+    roleFromScore,
+} from '@/shared/character-scoring';
 import { createLogger } from '@/shared/logger';
 
 
@@ -920,22 +926,38 @@ export class IncrementalResultAggregator {
             return char ? char.id : id;
         };
 
-        const map = new Map<string, CharacterAnalysisResult['relations'][number]>();
+        // AR77 缺陷 291：关系是**无向**的（A↔B 与 B↔A 是同一条关系），类型也是
+        // 单值语义（同一对人不应同时是「师兄」和「互动」）。
+        //
+        // 旧实现按 `fromId->toId::type` 去重，跨段时：
+        //   - 每段角色按出现次数排序，段的排序变化会让同一对出现两个方向 → 重复边；
+        //   - 有的段规则命中「师兄」、有的段只判「互动」→ 同一对两条类型；
+        //   - 权重跨段直接相加（每段 0–1）→ 报告出现 600% 的关系强度。
+        //
+        // 修法：按**无向对**合并；类型优先非「互动」（有明确关系胜过泛化为互动）；
+        // 权重取各段最大值并封顶 1（权重语义是 0–1 的关系强度，不是累计次数）。
+        const pairKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+        const byPair = new Map<string, CharacterAnalysisResult['relations'][number]>();
         for (const rel of relations) {
             const fromId = remap(rel.seg, rel.fromId);
             const toId = remap(rel.seg, rel.toId);
             // 自环（合并后两端变成同一角色）无意义
             if (fromId === toId) continue;
-            const key = `${fromId}->${toId}::${rel.type}`;
-            const prev = map.get(key);
+            const key = pairKey(fromId, toId);
+            const prev = byPair.get(key);
+            const weight = Math.min(1, Math.max(0, Number(rel.weight ?? 0)));
             if (!prev) {
                 const { seg: _seg, ...rest } = rel;
-                map.set(key, { ...rest, fromId, toId });
+                byPair.set(key, { ...rest, fromId, toId, weight });
             } else {
-                prev.weight = (prev.weight ?? 0) + (rel.weight ?? 0);
+                // 类型优先级：具体关系（非互动）> 互动；同优先级保留已有
+                const prevGeneric = prev.type === '互动';
+                const nextGeneric = rel.type === '互动';
+                if (prevGeneric && !nextGeneric) prev.type = rel.type;
+                prev.weight = Math.min(1, Math.max(prev.weight ?? 0, weight));
             }
         }
-        return Array.from(map.values());
+        return Array.from(byPair.values());
     }
 
     private combineForeshadowResults(results: ForeshadowAnalysisResult[]): ForeshadowAnalysisResult {
@@ -1388,25 +1410,17 @@ export class IncrementalResultAggregator {
 
     private recomputeRolesFromGlobalStats(characters: CharacterAnalysisResult['characters']): void {
         if (characters.length === 0) return;
-        const topAppear = Math.max(1, ...characters.map(c => c.appearanceCount ?? 0));
-        const topDialogue = Math.max(1, ...characters.map(c => c.dialogueCount ?? 0));
-        const topPerspective = Math.max(1, ...characters.map(c => c.perspectiveCount ?? 0));
-        const topKeyEvents = Math.max(1, ...characters.map(c => c.keyEventCount ?? 0));
+        // AR77 缺陷 292：线性归一化（value / top）在长篇里被主角数量级压塌——
+        // 《莽荒纪》主角 26160 次、第二名 1258 次，除主角外得分全贴近 0
+        // （146 角色 → 145 个 minor）。改用对数刻度（shared/character-scoring）。
+        const tops = computeCharacterScoreTops(characters);
 
         let bestIdx = 0;
         let bestScore = -Infinity;
         for (let i = 0; i < characters.length; i++) {
             const c = characters[i];
-            const appearScore = (c.appearanceCount ?? 0) / topAppear;
-            const dialogueScore = (c.dialogueCount ?? 0) / topDialogue;
-            const perspectiveScore = (c.perspectiveCount ?? 0) / topPerspective;
-            const keyEventScore = (c.keyEventCount ?? 0) / topKeyEvents;
-            // 综合得分：出现次数权重最大，对话/视角/关键事件辅助
-            const globalScore = appearScore * 0.45 + dialogueScore * 0.2 + perspectiveScore * 0.2 + keyEventScore * 0.15;
-
-            if (globalScore >= 0.35) c.role = 'deuteragonist';
-            else if (globalScore >= 0.1) c.role = 'supporting';
-            else c.role = 'minor';
+            const globalScore = computeCharacterRoleScore(c, tops);
+            c.role = roleFromScore(globalScore);
 
             // 记录最高分者（并列取首个/出场更多者，characters 已按 appearanceCount 降序）
             if (globalScore > bestScore) {
@@ -1431,43 +1445,11 @@ export class IncrementalResultAggregator {
      */
     private recomputeImportanceFromGlobalStats(characters: CharacterAnalysisResult['characters']): void {
         if (characters.length === 0) return;
-        const topAppear = Math.max(1, ...characters.map(c => c.appearanceCount ?? 0));
-        const topDialogue = Math.max(1, ...characters.map(c => c.dialogueCount ?? 0));
-        const topPerspective = Math.max(1, ...characters.map(c => c.perspectiveCount ?? 0));
-        const topKeyEvents = Math.max(1, ...characters.map(c => c.keyEventCount ?? 0));
-        const topRelations = Math.max(1, ...characters.map(c => (c.relationships?.length ?? 0)));
-
+        // AR77 缺陷 292：importance 同样改对数刻度，否则 tier 全塌缩成 extra
+        // （实测 146 角色：143 个「路人角色」）。
+        const tops = computeCharacterScoreTops(characters);
         for (const c of characters) {
-            const appearanceFrequency = (c.appearanceCount ?? 0) / topAppear;
-            const dialogueRatio = (c.dialogueCount ?? 0) / topDialogue;
-            const perspectiveRatio = (c.perspectiveCount ?? 0) / topPerspective;
-            const plotDrivingScore = (c.keyEventCount ?? 0) / topKeyEvents;
-            const relationshipCentrality = (c.relationships?.length ?? 0) / topRelations;
-
-            const totalScore =
-                appearanceFrequency * 0.35 +
-                dialogueRatio * 0.20 +
-                plotDrivingScore * 0.20 +
-                relationshipCentrality * 0.15 +
-                perspectiveRatio * 0.10;
-
-            const scaled = this.round2(totalScore * 100);
-            let tier: NonNullable<CharacterAnalysisResult['characters'][number]['importance']>['tier'];
-            if (scaled >= 70) tier = 'protagonist';
-            else if (scaled >= 45) tier = 'core_supporting';
-            else if (scaled >= 25) tier = 'important_supporting';
-            else if (scaled >= 10) tier = 'minor_supporting';
-            else tier = 'extra';
-
-            c.importance = {
-                appearanceFrequency: this.round2(appearanceFrequency * 100),
-                dialogueRatio: this.round2(dialogueRatio * 100),
-                plotDrivingScore: this.round2(plotDrivingScore * 100),
-                relationshipCentrality: this.round2(relationshipCentrality * 100),
-                perspectiveRatio: this.round2(perspectiveRatio * 100),
-                totalScore: scaled,
-                tier,
-            };
+            c.importance = computeCharacterImportanceScores(c, tops);
         }
     }
 

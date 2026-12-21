@@ -8,6 +8,12 @@
 
 import { kbBookCharacterExtractionFile } from '@/shared/paths';
 import { isChineseChar, splitParagraphsWithoutTitles } from '@/shared/text-utils';
+import {
+    computeCharacterScoreTops,
+    computeCharacterRoleScore,
+    computeCharacterImportanceScores,
+    roleFromScore,
+} from '@/shared/character-scoring';
 import { mineFrequentStrings } from './entity-mining';
 import { VectorEnhancer } from '@/engine/vector-enhancer';
 import { WebnovelKnowledgeBase, GenreConfig } from '@/shared/webnovel-knowledge-base';
@@ -1947,18 +1953,31 @@ export class CharacterDeconstructor {
 
     private findAliases(text: string, name: string): string[] {
         const aliases: string[] = [];
+        // AR77 缺陷 294：旧正则没有句界限制（`.*?` 可跨句、跨引号），
+        // 于是「“想走？”一直和巴蛇近身厮杀的纪宁当即一声大吼」被 `“[^”]+”.*?即${name}`
+        // 匹配成「纪宁」的别名「想走？」（同理「什么?」「不对。」「呼。」）。
+        // 「即」模式更是匹配了「纪宁当即」里的「即」——根本不是「A 即 B」。
+        //
+        // 收紧：
+        //   1) 引号模式改为「X，即/即是 NAME」：引号后必须紧跟句读+即（词界），不跨句；
+        //   2) 所有模式都限定在**同句**内（不跨句末标点）；
+        //   3) 别名必须全部是 2–6 个汉字（标点/对白片段一律不收）。
+        const sameSentence = '[^。！？；\n]';
         const aliasPatterns = [
-            new RegExp(`(${name})[，,].*?又名[“"]([^"”]+)[”"]`, 'g'),
-            new RegExp(`(${name})[，,].*?又称[“"]([^"”]+)[”"]`, 'g'),
-            new RegExp(`[“"]([^"”]+)[”"].*?即[是]?[，,]?${name}`, 'g'),
-            new RegExp(`${name}.*?外号[叫]?[“"]([^"”]+)[”"]`, 'g')
+            new RegExp(`(${name})[，,]${sameSentence}{0,20}?又名[“"]([^"”\\n]+)[”"]`, 'g'),
+            new RegExp(`(${name})[，,]${sameSentence}{0,20}?又称[“"]([^"”\\n]+)[”"]`, 'g'),
+            // 仅「X，即NAME」或「X即是NAME」（「即」前必须是句读/引号，排除「当即」「随即」）
+            new RegExp(`[“"]([^"”\\n]+)[”"][，,]?\\s*(?:即|即是)[，,]?${name}`, 'g'),
+            new RegExp(`${name}${sameSentence}{0,12}?外号[叫]?[“"]([^"”\\n]+)[”"]`, 'g')
         ];
+        const isAliasName = (a: string): boolean =>
+            a.length >= 2 && a.length <= 6 && [...a].every(ch => isChineseChar(ch));
 
         for (const pattern of aliasPatterns) {
             let match;
             while ((match = pattern.exec(text)) !== null) {
-                const alias = match[2] || match[1];
-                if (alias && alias !== name && !aliases.includes(alias) && alias.length <= 6) {
+                const alias = (match[2] || match[1] || '').trim();
+                if (alias && alias !== name && !aliases.includes(alias) && isAliasName(alias)) {
                     aliases.push(alias);
                 }
             }
@@ -2299,17 +2318,33 @@ export class CharacterDeconstructor {
         const keywordIdx = sentence.indexOf(keyword);
         if (keywordIdx === -1) return '';
 
-        // 模式1: "XX才能" - 提取"XX才能"（如"军事才能"）
-        // 仅当"才能"是名词（天赋）而非副词"才+能"时才提取：
-        // 前缀必须在名词白名单中，或前缀不含时间/副词噪声字且非虚词。
-        const abilityMatch = sentence.match(/([\u4e00-\u9fa5]{2,4})才能/);
-        if (abilityMatch) {
-            const prefix = abilityMatch[1];
+        // 模式1: "XX才能" 只有当「才能」是**名词**（天赋/本领）时才提取（如「军事才能」）。
+        //
+        // AR77 缺陷 295：旧判据只排除「时间/副词字」前缀，把副词性「才+能」
+        //（「纪宁才能维持冷静」「如此才能长久」「才能真正开始」）全当成了能力名——
+        // 实测语料 97 条里 72 条能力含这类碎片（如「如此才能」「才能真正」「才能抵达」
+        // 「纪宁才能」「元神道人才能」）。
+        //
+        // 判据（纯句法，无需词表）：名词性「才能」在句中作宾语/主语，后面接
+        // **句读或停用结构**（「的军事才能。帝林……」/「才能，」「才能和/与」）；
+        // 副词性「才能」后面必接动词（「才能做」「才能修」「才能维持」）。
+        // 因此只有「才能」后面紧跟标点/空白/「和/与/及/等/的」时才算名词用法；
+        // 或者前缀显式在 ABILITY_NOUN_PREFIXES 里（军事才能 这类已知名词搭配）。
+        const talentRe = /([\u4e00-\u9fa5]{2,4})才能([\s\S]?)/g;
+        let talentMatch: RegExpExecArray | null;
+        while ((talentMatch = talentRe.exec(sentence)) !== null) {
+            // 贪心取 2-4 字时可能把前文的「越的军事才能」一起吞进来；
+            // 取最后一个结构助词/虚词之后的部分作为候选前缀。
+            const prefix = talentMatch[1].replace(/^.*[的了着过和与及在是有就都也才这那]/u, '');
+            const follower = talentMatch[2] || '';
             const candidate = prefix + '才能';
-            if (candidate.length >= 3 && candidate.length <= 6) {
+            const nounUsage = ABILITY_NOUN_PREFIXES.has(prefix)
+                || follower === ''
+                || /[。！？；，,、\s]/.test(follower)
+                || /[和与及等的]/.test(follower);
+            if (prefix.length >= 2 && nounUsage && candidate.length >= 3 && candidate.length <= 6) {
                 if (ABILITY_NOUN_PREFIXES.has(prefix)) return candidate;
-                if (prefix.length > 0 &&
-                    !COMMON_WORDS.has(prefix) &&
+                if (!COMMON_WORDS.has(prefix) &&
                     !Array.from(prefix).some(ch => TIME_ADVERB_CHARS.has(ch))) {
                     return candidate;
                 }
@@ -2329,7 +2364,9 @@ export class CharacterDeconstructor {
         }
 
         // 模式4: 关键词 + 后续 1-2 字组合（如"蛊惑"→"蛊惑人心"）
-        if (keywordIdx + keyword.length < sentence.length) {
+        // AR77 缺陷 295：模式词（能力/才能/擅长/精通/掌握）本身是元词，
+        // 不能拿它去拼「才能+后续字」（否则副词性「才能长久」会被当成能力名）。
+        if (!ABILITY_PATTERN_WORDS.has(keyword) && keywordIdx + keyword.length < sentence.length) {
             const afterKeyword = sentence.substring(keywordIdx + keyword.length);
             const nextMatch = afterKeyword.match(/^([\u4e00-\u9fa5]{1,2})/);
             if (nextMatch && nextMatch[1] && nextMatch[1].length >= 1) {
@@ -3381,22 +3418,55 @@ export class CharacterDeconstructor {
             { keyword: '原谅', from: '敌对', to: '朋友' }
         ];
 
-        const contextWindow = 120;
+        // AR77 缺陷 293：旧实现取关键词前后 120 字窗口，只要窗口里同时出现 A 和 B
+        // 就记一条关系变化——两个角色同处一个对话场景就会命中「喜欢/在一起」，
+        // 于是报告里满屏「暧昧→情侣」（实测 30 条关系深度里 29 条出现该噪声，
+        // 包括 孟俊↔孟忻、纪宁↔余薇、夏皇↔吕洞宾 这些毫无恋人证据的配对）。
+        //
+        // 判据收紧为与 detectRelationType 一致的**句子 + 紧邻**：
+        //   1) 不跨句末标点（只取 keyword 所在句）；
+        //   2) 句子同时含 A、B；
+        //   3) keyword 与 A、B 各自间隔 ≤ HISTORY_MAX_GAP 个字符且中间无句读。
+        const SENTENCE_BOUND = /[。！？；\n]/;
+        const GAP_PUNCT = /[。！？；，,、\n]/;
+        const HISTORY_MAX_GAP = 10;
+        const nearestGap = (sentence: string, name: string, kwIdx: number): number => {
+            let best = Infinity;
+            let p = 0;
+            while ((p = sentence.indexOf(name, p)) !== -1) {
+                const lo = Math.min(kwIdx, p);
+                const hi = Math.max(kwIdx, p);
+                let blocked = false;
+                for (let k = lo; k < hi; k++) {
+                    if (GAP_PUNCT.test(sentence[k])) { blocked = true; break; }
+                }
+                if (!blocked && hi - lo < best) best = hi - lo;
+                p += name.length;
+            }
+            return best;
+        };
+
         for (const { keyword, from, to } of changeEvents) {
             let idx = 0;
             while ((idx = text.indexOf(keyword, idx)) !== -1) {
-                const start = Math.max(0, idx - contextWindow);
-                const end = Math.min(text.length, idx + keyword.length + contextWindow);
-                const context = text.substring(start, end);
-                if (context.includes(nameA) && context.includes(nameB)) {
-                    const sentence = this.extractSentence(context, keyword);
-                    history.push({
-                        position: this.clamp01(idx / totalLength),
-                        fromType: from,
-                        toType: to,
-                        event: sentence
-                    });
-                    break;
+                let start = idx;
+                while (start > 0 && !SENTENCE_BOUND.test(text[start - 1])) start -= 1;
+                let end = idx + keyword.length;
+                while (end < text.length && !SENTENCE_BOUND.test(text[end])) end += 1;
+                const sentence = text.slice(start, end);
+                if (sentence.includes(nameA) && sentence.includes(nameB)) {
+                    const kwIdx = idx - start;
+                    const gapA = nearestGap(sentence, nameA, kwIdx);
+                    const gapB = nearestGap(sentence, nameB, kwIdx);
+                    if (gapA <= HISTORY_MAX_GAP && gapB <= HISTORY_MAX_GAP) {
+                        history.push({
+                            position: this.clamp01(idx / totalLength),
+                            fromType: from,
+                            toType: to,
+                            event: sentence.trim()
+                        });
+                        break;
+                    }
                 }
                 idx += keyword.length;
             }
@@ -3950,17 +4020,25 @@ export class CharacterDeconstructor {
         const byId = new Map(characters.map(c => [c.id, c]));
         const idSet = new Set(byId.keys());
 
-        // 1. relations: 只留两端都在角色表的边；自环丢弃
-        const seenEdge = new Set<string>();
-        const liveRelations: CharacterRelation[] = [];
+        // 1. relations: 只留两端都在角色表的边；自环丢弃。
+        // AR77 缺陷 291：按**无向对**合并（A↔B 与 B↔A 是同一条关系），
+        // 同一对只留一条边；类型优先具体关系（非「互动」）；权重封顶 1。
+        const pairKeyOf = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+        const byPair = new Map<string, CharacterRelation>();
         for (const r of result.relations ?? []) {
             if (!idSet.has(r.fromId) || !idSet.has(r.toId)) continue;
             if (r.fromId === r.toId) continue;
-            const key = `${r.fromId}->${r.toId}::${r.type}`;
-            if (seenEdge.has(key)) continue;
-            seenEdge.add(key);
-            liveRelations.push(r);
+            const key = pairKeyOf(r.fromId, r.toId);
+            const weight = Math.min(1, Math.max(0, Number(r.weight ?? 0)));
+            const prev = byPair.get(key);
+            if (!prev) {
+                byPair.set(key, { ...r, weight });
+            } else {
+                if (prev.type === '互动' && r.type !== '互动') prev.type = r.type;
+                prev.weight = Math.min(1, Math.max(prev.weight ?? 0, weight));
+            }
         }
+        const liveRelations: CharacterRelation[] = Array.from(byPair.values());
 
         // 2. character.relationships: 从存活 relations 重建（双向）
         for (const c of characters) c.relationships = [];
@@ -4002,8 +4080,8 @@ export class CharacterDeconstructor {
         // 4b. AR77 缺陷 289：role 按过滤后的新名单全局重算。
         // 旧实现只重算 relations/importance，role 仍沿用 combine 时（过滤前）的标签；
         // 过滤/别名归并后名单与出场次数已变（别名计数累加到主名），role 与其余派生
-        // 字段口径不一致。口径与 IncrementalResultAggregator.recomputeRolesFromGlobalStats
-        // 保持一致：综合得分最高者唯一 protagonist，其余按阈值分档。
+        // 字段口径不一致。口径与 IncrementalResultAggregator 共享（shared/character-scoring）：
+        // 对数刻度得分最高者唯一 protagonist，其余按阈值分档（AR77 缺陷 292 改对数）。
         this.recomputeRolesForReconciledList(characters);
 
         // 5. networkCentrality（全量重算）
@@ -4013,30 +4091,10 @@ export class CharacterDeconstructor {
         // 6. voiceFingerprint（全量重算）
         const voiceFingerprint = await this.analyzeVoiceFingerprint(text, characters);
 
-        // 7. importance: relationshipCentrality 按新 relationships 重算
-        const topRelationsCount = Math.max(1, ...characters.map(c => c.relationships.length));
+        // 7. importance: 按新 relationships 重算（AR77 缺陷 292 起与聚合器共享对数刻度）
+        const topsWithRelations = computeCharacterScoreTops(characters);
         for (const c of characters) {
-            if (!c.importance) continue;
-            const relationshipCentrality = this.round2((c.relationships.length / topRelationsCount) * 100);
-            const totalScore = this.round2(
-                c.importance.appearanceFrequency * 0.35
-                + c.importance.dialogueRatio * 0.20
-                + c.importance.plotDrivingScore * 0.20
-                + relationshipCentrality * 0.15
-                + c.importance.perspectiveRatio * 0.10,
-            );
-            const tier: CharacterImportance['tier'] =
-                totalScore >= 70 ? 'protagonist'
-                    : totalScore >= 45 ? 'core_supporting'
-                        : totalScore >= 25 ? 'important_supporting'
-                            : totalScore >= 10 ? 'minor_supporting'
-                                : 'extra';
-            c.importance = {
-                ...c.importance,
-                relationshipCentrality,
-                totalScore,
-                tier,
-            };
+            c.importance = computeCharacterImportanceScores(c, topsWithRelations);
         }
 
         // 8. stats
@@ -4067,24 +4125,15 @@ export class CharacterDeconstructor {
      */
     private recomputeRolesForReconciledList(characters: Character[]): void {
         if (characters.length === 0) return;
-        const topAppear = Math.max(1, ...characters.map(c => c.appearanceCount ?? 0));
-        const topDialogue = Math.max(1, ...characters.map(c => c.dialogueCount ?? 0));
-        const topPerspective = Math.max(1, ...characters.map(c => c.perspectiveCount ?? 0));
-        const topKeyEvents = Math.max(1, ...characters.map(c => c.keyEventCount ?? 0));
+        // AR77 缺陷 292：对数刻度（shared/character-scoring），与聚合器同口径
+        const tops = computeCharacterScoreTops(characters);
 
         let bestIdx = 0;
         let bestScore = -Infinity;
         for (let i = 0; i < characters.length; i++) {
             const c = characters[i];
-            const appearScore = (c.appearanceCount ?? 0) / topAppear;
-            const dialogueScore = (c.dialogueCount ?? 0) / topDialogue;
-            const perspectiveScore = (c.perspectiveCount ?? 0) / topPerspective;
-            const keyEventScore = (c.keyEventCount ?? 0) / topKeyEvents;
-            const globalScore = appearScore * 0.45 + dialogueScore * 0.2 + perspectiveScore * 0.2 + keyEventScore * 0.15;
-
-            if (globalScore >= 0.35) c.role = 'deuteragonist';
-            else if (globalScore >= 0.1) c.role = 'supporting';
-            else c.role = 'minor';
+            const globalScore = computeCharacterRoleScore(c, tops);
+            c.role = roleFromScore(globalScore);
 
             if (globalScore > bestScore) {
                 bestScore = globalScore;
@@ -4095,6 +4144,193 @@ export class CharacterDeconstructor {
             if (i === bestIdx) c.role = 'protagonist';
             else if (c.role === 'protagonist') c.role = 'deuteragonist';
         });
+    }
+
+    /**
+     * 合并后对「互动」边补一次 LLM 关系类型复核（AR77 缺陷 290）。
+     *
+     * ## 为什么需要
+     *
+     * 分段拆解时每个分块都跑 analyzeRelations()，但分块统计走 Worker
+     * （bundle 不含 llmEnhancer），LLM 关系判定整段被跳过 → 落库的 129 条关系中
+     * **125 条是规则兜底的「互动」**（实测《莽荒纪》146 角色报告）。
+     * 单块路径 analyzeRelations() 有 LLM，分段路径没有——两条路径口径不一致。
+     *
+     * ## 做法
+     *
+     * 对权重最高的前 80 条「互动」边，用**均匀采样**的共现句（而不是最早的
+     * 2 句）重建上下文，调用 LLMEnhancer.classifyRelationsWithLLM；高于阈值
+     * 且不是「互动」的结果写回 relations / character.relationships / relationDetails。
+     *
+     * @param text - 全文
+     * @param result - 合并/过滤后的角色结果
+     * @param enhancer - LLM 增强器（省略时用实例自带的）
+     * @returns 关系类型复核后的结果
+     */
+    async refineRelationTypesWithLLM(
+        text: string,
+        result: CharacterAnalysisResult,
+        enhancer?: LLMEnhancer,
+    ): Promise<CharacterAnalysisResult> {
+        const llm = enhancer ?? this.llmEnhancer;
+        const characters = result.characters ?? [];
+        const relations = result.relations ?? [];
+        if (!llm || characters.length < 2 || relations.length === 0) return result;
+
+        const byId = new Map(characters.map(c => [c.id, c]));
+        const generic = relations.filter(
+            r => r.type === '互动' && byId.has(r.fromId) && byId.has(r.toId),
+        );
+        if (generic.length === 0) return result;
+
+        // 避免对超多低频共现对全量烧钱：按权重取 Top-N（与 analyzeRelations 一致）
+        const MAX_LLM_RELATION_PAIRS = 80;
+        const candidates = generic
+            .slice()
+            .sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0))
+            .slice(0, MAX_LLM_RELATION_PAIRS);
+
+        // 预计算出现位置，供均匀采样上下文
+        const positionsCache = new Map<string, number[]>();
+        const positionsOf = (name: string): number[] => {
+            let cached = positionsCache.get(name);
+            if (cached) return cached;
+            const out: number[] = [];
+            let idx = 0;
+            while ((idx = text.indexOf(name, idx)) !== -1) {
+                out.push(idx);
+                idx += name.length;
+            }
+            positionsCache.set(name, out);
+            return out;
+        };
+
+        const pairContexts = candidates.map(r => {
+            const a = byId.get(r.fromId)!;
+            const b = byId.get(r.toId)!;
+            return this.collectPairContextsEvenly(text, a.name, b.name, positionsOf, 3);
+        });
+
+        try {
+            const judged = await llm.classifyRelationsWithLLM(
+                candidates.map((r, idx) => ({
+                    a: byId.get(r.fromId)!.name,
+                    b: byId.get(r.toId)!.name,
+                    contexts: pairContexts[idx],
+                })),
+            );
+            const RELATION_LLM_MIN_CONFIDENCE = 0.3;
+            const upgraded = new Map<number, string>();
+            for (const [idx, value] of judged) {
+                if (value.confidence < RELATION_LLM_MIN_CONFIDENCE) continue;
+                if (!value.relation || value.relation === '互动') continue;
+                upgraded.set(idx, value.relation);
+            }
+            if (upgraded.size === 0) {
+                log.info(
+                    `[CharacterDeconstructor] 合并后关系复核：${candidates.length} 对判完，无新增明确关系`,
+                );
+                return result;
+            }
+
+            // 用无向对 key 写回类型
+            const pairKeyOf = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+            const typeByPair = new Map<string, string>();
+            candidates.forEach((r, idx) => {
+                const t = upgraded.get(idx);
+                if (t) typeByPair.set(pairKeyOf(r.fromId, r.toId), t);
+            });
+            const newRelations = relations.map(r => {
+                if (r.type !== '互动') return r;
+                const t = typeByPair.get(pairKeyOf(r.fromId, r.toId));
+                return t ? { ...r, type: t } : r;
+            });
+
+            // 同步 character.relationships 与 relationDetails 的类型
+            const newCharacters = characters.map(c => {
+                if (!Array.isArray(c.relationships)) return c;
+                return {
+                    ...c,
+                    relationships: c.relationships.map(rel => {
+                        const t = typeByPair.get(pairKeyOf(c.id, rel.targetId));
+                        return t ? { ...rel, type: t } : rel;
+                    }),
+                };
+            });
+            const newRelationDetails = Array.isArray(result.relationDetails)
+                ? result.relationDetails.map(d => {
+                    const t = typeByPair.get(pairKeyOf(d.fromId, d.toId));
+                    return t ? { ...d, type: t } : d;
+                })
+                : result.relationDetails;
+
+            log.info(
+                `[CharacterDeconstructor] 合并后关系复核：${candidates.length} 对送审，`
+                + `${upgraded.size} 对升级为明确关系（${Array.from(upgraded.values()).slice(0, 6).join('、')}）`,
+            );
+
+            return {
+                ...result,
+                characters: newCharacters,
+                relations: newRelations,
+                relationDetails: newRelationDetails,
+            };
+        } catch (e) {
+            log.warn('[CharacterDeconstructor] 合并后关系复核失败，保留规则关系类型:', e);
+            return result;
+        }
+    }
+
+    /**
+     * 均匀采样两个角色的共现句（AR77 缺陷 290）。
+     *
+     * 旧 collectPairContexts 取「最早出现的 2 句」——对出场几千次的主角，
+     * 最早共现句往往来自故事早期（还没确立关系），模型只能判「互动」。
+     * 这里改用出现次数较少的一方作为锚点，把全部共现句**等距采样** 3 句，
+     * 覆盖故事前中后期（实测 纪宁↔余薇 从「互动 0.3」变为「恋人 0.95」）。
+     *
+     * @param text - 全文
+     * @param nameA - 角色 A
+     * @param nameB - 角色 B
+     * @param positionsOf - 名字 → 出现位置列表（缓存）
+     * @param maxContexts - 最多返回句数
+     * @returns 共现句片段（≤120 字/句）
+     */
+    private collectPairContextsEvenly(
+        text: string,
+        nameA: string,
+        nameB: string,
+        positionsOf: (name: string) => number[],
+        maxContexts: number = 3,
+    ): string[] {
+        const posA = positionsOf(nameA);
+        const posB = positionsOf(nameB);
+        const anchorName = posA.length <= posB.length ? nameA : nameB;
+        const otherName = anchorName === nameA ? nameB : nameA;
+        const anchors = anchorName === nameA ? posA : posB;
+        if (anchors.length === 0) return [];
+
+        const SENT = /[。！？；\n]/;
+        const seen = new Set<string>();
+        const coSentences: string[] = [];
+        for (const pos of anchors) {
+            let start = pos;
+            while (start > 0 && !SENT.test(text[start - 1])) start -= 1;
+            let end = pos + anchorName.length;
+            while (end < text.length && !SENT.test(text[end])) end += 1;
+            const sentence = text.slice(start, Math.min(end + 1, text.length)).replace(/\s+/g, ' ').trim();
+            if (sentence.length < 4 || !sentence.includes(otherName)) continue;
+            if (seen.has(sentence)) continue;
+            seen.add(sentence);
+            coSentences.push(sentence.slice(0, 120));
+        }
+        if (coSentences.length <= maxContexts) return coSentences;
+        const picked: string[] = [];
+        for (let k = 0; k < maxContexts; k++) {
+            const idx = Math.round((k / (maxContexts - 1)) * (coSentences.length - 1));
+            picked.push(coSentences[idx]);
+        }
+        return picked;
     }
 
     private extractCharacterDialogues(text: string, name: string): string[] {
