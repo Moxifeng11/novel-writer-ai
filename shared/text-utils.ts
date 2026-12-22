@@ -145,6 +145,207 @@ export function splitParagraphsWithoutTitles(text: string): string[] {
 }
 
 /**
+ * 句子区间（字符偏移，`end` 不含）。
+ */
+export interface SentenceSpan {
+    /** 句子起始偏移 */
+    start: number;
+    /** 句子结束偏移（不含） */
+    end: number;
+}
+
+/** 中文引号（对话/引用）开合 */
+const QUOTE_OPEN = /[“「『‘]/;
+const QUOTE_CLOSE = /[”」』’]/;
+/** 句末标点 */
+const SENTENCE_TERMINATOR = /[。！？；]/;
+/** 引号内句末标点后向前找闭合引号的最大距离 */
+const DEFAULT_QUOTE_LOOKAHEAD = 30;
+/** 闭合引号后「归属语」最大长度（超过则不合并，避免把多句叙述并成超长句） */
+const ATTRIBUTION_MAX_CHARS = 24;
+
+/**
+ * 引号感知的句界切分（AR77 缺陷 329）。
+ *
+ * ## 为什么需要
+ *
+ * 中文小说里对话句的句号在引号内：`“谢前辈。”纪宁连感激道。`。
+ * 旧切分只认 `[。！？；\n]`，于是被切成：
+ * - `“谢前辈。`
+ * - `”纪宁连感激道。`
+ *
+ * 后果：
+ * - 人名校验证据只剩半句 `“谢前辈。`，LLM 看不到「这是感谢语」的上下文；
+ * - 对话 + 归属语（`“……”纪宁道。`）本是一句，被拆开后共现句丢失归属主语；
+ * - 关系/性别/别名扫描把对白与叙述割裂，误判「句首主语」。
+ *
+ * ## 规则（有界前瞻，避免未闭合引号吞掉整章）
+ *
+ * 1. 换行总是结束句子（与旧行为一致）；
+ * 2. 引号外的句末标点结束句子（吸收紧随其后的闭合引号）；
+ * 3. 引号内的句末标点：向后最多 `lookahead` 字找闭合引号；
+ *    - 找不到（引号未闭合/超长对白）→ 按旧行为在此结束；
+ *    - 闭合引号后紧跟叙述（`”纪宁道`）→ 不结束，继续到下一个句末标点；
+ *    - 闭合引号后是换行/结尾/引号 → 在此结束。
+ *
+ * @param text - 文本
+ * @param lookahead - 引号内句末标点向后找闭合引号的最大字数
+ * @returns 句子区间数组（按出现顺序，区间互不重叠且覆盖全部非空内容）
+ * @example
+ * ```ts
+ * splitSentenceSpans('“谢前辈。”纪宁道。').map(s => 'x'.repeat(s.end - s.start));
+ * // ['“谢前辈。”纪宁道。']
+ * ```
+ */
+export function splitSentenceSpans(
+    text: string,
+    lookahead: number = DEFAULT_QUOTE_LOOKAHEAD,
+): SentenceSpan[] {
+    const source = String(text ?? '');
+    const spans: SentenceSpan[] = [];
+    if (!source) return spans;
+    let start = 0;
+    let i = 0;
+    let depth = 0;
+    const pushSpan = (from: number, to: number): void => {
+        if (to > from && source.slice(from, to).trim().length > 0) spans.push({ start: from, end: to });
+    };
+    while (i < source.length) {
+        const ch = source[i];
+        if (ch === '\n') {
+            pushSpan(start, i);
+            start = i + 1;
+            i += 1;
+            depth = 0;
+            continue;
+        }
+        if (QUOTE_OPEN.test(ch)) {
+            depth += 1;
+            i += 1;
+            continue;
+        }
+        if (QUOTE_CLOSE.test(ch)) {
+            if (depth > 0) depth -= 1;
+            i += 1;
+            continue;
+        }
+        if (SENTENCE_TERMINATOR.test(ch)) {
+            if (depth === 0) {
+                let end = i + 1;
+                while (end < source.length && QUOTE_CLOSE.test(source[end])) end += 1;
+                pushSpan(start, end);
+                start = end;
+                i = end;
+                continue;
+            }
+            // 引号内句末标点：有界向前找闭合引号
+            let close = -1;
+            const limit = Math.min(source.length, i + 1 + lookahead);
+            for (let k = i + 1; k < limit; k += 1) {
+                if (QUOTE_CLOSE.test(source[k])) { close = k; break; }
+                if (source[k] === '\n') break;
+            }
+            if (close === -1) {
+                // 未闭合引号：退回旧行为（在此结束），避免吞掉后续大段文本
+                pushSpan(start, i + 1);
+                start = i + 1;
+                i += 1;
+                depth = 0;
+                continue;
+            }
+            let after = close + 1;
+            while (after < source.length && (source[after] === ' ' || source[after] === '\t' || source[after] === '\r')) after += 1;
+            if (after >= source.length || source[after] === '\n' || QUOTE_OPEN.test(source[after]) || QUOTE_CLOSE.test(source[after])) {
+                pushSpan(start, close + 1);
+                start = close + 1;
+                i = close + 1;
+                depth = 0;
+                continue;
+            }
+            // 闭合引号后紧跟叙述：只有「短归属语、且到下一个句末标点前没有新的开引号」
+            // 才并入同一句（`“谢前辈。”纪宁连感激道。`）；否则在闭合引号处断开，
+            // 避免把整段对话往来并成一个超长句（`“A。”B道：“C。”`）。
+            let attrEnd = close + 1;
+            let hasNewQuote = false;
+            while (attrEnd < source.length && !SENTENCE_TERMINATOR.test(source[attrEnd]) && source[attrEnd] !== '\n') {
+                if (QUOTE_OPEN.test(source[attrEnd])) { hasNewQuote = true; break; }
+                attrEnd += 1;
+            }
+            if (hasNewQuote || attrEnd - close > ATTRIBUTION_MAX_CHARS) {
+                pushSpan(start, close + 1);
+                start = close + 1;
+                i = close + 1;
+                depth = 0;
+                continue;
+            }
+            // 对话 + 归属语：同一句继续到归属语句末
+            depth = 0;
+            i = close + 1;
+            continue;
+        }
+        i += 1;
+    }
+    pushSpan(start, source.length);
+    return spans;
+}
+
+/**
+ * 取包含指定偏移的句子区间（引号感知，AR77 缺陷 329）。
+ *
+ * 只对命中所在行做切分（行内长度有限），并按「文本引用 + 行范围」缓存上一次结果，
+ * 避免对 500 万字全文逐次全量切分。同一段里连续命中同一行时直接命中缓存。
+ *
+ * @param text - 文本
+ * @param index - 命中偏移
+ * @param lookahead - 引号内句末标点向后找闭合引号的最大字数
+ * @returns 句子区间（绝对偏移）；空行/越界返回 null
+ * @example
+ * ```ts
+ * const t = '“谢前辈。”纪宁道。\n下一句。';
+ * const s = sentenceSpanAt(t, 2);
+ * // s.start = 0, s.end = 9（整句含归属语）
+ * ```
+ */
+export function sentenceSpanAt(
+    text: string,
+    index: number,
+    lookahead: number = DEFAULT_QUOTE_LOOKAHEAD,
+): SentenceSpan | null {
+    const source = String(text ?? '');
+    if (!source || index < 0 || index >= source.length) return null;
+    const lineStart = source.lastIndexOf('\n', index - 1) + 1;
+    const nextNl = source.indexOf('\n', index);
+    const lineEnd = nextNl === -1 ? source.length : nextNl;
+    if (lineEnd <= lineStart) return null;
+    // 1-entry 缓存：同一文本同一行连续查询免重复切分
+    if (
+        spanCache.text !== source
+        || spanCache.lineStart !== lineStart
+        || spanCache.lineEnd !== lineEnd
+    ) {
+        const line = source.slice(lineStart, lineEnd);
+        const local = splitSentenceSpans(line, lookahead);
+        spanCache.text = source;
+        spanCache.lineStart = lineStart;
+        spanCache.lineEnd = lineEnd;
+        spanCache.spans = local.map(sp => ({ start: lineStart + sp.start, end: lineStart + sp.end }));
+    }
+    const spans = spanCache.spans ?? [];
+    for (const sp of spans) {
+        if (sp.start <= index && index < sp.end) return sp;
+    }
+    return null;
+}
+
+/** sentenceSpanAt 的单行切分缓存 */
+const spanCache: {
+    text: string | null;
+    lineStart: number;
+    lineEnd: number;
+    spans: SentenceSpan[] | null;
+} = { text: null, lineStart: -1, lineEnd: -1, spans: null };
+
+/**
  * 把文本中的**整行章节目录/标题行**替换为等长空白（保留字符偏移）。
  *
  * ## 为什么需要（AR77 缺陷 314）

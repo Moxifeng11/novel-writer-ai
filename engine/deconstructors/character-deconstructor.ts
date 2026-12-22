@@ -7,7 +7,7 @@
  */
 
 import { kbBookCharacterExtractionFile } from '@/shared/paths';
-import { isChineseChar, splitParagraphsWithoutTitles, blankChapterTitleLines } from '@/shared/text-utils';
+import { isChineseChar, splitParagraphsWithoutTitles, blankChapterTitleLines, splitSentenceSpans } from '@/shared/text-utils';
 import {
     computeCharacterScoreTops,
     computeCharacterRoleScore,
@@ -190,6 +190,14 @@ export interface Character {
     dialogueCount?: number;
     perspectiveCount?: number;
     keyEventCount?: number;
+    /**
+     * 已由 LLM 判为「不是该角色」的高频扩展复合词（AR77 缺陷 328）。
+     *
+     * 例：应龙的「应龙卫」（组织）、刑天的「刑天阵」（阵法）、翼蛇的「翼蛇湖」（地名）。
+     * 计数 / 性别 / 关系重建遇到这些词内部的命中时跳过，避免复合词把角色出场次数
+     * 和共现关系抬高（实测 应龙 507 次里 418 次是「应龙卫」）。不写入报告 frontmatter。
+     */
+    compoundExclusions?: string[];
 }
 
 /**
@@ -860,6 +868,16 @@ export class CharacterDeconstructor {
                 }
             } catch (e) {
                 log.warn('[CharacterDeconstructor] 别名对判定失败，保留未归并结果:', e);
+            }
+            await yieldToUI();
+        }
+
+        // AR77 缺陷 328：单块路径同样做复合词归类（与分段路径 verifyCombinedCharacters 同口径），
+        // 归类后按排除表重数一遍出场/对话/视角计数。
+        if (this.llmEnhancer && characters.length > 0) {
+            const applied = await this.refineCompoundWordsWithLLM(text, characters, this.llmEnhancer);
+            if (applied > 0) {
+                this.recountCharacterCountsFromFullText(text, characters);
             }
             await yieldToUI();
         }
@@ -2525,6 +2543,27 @@ export class CharacterDeconstructor {
     }
 
     /**
+     * 命中是否落在该角色已排除的复合词内部（AR77 缺陷 328）。
+     *
+     * @param c - 角色
+     * @param text - 全文
+     * @param index - 命中起点
+     * @param matched - 命中的名字/别名
+     * @returns 是否被复合词吞并
+     */
+    private isCompoundExcluded(c: Character, text: string, index: number, matched: string): boolean {
+        const ex = c.compoundExclusions;
+        if (!ex || ex.length === 0) return false;
+        for (const w of ex) {
+            const off = w.indexOf(matched);
+            if (off < 0) continue;
+            const st = index - off;
+            if (st >= 0 && text.startsWith(w, st)) return true;
+        }
+        return false;
+    }
+
+    /**
      * 用全文重数角色的全部统计字段（AR77 缺陷 302）。
      *
      * ## 问题
@@ -2575,6 +2614,7 @@ export class CharacterDeconstructor {
         while ((m = master.exec(text)) !== null) {
             const c = nameToChar.get(m[0]);
             if (!c) continue;
+            if (this.isCompoundExcluded(c, text, m.index, m[0])) continue;
             c.appearanceCount = (c.appearanceCount ?? 0) + 1;
             c.mentionCount = (c.mentionCount ?? 0) + 1;
             if (!firstPos.has(c)) firstPos.set(c, m.index);
@@ -2612,6 +2652,170 @@ export class CharacterDeconstructor {
                 for (const c of seen) c.keyEventCount = (c.keyEventCount ?? 0) + 1;
                 idx += keyword.length;
             }
+        }
+    }
+
+    /**
+     * 收集角色名的「扩展复合词」候选（AR77 缺陷 328）。
+     *
+     * 对每个角色，统计其名字前后各多 1–2 字形成的词（如 应龙→应龙卫/应龙神山、
+     * 刑天→刑天神/刑天阵、翼蛇→翼蛇湖），满足：
+     * - 覆盖 ≥ 30% 该角色出现次数，且绝对次数 ≥ max(5, 10% 次数)；
+     * - 不是已知角色名/别名，也不是任何已知名字的子串（避免把「菩提老祖」拆回「菩提」）；
+     * - 不包含其他角色名；
+     * - 长词吞并短词（「应龙卫的」被「应龙卫」覆盖时只留后者）。
+     *
+     * 纯统计只负责**列出候选**，是否属于本人交给 LLM（classifyCompoundWordsWithLLM）。
+     *
+     * @param text - 全文
+     * @param characters - 角色表
+     * @returns 候选列表（角色名、扩展词、次数、占比）
+     */
+    collectCompoundCandidates(
+        text: string,
+        characters: Character[],
+    ): Array<{ character: string; word: string; count: number; total: number; share: number }> {
+        if (!text || characters.length === 0) return [];
+        const ownerByName = new Map<string, Character>();
+        for (const c of characters) {
+            for (const n of [c.name, ...(c.aliases ?? [])]) {
+                if (!n || ownerByName.has(n)) continue;
+                ownerByName.set(n, c);
+            }
+        }
+        const allNames = Array.from(ownerByName.keys());
+        const CJK_ONLY = /^[\u4e00-\u9fa5]+$/;
+        const out: Array<{ character: string; word: string; count: number; total: number; share: number }> = [];
+        for (const c of characters) {
+            const name = c.name;
+            if (!name || name.length < 2) continue;
+            const positions: number[] = [];
+            let idx = 0;
+            while ((idx = text.indexOf(name, idx)) !== -1) { positions.push(idx); idx += name.length; }
+            const total = positions.length;
+            if (total < 5) continue;
+            const ext = new Map<string, number>();
+            for (const pos of positions) {
+                for (let pre = 0; pre <= 2; pre += 1) {
+                    for (let suf = 0; suf <= 2; suf += 1) {
+                        if (pre === 0 && suf === 0) continue;
+                        const start = pos - pre;
+                        const end = pos + name.length + suf;
+                        if (start < 0 || end > text.length) continue;
+                        const w = text.slice(start, end);
+                        if (w.length <= name.length || w.length > 6 || !CJK_ONLY.test(w)) continue;
+                        if (ownerByName.has(w)) continue;
+                        if (allNames.some(n => n.includes(w))) continue;
+                        if (allNames.some(n => n !== name && !(c.aliases ?? []).includes(n) && w.includes(n))) continue;
+                        ext.set(w, (ext.get(w) ?? 0) + 1);
+                    }
+                }
+            }
+            const minCount = Math.max(5, Math.ceil(total * 0.1));
+            let list = Array.from(ext.entries())
+                .filter(([, n]) => n >= minCount && n >= total * 0.3)
+                .map(([w, n]) => ({ w, n }));
+            list = list.filter(e => !list.some(o =>
+                o.w !== e.w && o.w.length > e.w.length
+                && (o.w.startsWith(e.w) || o.w.endsWith(e.w))
+                && o.n >= e.n * 0.4));
+            list.sort((a, b) => b.n - a.n);
+            for (const e of list.slice(0, 8)) {
+                out.push({
+                    character: name,
+                    word: e.w,
+                    count: e.n,
+                    total,
+                    share: Math.round((e.n / total) * 100) / 100,
+                });
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 应用 LLM 复合词归类结果（AR77 缺陷 328）。
+     *
+     * 判为 `sameReferent=false` 且置信度 ≥0.6 的词写入 `character.compoundExclusions`，
+     * 后续 `recountCharacterCountsFromFullText` / 性别 / 关系重建会跳过这些词内部的命中。
+     *
+     * @param characters - 角色表（原地更新 compoundExclusions）
+     * @param results - LLM 归类结果
+     * @returns 写入的排除词数量
+     */
+    applyCompoundExclusions(
+        characters: Character[],
+        results: Array<{ character: string; word: string; sameReferent: boolean; confidence: number }>,
+    ): number {
+        const byName = new Map(characters.map(c => [c.name, c]));
+        let applied = 0;
+        for (const r of results) {
+            if (r.sameReferent || r.confidence < 0.6) continue;
+            const c = byName.get(r.character);
+            if (!c || !r.word) continue;
+            const next = new Set(c.compoundExclusions ?? []);
+            if (next.has(r.word)) continue;
+            next.add(r.word);
+            c.compoundExclusions = Array.from(next).slice(0, 12);
+            applied += 1;
+        }
+        return applied;
+    }
+
+    /**
+     * 用 LLM 归类「角色名 + 扩展字」复合词并写入排除表（AR77 缺陷 328）。
+     *
+     * 流程：collectCompoundCandidates 列候选 → extractCandidateEvidence 取证据句
+     * → enhancer.classifyCompoundWordsWithLLM 判定 → applyCompoundExclusions 写排除表。
+     * 失败/无增强器时原样返回（不阻塞拆解）。
+     *
+     * @param text - 全文
+     * @param characters - 角色表（原地更新 compoundExclusions）
+     * @param enhancer - LLM 增强器
+     * @returns 写入的排除词数量
+     */
+    async refineCompoundWordsWithLLM(
+        text: string,
+        characters: Character[],
+        enhancer?: LLMEnhancer,
+    ): Promise<number> {
+        const llm = enhancer ?? this.llmEnhancer;
+        if (!llm || typeof llm.classifyCompoundWordsWithLLM !== 'function' || characters.length === 0) return 0;
+        try {
+            const candidates = this.collectCompoundCandidates(text, characters);
+            if (candidates.length === 0) return 0;
+            const evidence = extractCandidateEvidence(
+                text,
+                candidates.map(c => c.word),
+                { maxSnippets: 2, maxSnippetChars: 100 },
+            );
+            const evByWord = new Map(evidence.map(e => [e.name, e.snippets]));
+            const results = await llm.classifyCompoundWordsWithLLM(
+                candidates.map(c => ({
+                    character: c.character,
+                    word: c.word,
+                    count: c.count,
+                    total: c.total,
+                    snippets: evByWord.get(c.word) ?? [],
+                })),
+            );
+            const applied = this.applyCompoundExclusions(characters, results);
+            if (applied > 0) {
+                const excluded = results
+                    .filter(r => !r.sameReferent && r.confidence >= 0.6)
+                    .slice(0, 12)
+                    .map(r => `${r.character}⊃${r.word}(${r.kind || '复合词'})`);
+                log.warn(
+                    `[CharacterDeconstructor] 复合词归类：${candidates.length} 个候选，排除 ${applied} 个`
+                    + `（${excluded.join('、')}）`,
+                );
+            } else if (candidates.length > 0) {
+                log.info(`[CharacterDeconstructor] 复合词归类：${candidates.length} 个候选，无排除`);
+            }
+            return applied;
+        } catch (e) {
+            log.warn('[CharacterDeconstructor] 复合词归类失败，保留原计数:', e);
+            return 0;
         }
     }
 
@@ -2656,17 +2860,20 @@ export class CharacterDeconstructor {
         }
 
         // 2) 句子级代词归属（单名句归该名；多名句归句首主语）
-        const sentenceRe = /[^。！？；\n]+/g;
-        let sm: RegExpExecArray | null;
-        while ((sm = sentenceRe.exec(text)) !== null) {
-            const sentence = sm[0];
+        // AR77 缺陷 329：句界改引号感知——`“我来了。”纪宁点头。` 里「我」在引号内
+        // 不是性别线索，归属语「纪宁点头」才是同一句的主语。
+        for (const span of splitSentenceSpans(text)) {
+            const sentence = text.slice(span.start, span.end);
             if (!sentence.includes('他') && !sentence.includes('她')) continue;
             master.lastIndex = 0;
             const mentions: Array<{ pos: number; end: number; c: Character }> = [];
             let mm: RegExpExecArray | null;
             while ((mm = master.exec(sentence)) !== null) {
                 const c = ownerByName.get(mm[0]);
-                if (c) mentions.push({ pos: mm.index, end: mm.index + mm[0].length, c });
+                if (!c) continue;
+                // AR77 缺陷 328：复合词（应龙卫/刑天神/翼蛇湖）里的名字不算该角色的提及
+                if (this.isCompoundExcluded(c, sentence, mm.index, mm[0])) continue;
+                mentions.push({ pos: mm.index, end: mm.index + mm[0].length, c });
             }
             if (mentions.length === 0) continue;
             const distinct = new Set(mentions.map(x => x.c));
@@ -4241,31 +4448,32 @@ export class CharacterDeconstructor {
         }
         const names = Array.from(nameToId.keys()).sort((a, b) => b.length - a.length);
         if (names.length === 0) return oldRelations;
-        const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\    private calculateRelationStrength(text: string, nameA: string, nameB: string, totalLength: number): number {');
+        const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const master = new RegExp(names.map(escapeRe).join('|'), 'g');
         const pairKeyOf = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
-        // 1) 位置表
+        // 1) 位置表（AR77 缺陷 328：跳过被 LLM 判为复合词/地名/组织的命中，
+        // 例如 应龙卫 里的 应龙 不算应龙的共现）
         const posById = new Map<string, number[]>();
         master.lastIndex = 0;
         let m: RegExpExecArray | null;
         while ((m = master.exec(text)) !== null) {
             const id = nameToId.get(m[0]);
             if (!id) continue;
+            const owner = byId.get(id);
+            if (owner && this.isCompoundExcluded(owner, text, m.index, m[0])) continue;
             let arr = posById.get(id);
             if (!arr) { arr = []; posById.set(id, arr); }
             arr.push(m.index);
         }
 
-        // 2) 句级共现
+        // 2) 句级共现（AR77 缺陷 329：引号感知切分——`“A。”B道。` 是一句，
+        // 旧切分把对白与归属语拆成两句，共现句数被低估、对话里提到的名字与
+        // 归属主语分离）
         const sentTotal = new Map<string, number>();
         const pairSent = new Map<string, number>();
-        const SENTENCE_BOUND = /[。！？；\n]/;
-        let sentStart = 0;
-        for (let i = 0; i <= text.length; i += 1) {
-            if (i < text.length && !SENTENCE_BOUND.test(text[i])) continue;
-            const sentence = text.slice(sentStart, i);
-            sentStart = i + 1;
+        for (const span of splitSentenceSpans(text)) {
+            const sentence = text.slice(span.start, span.end);
             if (sentence.trim().length === 0) continue;
             master.lastIndex = 0;
             const seen = new Set<string>();
@@ -5055,11 +5263,13 @@ export class CharacterDeconstructor {
      *
      * @param text - 全文
      * @param result - 过滤/归并后的结果
+     * @param options - 可选项：minAppearances 为全文重数后的频次门槛（AR77 缺陷 332）
      * @returns 派生字段全部与角色表一致的新结果
      */
     async reconcileDerivedFields(
         text: string,
         result: CharacterAnalysisResult,
+        options?: { minAppearances?: number },
     ): Promise<CharacterAnalysisResult> {
         const characters = result.characters ?? [];
         if (characters.length === 0) return result;
@@ -5105,6 +5315,28 @@ export class CharacterDeconstructor {
             );
             characters.length = 0;
             characters.push(...nonZero);
+        }
+        // AR77 缺陷 332：频次门槛在 reconcile **内部**（派生字段之前）执行。
+        // 旧实现（缺陷 324）在 reconcile 之后才过滤 <5 的角色——但此时
+        // networkCentrality / networkStats / relationDetails / hubCharacters
+        // 已经按「含将被剔除角色」的名单算完，过滤后这些派生字段仍残留被删角色
+        //（探针 r82/r83 实测：过滤后 networkCentrality.nodes 仍含被删名字）。
+        // 这里在重数之后、性别/关系/中心度之前先剔除低次角色，派生字段天然一致。
+        // 默认不启用（options.minAppearances 未传时保持原语义，兼容单测/单块路径）。
+        const minAppearances = Math.max(0, Number(options?.minAppearances ?? 0));
+        if (minAppearances > 1 && characters.length > 0) {
+            const kept = characters.filter(c => Number(c.appearanceCount ?? 0) >= minAppearances);
+            if (kept.length > 0 && kept.length < characters.length) {
+                const droppedNames = characters
+                    .filter(c => !kept.includes(c))
+                    .map(c => `${c.name}(${c.appearanceCount ?? 0})`);
+                log.warn(
+                    `[CharacterDeconstructor] 频次门槛过滤（< ${minAppearances} 次）：`
+                    + `${characters.length} → ${kept.length}（${droppedNames.slice(0, 10).join('、')}）`,
+                );
+                characters.length = 0;
+                characters.push(...kept);
+            }
         }
         this.recomputeGendersFromFullText(text, characters);
         const removedIdRemap = this.dropSubstringDuplicateCharacters(text, characters);
@@ -5638,9 +5870,17 @@ export class CharacterDeconstructor {
         // 往往是「纪宁和夏皇同时出现在场景里」的泛泛句子，LLM 只能判「互动」；
         // 实测 纪宁↔余薇 抽到「余薇看了眼纪宁 / 两人站在塔楼 / 纪宁吻余薇」→ 互动 0.35，
         // 而带关系词的句子（「妻子余薇」「道侣」）一给就判「恋人 0.95」。
-        // 现在：**关系词紧邻两个名字**的句子优先（最多 2 句），剩余名额再均匀补。
+        // AR77 缺陷 330：旧实现只按「关系词距两名都 ≤12 字」的布尔条件取首尾两句，
+        // 结果 纪宁↔菩提 取到「菩提老祖门下大师兄…纪宁」（师兄 指大师兄不是纪宁）、
+        // 「纪宁一家人…也就菩提」（家人 是纪宁的家人，不是菩提的），
+        // 纪宁↔夏皇 取到「夏皇的生死兄弟——应龙道祖」（兄弟 是应龙道祖，不是纪宁）
+        // → 关系类型反而退化（菩提 师父→互动、夏皇 敌人→互动）。
+        // 现在：
+        // 1) 关系词必须落在两个名字**之间**（句内跨度内）才算强证据，否则退回均匀采样；
+        // 2) 按「关系词到两名的最大距离」升序排名（越紧越可信）；
+        // 3) 优先取**不同类型**的关系词句（避免两句都是「师姐」），最多 2 句，剩余名额均匀补。
         const coSentences: string[] = [];
-        const kwSentences: string[] = [];
+        const kwSentences: Array<{ s: string; keyword: string; gap: number }> = [];
         const RELATION_WORDS = [
             ...RELATION_KEYWORDS.flatMap(r => r.words),
             '妻子', '丈夫', '道侣', '儿子', '女儿', '救命之恩', '恩人', '结拜',
@@ -5654,17 +5894,27 @@ export class CharacterDeconstructor {
             if (sentence.length < 4 || !sentence.includes(otherName)) continue;
             if (seen.has(sentence)) continue;
             seen.add(sentence);
-            coSentences.push(sentence.slice(0, 120));
-            if (this.sentenceRelatesNames(sentence, nameA, nameB, RELATION_WORDS)) {
-                kwSentences.push(sentence.slice(0, 120));
-            }
+            const clipped = sentence.slice(0, 120);
+            coSentences.push(clipped);
+            const rel = this.relationKeywordBetween(sentence, nameA, nameB, RELATION_WORDS);
+            if (rel) kwSentences.push({ s: clipped, keyword: rel.keyword, gap: rel.gap });
         }
         if (coSentences.length <= maxContexts) return coSentences;
         const picked: string[] = [];
-        const kwPick = kwSentences.length <= 2
-            ? kwSentences
-            : [kwSentences[0], kwSentences[kwSentences.length - 1]];
-        picked.push(...kwPick);
+        const rankedKw = kwSentences.slice().sort((a, b) => a.gap - b.gap);
+        const usedKeywords = new Set<string>();
+        for (const item of rankedKw) {
+            if (picked.length >= 2) break;
+            if (usedKeywords.has(item.keyword)) continue;
+            if (picked.includes(item.s)) continue;
+            usedKeywords.add(item.keyword);
+            picked.push(item.s);
+        }
+        // 不同类型不足 2 句时用剩余最强关系词句补齐
+        for (const item of rankedKw) {
+            if (picked.length >= 2) break;
+            if (!picked.includes(item.s)) picked.push(item.s);
+        }
         const remaining = Math.max(0, maxContexts - picked.length);
         if (remaining > 0) {
             const rest = coSentences.filter(s => !picked.includes(s));
@@ -5681,7 +5931,57 @@ export class CharacterDeconstructor {
     }
 
     /**
-     * 句子中是否有关系词紧邻两个名字（AR77 缺陷 325）。
+     * 关系词是否落在两个名字之间，并返回紧密度（AR77 缺陷 330）。
+     *
+     * 关系词必须位于「较早名字的起点」到「较晚名字的终点」的跨度内，
+     * 且距两名各 ≤12 字；取 `max(dA, dB)` 作为 gap（越小越紧密）。
+     * 返回 null 表示没有强关系词证据（调用方退回均匀采样）。
+     *
+     * @param sentence - 候选句
+     * @param nameA - 角色 A
+     * @param nameB - 角色 B
+     * @param relationWords - 关系词集合
+     * @returns 命中的关系词与紧密度；无命中返回 null
+     */
+    private relationKeywordBetween(
+        sentence: string,
+        nameA: string,
+        nameB: string,
+        relationWords: string[],
+    ): { keyword: string; gap: number } | null {
+        const posA: number[] = [];
+        const posB: number[] = [];
+        let i = 0;
+        while ((i = sentence.indexOf(nameA, i)) !== -1) { posA.push(i); i += nameA.length; }
+        i = 0;
+        while ((i = sentence.indexOf(nameB, i)) !== -1) { posB.push(i); i += nameB.length; }
+        if (posA.length === 0 || posB.length === 0) return null;
+        const spanStart = Math.min(...posA, ...posB);
+        const spanEnd = Math.max(
+            ...posA.map(p => p + nameA.length),
+            ...posB.map(p => p + nameB.length),
+        );
+        let best: { keyword: string; gap: number } | null = null;
+        for (const kw of relationWords) {
+            let k = 0;
+            while ((k = sentence.indexOf(kw, k)) !== -1) {
+                const kEnd = k + kw.length;
+                if (k >= spanStart && kEnd <= spanEnd) {
+                    const dA = Math.min(...posA.map(p => Math.min(Math.abs(p - k), Math.abs(p - kEnd))));
+                    const dB = Math.min(...posB.map(p => Math.min(Math.abs(p - k), Math.abs(p - kEnd))));
+                    if (dA <= 12 && dB <= 12) {
+                        const gap = Math.max(dA, dB);
+                        if (!best || gap < best.gap) best = { keyword: kw, gap };
+                    }
+                }
+                k += kw.length;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * 句子中是否有关系词紧邻两个名字（AR77 缺陷 325，保留供旧调用/测试）。
      *
      * @param sentence - 候选句
      * @param nameA - 角色 A

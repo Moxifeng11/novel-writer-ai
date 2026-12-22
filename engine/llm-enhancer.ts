@@ -35,13 +35,16 @@ import {
     buildAliasPairPrompt,
     buildGenderVerifyPrompt,
     buildCharacterPersonalityPrompt,
+    buildCompoundWordPrompt,
     type AliasPairResult,
     type CharacterVerifyResult,
     type TitleAliasResult,
+    type CompoundWordResult,
 } from './llm-prompts';
 import type { CharacterCandidate, AnalysisSuggestion } from './types/analysis-suggestion';
 import { createLogger } from '@/shared/logger';
 import { extractCandidateEvidence } from '@/shared/character-evidence';
+import { splitSentenceSpans } from '@/shared/text-utils';
 import { getDegradationNotifier } from '@/shared/degradation-notifier';
 
 
@@ -287,6 +290,8 @@ export class LLMEnhancer {
     private genderVerifyCache: Map<string, CacheEntry<Array<{ name: string; gender: string; confidence: number }>>>;
     /** AR77 缺陷 305：角色性格复核缓存 */
     private personalityVerifyCache: Map<string, CacheEntry<Array<{ name: string; personality: string[]; confidence: number }>>>;
+    /** AR77 缺陷 328：复合词归类缓存 */
+    private compoundWordCache: Map<string, CacheEntry<CompoundWordResult[]>>;
 
     constructor(caller: LLMCaller, options?: LLMEnhancerOptions) {
         this.caller = caller;
@@ -307,6 +312,7 @@ export class LLMEnhancer {
         this.aliasPairCache = new Map();
         this.genderVerifyCache = new Map();
         this.personalityVerifyCache = new Map();
+        this.compoundWordCache = new Map();
     }
 
     /**
@@ -1021,16 +1027,13 @@ export class LLMEnhancer {
             '道号', '本名', '真名', '名叫', '名为', '叫做', '就叫', '自称',
             '绰号', '外号', '别名', '尊称', '称呼', '转世', '人称', '称为',
         ];
-        const SENT = /[。！？；\n]/;
+        // AR77 缺陷 329：句界改用引号感知切分——「“称呼我姜兄即可。”白衣姜君说道。」
+        // 旧切分在引号内句号处断开，名字「姜君」落在归属语半句、与「姜兄」分属两句，
+        // 语义别名候选对 姜君↔姜兄 永远进不了候选。
         const pairSentences = new Map<string, string[]>();
-        let i = 0;
-        let start = 0;
-        while (i <= text.length) {
-            if (i < text.length && !SENT.test(text[i])) { i += 1; continue; }
-            const sent = text.slice(start, i);
-            start = i + 1;
-            i += 1;
-            if (sent.length < 4 || sent.length > 160) continue;
+        for (const span of splitSentenceSpans(text)) {
+            const sent = text.slice(span.start, span.end);
+            if (sent.length < 4 || sent.length > 200) continue;
             if (!MARKERS.some(k => sent.includes(k))) continue;
             const found: string[] = [];
             nameRe.lastIndex = 0;
@@ -1351,6 +1354,7 @@ export class LLMEnhancer {
         this.showTellReviewCache.clear();
         this.genderVerifyCache.clear();
         this.personalityVerifyCache.clear();
+        this.compoundWordCache.clear();
     }
 
     /**
@@ -1568,6 +1572,88 @@ export class LLMEnhancer {
             }
         }
         return out;
+    }
+
+    /**
+     * 判定「角色名 + 扩展字」是本人称呼还是吞并复合词（AR77 缺陷 328）。
+     *
+     * ## 为什么必须做
+     *
+     * 全文计数按最长匹配统计角色名，但「应龙」的 507 次里 418 次是「应龙卫」
+     *（大夏王朝组织）、「刑天」616 次里 448 次是「刑天神」（另一位角色）、
+     * 「翼蛇」610 次里 304 次是「翼蛇湖」（地名）、「孟婆」28 次里 13 次是「孟婆汤」。
+     * 这些复合词把角色出场次数、共现关系、性别归属全部抬高；而「通合天仙」
+     * 「孔撒道君」「雷万君」是本人全称必须计入。语义问题交给 LLM 逐条判定。
+     *
+     * @param items - 待判定项（角色名、扩展词、次数、证据句）
+     * @returns 归类结果（按 character+word 去重）；解析失败返回空数组
+     */
+    async classifyCompoundWordsWithLLM(
+        items: Array<{ character: string; word: string; count: number; total: number; snippets: string[] }>,
+    ): Promise<CompoundWordResult[]> {
+        if (!Array.isArray(items) || items.length === 0) return [];
+        const COMPOUND_BATCH = 12;
+        const results: CompoundWordResult[] = [];
+        const seen = new Set<string>();
+        for (let offset = 0; offset < items.length; offset += COMPOUND_BATCH) {
+            const batch = items.slice(offset, offset + COMPOUND_BATCH);
+            const cacheKey = this.scopedCacheKey(
+                'compound::' + batch.map(i => `${i.character}|${i.word}|${i.count}`).join('::'),
+            );
+            const cached = this.getFromCache(this.compoundWordCache, cacheKey);
+            if (cached) {
+                for (const r of cached) {
+                    const key = `${r.character}|${r.word}`;
+                    if (!seen.has(key)) { seen.add(key); results.push(r); }
+                }
+                continue;
+            }
+            const { systemPrompt, userPrompt } = buildCompoundWordPrompt(batch);
+            let response: { content: string; error?: string };
+            try {
+                response = await this.caller.callAI(
+                    systemPrompt,
+                    userPrompt,
+                    this.options.llmModel,
+                    this.options.temperature ?? DEFAULT_TEMPERATURE,
+                    this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                    this.options.callOptions,
+                );
+            } catch (e) {
+                log.warn('[LLMEnhancer] 复合词归类调用异常，本批跳过:', e);
+                continue;
+            }
+            if (response.error) {
+                log.warn(`[LLMEnhancer] 复合词归类返回错误（${response.error}），本批跳过`);
+                continue;
+            }
+            const parsed = this.parseJSONResponse<Array<{
+                character?: string; word?: string; sameReferent?: boolean;
+                kind?: string; confidence?: number; reason?: string;
+            }>>(response.content);
+            if (!Array.isArray(parsed)) {
+                log.warn('[LLMEnhancer] 复合词归类返回无法解析为 JSON 数组，本批跳过');
+                continue;
+            }
+            const batchKeys = new Set(batch.map(i => `${i.character}|${i.word}`));
+            const normalized: CompoundWordResult[] = parsed
+                .filter(item => item && typeof item.character === 'string' && typeof item.word === 'string')
+                .filter(item => batchKeys.has(`${item.character}|${item.word}`))
+                .map(item => ({
+                    character: item.character as string,
+                    word: item.word as string,
+                    sameReferent: item.sameReferent === true,
+                    kind: typeof item.kind === 'string' ? item.kind.slice(0, 10) : '',
+                    confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0)),
+                    reason: typeof item.reason === 'string' ? item.reason.slice(0, 30) : '',
+                }));
+            this.setInCache(this.compoundWordCache, cacheKey, normalized);
+            for (const r of normalized) {
+                const key = `${r.character}|${r.word}`;
+                if (!seen.has(key)) { seen.add(key); results.push(r); }
+            }
+        }
+        return results;
     }
 
     /**

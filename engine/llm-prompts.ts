@@ -463,6 +463,10 @@ export function buildRelationTypePrompt(
 
 1. **称谓归属**：注意「你父亲」「我师父」这类代词指向说话人，不是指向句子里的另一人。
    例：「这是你白叔，是你父亲的生死兄弟」→ 白叔与「你」不是父子关系，是「父亲」的兄弟。
+   **第三人归属（AR77 缺陷 330）**：「A 的兄弟是 C」「A 的妻子是 C」里，关系词连接的是
+   A 与 C，不是句子里的另一个名字 B。例：「纪宁顿时想到夏皇的生死兄弟——应龙道祖」
+   说的是夏皇↔应龙道祖是兄弟，不是纪宁↔夏皇是兄弟；「纪宁一家人和菩提」里「家人」
+   是纪宁的家人，与菩提无关——这类句子对 A↔B 只能算「互动」。
 2. **并列句要拆开**：「A 的父亲是 B，母亲是 C」→ A-B 是父子，A-C 是母子，**B-C 之间没有关系**。
 3. **方向**：关系词描述的是「谁对谁」，用 a、b 表示时方向不敏感（父子这对返回「父亲」即可）。
 4. **不要过度推断**：仅凭共现、没有称谓证据 → 判「互动」。
@@ -1410,7 +1414,14 @@ export function buildCharacterVerifyPromptWithEvidence(
                 + `其余都嵌在更长词里：`
                 + item.embeddedIn.map(r => `${r.name}（${r.occurrences} 次）`).join('、')
             : '';
-        return `${i + 1}. ${item.name}${countLine}\n${snippetLines}${relatedLine}${embeddedLine}`;
+        // AR77 缺陷 331：引号内/句首/独立成句分布——感谢语「谢前辈/谢师傅/谢公子」
+        // 100% 在引号内、55–73% 在句首、45–91% 独立成句；真角色纪宁引号内仅 6%。
+        const distLine = item.distribution
+            ? `\n   出现位置分布：引号内 ${Math.round(item.distribution.quoteRatio * 100)}%、`
+                + `句首 ${Math.round(item.distribution.sentenceStartRatio * 100)}%、`
+                + `独立成句（引号起始且名字后紧跟标点） ${Math.round(item.distribution.standaloneQuoteRatio * 100)}%`
+            : '';
+        return `${i + 1}. ${item.name}${countLine}\n${snippetLines}${relatedLine}${embeddedLine}${distLine}`;
     }).join('\n\n');
 
     return {
@@ -1449,6 +1460,13 @@ export function buildCharacterVerifyPromptWithEvidence(
    判 0.05（它是长词的碎片，不是独立角色）。
 8. **亲属称谓泛称**：父亲、母亲、师傅、师父、师兄、师姐——单独出现时是关系称谓，
    不是具体人名；只有带姓名/独特绰号的（崔府君、白叔）才算。
+9. **感谢语/称呼语被切成「姓 + 称谓」**（AR77 缺陷 331）：如果证据显示「引号内占比
+   接近 100%、且多数独立成句（名字后紧跟标点）」并且句子都是「谢X。」「谢X救命之恩。」
+   这类感谢/招呼，说明这是「谢（感谢）+ 称谓」而不是人名——例如「谢前辈」「谢师傅」
+   「谢公子」是「谢谢前辈/师傅/公子」被切断，不是角色，判 0.05。
+   反例：真角色「姜兄」也会出现在引号里被称呼，但分布不是 100% 引号内且
+   证据句有非感谢语用法（「姜兄，我们怎么在虚空通道中如此之久？」）——要看句子内容，
+   不能只看分布数字。
 
 ## 判断方法（重要）
 
@@ -1696,6 +1714,83 @@ export function buildCharacterPersonalityPrompt(
 
 **每个角色都必须有一项输出。**`,
         userPrompt: `待判断的角色（共 ${items.length} 个，每个附原文证据）：
+
+${blocks}
+
+请以 JSON 数组格式返回结果：`,
+    };
+}
+
+/** 复合词归类结果（AR77 缺陷 328） */
+export interface CompoundWordResult {
+    /** 所属角色名 */
+    character: string;
+    /** 扩展词（角色名 + 1–2 字，或 1–2 字 + 角色名） */
+    word: string;
+    /** 该扩展词是否指向同一角色本人（true=本人称号/全名；false=地名/组织/功法/他人/碎片） */
+    sameReferent: boolean;
+    /** 类别：本人称号/地名/组织/功法/物品/他人/碎片 */
+    kind: string;
+    /** 置信度 0–1 */
+    confidence: number;
+    /** 判断理由（不超过 20 字） */
+    reason: string;
+}
+
+/**
+ * buildCompoundWordPrompt — 判定「角色名 + 扩展字」是本人称呼还是吞并复合词（AR77 缺陷 328）。
+ *
+ * ## 为什么必须用 LLM
+ *
+ * 「应龙」507 次里 418 次是「应龙卫」（大夏王朝的修仙者组织）、
+ * 「刑天」616 次里 448 次是「刑天神」（另一位角色北辰）、
+ * 「翼蛇」610 次里 304 次是「翼蛇湖」（地名）、「孟婆」28 次里 13 次是「孟婆汤」。
+ * 这些扩展词不是角色本人，却把角色的出场次数、共现关系、性别归属全部抬高。
+ * 而「通合天仙」「孔撒道君」「波万月尊主」「雷辛道君」是本人的全称/尊称，必须计入。
+ * 两者只差语义，不能用词表（「卫/阵/湖/汤」）或频次比拍板，交给 LLM 逐条看证据句。
+ *
+ * @param items - 待判定项（角色名、扩展词、次数、证据句）
+ * @returns LLM prompt
+ */
+export function buildCompoundWordPrompt(
+    items: Array<{ character: string; word: string; count: number; total: number; snippets: string[] }>,
+): LLMPromptPair {
+    const blocks = items.map((item, i) => {
+        const snip = item.snippets.length > 0
+            ? item.snippets.map(s => `   原文：${s}`).join('\n')
+            : '   原文：（无）';
+        return `${i + 1}. 角色「${item.character}」 / 扩展词「${item.word}」（${item.count} 次，占该角色 ${item.total} 次的 ${Math.round((item.count / Math.max(1, item.total)) * 100)}%）\n${snip}`;
+    }).join('\n\n');
+
+    return {
+        systemPrompt: `你是一个中文小说实体消歧专家。给定若干「角色名 / 扩展词」组合（扩展词 = 角色名前后多出 1–2 个字），判断扩展词是否仍然指**同一个角色本人**。
+
+## 判断规则
+
+1. **本人称呼**（sameReferent=true）：扩展词是角色本人的全称、尊称、道号、形态、修饰
+   - 「通合」/「通合天仙」→ 同一人；「孔撒」/「孔撒道君」→ 同一人
+   - 「波万月」/「波万月尊主」→ 同一人；「姜君」/「白衣姜君」→ 同一人
+   - 「刑天」/「刑天神」若指刑天本人变化出的神体 → 同一人；但若「刑天神」是另一位有名字的角色（如「刑天神北辰」），则不是同一人 → false
+2. **其他实体**（sameReferent=false）：扩展词是地名、组织/势力、功法/阵法、物品/丹药、他人称号，或只是「角色名 + 动词/虚词」的碎片
+   - 「应龙」/「应龙卫」→ 组织 → false；「应龙」/「应龙神山」→ 地名 → false
+   - 「刑天」/「刑天阵」→ 阵法 → false；「翼蛇」/「翼蛇湖」→ 地名 → false
+   - 「孟婆」/「孟婆汤」→ 物品 → false；「木泗连」/「木泗连道」→ 碎片（木泗 + 连道）→ false
+   - 「罗睺」/「罗睺阵」「罗睺弓」→ 阵法/物品 → false
+   - 「万神」/「万神府」→ 地名 → false；「东歧」/「东歧派」→ 组织 → false
+3. 拿不准时看证据句子：扩展词出现的地方是在说这个人，还是在说一个地方/组织/功法/别的人。
+
+## 输出要求
+
+只输出一个 JSON 数组，不要解释、不要 Markdown 代码块。每项：
+- character: 角色名（原样返回）
+- word: 扩展词（原样返回）
+- sameReferent: true / false
+- kind: "本人称号" | "地名" | "组织" | "功法" | "物品" | "他人" | "碎片"
+- confidence: 0-1
+- reason: 不超过 20 字
+
+**每个组合都必须有一项输出，不要遗漏。**`,
+        userPrompt: `待判断的组合（共 ${items.length} 个）：
 
 ${blocks}
 

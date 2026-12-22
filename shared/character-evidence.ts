@@ -31,6 +31,8 @@
  * 且判定依据从「名字像不像人名」变成「句子里怎么用」。
  */
 
+import { sentenceSpanAt } from './text-utils';
+
 /**
  * 单个候选的证据。
  */
@@ -63,6 +65,20 @@ export interface CandidateEvidence {
      * 单看碎片本身模型判不出来；把真名一起给它对照，模型才能识别。
      */
     related?: RelatedCandidate[];
+    /**
+     * 命中分布（AR77 缺陷 331）：引号内占比 / 句首占比 / 独立成对白占比。
+     *
+     * 「谢前辈」「谢师傅」「谢公子」这类感谢语被姓氏正则切成候选：22/11/10 次里
+     * 100% 在引号内、句首占 55–73%、独立成句占 45–91%。真角色（纪宁）引号内仅 6%。
+     */
+    distribution?: {
+        /** 落在引号内（对白/引用）的占比 0–1 */
+        quoteRatio: number;
+        /** 命中前只有空白/引号（句首位置）的占比 0–1 */
+        sentenceStartRatio: number;
+        /** 引号起始且紧跟标点（独立成句的感谢语/称呼）的占比 0–1 */
+        standaloneQuoteRatio: number;
+    };
 }
 
 /**
@@ -87,29 +103,100 @@ export interface EvidenceOptions {
     requireName?: boolean;
 }
 
+/** 引号开合（对白/引用） */
+const EVIDENCE_QUOTE_OPEN = /[“「『‘]/;
+const EVIDENCE_QUOTE_CLOSE = /[”」』’]/;
+/** 独立成句对白后的标点 */
+const STANDALONE_PUNCT = /[。！？，,；;、”」』]/;
+
 /** 句子边界：中文句末标点与换行 */
 const SENTENCE_BOUNDARY = /[。！？；\n]/;
 
 /**
- * 取包含 `index` 的整句。
+ * 取包含 `index` 的整句（引号感知，AR77 缺陷 329）。
+ *
+ * 对话句 `“谢前辈。”纪宁连感激道。` 的句号在引号内，旧实现只认
+ * `[。！？；\n]`，会把证据切成半句 `“谢前辈。`——LLM 看不到归属语，
+ * 把感谢语误判成角色名。改用共享的 `sentenceSpanAt`（有界前瞻找闭合引号，
+ * 未闭合引号退回旧行为，不会吞掉大段文本）。
  *
  * @param text - 全文
  * @param index - 命中位置
- * @param maxChars - 结果最大长度（超出从命中处向两侧对称裁剪）
+ * @param maxChars - 结果最大长度（超出以命中处为中心裁剪）
  * @returns 句子片段
  */
 function sentenceAt(text: string, index: number, maxChars: number): string {
     let start = index;
-    while (start > 0 && !SENTENCE_BOUNDARY.test(text[start - 1])) start -= 1;
     let end = index;
-    while (end < text.length && !SENTENCE_BOUNDARY.test(text[end])) end += 1;
-    const sentence = text.slice(start, Math.min(end + 1, text.length)).trim();
+    const span = sentenceSpanAt(text, index);
+    if (span) {
+        start = span.start;
+        end = span.end;
+    } else {
+        while (start > 0 && !SENTENCE_BOUNDARY.test(text[start - 1])) start -= 1;
+        while (end < text.length && !SENTENCE_BOUNDARY.test(text[end])) end += 1;
+        end = Math.min(end + 1, text.length);
+    }
+    const sentence = text.slice(start, end).trim();
     if (sentence.length <= maxChars) return sentence;
     // 超长句子：以命中处为中心裁剪
     const offsetInSentence = index - start;
     const half = Math.floor(maxChars / 2);
     const from = Math.max(0, offsetInSentence - half);
     return sentence.slice(from, from + maxChars);
+}
+
+/**
+ * 计算命中在引号/句首的分布（AR77 缺陷 331）。
+ *
+ * 只看命中前最多 200 字（到上一个句末标点/换行为止），不做整行切分：
+ * - 引号内：向前找最近的引号，开引号在前 → 在引号内；闭合引号在前 → 不在；
+ * - 句首：命中前只有空白/引号 → 句首位置；
+ * - 独立成句对白：紧挨开引号且名字后紧跟标点（「谢前辈。」）。
+ *
+ * @param source - 全文
+ * @param positions - 命中位置列表
+ * @param keyLength - 候选名长度
+ * @returns 分布占比（无命中返回 undefined）
+ */
+function computeDistribution(
+    source: string,
+    positions: number[],
+    keyLength: number,
+): CandidateEvidence['distribution'] | undefined {
+    if (positions.length === 0) return undefined;
+    let inQuote = 0;
+    let sentenceStart = 0;
+    let standalone = 0;
+    for (const pos of positions) {
+        const floor = Math.max(0, pos - 200);
+        // 引号内：向前找最近的引号（开/合），遇到句末标点/换行停止
+        let j = pos - 1;
+        let open = false;
+        while (j >= floor) {
+            const ch = source[j];
+            if (EVIDENCE_QUOTE_OPEN.test(ch)) { open = true; break; }
+            if (EVIDENCE_QUOTE_CLOSE.test(ch)) break;
+            if (SENTENCE_BOUNDARY.test(ch)) break;
+            j -= 1;
+        }
+        if (open) inQuote += 1;
+        // 句首：命中前只有空白/引号（窗口内未遇到句末标点/换行）
+        let k = pos - 1;
+        while (k >= floor && /[\s“「『‘”」』’]/.test(source[k])) k -= 1;
+        if (k < 0 || (k >= floor && (SENTENCE_BOUNDARY.test(source[k]) || source[k] === '\n'))) sentenceStart += 1;
+        // 独立成句对白：引号起始 + 名字后紧跟标点
+        let q = pos - 1;
+        while (q >= floor && (source[q] === ' ' || source[q] === '\t' || source[q] === '\r')) q -= 1;
+        const next = source[pos + keyLength] ?? '';
+        if (q >= floor && EVIDENCE_QUOTE_OPEN.test(source[q]) && STANDALONE_PUNCT.test(next)) standalone += 1;
+    }
+    const total = positions.length;
+    return {
+        quoteRatio: Math.round((inQuote / total) * 100) / 100,
+        sentenceStartRatio: Math.round((sentenceStart / total) * 100) / 100,
+        standaloneQuoteRatio: Math.round((standalone / total) * 100) / 100,
+    };
 }
 
 /**
@@ -237,6 +324,12 @@ export function extractCandidateEvidence(
         if (embeddedIn.length > 0) {
             out.embeddedIn = embeddedIn;
         }
+        // AR77 缺陷 331：引号内/句首分布——「谢前辈」「谢师傅」「谢公子」这类
+        // 感谢语 100% 出现在引号内且多为独立成句，真角色纪宁仅 6% 在引号内。
+        const dist = computeDistribution(source, positions, key.length);
+        if (dist && (dist.quoteRatio >= 0.5 || dist.standaloneQuoteRatio >= 0.3)) {
+            out.distribution = dist;
+        }
         return out;
     });
 
@@ -265,16 +358,24 @@ export function extractCandidateEvidence(
     for (const item of evidence) {
         if (!item.name) continue;
         const related: RelatedCandidate[] = [];
+        const affixRelated: RelatedCandidate[] = [];
         for (const other of evidence) {
             if (other.name === item.name || !other.name) continue;
             const diff = Math.abs(other.name.length - item.name.length);
-            if (diff < 1 || diff > 2) continue;
-            if (!item.name.includes(other.name) && !other.name.includes(item.name)) continue;
-            related.push({ name: other.name, occurrences: countOf.get(other.name) ?? 0 });
+            const prefixSuffix = diff >= 1 && diff <= 2
+                && (item.name.includes(other.name) || other.name.includes(item.name));
+            // AR77 缺陷 331：共享 2 字前缀/后缀的近似名也作为对照。
+            // 「谢百微」与「北山百微」差 1 字但既非前缀也非后缀（共享后缀「百微」），
+            // 旧 related 规则挂不上；给了对照，模型才能看出「谢百微公子」= 谢 + 北山百微公子。
+            const shareAffix = !prefixSuffix && item.name.length >= 3 && other.name.length >= 3
+                && (item.name.slice(-2) === other.name.slice(-2) || item.name.slice(0, 2) === other.name.slice(0, 2));
+            if (prefixSuffix) related.push({ name: other.name, occurrences: countOf.get(other.name) ?? 0 });
+            else if (shareAffix) affixRelated.push({ name: other.name, occurrences: countOf.get(other.name) ?? 0 });
         }
-        if (related.length > 0) {
+        const merged = [...related, ...affixRelated];
+        if (merged.length > 0) {
             // 最多给 3 个对照，避免 prompt 膨胀
-            item.related = related.slice(0, 3);
+            item.related = merged.slice(0, 3);
         }
     }
 

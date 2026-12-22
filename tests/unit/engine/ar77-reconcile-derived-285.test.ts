@@ -75,7 +75,9 @@ describe('AR77-285 reconcileDerivedFields 实现', () => {
 describe('AR77-285 verifyCombinedCharacters 调用重算', () => {
     it('名单变化后调用 reconcileDerivedFields', () => {
         expect(segSrc).toContain('AR77 缺陷 285');
-        expect(segSrc).toContain('dc.reconcileDerivedFields(textSample,');
+        // AR77 缺陷 332：调用改为多行并传入 { minAppearances: 5 }
+        expect(segSrc).toContain('dc.reconcileDerivedFields(');
+        expect(segSrc).toContain('{ minAppearances: 5 }');
         expect(segSrc).toContain('const changed = finalChars.length !== originalCount');
     });
 

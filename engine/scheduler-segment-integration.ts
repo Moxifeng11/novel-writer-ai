@@ -1052,6 +1052,35 @@ export class SchedulerSegmentIntegration {
             }
         }
 
+        // AR77 缺陷 328：复合词吞并（应龙卫 / 刑天阵 / 翼蛇湖 / 孟婆汤）。
+        //
+        // 全文重数按最长匹配统计角色名，但「应龙」507 次里 418 次是「应龙卫」
+        //（大夏王朝组织）、「刑天」616 次里 448 次是「刑天神」（另一位角色）、
+        // 「翼蛇」610 次里 304 次是「翼蛇湖」（地名）、「孟婆」28 次里 13 次是「孟婆汤」。
+        // 这些复合词把角色出场次数、共现关系、性别归属全部抬高；而「通合天仙」
+        // 「孔撒道君」「雷辛道君」是本人全称必须计入——语义问题交给 LLM 逐条判定，
+        // 结果写入 compoundExclusions，reconcile 的计数/性别/关系重建都会跳过这些词。
+        // 必须在 reconcile 之前跑，否则重数已经把复合词算进去了。
+        if (enhancer && Array.isArray(next.characters) && next.characters.length > 0) {
+            try {
+                const dc = this.workerManager.getCharacterDeconstructor?.();
+                if (dc && typeof dc.refineCompoundWordsWithLLM === 'function') {
+                    const t0 = Date.now();
+                    const applied = await dc.refineCompoundWordsWithLLM(
+                        textSample,
+                        next.characters as unknown as never,
+                        enhancer,
+                    );
+                    log.warn(
+                        `[SchedulerSegmentIntegration] 复合词归类完成：排除 ${applied} 个`
+                        + `（${Date.now() - t0}ms）`,
+                    );
+                }
+            } catch (e) {
+                log.warn('[SchedulerSegmentIntegration] 复合词归类失败，保留原计数:', e);
+            }
+        }
+
         // AR77 缺陷 285：过滤/归并后必须重算派生字段。
         //
         // ## 问题（实测：缓存中 164 角色结果）
@@ -1087,7 +1116,14 @@ export class SchedulerSegmentIntegration {
                     log.warn(
                         `[SchedulerSegmentIntegration] 重算派生字段（${originalCount} → ${finalChars.length} 个角色）${changed ? '（名单已变化）' : ''}...`,
                     );
-                    const reconciled = await dc.reconcileDerivedFields(textSample, next as unknown as never);
+                    // AR77 缺陷 332：频次门槛（>=5）传入 reconcile，在重数之后、派生字段之前
+                    // 过滤——否则 networkCentrality / networkStats / relationDetails 会残留
+                    // 将被剔除的角色。
+                    const reconciled = await dc.reconcileDerivedFields(
+                        textSample,
+                        next as unknown as never,
+                        { minAppearances: 5 },
+                    );
                     Object.assign(next, reconciled);
                     // Object.assign 会把 characters 等引用覆盖回去，这里保留 next 的引用供后续使用
                     const reconciledChars = (reconciled as { characters?: unknown[] }).characters;

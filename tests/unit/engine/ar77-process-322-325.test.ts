@@ -132,7 +132,9 @@ describe('AR77-325 关系复核：关键词优先上下文 + 渲染 3 句 + 上�
     it('源码：collectPairContextsEvenly 含关系词优先与 sentenceRelatesNames', () => {
         expect(deconSrc).toContain('AR77 缺陷 325');
         expect(deconSrc).toContain('private sentenceRelatesNames(');
-        expect(deconSrc).toContain('const kwPick = kwSentences.length <= 2');
+        // AR77 缺陷 330：布尔首尾采样改为「关系词落在两名之间 + 按紧密度排序 + 不同类型优先」
+        expect(deconSrc).toContain('private relationKeywordBetween(');
+        expect(deconSrc).toContain('const rankedKw = kwSentences.slice().sort((a, b) => a.gap - b.gap);');
     });
 
     it('行为：有「妻子」关系词句时优先返回该句（而非纯均匀采样）', () => {
