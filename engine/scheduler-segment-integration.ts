@@ -937,12 +937,30 @@ export class SchedulerSegmentIntegration {
                     for (const c of filtered) {
                         appearanceOf.set(String(c.name ?? ''), Number(c.appearanceCount ?? 0));
                     }
+                    // AR77 缺陷 336：主名按「独立出现次数」选（用最长匹配主正则一次扫全文，
+                    // 每个命中位置只归属最长名字）。短名计数被更长名吞掉的部分让短名虚高：
+                    // 易波 521（独立 44）vs 易波帝君 178 → 主名应为 易波帝君；
+                    // 纪宁 独立 43,704 ≫ 金衣纪宁 51 → 主名纪宁。
+                    const aliasNames = Array.from(new Set(merges.flatMap(m => [m.shortName, m.longName])))
+                        .filter(n => n && n.length >= 2)
+                        .sort((a, b) => b.length - a.length);
+                    const escapeAliasRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                    const aliasMaster = new RegExp(aliasNames.map(escapeAliasRe).join('|'), 'g');
+                    const standaloneCount = new Map<string, number>();
+                    let aliasMatch: RegExpExecArray | null;
+                    while ((aliasMatch = aliasMaster.exec(textSample)) !== null) {
+                        standaloneCount.set(aliasMatch[0], (standaloneCount.get(aliasMatch[0]) ?? 0) + 1);
+                    }
                     const aliasToMain = new Map<string, string>();
                     const mainNameSet = new Set<string>();
                     for (const m of merges) {
+                        const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;
+                        const longStandalone = standaloneCount.get(m.longName) ?? appearanceOf.get(m.longName) ?? 0;
                         const shortCount = appearanceOf.get(m.shortName) ?? 0;
                         const longCount = appearanceOf.get(m.longName) ?? 0;
-                        const keepShort = shortCount > longCount;
+                        const keepShort = shortStandalone !== longStandalone
+                            ? shortStandalone > longStandalone
+                            : (shortCount !== longCount ? shortCount > longCount : m.shortName.length >= m.longName.length);
                         const loser = keepShort ? m.longName : m.shortName;
                         const winner = keepShort ? m.shortName : m.longName;
                         aliasToMain.set(loser, winner);

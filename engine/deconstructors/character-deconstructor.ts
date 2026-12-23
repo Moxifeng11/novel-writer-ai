@@ -826,10 +826,36 @@ export class CharacterDeconstructor {
                     // AR77 缺陷 257：主名按出现次数选，不按字面长度。
                     // 「纪宁」(43,929) 是他的形态「金衣纪宁」(几十) 的真正主名，
                     // 旧实现一律短名并入长名，导致主角从报告里消失。
+                    //
+                    // AR77 缺陷 336：出现次数是「最长匹配」的结果——短名的计数里
+                    // 被长名吞掉的部分会让短名虚高（「易波」521 次里 477 次是
+                    // 易波帝君/易波界/易波城；「绯雪」595 次里 556 次是绯雪城主/城）。
+                    // 主名选择必须用**独立出现次数**（不被同组任何更长名字覆盖的命中）：
+                    //   - 易波 独立 44 次 < 易波帝君 178 → 主名 易波帝君
+                    //   - 纪宁 独立 43,704 次 ≫ 金衣纪宁 51 → 主名 纪宁
+                    //   - 绯雪 独立 39 次 < 绯雪城主 471 → 主名 绯雪城主
+                    // 用「最长匹配主正则」一次扫全文：每个命中位置只归属最长名字，
+                    // 天然就是独立出现次数（不与任何更长名字区间重叠）。
                     const appearanceOf = new Map(characters.map(c => [c.name, c.appearanceCount ?? 0]));
+                    const aliasNames = Array.from(new Set(merges.flatMap(m => [m.shortName, m.longName])))
+                        .filter(n => n && n.length >= 2)
+                        .sort((a, b) => b.length - a.length);
+                    const escapeAliasRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                    const aliasMaster = new RegExp(aliasNames.map(escapeAliasRe).join('|'), 'g');
+                    const standaloneCount = new Map<string, number>();
+                    let aliasMatch: RegExpExecArray | null;
+                    while ((aliasMatch = aliasMaster.exec(text)) !== null) {
+                        standaloneCount.set(aliasMatch[0], (standaloneCount.get(aliasMatch[0]) ?? 0) + 1);
+                    }
                     const aliasToMain = new Map<string, string>();
                     for (const m of merges) {
-                        const keepShort = (appearanceOf.get(m.shortName) ?? 0) > (appearanceOf.get(m.longName) ?? 0);
+                        const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;
+                        const longStandalone = standaloneCount.get(m.longName) ?? appearanceOf.get(m.longName) ?? 0;
+                        const shortTotal = appearanceOf.get(m.shortName) ?? 0;
+                        const longTotal = appearanceOf.get(m.longName) ?? 0;
+                        const keepShort = shortStandalone !== longStandalone
+                            ? shortStandalone > longStandalone
+                            : (shortTotal !== longTotal ? shortTotal > longTotal : m.shortName.length >= m.longName.length);
                         aliasToMain.set(
                             keepShort ? m.longName : m.shortName,
                             keepShort ? m.shortName : m.longName,
@@ -5880,7 +5906,7 @@ export class CharacterDeconstructor {
         // 2) 按「关系词到两名的最大距离」升序排名（越紧越可信）；
         // 3) 优先取**不同类型**的关系词句（避免两句都是「师姐」），最多 2 句，剩余名额均匀补。
         const coSentences: string[] = [];
-        const kwSentences: Array<{ s: string; keyword: string; gap: number }> = [];
+        const kwSentences: Array<{ s: string; keyword: string; group: string; gap: number }> = [];
         const RELATION_WORDS = [
             ...RELATION_KEYWORDS.flatMap(r => r.words),
             '妻子', '丈夫', '道侣', '儿子', '女儿', '救命之恩', '恩人', '结拜',
@@ -5897,17 +5923,25 @@ export class CharacterDeconstructor {
             const clipped = sentence.slice(0, 120);
             coSentences.push(clipped);
             const rel = this.relationKeywordBetween(sentence, nameA, nameB, RELATION_WORDS);
-            if (rel) kwSentences.push({ s: clipped, keyword: rel.keyword, gap: rel.gap });
+            if (rel) kwSentences.push({
+                s: clipped,
+                keyword: rel.keyword,
+                group: this.relationGroupOf(rel.keyword),
+                gap: rel.gap,
+            });
         }
         if (coSentences.length <= maxContexts) return coSentences;
         const picked: string[] = [];
         const rankedKw = kwSentences.slice().sort((a, b) => a.gap - b.gap);
-        const usedKeywords = new Set<string>();
+        // AR77 缺陷 335：按「关系语义组」去重，而不是按关键词字面——
+        // 「师姐/师兄」同属同门组，两句都取同门会把「道侣/妻子」挤到第 3 句，
+        // 实测 纪宁↔余薇 被 LLM 判成「师兄 0.82」而不是「恋人 0.95」。
+        const usedGroups = new Set<string>();
         for (const item of rankedKw) {
             if (picked.length >= 2) break;
-            if (usedKeywords.has(item.keyword)) continue;
+            if (usedGroups.has(item.group)) continue;
             if (picked.includes(item.s)) continue;
-            usedKeywords.add(item.keyword);
+            usedGroups.add(item.group);
             picked.push(item.s);
         }
         // 不同类型不足 2 句时用剩余最强关系词句补齐
@@ -5978,6 +6012,32 @@ export class CharacterDeconstructor {
             }
         }
         return best;
+    }
+
+    /**
+     * 关系词的语义组（AR77 缺陷 335）。
+     *
+     * 同一关系域的不同称呼字面不同但语义相同：师姐/师兄 都是同门，
+     * 妻子/丈夫/道侣 都是恋人，父亲/母亲 都是亲子。按语义组去重，
+     * 才能让「不同关系类型优先」真正生效。
+     *
+     * @param keyword - 关系词
+     * @returns 语义组名
+     */
+    private relationGroupOf(keyword: string): string {
+        for (const rel of RELATION_KEYWORDS) {
+            if (rel.words.includes(keyword)) {
+                if (rel.type === '父亲' || rel.type === '母亲') return '亲子';
+                if (rel.type === '师父' || rel.type === '徒弟') return '师徒';
+                if (rel.type === '师兄') return '同门';
+                return rel.type;
+            }
+        }
+        if (keyword === '妻子' || keyword === '丈夫' || keyword === '道侣') return '恋人';
+        if (keyword === '儿子' || keyword === '女儿') return '亲子';
+        if (keyword === '结拜') return '朋友';
+        if (keyword === '救命之恩' || keyword === '恩人') return '亲人';
+        return keyword;
     }
 
     /**

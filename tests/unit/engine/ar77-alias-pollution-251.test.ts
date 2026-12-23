@@ -131,20 +131,23 @@ describe('AR77-255 向量相似度不能判主角', () => {
 });
 
 describe('AR77-257 别名归并的主名按出现次数选', () => {
-    it('单段路径按 appearanceCount 选主名', () => {
+    it('单段路径按独立出现次数选主名（缺陷 336 起）', () => {
         const src = readDeconstructor();
         expect(src).toContain('AR77 缺陷 257');
-        expect(src).toContain('const keepShort = (appearanceOf.get(m.shortName) ?? 0) > (appearanceOf.get(m.longName) ?? 0);');
+        // AR77 缺陷 336：主名改为按「独立出现次数」比较（最长匹配主正则一次扫全文）
+        expect(src).toContain('const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;');
+        expect(src).toContain('const keepShort = shortStandalone !== longStandalone');
         expect(src).toContain('aliasToMain');
     });
 
-    it('分段路径同样按 appearanceCount 选主名', () => {
+    it('分段路径同样按独立出现次数选主名（缺陷 336 起）', () => {
         const src = readFileSync(
             join(ROOT, 'engine/scheduler-segment-integration.ts'),
             'utf8',
         );
         expect(src).toContain('AR77 缺陷 257');
-        expect(src).toContain('const keepShort = shortCount > longCount;');
+        expect(src).toContain('const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;');
+        expect(src).toContain('const keepShort = shortStandalone !== longStandalone');
         expect(src).toContain('aliasToMain');
     });
 

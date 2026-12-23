@@ -66,10 +66,13 @@ export interface CandidateEvidence {
      */
     related?: RelatedCandidate[];
     /**
-     * 命中分布（AR77 缺陷 331）：引号内占比 / 句首占比 / 独立成对白占比。
+     * 命中分布（AR77 缺陷 331/334）：引号内 / 句首 / 独立成句 / 谓语用法占比。
      *
      * 「谢前辈」「谢师傅」「谢公子」这类感谢语被姓氏正则切成候选：22/11/10 次里
      * 100% 在引号内、句首占 55–73%、独立成句占 45–91%。真角色（纪宁）引号内仅 6%。
+     *
+     * AR77 缺陷 334：形容词/动词用法（「很吃惊」「有些吃惊」「吃惊了」）也是强信号——
+     * 实测《莽荒纪》174 人里只有「吃惊」的谓语用法占比 ≥ 0.2（0.44），其余角色 ≤ 0.06。
      */
     distribution?: {
         /** 落在引号内（对白/引用）的占比 0–1 */
@@ -78,6 +81,8 @@ export interface CandidateEvidence {
         sentenceStartRatio: number;
         /** 引号起始且紧跟标点（独立成句的感谢语/称呼）的占比 0–1 */
         standaloneQuoteRatio: number;
+        /** 作谓语（前面是程度副词/否定词，或后面跟「了/得/地」）的占比 0–1（AR77 缺陷 334） */
+        predicativeRatio?: number;
     };
 }
 
@@ -108,6 +113,16 @@ const EVIDENCE_QUOTE_OPEN = /[“「『‘]/;
 const EVIDENCE_QUOTE_CLOSE = /[”」』’]/;
 /** 独立成句对白后的标点 */
 const STANDALONE_PUNCT = /[。！？，,；;、”」』]/;
+/** 谓语用法前缀：程度副词/否定词（多字，AR77 缺陷 334） */
+const PREDICATIVE_DEGREE_WORDS = [
+    '非常', '十分', '有些', '有点', '更加', '更为', '极其', '极为', '格外', '分外',
+    '相当', '颇为', '越发', '越来越', '暗暗', '不由', '忍不住', '微微', '顿时', '立刻',
+    '忽然', '实在', '确实', '的确', '一阵', '大为',
+];
+/** 谓语用法前缀（单字，单独放一个 Set，避免与多字词表混在一起） */
+const PREDICATIVE_DEGREE_CHARS = new Set(['很', '太', '不', '都', '也', '更', '最', '真', '挺']);
+/** 谓语用法后缀 */
+const PREDICATIVE_SUFFIX_CHARS = new Set(['了', '得', '地']);
 
 /** 句子边界：中文句末标点与换行 */
 const SENTENCE_BOUNDARY = /[。！？；\n]/;
@@ -147,12 +162,14 @@ function sentenceAt(text: string, index: number, maxChars: number): string {
 }
 
 /**
- * 计算命中在引号/句首的分布（AR77 缺陷 331）。
+ * 计算命中在引号/句首/谓语位置的分布（AR77 缺陷 331/334）。
  *
- * 只看命中前最多 200 字（到上一个句末标点/换行为止），不做整行切分：
+ * 只看命中前最多 200 字，不做整行切分：
  * - 引号内：向前找最近的引号，开引号在前 → 在引号内；闭合引号在前 → 不在；
  * - 句首：命中前只有空白/引号 → 句首位置；
- * - 独立成句对白：紧挨开引号且名字后紧跟标点（「谢前辈。」）。
+ * - 独立成句对白：紧挨开引号且名字后紧跟标点（「谢前辈。」）；
+ * - 谓语用法：前 4 字以内以程度副词/否定词结尾，或后紧跟「了/得/地」
+ *   （「很吃惊」「有些吃惊」「吃惊了」→ 形容词/动词，不是人名；AR77 缺陷 334）。
  *
  * @param source - 全文
  * @param positions - 命中位置列表
@@ -168,6 +185,7 @@ function computeDistribution(
     let inQuote = 0;
     let sentenceStart = 0;
     let standalone = 0;
+    let predicative = 0;
     for (const pos of positions) {
         const floor = Math.max(0, pos - 200);
         // 引号内：向前找最近的引号（开/合），遇到句末标点/换行停止
@@ -190,12 +208,19 @@ function computeDistribution(
         while (q >= floor && (source[q] === ' ' || source[q] === '\t' || source[q] === '\r')) q -= 1;
         const next = source[pos + keyLength] ?? '';
         if (q >= floor && EVIDENCE_QUOTE_OPEN.test(source[q]) && STANDALONE_PUNCT.test(next)) standalone += 1;
+        // AR77 缺陷 334：谓语用法（程度副词/否定词前缀，或「了/得/地」后缀）
+        const pre4 = source.slice(Math.max(floor, pos - 4), pos);
+        const degWord = PREDICATIVE_DEGREE_WORDS.some(w => pre4.endsWith(w));
+        const degChar = pos > 0 && PREDICATIVE_DEGREE_CHARS.has(source[pos - 1] ?? '');
+        const suffix = PREDICATIVE_SUFFIX_CHARS.has(next);
+        if (degWord || degChar || suffix) predicative += 1;
     }
     const total = positions.length;
     return {
         quoteRatio: Math.round((inQuote / total) * 100) / 100,
         sentenceStartRatio: Math.round((sentenceStart / total) * 100) / 100,
         standaloneQuoteRatio: Math.round((standalone / total) * 100) / 100,
+        predicativeRatio: Math.round((predicative / total) * 100) / 100,
     };
 }
 
@@ -326,8 +351,9 @@ export function extractCandidateEvidence(
         }
         // AR77 缺陷 331：引号内/句首分布——「谢前辈」「谢师傅」「谢公子」这类
         // 感谢语 100% 出现在引号内且多为独立成句，真角色纪宁仅 6% 在引号内。
+        // AR77 缺陷 334：谓语用法（很吃惊/有些吃惊/吃惊了）占比——「吃惊」0.44，其余角色 ≤0.06。
         const dist = computeDistribution(source, positions, key.length);
-        if (dist && (dist.quoteRatio >= 0.5 || dist.standaloneQuoteRatio >= 0.3)) {
+        if (dist && (dist.quoteRatio >= 0.5 || dist.standaloneQuoteRatio >= 0.3 || (dist.predicativeRatio ?? 0) >= 0.2)) {
             out.distribution = dist;
         }
         return out;

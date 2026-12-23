@@ -1416,10 +1416,14 @@ export function buildCharacterVerifyPromptWithEvidence(
             : '';
         // AR77 缺陷 331：引号内/句首/独立成句分布——感谢语「谢前辈/谢师傅/谢公子」
         // 100% 在引号内、55–73% 在句首、45–91% 独立成句；真角色纪宁引号内仅 6%。
+        // AR77 缺陷 334：谓语用法占比——「吃惊」0.44（很吃惊/有些吃惊/吃惊了），其余角色 ≤0.06。
         const distLine = item.distribution
             ? `\n   出现位置分布：引号内 ${Math.round(item.distribution.quoteRatio * 100)}%、`
                 + `句首 ${Math.round(item.distribution.sentenceStartRatio * 100)}%、`
                 + `独立成句（引号起始且名字后紧跟标点） ${Math.round(item.distribution.standaloneQuoteRatio * 100)}%`
+                + ((item.distribution.predicativeRatio ?? 0) >= 0.15
+                    ? `、谓语用法（前有程度副词/否定词或后跟了/得/地） ${Math.round((item.distribution.predicativeRatio ?? 0) * 100)}%`
+                    : '')
             : '';
         return `${i + 1}. ${item.name}${countLine}\n${snippetLines}${relatedLine}${embeddedLine}${distLine}`;
     }).join('\n\n');
@@ -1467,6 +1471,10 @@ export function buildCharacterVerifyPromptWithEvidence(
    反例：真角色「姜兄」也会出现在引号里被称呼，但分布不是 100% 引号内且
    证据句有非感谢语用法（「姜兄，我们怎么在虚空通道中如此之久？」）——要看句子内容，
    不能只看分布数字。
+10. **谓语用法占比高 → 形容词/动词，不是人名**（AR77 缺陷 334）：如果证据显示
+   「谓语用法（前有程度副词/否定词「很/不/太/有些…」或后跟「了/得/地」）占比 ≥ 20%」，
+   例如「很吃惊」「有些吃惊」「吃惊了」「不迟疑」，说明该词在书中主要作谓语，
+   是形容词/动词而不是人名，判 0.05。真角色（纪宁/余薇/菩提）该占比都 ≤ 6%。
 
 ## 判断方法（重要）
 

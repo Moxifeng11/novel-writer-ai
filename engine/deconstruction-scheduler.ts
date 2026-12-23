@@ -3704,6 +3704,16 @@ export class DeconstructionScheduler {
             // AR77 缺陷 288：改走证据式校验（与 verifyCharactersWithLLM 同口径）。
             // 旧实现只给模型看前 12,000 字（全书 0.2%）+ 名字形态——后段出场的角色
             // 没有任何上下文，模型只能靠名字形态猜。
+            //
+            // AR77 缺陷 337：语料复核必须走**用户选择的供应商/端点**（与拆解维度同一个
+            // resolveLlmCallOptions）。旧实现只传模型名，caller 默认端点 + 默认供应商——
+            // 实测用户选 opencode/deepseek-v4.1-flash 后，语料复核仍打到 DeepSeek 官网
+            // 导致 HTTP 402，整批请求失败 → 全部「保留该批」→ 伪人名进入语料单元。
+            const corpusCallOptions = this.resolveLlmCallOptions(settings.llmModel);
+            if (corpusCallOptions?.localModelRejected) {
+                log.warn('[DeconstructionScheduler] 语料复核跳过：本地模型不支持结构化输出');
+                return [...entries];
+            }
             const fullText = String(task.preprocessedText?.cleaned || task.sourceText || '');
             const entryByName = new Map<string, RawCharacterEntry>();
             for (const e of entries) {
@@ -3726,6 +3736,7 @@ export class DeconstructionScheduler {
                     settings.llmModel,
                     0.1,
                     CORPUS_VERIFY_MAX_OUTPUT,
+                    corpusCallOptions,
                 );
                 if (response.error) {
                     log.warn('[DeconstructionScheduler] 人名校验请求失败，保留该批:', response.error);

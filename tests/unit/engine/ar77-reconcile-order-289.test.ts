@@ -169,8 +169,9 @@ describe('AR77-289 别名归并重映射 relations 端点（行为）', () => {
             getCharacterDeconstructor: () => ({ reconcileDerivedFields: reconcile }),
         } as any;
         const integration = new SchedulerSegmentIntegration(workerManager);
-        // 「白袍」出现更多（60 > 30）→ keepShort=true → loser=白袍老者(char_2)、winner=白袍(char_1)。
-        const text = '纪宁看着白袍老者。白袍老者点头。白袍站在山巅。'.repeat(30);
+        // 「白袍」独立出现更多（90 > 60）→ keepShort=true → loser=白袍老者(char_2)、winner=白袍(char_1)。
+        // AR77 缺陷 336：主名按独立出现次数选，所以文本里 白袍 的独立出现要真的多于 白袍老者。
+        const text = '纪宁看着白袍老者。白袍老者点头。白袍站在山巅。白袍点头。白袍看着远方。'.repeat(30);
         const enhancer = {
             verifyCharactersWithLLM: async (cands: any[]) => cands.map(c => ({ ...c, confidence: 0.95 })),
             verifyAliasPairs: async () => [
@@ -180,8 +181,8 @@ describe('AR77-289 别名归并重映射 relations 端点（行为）', () => {
         const result = {
             characters: [
                 { id: 'char_0', name: '纪宁', aliases: [], appearanceCount: 100, mentionCount: 100, relationships: [] },
-                { id: 'char_1', name: '白袍', aliases: [], appearanceCount: 60, mentionCount: 60, relationships: [] },
-                { id: 'char_2', name: '白袍老者', aliases: [], appearanceCount: 30, mentionCount: 30, relationships: [] },
+                { id: 'char_1', name: '白袍', aliases: [], appearanceCount: 90, mentionCount: 90, relationships: [] },
+                { id: 'char_2', name: '白袍老者', aliases: [], appearanceCount: 60, mentionCount: 60, relationships: [] },
             ],
             relations: [
                 { fromId: 'char_0', toId: 'char_1', type: '互动', weight: 0.8 },

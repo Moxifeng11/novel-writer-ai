@@ -655,6 +655,28 @@ export class LLMEnhancer {
 
             const allResults: CharacterVerifyResult[] = [];
             const failedBatches: number[] = [];
+            // AR77 缺陷 333：记录「哪些候选没拿到结论」——某批返回的 JSON 数组可能少于
+            // 送入的 20 个（模型漏答），也可能整批 error / 解析失败（如 20 个垃圾词让模型
+            // 输出超长被截断）。没拿到结论的候选在 applyVerifyResults 里保持 source='rule'，
+            // 在补发现路径被当成「未通过」永久剔除。
+            // 实测：刑天(616 次) 在 discovery 第 19 批（几乎全是垃圾词）整批失败 → 最终名单
+            // 直接消失；直接重放该批时 刑天=0.91。
+            // 这里按批记录「送审但没拿到结论」的候选，跑完后统一**单独重试一轮**。
+            const missingByBatch = new Map<number, typeof evidence>();
+            const collectMissing = (batchIndex: number, parsed: CharacterVerifyResult[]): void => {
+                const batch = batches[batchIndex];
+                if (!batch) return;
+                const answered = new Set(
+                    parsed.filter(r => r && typeof r.name === 'string').map(r => r.name),
+                );
+                const missing = batch.items.filter(item => !answered.has(item.name));
+                if (missing.length > 0) missingByBatch.set(batchIndex, missing);
+            };
+            const markBatchMissing = (batchIndex: number): void => {
+                const batch = batches[batchIndex];
+                if (!batch) return;
+                missingByBatch.set(batchIndex, batch.items);
+            };
 
             // AR77 缺陷 281：批级观测 —— 每批结束都打日志 + 回调进度。
             //
@@ -696,6 +718,7 @@ export class LLMEnhancer {
                         );
                         if (response.error) {
                             failedBatches.push(batchIndex);
+                            markBatchMissing(batchIndex);
                             log.warn(
                                 `[LLMEnhancer] 角色校验第 ${batchIndex + 1}/${batches.length} 批`
                                 + `返回错误（${response.error}），该批降级`,
@@ -706,6 +729,7 @@ export class LLMEnhancer {
                         const parsed = this.parseJSONResponse<CharacterVerifyResult[]>(response.content);
                         if (!Array.isArray(parsed)) {
                             failedBatches.push(batchIndex);
+                            markBatchMissing(batchIndex);
                             log.warn(
                                 `[LLMEnhancer] 角色校验第 ${batchIndex + 1}/${batches.length} 批`
                                 + '返回无法解析为 JSON 数组，该批降级',
@@ -714,9 +738,11 @@ export class LLMEnhancer {
                             continue;
                         }
                         allResults.push(...parsed);
+                        collectMissing(batchIndex, parsed);
                         reportBatchDone();
                     } catch (e) {
                         failedBatches.push(batchIndex);
+                        markBatchMissing(batchIndex);
                         log.warn(
                             `[LLMEnhancer] 角色校验第 ${batchIndex + 1}/${batches.length} 批异常，该批降级:`,
                             e,
@@ -778,6 +804,56 @@ export class LLMEnhancer {
                     `[LLMEnhancer] 角色校验 ${failedBatches.length}/${batches.length} 批失败，`
                     + '这些批次的候选保留统计置信度',
                 );
+            }
+            // AR77 缺陷 333：漏答/失败批候选单独重试一轮（最多 20 个一批，最多 2 批）。
+            // 模型偶发漏答或整批失败时旧实现直接让该候选无结论 → 调用方（补发现）按
+            // 「未通过」永久剔除；高频真角色（刑天 616 次）会因此整条消失。
+            // 这里只对「送审了但没拿到结论」的候选再发一次请求，仍无结论才放弃。
+            // 重试按「20 个一批」小批发送（不带失败批里的垃圾词），避免再次触发截断。
+            const missingItems: typeof evidence = [];
+            for (const items of missingByBatch.values()) missingItems.push(...items);
+            if (missingItems.length > 0 && internalAbort.signal.aborted === false) {
+                const retryItems = missingItems.slice(0, VERIFY_BATCH_SIZE * 2);
+                log.warn(
+                    `[LLMEnhancer] 角色校验漏答/失败批 ${missingItems.length} 个候选，单独重试 ${retryItems.length} 个：`
+                    + retryItems.slice(0, 8).map(i => i.name).join('、'),
+                );
+                for (let off = 0; off < retryItems.length; off += VERIFY_BATCH_SIZE) {
+                    const retryBatch = retryItems.slice(off, off + VERIFY_BATCH_SIZE);
+                    const { systemPrompt, userPrompt } = buildCharacterVerifyPromptWithEvidence(retryBatch);
+                    try {
+                        const response = await this.caller.callAI(
+                            systemPrompt,
+                            userPrompt,
+                            this.options.llmModel,
+                            this.options.temperature ?? DEFAULT_TEMPERATURE,
+                            this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                            combinedCallOptions,
+                        );
+                        if (response.error) {
+                            log.warn(`[LLMEnhancer] 角色校验重试批返回错误（${response.error}），放弃重试`);
+                            continue;
+                        }
+                        const parsed = this.parseJSONResponse<CharacterVerifyResult[]>(response.content);
+                        if (Array.isArray(parsed)) {
+                            const retryAnswered = new Set(
+                                parsed.filter(r => r && typeof r.name === 'string').map(r => r.name),
+                            );
+                            allResults.push(...parsed);
+                            const stillMissing = retryBatch.filter(i => !retryAnswered.has(i.name));
+                            if (stillMissing.length > 0) {
+                                log.warn(
+                                    `[LLMEnhancer] 角色校验漏答重试后仍缺 ${stillMissing.length} 个：`
+                                    + stillMissing.slice(0, 8).map(i => i.name).join('、'),
+                                );
+                            }
+                        } else {
+                            log.warn('[LLMEnhancer] 角色校验漏答重试返回无法解析为 JSON 数组');
+                        }
+                    } catch (e) {
+                        log.warn('[LLMEnhancer] 角色校验漏答重试异常:', e);
+                    }
+                }
             }
             if (allResults.length === 0) {
                 // AR77 缺陷 259：**全部批次失败必须通知用户**。
