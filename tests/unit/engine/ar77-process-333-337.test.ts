@@ -205,10 +205,13 @@ describe('AR77-335 关系上下文按语义组去重（纪宁↔余薇 恋人→
 });
 
 describe('AR77-336 别名主名按独立出现次数选（易波/绯雪/三清）', () => {
-    it('源码：两条路径都按 standaloneCount 比较主名', () => {
+    it('源码：两条路径都按 standaloneCount 比较主名（341 起独立次数取自 extractCandidateEvidence）', () => {
         expect(deconSrc).toContain('AR77 缺陷 336');
-        expect(deconSrc).toContain('const aliasMaster = new RegExp(aliasNames.map(escapeAliasRe).join(\'|\'), \'g\');');
+        expect(deconSrc).toContain('AR77 缺陷 341');
+        expect(deconSrc).toContain('extractCandidateEvidence(text, aliasNames');
         expect(segSrc).toContain('AR77 缺陷 336');
+        expect(segSrc).toContain('AR77 缺陷 341');
+        expect(segSrc).toContain('extractCandidateEvidence(textSample, aliasNames');
         expect(segSrc).toContain('const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;');
         expect(deconSrc).toContain('const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;');
     });
@@ -221,7 +224,15 @@ describe('AR77-336 别名主名按独立出现次数选（易波/绯雪/三清�
         const workerManager = { getCharacterDeconstructor: () => ({ reconcileDerivedFields: reconcile }) } as any;
         const integration = new SchedulerSegmentIntegration(workerManager);
         // 绯雪 595 次：长名 绯雪城主 471 次；独立 绯雪 只剩 124 次
-        const text = '绯雪城主点头。'.repeat(471) + '绯雪笑了笑。'.repeat(124);
+        // AR77 缺陷 341：后接词要多样化——若全部同一个后缀（「绯雪城主点头」×471），
+        // extractCandidateEvidence 的 1–2 字扩展会把 100% 位置当覆盖 → independent=0。
+        const VAR = ['点头', '笑道', '看着', '转身', '说道', '抬头', '摇头', '皱眉', '走来', '坐下', '冷笑', '低声'];
+        const rep = (name: string, n: number): string => {
+            let s = '';
+            for (let i = 0; i < n; i++) s += name + VAR[i % VAR.length] + '。';
+            return s;
+        };
+        const text = rep('绯雪城主', 471) + rep('绯雪', 124);
         const enhancer: any = {
             verifyCharactersWithLLM: async (cands: any[]) => cands.map(c => ({ ...c, confidence: 0.95 })),
             verifyAliasPairs: async () => [

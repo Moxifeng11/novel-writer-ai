@@ -33,6 +33,7 @@ import { reviewStructureOrderWithLLM } from './deconstructors/structure-deconstr
 import { reviewShowTellWithLLM } from './deconstructors/readability-deconstructor';
 import { createLogger } from '@/shared/logger';
 import { blankChapterTitleLines } from '@/shared/text-utils';
+import { extractCandidateEvidence } from '@/shared/character-evidence';
 
 /**
  * 调度器分段选项列表结构定义。
@@ -941,15 +942,28 @@ export class SchedulerSegmentIntegration {
                     // 每个命中位置只归属最长名字）。短名计数被更长名吞掉的部分让短名虚高：
                     // 易波 521（独立 44）vs 易波帝君 178 → 主名应为 易波帝君；
                     // 纪宁 独立 43,704 ≫ 金衣纪宁 51 → 主名纪宁。
+                    //
+                    // AR77 缺陷 341：336 的「最长匹配主正则」只含**合并组内的名字**，
+                    // 组外更长的复合词（赤明九天图 / 赤明界域 / 易波界 / 芒涯国）仍被
+                    // 算作短名的独立出现 → 赤明 389 > 赤明道祖 383、易波 343 > 易波帝君 178
+                    // 错选短名为主名（与 336 注释自己的「易波 独立 44」矛盾）。
+                    // 改用 extractCandidateEvidence 的 independentOccurrences（它按
+                    // 1–2 字扩展词的覆盖剔除复合词内部命中，实测 赤明 60 vs 344、易波 75 vs 178）。
                     const aliasNames = Array.from(new Set(merges.flatMap(m => [m.shortName, m.longName])))
-                        .filter(n => n && n.length >= 2)
-                        .sort((a, b) => b.length - a.length);
-                    const escapeAliasRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                    const aliasMaster = new RegExp(aliasNames.map(escapeAliasRe).join('|'), 'g');
+                        .filter(n => n && n.length >= 2);
                     const standaloneCount = new Map<string, number>();
-                    let aliasMatch: RegExpExecArray | null;
-                    while ((aliasMatch = aliasMaster.exec(textSample)) !== null) {
-                        standaloneCount.set(aliasMatch[0], (standaloneCount.get(aliasMatch[0]) ?? 0) + 1);
+                    if (aliasNames.length > 0) {
+                        try {
+                            const evs = extractCandidateEvidence(textSample, aliasNames, {
+                                maxSnippets: 1,
+                                maxSnippetChars: 40,
+                            });
+                            for (const ev of evs) {
+                                standaloneCount.set(ev.name, ev.independentOccurrences ?? ev.totalOccurrences);
+                            }
+                        } catch (e) {
+                            log.warn('[SchedulerSegmentIntegration] 独立出现次数统计失败，回退总次数:', e);
+                        }
                     }
                     const aliasToMain = new Map<string, string>();
                     const mainNameSet = new Set<string>();

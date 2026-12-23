@@ -834,18 +834,29 @@ export class CharacterDeconstructor {
                     //   - 易波 独立 44 次 < 易波帝君 178 → 主名 易波帝君
                     //   - 纪宁 独立 43,704 次 ≫ 金衣纪宁 51 → 主名 纪宁
                     //   - 绯雪 独立 39 次 < 绯雪城主 471 → 主名 绯雪城主
-                    // 用「最长匹配主正则」一次扫全文：每个命中位置只归属最长名字，
-                    // 天然就是独立出现次数（不与任何更长名字区间重叠）。
+                    //
+                    // AR77 缺陷 341：336 的「最长匹配主正则」只含**合并组内的名字**，
+                    // 组外更长的复合词（赤明九天图 / 赤明界域 / 易波界 / 芒涯国）仍被
+                    // 算作短名的独立出现 → 赤明 389 > 赤明道祖 383、易波 343 > 易波帝君 178
+                    // 错选短名为主名（与 336 注释自己的「易波 独立 44」矛盾）。
+                    // 改用 extractCandidateEvidence 的 independentOccurrences（按 1–2 字
+                    // 扩展词的覆盖剔除复合词内部命中，实测 赤明 60 vs 344、易波 75 vs 178）。
                     const appearanceOf = new Map(characters.map(c => [c.name, c.appearanceCount ?? 0]));
                     const aliasNames = Array.from(new Set(merges.flatMap(m => [m.shortName, m.longName])))
-                        .filter(n => n && n.length >= 2)
-                        .sort((a, b) => b.length - a.length);
-                    const escapeAliasRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                    const aliasMaster = new RegExp(aliasNames.map(escapeAliasRe).join('|'), 'g');
+                        .filter(n => n && n.length >= 2);
                     const standaloneCount = new Map<string, number>();
-                    let aliasMatch: RegExpExecArray | null;
-                    while ((aliasMatch = aliasMaster.exec(text)) !== null) {
-                        standaloneCount.set(aliasMatch[0], (standaloneCount.get(aliasMatch[0]) ?? 0) + 1);
+                    if (aliasNames.length > 0) {
+                        try {
+                            const evs = extractCandidateEvidence(text, aliasNames, {
+                                maxSnippets: 1,
+                                maxSnippetChars: 40,
+                            });
+                            for (const ev of evs) {
+                                standaloneCount.set(ev.name, ev.independentOccurrences ?? ev.totalOccurrences);
+                            }
+                        } catch (e) {
+                            log.warn('[CharacterDeconstructor] 独立出现次数统计失败，回退总次数:', e);
+                        }
                     }
                     const aliasToMain = new Map<string, string>();
                     for (const m of merges) {
