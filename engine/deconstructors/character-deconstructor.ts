@@ -2411,21 +2411,70 @@ export class CharacterDeconstructor {
         // 排名 >3000）直接截掉——保留切片后词池约 5800 条，上限必须放到 6000。
         const mined = mineFrequentStrings(text, { maxCandidates: 6000, keepSlices: true });
         const pool = new Set<string>();
+        const aliasRelated = new Set<string>();
+        // AR77 缺陷 338：旧的「双向包含过滤」（任一方向包含即排除）会把
+        // 「包含已存在短名的完整名」也排掉——只要短名「万神」在名单，
+        // 「万神道君」（169 次）就永远进不了补发现池；「绯雪城主」在名单时
+        // 「绯雪」（595 次）也同样进不来。于是别名组的一方缺席，336 主名规则
+        // 只能在组内单方生效，主名回落到短名。
+        // 但也不能把放宽后的候选混进主池排序——实测 2026-12-24 一轮
+        // aliasRelated 前置把 top-400 挤满短片段/超串（师姐/魔君/帝皇/二步道君…），
+        // 把上一轮正常的 刑天/翼蛇/高冠侍者 等 16 个真角色挤出送审窗口。
+        // 所以分两路：
+        // - 主池（pool）：与旧规则完全一致（不含任何存在名包含/被包含关系）；
+        // - 别名候选（aliasRelated）：单独收集、**不占 limit**，排在主池之后追加。
+        const countOccurrences = (s: string): number => {
+            let n = 0;
+            let i = 0;
+            while ((i = text.indexOf(s, i)) !== -1) { n += 1; i += s.length; }
+            return n;
+        };
+        const existingCount = new Map<string, number>();
+        for (const e of existingArr) existingCount.set(e, countOccurrences(e));
+        const standaloneOf = (w: string, longers: string[]): number => {
+            let n = 0;
+            let i = 0;
+            while ((i = text.indexOf(w, i)) !== -1) {
+                const covered = longers.some(e => {
+                    const off = e.indexOf(w);
+                    return off >= 0 && i - off >= 0 && text.startsWith(e, i - off);
+                });
+                if (!covered) n += 1;
+                i += w.length;
+            }
+            return n;
+        };
         for (const item of mined) {
             const w = item.word;
             if (w.length < 2 || w.length > 4) continue;
             if (existing.has(w)) continue;
-            if (existingArr.some(e => e.includes(w) || w.includes(e))) continue;
             if (!this.isPlausibleName(w)) continue;
+            const longerExisting = existingArr.filter(e => e.includes(w));
+            if (longerExisting.length > 0) {
+                // w 是更长已有名的子串：要求独立出现 ≥5 才入别名候选
+                if (standaloneOf(w, longerExisting) < 5) continue;
+                aliasRelated.add(w);
+                continue;
+            }
+            const shorterExisting = existingArr.filter(e => w.includes(e));
+            if (shorterExisting.length > 0) {
+                const base = shorterExisting.reduce((best, e) =>
+                    (existingCount.get(e) ?? 0) > (existingCount.get(best) ?? 0) ? e : best, shorterExisting[0]);
+                const baseCount = existingCount.get(base) ?? 0;
+                if (baseCount <= 0 || item.count < Math.max(5, Math.ceil(baseCount * 0.3))) continue;
+                aliasRelated.add(w);
+                continue;
+            }
             pool.add(w);
         }
-        if (pool.size === 0) return [];
+        if (pool.size === 0 && aliasRelated.size === 0) return [];
 
         const SPEECH_VERBS = ['说', '道', '问', '答', '喊', '叫', '笑', '叹', '怒道', '冷笑', '低语', '喃喃', '轻声', '大声', '心想', '暗道', '暗想', '默念', '传音', '低喝', '沉声', '开口'];
         const ACTION_VERBS = ['点头', '摇头', '看着', '看向', '皱眉', '转身', '走来', '站起', '坐下', '抬头', '低头'];
         const score = new Map<string, number>();
+        const inUniverse = (w: string): boolean => pool.has(w) || aliasRelated.has(w);
         const add = (w: string, v: number): void => {
-            if (pool.has(w)) score.set(w, (score.get(w) ?? 0) + v);
+            if (inUniverse(w)) score.set(w, (score.get(w) ?? 0) + v);
         };
         for (const v of SPEECH_VERBS) {
             let i = 0;
@@ -2456,7 +2505,7 @@ export class CharacterDeconstructor {
             while (j < text.length && /[\s“"「『‘'（(]/.test(text[j])) j += 1;
             for (let len = 2; len <= 4; len += 1) {
                 const w = text.slice(j, j + len);
-                if (!pool.has(w)) continue;
+                if (!inUniverse(w)) continue;
                 const after = text[j + len] ?? '';
                 if (/[，,。！？；：、]/.test(after) || /[说问道答笑叹看听走站坐转点摇皱喝]/.test(after)) add(w, 1);
             }
@@ -2492,14 +2541,14 @@ export class CharacterDeconstructor {
                         const suf = text.slice(i + w.length, i + w.length + len);
                         if (suf.length === len && [...suf].every(ch => isChineseChar(ch))) {
                             const e = w + suf;
-                            if (e.length <= 4 && pool.has(e)) ext.set(e, (ext.get(e) ?? 0) + 1);
+                            if (e.length <= 4 && inUniverse(e)) ext.set(e, (ext.get(e) ?? 0) + 1);
                         }
                         const ps = i - len;
                         if (ps >= 0) {
                             const pre = text.slice(ps, i);
                             if ([...pre].every(ch => isChineseChar(ch))) {
                                 const e = pre + w;
-                                if (e.length <= 4 && pool.has(e)) ext.set(e, (ext.get(e) ?? 0) + 1);
+                                if (e.length <= 4 && inUniverse(e)) ext.set(e, (ext.get(e) ?? 0) + 1);
                             }
                         }
                     }
@@ -2520,10 +2569,20 @@ export class CharacterDeconstructor {
             }
         }
 
-        const ranked = Array.from(score.entries())
-            .filter(([, v]) => v >= 1)
+        // AR77 缺陷 338：候选排序。
+        // 主池（pool）按得分取 top `limit`；aliasRelated 单独按得分排序、**追加在
+        // 主池之后且不占 limit 名额**（上限 2×limit 防极端膨胀）。这样既让
+        // `万神道君`/`绯雪` 这类别名候选能进送审（旧规则它们被双向包含过滤直接
+        // 排除在池外），又不会把 400 名额里的真角色（刑天/翼蛇 等）挤掉。
+        const rankedMain = Array.from(score.entries())
+            .filter(([w, v]) => v >= 1 && pool.has(w))
             .sort((a, b) => b[1] - a[1])
             .slice(0, limit);
+        const rankedAlias = Array.from(score.entries())
+            .filter(([w, v]) => v >= 1 && aliasRelated.has(w))
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, limit);
+        const ranked = rankedMain.concat(rankedAlias);
 
         const out: Character[] = [];
         const totalLength = Math.max(1, text.length);

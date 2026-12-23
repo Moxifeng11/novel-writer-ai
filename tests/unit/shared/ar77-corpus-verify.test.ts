@@ -59,39 +59,42 @@ describe('AR77：人名校验响应解析', () => {
 });
 
 describe('AR77：保留阈值判据', () => {
-    /** 与调度器 CORPUS_VERIFY_MIN_CONFIDENCE 一致 */
-    const MIN = 0.5;
+    /** 与调度器 CORPUS_VERIFY_MIN_CONFIDENCE 一致（AR77 缺陷 339：对齐正式名单 0.08） */
+    const MIN = 0.08;
 
     const keep = (verdicts: Record<string, number>, names: string[]): string[] =>
         names.filter(n => (verdicts[n] ?? 0) >= MIN);
 
-    it('真实污染名单：伪人名全部剔除', () => {
+    it('伪人名（0.05 档）全部剔除；真角色（0.8 档）保留', () => {
         const verdicts: Record<string, number> = {
             纪宁: 0.98, 余薇: 0.95, 夏皇: 0.92, 苏尤姬: 0.9,
-            周围: 0.02, 范围: 0.03, 高空中: 0.05, 万魔之: 0.1,
-            黄毛大: 0.15, 金实物: 0.2, 龙域界: 0.25,
+            周围: 0.02, 范围: 0.03, 高空中: 0.05, 万魔之: 0.05,
+            黄毛大: 0.05, 金实物: 0.05, 龙域界: 0.05,
+            禽火神: 0.3, 万神: 0.05,
         };
         const names = Object.keys(verdicts);
         const kept = keep(verdicts, names);
 
         expect(kept).toContain('纪宁');
         expect(kept).toContain('余薇');
+        expect(kept).toContain('禽火神'); // 0.3 ≥ 0.08：属实，不再被 0.5 阈值误杀
         expect(kept).not.toContain('周围');
         expect(kept).not.toContain('范围');
         expect(kept).not.toContain('高空中');
-        expect(kept).toHaveLength(4);
+        expect(kept).not.toContain('万神');
+        expect(kept).toHaveLength(5);
     });
 
     it('LLM 没给结论的候选不保留（宁可少一个真角色也不让垃圾进语料）', () => {
         expect(keep({ 纪宁: 0.9 }, ['纪宁', '未知候选'])).toEqual(['纪宁']);
     });
 
-    it('阈值边界：恰好 0.5 保留', () => {
-        expect(keep({ 某角色: 0.5 }, ['某角色'])).toEqual(['某角色']);
+    it('阈值边界：恰好 0.08 保留', () => {
+        expect(keep({ 某角色: 0.08 }, ['某角色'])).toEqual(['某角色']);
     });
 
     it('低于阈值剔除', () => {
-        expect(keep({ 某角色: 0.49 }, ['某角色'])).toEqual([]);
+        expect(keep({ 某角色: 0.05 }, ['某角色'])).toEqual([]);
     });
 });
 

@@ -148,6 +148,10 @@ export function buildKernelText(entry: RawCharacterEntry): string {
         antagonist: '反派',
         deuteragonist: '主要配角',
         supporting: '配角',
+        // AR77 缺陷 340：minor 缺标签 → 性格/能力都为空的 minor 角色内核为空
+        // → buildCharacterCorpusUnits 整条跳过（实测 4 个：金衣纪宁/金钟老祖/
+        // 金眼傀儡/白角，都是正文里有固定称谓的真实角色）。补上「小角色」。
+        minor: '小角色',
     };
     const role = String(entry.role || '').trim();
     if (roleLabel[role]) parts.push(roleLabel[role]);

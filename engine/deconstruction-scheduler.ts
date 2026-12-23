@@ -145,8 +145,17 @@ const log = createLogger('DeconstructionScheduler');
 const CORPUS_VERIFY_BATCH = 20;
 /** 单批校验的最大输出 token */
 const CORPUS_VERIFY_MAX_OUTPUT = 2048;
-/** 保留阈值：低于此置信度视为伪人名 */
-const CORPUS_VERIFY_MIN_CONFIDENCE = 0.5;
+/**
+ * 保留阈值：低于此置信度视为伪人名（AR77 缺陷 339）。
+ *
+ * 旧值 0.5 与正式名单的 `LLM_VERIFY_MIN_CONFIDENCE = 0.08` 是两套口径：
+ * 语料复核面对的是**已经通过正式人名校验的证据式 prompt** 的名单，同一批
+ * 证据再判一次却用 6 倍阈值 → 同一证据二次抽签。实测 178 人 9 批全部成功、
+ * 无漏答，0.5 却判掉 6 个（禽火神 0.3/558 次、小雨 0.1、万神 0.05、白毛狐狸 0.3、
+ * 白毛异族 0.35、高冠侍者 0.1），其中 5 个在正式校验里已以 ≥0.08 放行。
+ * 改为与正式名单同一阈值（0.08），口径一致；伪人名（0.05 档）仍会被剔除。
+ */
+const CORPUS_VERIFY_MIN_CONFIDENCE = 0.08;
 
 import {
     kbBookBreakdownLogFile,

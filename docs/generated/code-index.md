@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 168060 | 2081 | 1613 | 78% |
+| `engine/` | 381 | 168128 | 2081 | 1613 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 316 | 65677 | 2722 | 2064 | 76% |
+| `shared/` | 316 | 65681 | 2722 | 2064 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122340 | 1246 | 984 | 79% |
@@ -162,9 +162,9 @@
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 773 | 17 | 15 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
-| `engine/deconstruction-scheduler.ts` | 4245 | 14 | 10 |
+| `engine/deconstruction-scheduler.ts` | 4254 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 858 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 7239 | 16 | 16 |
+| `engine/deconstructors/character-deconstructor.ts` | 7298 | 16 | 16 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 163 | 4 | 4 |
@@ -543,7 +543,7 @@
 | `shared/context-session-model.ts` | 265 | 16 | 9 |
 | `shared/context/budget-plan.ts` | 119 | 6 | 3 |
 | `shared/contrast-library.ts` | 104 | 4 | 4 |
-| `shared/corpus-builder.ts` | 302 | 8 | 6 |
+| `shared/corpus-builder.ts` | 306 | 8 | 6 |
 | `shared/corpus-unit-store.ts` | 179 | 3 | 3 |
 | `shared/corpus-unit.ts` | 202 | 7 | 6 |
 | `shared/cowrite-delta-model.ts` | 111 | 6 | 4 |
