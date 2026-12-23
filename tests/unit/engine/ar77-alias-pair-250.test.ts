@@ -72,7 +72,7 @@ describe('AR77-250 源码已接入别名归并', () => {
     });
 
     it('判定带原文证据（不是只看名字形态）', () => {
-        expect(enhancerSrc).toContain('buildAliasPairPrompt(withEvidence)');
+        expect(enhancerSrc).toContain('buildAliasPairPrompt(batch)');
         expect(enhancerSrc).toContain('shortSnippets');
         expect(enhancerSrc).toContain('longSnippets');
     });

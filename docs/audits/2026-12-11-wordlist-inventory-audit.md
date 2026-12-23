@@ -3977,3 +3977,70 @@ this.lastProgressAt.set(task.id, Date.now());   // 任何 emitProgress 都刷
 196. **「独立出现次数」必须对全量更长复合词做覆盖**，不是只对合并组内名字做最长匹配：否则 赤明九天图/赤明界域/易波界/芒涯国 这类组外复合词仍算作短名独立，让短名虚高 → 主名错选（缺陷 341，与 336 注释的数字直接冲突）。改用 `extractCandidateEvidence.independentOccurrences`（1–2 字扩展覆盖）或等效全量口径。
 197. **不要用改 prompt 的“例外条款”去救个别 alias 误判**：341 试验中「X + 尊称 → 保留」的例外把 帝皇/魔君/龙鲸大妖/雪羽 也一起放行（各 0.56–0.74）→ 立即回退。LLM 判据的改动必须先在带反例的探针上验证副作用。
 198. **同一候选的 LLM 判定（temp 0.3）可翻转（0.05↔0.62），验收必须记录「复现探针」**而不是把单次重跑差异全当缺陷信号；本轮 刑天/万神 的第 3 轮丢失即属此类（同批重放 0.74）。
+
+
+## 54. 别名对证据 2 句都落在非人名用法 + 40 对一次送审被 max_tokens 截断（缺陷 342）
+
+### 54.0 来源（两段实测，源自 run4 / run5 的真实重跑）
+
+**第一段（run4，task_my0lb8w7_ht0s2l2j，176 角色）**：
+
+| 现场 | 数据 |
+|---|---|
+| `白极`(63) + `白极真仙`(139) 未合并 | `verifyAliasPairs` 重放返回 `白极↔白极真仙 samePerson:false, 0.85，理由「短名证据中白极仅出现在白极城/白极郡这些地名里」` |
+| `天一`(850) + `天一道君`(440) 未合并 | 同调用返回 `天一↔天一道君 samePerson:false, 0.9，理由「短名证据中天一仅出现在一天一更里」` |
+
+查 `extractCandidateEvidence(text, ['白极'], {maxSnippets: 2})` 的 2 句证据：
+`["...去‘白极城’...", "...整个白极郡..."]` —— 2 句都是地名用法；
+`天一`：`["每三天一场……", "选择了一天一更。"]` —— 2 句都是「一天一」切片。
+**根因**：`verifyAliasPairs` 调 `extractCandidateEvidence(..., { maxSnippets: 2 })` 均匀采样只取「首、尾」两处（ratio 0 与 1）；白极独立 63 处里首尾恰好都是地名用法。「白极城」12 次/「白极郡」18 次 < `minCover` = ceil(202×0.1)=21 → 未进 covering → 「独立出现」仍含它们。
+
+**第二段（改 3 句后触发的回归，run5，task_my0mqyu6_jif8h65y，216 角色）**：
+只把 `maxSnippets` 2→3（未改送审方式）→ 216 人名单产生 **40 对**候选（多出的 40 个未合并别名）→ 一次 prompt 送 40 对 × 6 句 = **prompt 11990 tokens** → 模型输出 40 对 JSON 被 max_tokens 截断（completion 8192 硬顶）→ `parseJSONResponse` 返回 null → `verifyAliasPairs` 返回 `[]` → **全部别名都不合并**（216 人、0 合并；`verifyAliasPairs` 重放确认 count 0）。
+
+### 54.1 修复
+
+`engine/llm-enhancer.ts` `verifyAliasPairs`：
+
+1. 证据句数 `maxSnippets: 2` → `3`（首/中/尾）：实测 白极 中段是「白极师兄，大夏那边…」、天一 中段是「天一也承认，…」→ 人名用法进入证据；
+2. **分批 8 对/批 + 最多 2 轮漏项重试**（`ALIAS_PAIR_BATCH = 8`、`ALIAS_PAIR_MAX_ROUNDS = 2`）：
+   - 与 `verifySemanticAliasPairs`（326 补）同构；
+   - 每批独立 `callAI`、独立超时（共用 5 分钟总预算 deadline，剩余预算不足则直接跳过并在日志列出未答对）；
+   - 按 `shortName|longName` 键映射回批内；未覆盖的对进入 nextPending → 第 2 轮重试；
+   - `valid.length > 0` 才写 `aliasPairCache`（避免空结果污染缓存）。
+3. 旧 `buildAliasPairPrompt(withEvidence)` 单次全量 → 改为每批 `buildAliasPairPrompt(batch)`。
+
+同时修正旧测试断言：`ar77-alias-pair-250.test.ts` 的 `buildAliasPairPrompt(withEvidence)` → `buildAliasPairPrompt(batch)`；新增 `ar77-process-342.test.ts`（5 条：源码 3 句 + 分批常量 + 行为 白极/天一 3 句含人名用法 + 18 对分 3 批）。
+
+### 54.2 真实重跑验收（task_my0o3ri1_0k6qa2vl，《莽荒纪》人设，171 角色）
+
+> `app:reload` → `setSessionPassword` 解锁 → `modals=0`；临时 opencode/deepseek-v4.1-flash，结束后已恢复 `deepseek-flash`。
+> 130 次 LLM 调用 0 错误；**无 >6000 token / 8000 completion 的截断调用**（run5 有 1 次 11990→8192）。
+> `npm run preflight` EXIT=0（1386 files / 13468 passed / 3 skipped）。
+
+| 对 | run4（2 句 / 整批） | run5（3 句 / 整批） | **run6（3 句 / 8 对每批）** |
+|---|---|---|---|
+| 天一 ↔ 天一道君 | 未合并（false 0.9） | 未合并 | **`天一道君:850 al=天一`** ✓ |
+| 白极 ↔ 白极真仙 | 未合并（false 0.85） | 未合并 | **`白极真仙:202 al=白极`** ✓ |
+| 赤明道祖 ↔ 赤明 | 合并 | **未合并（216 人）** | **`赤明道祖:771 al=赤明`** ✓ |
+| 易波帝君 ↔ 易波 | 合并 | 未合并 | **`易波帝君:521 al=易波`** ✓ |
+| 芒涯主宰 ↔ 芒涯 | 合并 | 未合并 | **`芒涯主宰:824 al=芒涯`** ✓ |
+| 纪宁 aliases | 6 个 | — | 纪宁=[白衣纪宁,金衣纪宁,魔神纪宁,北冥兄,北冥道君,北冥] ✓ |
+
+- 171 角色、53 人有别名（run4 176 人 / 49 人）；关系 409 条：互动 257 / 敌人 77 / 朋友 19 / 师父 17 / 师兄 15 / 亲人 12 / 恋人 4 / 父亲 3 / 母亲 3 / 徒弟 2；`low=0`；平均出场 522.45。
+- 关键对：`纪宁↔余薇=恋人:0.82`、`纪宁↔纪一川=父亲:0.70`、`纪宁↔木子朔=朋友:0.81`、`纪宁↔菩提=师父:0.76`、`纪宁↔夏皇=互动:0.67`、`纪宁↔九莲=师兄:0.78`、`纪宁↔苏尤姬=亲人:0.81`、`纪宁↔白叔=亲人:0.80`、`纪宁↔九尘=朋友:0.86`。
+- 性别 137 male / 21 female / 13 unknown；role 1 protagonist / 22 deuteragonist / 101 supporting / 44 minor / 3 antagonist。
+- `obsidian dev:errors`：`No errors captured.`；error 级 console 无输出。
+
+### 54.3 本轮残余（下一轮候选 343+）
+
+1. **`刑天`(616) 仍 MISSING**（run5 曾回来 1 次 168，run6 又缺）；`万神`(284) 仍被 verify 判 0.05（`万神道君:169 al=` 空）——LLM 抽样波动（同批重放 0.74/0.62）。
+2. `绯雪城主:471 al=[]` 缺 绯雪（run5 曾 471 al 空、run3 al=绯雪）；`天火芒涯:96` 未并入 芒涯主宰。
+3. `金钟:90 al=金钟老祖,金钟天仙,金钟夭仙` 主名选 金钟（独立 90）——三个「金钟X」被同一主名吸收，结构需复核。
+4. run6 出现 `将军:???`、`林宗主` 等疑似残余；run6 171 vs run4 176 少 5 人（差异含 LLM 波动：刑天/万神/帝皇/雪羽 等）。
+
+### 54.4 新增判据（并入 §5）
+
+199. **别名对的证据句不能只取 2 句（首尾）**：均匀采样的首尾可能都落在非人名用法（白极城/白极郡、一天一更）→ LLM 判 false；取 3 句（首/中/尾）才能覆盖人名用法（缺陷 342）。
+200. **一次性送审全部别名对会被 max_tokens 截断**：40 对 × 6 句 > 输入 11,990 token → 输出 40 对 JSON 被 2048/8192 截断 → parse 失败 → **全部** 别名不合并（216 人）。必须像 verifySemanticAliasPairs 一样 8 对/批 + 漏项重试（缺陷 342 第二段）。
+201. **改采样/证据量要同步评估输出规模**：本轮先只改 `maxSnippets` 2→3 直接炸了 run5（216 人 0 合并）；必须同时分批（同上）。

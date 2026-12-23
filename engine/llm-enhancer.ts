@@ -951,10 +951,16 @@ export class LLMEnhancer {
         }
 
         try {
+            // AR77 缺陷 342：证据句数 2 → 3。
+            // 均匀采样取首尾两处，可能恰好都落在非人名用法上（实测：白极 的 2 句是
+            // 「去‘白极城’」「整个白极郡」→ LLM 判 samePerson=false 0.85，白极/白极真仙
+            // 不合并；天一 的 2 句是「每三天一场」「一天一更」→ 判 false 0.9）。
+            // 取 3 句（首/中/尾）后实测 白极 中段是「白极师兄，大夏那边…」、
+            // 天一 中段是「天一也承认，…」→ 人名的用法才进入证据。
             const evidence = extractCandidateEvidence(
                 text,
                 pairs.flatMap(p => [p.shortName, p.longName]),
-                { maxSnippets: 2, maxSnippetChars: 100 },
+                { maxSnippets: 3, maxSnippetChars: 100 },
             );
             const evMap = new Map(evidence.map(e => [e.name, e.snippets]));
             const withEvidence = pairs.map(p => ({
@@ -964,48 +970,86 @@ export class LLMEnhancer {
                 longSnippets: evMap.get(p.longName) ?? [],
             }));
 
-            const { systemPrompt, userPrompt } = buildAliasPairPrompt(withEvidence);
-            // AR77 缺陷 263：别名对判定必须有超时兜底。
+            // AR77 缺陷 342：分批 + 漏项重试（8 对/批，最多 2 轮）。
             //
-            // 真实事故（2026-12-14）：连续三次全本重拆都卡在 95% 不再前进，
-            // 每次超过 20 分钟。95% 是 `onEnhanceProgress` 的区间，但
-            // `verifyCombinedCharacters`（含本方法）在 `enhanceWithLLMIfNeeded`
-            // **之前**执行——它有 try/catch 但没有超时，一旦 LLM 请求挂住，
-            // 整个维度无限等待，`ENHANCE_TIMEOUT_MS` 根本管不到。
+            // 旧实现把全部候选对一次性塞进一个 prompt。实测（task_my0mqyu6_jif8h65y）：
+            // 216 人名单生成 40 对、3 句证据 → prompt 11990 tokens，模型输出 40 对 JSON
+            // 被 max_tokens=2048 截断（completion 8192 硬顶）→ parseJSONResponse 返回 null
+            // → verifyAliasPairs 返回 [] → 【全部】别名都不合并（216 人、0 合并）；
+            // 而上一轮 176 人（2 对）den 正常合并了 49 个别名。
+            // 改为 8 对/批（输出更短不易截断）+ 未覆盖对重试一轮，与 verifySemanticAliasPairs 同构。
             //
-            // 5 分钟依据：别名对通常只有个位数到几十对，正常 3–10 秒返回；
-            // 5 分钟已极宽松。超时后返回空数组（不归并），不影响主流程。
+            // 超时：整个方法仍共用 5 分钟总预算（AR77 缺陷 263 的超时兜底），
+            // 每批按剩余预算设 window.setTimeout，超时后退出循环返回已拿到的结果。
+            const ALIAS_PAIR_BATCH = 8;
+            const ALIAS_PAIR_MAX_ROUNDS = 2;
             const ALIAS_PAIR_TIMEOUT_MS = 300_000;
-            const response = await Promise.race([
-                this.caller.callAI(
-                    systemPrompt,
-                    userPrompt,
-                    this.options.llmModel,
-                    this.options.temperature ?? DEFAULT_TEMPERATURE,
-                    this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
-                    this.options.callOptions,
-                ),
-                new Promise<never>((_, reject) => {
-                    window.setTimeout(
-                        () => reject(new Error(`别名对判定超时（${ALIAS_PAIR_TIMEOUT_MS / 60000} 分钟）`)),
-                        ALIAS_PAIR_TIMEOUT_MS,
-                    );
-                }),
-            ]);
-            if (response.error) {
-                log.warn(`[LLMEnhancer] 别名对判定返回错误（${response.error}），跳过归并`);
-                return [];
+            const deadline = Date.now() + ALIAS_PAIR_TIMEOUT_MS;
+            const pairKey = (p: { shortName: string; longName: string }): string => `${p.shortName}|${p.longName}`;
+            const answers = new Map<string, AliasPairResult>();
+            let pending = withEvidence.slice();
+            for (let round = 0; round < ALIAS_PAIR_MAX_ROUNDS && pending.length > 0; round += 1) {
+                const nextPending: typeof pending = [];
+                for (let off = 0; off < pending.length; off += ALIAS_PAIR_BATCH) {
+                    const batch = pending.slice(off, off + ALIAS_PAIR_BATCH);
+                    const remaining = deadline - Date.now();
+                    if (remaining <= 0) { nextPending.push(...batch); continue; }
+                    const { systemPrompt, userPrompt } = buildAliasPairPrompt(batch);
+                    const batchKeys = new Set(batch.map(pairKey));
+                    let parsed: AliasPairResult[] | null = null;
+                    let timeoutHandle: number | undefined;
+                    try {
+                        const response = await Promise.race([
+                            this.caller.callAI(
+                                systemPrompt,
+                                userPrompt,
+                                this.options.llmModel,
+                                this.options.temperature ?? DEFAULT_TEMPERATURE,
+                                this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                                this.options.callOptions,
+                            ),
+                            new Promise<never>((_, reject) => {
+                                timeoutHandle = window.setTimeout(
+                                    () => reject(new Error(`别名对判定超时（${ALIAS_PAIR_TIMEOUT_MS / 60000} 分钟）`)),
+                                    remaining,
+                                );
+                            }),
+                        ]);
+                        if (response.error) {
+                            log.warn(`[LLMEnhancer] 别名对判定返回错误（${response.error}），该批稍后重试`);
+                        } else {
+                            const p = this.parseJSONResponse<AliasPairResult[]>(response.content);
+                            if (Array.isArray(p)) parsed = p;
+                            else log.warn('[LLMEnhancer] 别名对判定返回无法解析为 JSON 数组，该批稍后重试');
+                        }
+                    } catch (e) {
+                        log.warn('[LLMEnhancer] 别名对判定调用异常，该批稍后重试:', e);
+                    } finally {
+                        if (timeoutHandle !== undefined) window.clearTimeout(timeoutHandle);
+                    }
+                    const covered = new Set<string>();
+                    if (parsed) {
+                        for (const r of parsed) {
+                            if (!r || typeof r.shortName !== 'string' || typeof r.longName !== 'string') continue;
+                            if (typeof r.samePerson !== 'boolean' || typeof r.confidence !== 'number') continue;
+                            const k = `${r.shortName}|${r.longName}`;
+                            if (!batchKeys.has(k)) continue;
+                            covered.add(k);
+                            answers.set(k, r);
+                        }
+                    }
+                    for (const p of batch) if (!covered.has(pairKey(p))) nextPending.push(p);
+                }
+                pending = nextPending;
             }
-            const parsed = this.parseJSONResponse<AliasPairResult[]>(response.content);
-            if (!Array.isArray(parsed)) {
-                log.warn('[LLMEnhancer] 别名对判定返回无法解析为 JSON 数组，跳过归并');
-                return [];
+            if (pending.length > 0) {
+                log.warn(
+                    `[LLMEnhancer] 别名对判定重试后仍有 ${pending.length} 对未获结论：`
+                    + pending.slice(0, 8).map(pairKey).join('、'),
+                );
             }
-            const valid = parsed.filter(
-                r => r && typeof r.shortName === 'string' && typeof r.longName === 'string'
-                    && typeof r.samePerson === 'boolean' && typeof r.confidence === 'number',
-            );
-            this.setInCache(this.aliasPairCache, cacheKey, valid);
+            const valid = Array.from(answers.values());
+            if (valid.length > 0) this.setInCache(this.aliasPairCache, cacheKey, valid);
             return valid;
         } catch (e) {
             const errMsg = e instanceof Error ? e.message : String(e);
