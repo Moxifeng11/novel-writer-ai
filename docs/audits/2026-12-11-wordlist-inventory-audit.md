@@ -4078,4 +4078,75 @@ this.lastProgressAt.set(task.id, Date.now());   // 任何 emitProgress 都刷
 202. **短名扩展扫描必须独立于 mined 的 minCount**：低频「短名+称谓」完整名（频次 < len/40000）永远进不了 mined，必须由已有中低频短名做 1–2 字前后扩展兜底（缺陷 343）。
 203. **verify 之后的所有 LLM 阶段必须刷新 stall 计时**：统一走 `callLLM` 入口触发 `onLlmActivity`，否则 15 分钟 STALL_TIMEOUT 会把正在工作的 LLM 阶段判死锁并 abort（缺陷 344）。
 204. **语义别名候选的「标记词邻接」不等于语义归属**：一句「就叫北冥至尊！」厄孔至尊连道。同时含 北冥、厄孔至尊、就叫 → 生成错配候选；链式归并（北冥→纪宁）会把错配候选的 loser 挂到最终主名上放大误并（缺陷 345 待修）。
+## 56. 语义别名误判 + 链式归并放大成主角别名污染（缺陷 345）
 
+### 56.0 来源（task_my0qrlxb_1wh0d8tt，170 角色，缺陷 343–344 验收轮）
+
+- 报告：`### 纪宁` 的 `**别名**` = 白衣纪宁、金衣纪宁、魔神纪宁、北冥兄、北冥道君、北冥、**厄孔至尊**；
+- `厄孔至尊` 在 run174 是独立角色（155 次），本轮整条消失；
+- 排除：`findAliases`（全文 0 命中）、`verifyAliasPairs`（仅候选 空青蛇|空青蛇王、红雪|红雪天神）、`mergeDuplicateCharacters`（无显式别名句式）、`aliasPairCache`（空）。
+
+### 56.1 根因（三段叠加，均已用真实 LLM 复现）
+
+1. **语义别名候选错配**：`verifySemanticAliasPairs` 在 merge 前名单（170 + 北冥 + 厄孔至尊）生成 24 对，其中含
+   **「北冥」vs「厄孔至尊」**，唯一证据句是 `“我觉得就叫北冥至尊！”厄孔至尊连道。`——
+   标记词「就叫」距两名 ≤12 字 → `nearAliasMarker` 通过。
+2. **LLM 判 samePerson=true 0.8**：真实复现（deepseek-v4.1-flash）返回
+   `{shortName:"北冥", longName:"厄孔至尊", samePerson:true, confidence:0.8, reason:"厄孔至尊自称北冥至尊，北冥为简称"}`——
+   将「厄孔至尊在给北冥提议称号」误读成「厄孔至尊即北冥至尊」。
+3. **链式归并放大**：另一对 北冥↔纪宁（true 0.99）→ aliasToMain 北冥→纪宁；北冥↔厄孔至尊 → 厄孔至尊→北冥；
+   `resolve()` 顺着 `厄孔至尊 → 北冥 → 纪宁` 把 156 次的独立角色挂到 47058 次的主角别名上（报告纪宁 47058 = 46902+156）。
+
+### 56.2 修复（两条防线，均落在两条归并路径）
+
+`engine/llm-enhancer.ts`：
+1. `SEMANTIC_ALIAS_SYSTEM_PROMPT` 抽出为常量并补两条判据：
+   - 6. 句子是某人**提议/称呼**把另一个角色叫作某称号（如「我觉得就叫北冥至尊！」厄孔至尊连道）→ 只是提议，不代表同一个人；
+   - 7. 两条证据里两人**各自作为独立人物互动**（如「北冥，这位就是厄孔至尊」「厄孔至尊和北冥都看向四周」）→ 不同人。
+2. 候选对证据补「同句共现」句：`verifySemanticAliasPairs` 二次扫描（复用同一次 `splitSentenceSpans(text)`），
+   对每个候选对收集同句共现句并 `sampleEvenly(..., 3)`（首/中/尾）追加到标记句之后。
+   实测 北冥↔厄孔至尊 的 33 句共现全是两个独立人物的互动。
+3. 新增 `verifyChainedAliasPairs(names, pairs, text)`：对链式嫌疑 `name ↔ root` 直接送审（同句共现句证据，
+   8 对/批 + 2 轮漏项重试 + 缓存），返回确认集合。
+
+`shared/alias-merge.ts`（新，纯函数）：
+- `buildAliasMergePlan(merges, standaloneCount, appearanceOf)`：把两条路径重复的「主名选择 + aliasToMain + resolve」
+  抽成共享实现（口径不变，缺陷 336/341 的独立出现次数比较保留）；
+- `findChained()`：列出 A→B→C 的链式边（**只剩直接判定不算**）；
+- `drop(name)`：否决后移除该边并重建 `mainNameSet`；`keepCharacter(name)` 与旧过滤表达式等价。
+
+`engine/scheduler-segment-integration.ts` / `engine/deconstructors/character-deconstructor.ts`：
+- 归并计划改用 `buildAliasMergePlan`；`findChained()` 有嫌疑时调用 `verifyChainedAliasPairs` 直接复核，
+  未确认的边 `plan.drop(s.name)` 并 `log.warn`（保留为独立角色）；增强器无该方法时保留链式归并（降级兼容，日志提示）。
+
+### 56.3 真实重跑验收（task_my672fc1_fidjtu98，《莽荒纪》人设，176 角色）
+
+> 流程：`app:reload` → 临时 opencode/deepseek-v4.1-flash（结束后已恢复 deepseek-flash，data.json 持久化校验通过）。
+> 任务 1700651ms 完成（28 分钟），**未被 STALL_TIMEOUT 杀**（`lastProgressAt` 余量 1–19s，验证 344 的 onLlmActivity 持续生效）。
+> `npm run preflight` EXIT=0（1389 files / 13480 passed / 3 skipped）。
+
+| 项 | 343–344 轮（170 角色） | **345 轮（176 角色）** |
+|---|---|---|
+| 纪宁 别名 | 白衣纪宁、金衣纪宁、魔神纪宁、北冥兄、北冥道君、北冥、**厄孔至尊** | 白衣纪宁、金衣纪宁、魔神纪宁、北冥兄、北冥道君、北冥 ✓（**无 厄孔至尊**） |
+| 厄孔至尊 | 被并入 纪宁 别名（消失） | **独立条目**（`### 厄孔至尊` 存在）✓ |
+| 名单 | 170 | 176（回归 +6：厄孔至尊 等，与 run4 176 对齐） |
+| 关系 | 405 | 422 |
+
+- 实时 LLM 探针（重载后的增强器实例，真实 opencode/deepseek-v4.1-flash）：
+  - `verifySemanticAliasPairs(['北冥','厄孔至尊'], 全文)` → `false 0.95`（旧 prompt + 旧证据下是 `true 0.8`）✓
+  - `verifyChainedAliasPairs(..., 厄孔至尊→纪宁 / 北冥道君→纪宁 / 北冥兄→纪宁 / 黄帝→轩辕, 全文)` →
+    确认 `北冥道君|纪宁`、`北冥兄|纪宁`、`轩辕|黄帝`，**否决 `厄孔至尊|纪宁`** ✓
+- 消融（真实 LLM，41 对 × 同批）：只换证据（补共现句、旧 prompt）→ 错配对 false 0.95；只换 prompt（旧证据、新判据）→ false 0.9；两者都上 → false 0.95。
+- `obsidian dev:errors`：`No errors captured.`；dev:console 无 error 记录。
+
+### 56.4 本轮残余（下一轮候选 346+）
+
+1. `厄孔至尊` 回归独立但其它 LLM 抽样波动仍在：本轮 `金钟`(独立) 无别名、`白邬`/`陆吾` 无别名（343 轮曾有 金钟老祖/白邬祖神/陆吾真神），`刑天`、`空青蛇王`、`万神道君` 不在此轮 176 名单中；`白衣姜君` 也有回调；
+2. 14 个有别名角色（343 轮 53 个有别名）——`verifyAliasPairs`/`verifySemanticAliasPairs` 本轮合并结果整体偏少（与 LLM 抽样波动相关，非本轮改动的直接结果：消融轮 41 对语义真对 10/11 通过）；
+3. 需要下一轮重点：**用金标断言固化验收**（纪宁别名恰好 6 个、厄孔至尊独立、刑天在列…）并量化两轮波动；再评估「同一输入多轮取多数」的复现策略。
+
+### 56.5 新增判据（并入 §5）
+
+205. **语义别名候选的「标记词邻接」不等于语义归属**：一句「就叫北冥至尊！」厄孔至尊连道。同时含 北冥、厄孔至尊、就叫 → 生成错配候选；必须用同句共现句（首/中/尾 ≤3 句）+ prompt 判据「提议称号不是同人」「各自独立互动 = 不同人」共同判断（缺陷 345）。
+206. **链式归并（A→B→C）必须对 A↔C 做直接复核**：`resolve()` 的传递性会把一次误判放大到最终主名（厄孔至尊→北冥→纪宁 156 次挂进 47058 次主角别名）；`findChained()` 列嫌疑 → `verifyChainedAliasPairs` 直接判定 → 未确认的 `drop()`，不能只凭传递性合并（缺陷 345）。
+207. **重复逻辑抽共享模块时保留原判据**：`buildAliasMergePlan` 抽取后必须保留 336/341 的独立出现次数口径（`standaloneCount` 比较），抽取本身不改行为。

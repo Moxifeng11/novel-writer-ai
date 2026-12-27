@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 168283 | 2081 | 1613 | 78% |
+| `engine/` | 381 | 168554 | 2081 | 1613 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 316 | 65681 | 2722 | 2064 | 76% |
+| `shared/` | 317 | 65831 | 2726 | 2068 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122340 | 1246 | 984 | 79% |
@@ -164,7 +164,7 @@
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 4267 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 858 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 7345 | 16 | 16 |
+| `engine/deconstructors/character-deconstructor.ts` | 7354 | 16 | 16 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 163 | 4 | 4 |
@@ -249,7 +249,7 @@
 | `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 2820 | 8 | 4 |
+| `engine/llm-enhancer.ts` | 3070 | 8 | 4 |
 | `engine/llm-prompts.ts` | 1808 | 25 | 19 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
@@ -356,7 +356,7 @@
 | `engine/scene-expander.ts` | 460 | 11 | 7 |
 | `engine/scene-generation-loop.ts` | 256 | 7 | 4 |
 | `engine/scene-visit-sync.ts` | 158 | 3 | 2 |
-| `engine/scheduler-segment-integration.ts` | 1542 | 3 | 3 |
+| `engine/scheduler-segment-integration.ts` | 1554 | 3 | 3 |
 | `engine/segment-aware-breakdown.ts` | 185 | 3 | 3 |
 | `engine/semantic-analyzer.ts` | 1373 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
@@ -496,6 +496,7 @@
 | `shared/adaptive-debounce-manager.ts` | 315 | 2 | 2 |
 | `shared/ai-credentials.ts` | 136 | 5 | 5 |
 | `shared/ai-task-profile.ts` | 167 | 6 | 4 |
+| `shared/alias-merge.ts` | 150 | 4 | 4 |
 | `shared/annotation-marker.ts` | 130 | 5 | 4 |
 | `shared/api-error-display.ts` | 116 | 4 | 4 |
 | `shared/api-format.ts` | 603 | 21 | 20 |

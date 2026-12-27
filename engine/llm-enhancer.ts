@@ -53,6 +53,24 @@ const log = createLogger('LlmEnhancer');
 export const LLM_DEGRADED = Symbol('llm_degraded');
 
 /**
+ * 等距采样 ≤max 条（首/中/尾），保持原有顺序、去重（AR77 缺陷 345）。
+ *
+ * @param items - 原始列表
+ * @param max - 最多返回条数
+ * @returns 均匀采样后的列表
+ */
+function sampleEvenly(items: string[], max: number): string[] {
+    const uniq = Array.from(new Set(items));
+    if (uniq.length <= max) return uniq;
+    if (max === 1) return [uniq[0]];
+    const picked: string[] = [];
+    for (let k = 0; k < max; k += 1) {
+        picked.push(uniq[Math.round((k / (max - 1)) * (uniq.length - 1))]);
+    }
+    return Array.from(new Set(picked));
+}
+
+/**
  * 已上报过降级的维度。
  *
  * 放在模块级而非实例级：增强器可能每章新建实例，
@@ -175,6 +193,44 @@ export interface LLMEnhancerOptions {
 /** 默认温度：低温度保证结构化输出稳定 */
 const DEFAULT_TEMPERATURE = 0.3;
 const DEFAULT_MAX_TOKENS = 2048;
+
+/**
+ * 语义别名判定系统提示（AR77 缺陷 326，345 补判据 6/7）。
+ *
+ * 345 的两条新判据来自真实误判：
+ * - 「“我觉得就叫北冥至尊！”厄孔至尊连道。」——这是**提议称号**的句子
+ *   （厄孔至尊在给北冥起名），旧 prompt 下模型判 北冥↔厄孔至尊 samePerson=true 0.8；
+ * - 「北冥，这位就是厄孔至尊。」「厄孔至尊和北冥都看向四周。」——两人各自作为
+ *   独立人物互动，只是同句共现，不是同一人。
+ */
+const SEMANTIC_ALIAS_SYSTEM_PROMPT = `你是一个中文小说实体消歧专家。给定若干「名字A / 名字B」组合，以及它们在原文中出现的句子片段（通常含「道号/本名/名叫/称呼/自称」等线索），判断两个名字**是否指同一个人物角色**。
+
+## 什么算同一个人
+
+- 一个是另一个的道号、外号、别称、本名、尊称（如「纪宁，道号北冥」→ 同一人；「我叫苏尤姬，一般称呼我火仙子」→ 同一人；「白叔就是一头神兽，名为白水泽」→ 同一人）
+- 别名/尊称/简称
+
+## 什么不算
+
+1. 句子只是并列提到两个人（如「父亲叫纪一川，母亲就叫尉迟雪」→ 两人不是同一人）
+2. 只是师徒/兄弟/亲属关系
+3. 只是同名/同姓/同族
+4. 名字出现在物品/功法/地名里（如「北冥剑」不是人）
+5. 描述性修饰（「白袍」= 白袍纪宁/白袍鸿然/白袍少年）不是固定称呼，不算别名
+6. 句子是某人提议/称呼把另一个角色叫作某个称号（如「我觉得就叫北冥至尊！」厄孔至尊连道）→ 这只是提议的称号，不代表句子里出现的两个名字是同一个人
+7. 候选对的两条证据里，两个人各自作为独立人物与其他角色互动（如「北冥，这位就是厄孔至尊」「厄孔至尊和北冥都看向四周」）→ 不同人
+
+## 输出要求
+
+只输出 JSON 数组，每项：
+- shortName: 名字A（原样返回）
+- longName: 名字B（原样返回）
+- samePerson: true / false
+- confidence: 0-1
+- reason: 不超过 30 字
+- aliasKind: "道号" | "绰号" | "尊称" | "本名" | "简称" | "无"（samePerson=false 时填 "无"）
+
+**每个组合都必须有一项输出，不要遗漏。**`;
 
 /** 角色校验每批候选数 */
 const VERIFY_BATCH_SIZE = 20;
@@ -1187,8 +1243,9 @@ export class LLMEnhancer {
         // AR77 缺陷 329：句界改用引号感知切分——「“称呼我姜兄即可。”白衣姜君说道。」
         // 旧切分在引号内句号处断开，名字「姜君」落在归属语半句、与「姜兄」分属两句，
         // 语义别名候选对 姜君↔姜兄 永远进不了候选。
+        const spans = splitSentenceSpans(text);
         const pairSentences = new Map<string, string[]>();
-        for (const span of splitSentenceSpans(text)) {
+        for (const span of spans) {
             const sent = text.slice(span.start, span.end);
             if (sent.length < 4 || sent.length > 200) continue;
             if (!MARKERS.some(k => sent.includes(k))) continue;
@@ -1219,6 +1276,38 @@ export class LLMEnhancer {
         const keys = Array.from(pairSentences.keys());
         if (keys.length === 0) return [];
 
+        // AR77 缺陷 345：给候选对补「同句共现」证据（首/中/尾 均匀采样 ≤3 句）。
+        //
+        // 旧实现每对只给「标记词紧邻」的句子。实测 北冥 ↔ 厄孔至尊 只有 1 句：
+        //   「我觉得就叫北冥至尊！」厄孔至尊连道。
+        // 那是厄孔至尊在给北冥**提议称号**，两人其实是不同角色；模型只看这一句
+        // 判 samePerson=true 0.8 → 经 北冥→纪宁 的链把 厄孔至尊 挂成纪宁的别名。
+        // 两人实际有 33 句同句共现（「北冥，这位就是厄孔至尊。」
+        // 「厄孔至尊和北冥都看向四周。」），全是两个独立人物在互动。
+        // 把共现句附在标记句之后，模型才能看出「两个独立人物」而不是「同一人」。
+        const candidateKeys = new Set(keys);
+        const pairCoSentences = new Map<string, string[]>();
+        for (const span of spans) {
+            const sent = text.slice(span.start, span.end);
+            if (sent.length < 4 || sent.length > 200) continue;
+            const found: string[] = [];
+            nameRe.lastIndex = 0;
+            let m: RegExpExecArray | null;
+            while ((m = nameRe.exec(sent)) !== null) {
+                if (!found.includes(m[0])) found.push(m[0]);
+            }
+            if (found.length < 2) continue;
+            for (let x = 0; x < found.length; x += 1) {
+                for (let y = x + 1; y < found.length; y += 1) {
+                    const key = [found[x], found[y]].sort().join('|');
+                    if (!candidateKeys.has(key)) continue;
+                    const coList = pairCoSentences.get(key) ?? [];
+                    coList.push(sent.replace(/\s+/g, ' ').trim().slice(0, 110));
+                    pairCoSentences.set(key, coList);
+                }
+            }
+        }
+
         // 2. 缓存键含文本指纹（AR77 缺陷 287 同类）
         const cacheKey = this.scopedCacheKey(
             'semalias::' + keys.join(',') + `::len=${text.length}::` + text.slice(0, 400),
@@ -1234,32 +1323,7 @@ export class LLMEnhancer {
         // 现在：批大小减半到 8（输出更短不易截断），且每批未覆盖的候选对再重试一轮。
         const SEMANTIC_ALIAS_BATCH = 8;
         const MAX_ROUNDS = 2;
-        const systemPrompt = `你是一个中文小说实体消歧专家。给定若干「名字A / 名字B」组合，以及它们在原文中出现的句子片段（通常含「道号/本名/名叫/称呼/自称」等线索），判断两个名字**是否指同一个人物角色**。
-
-## 什么算同一个人
-
-- 一个是另一个的道号、外号、别称、本名、尊称（如「纪宁，道号北冥」→ 同一人；「我叫苏尤姬，一般称呼我火仙子」→ 同一人；「白叔就是一头神兽，名为白水泽」→ 同一人）
-- 别名/尊称/简称
-
-## 什么不算
-
-1. 句子只是并列提到两个人（如「父亲叫纪一川，母亲就叫尉迟雪」→ 两人不是同一人）
-2. 只是师徒/兄弟/亲属关系
-3. 只是同名/同姓/同族
-4. 名字出现在物品/功法/地名里（如「北冥剑」不是人）
-5. 描述性修饰（「白袍」= 白袍纪宁/白袍鸿然/白袍少年）不是固定称呼，不算别名
-
-## 输出要求
-
-只输出 JSON 数组，每项：
-- shortName: 名字A（原样返回）
-- longName: 名字B（原样返回）
-- samePerson: true / false
-- confidence: 0-1
-- reason: 不超过 30 字
-- aliasKind: "道号" | "绰号" | "尊称" | "本名" | "简称" | "无"（samePerson=false 时填 "无"）
-
-**每个组合都必须有一项输出，不要遗漏。**`;
+        const systemPrompt = SEMANTIC_ALIAS_SYSTEM_PROMPT;
 
         try {
             const answered = new Map<string, AliasPairResult>();
@@ -1271,7 +1335,12 @@ export class LLMEnhancer {
                     const blocks = batch.map((k, idx) => {
                         const [a, b] = k.split('|');
                         const sents = pairSentences.get(k) ?? [];
-                        return `${idx + 1}. 「${a}」 vs 「${b}」\n   原文：${sents.join('\n   原文：')}`;
+                        const co = sampleEvenly(pairCoSentences.get(k) ?? [], 3);
+                        const lines = sents.map(s => `   原文：${s}`);
+                        for (const s of co) {
+                            if (!lines.includes(`   原文：${s}`)) lines.push(`   原文：${s}`);
+                        }
+                        return `${idx + 1}. 「${a}」 vs 「${b}」\n${lines.join('\n')}`;
                     }).join('\n\n');
                     const userPrompt = `待判断的组合（共 ${batch.length} 个）：\n\n${blocks}\n\n请以 JSON 数组格式返回结果：`;
                     let parsed: Array<{
@@ -1338,6 +1407,187 @@ export class LLMEnhancer {
             const errMsg = e instanceof Error ? e.message : String(e);
             log.warn('[LLMEnhancer] 语义别名判定异常，跳过:', errMsg);
             return [];
+        }
+    }
+
+    /**
+     * 链式归并安全闸：对「被传递性并入」的候选对做一次**直接**复核（AR77 缺陷 345）。
+     *
+     * ## 为什么需要
+     *
+     * 别名归并是「每条 samePerson 判定直接生效 + resolve() 传递」。实测《莽荒纪》：
+     *
+     * | 判定 | 方向 |
+     * |---|---|
+     * | 北冥 ↔ 纪宁（真，0.99） | 北冥 → 纪宁 |
+     * | 北冥 ↔ 厄孔至尊（误，0.8；唯一证据句是「我觉得就叫北冥至尊！」厄孔至尊连道） | 厄孔至尊 → 北冥 |
+     *
+     * 单看两条都是「直接判定」，但 resolve() 让 156 次的独立角色 厄孔至尊 顺着 北冥
+     * 挂到了 47058 次的主角 纪宁 的别名上。**链式归并的 loser 从未被直接问过
+     * 「它和最终主名是不是同一人」**——安全闸就是对 `name ↔ root` 直接送审，
+     * 用「同句共现」证据（两人作为独立人物互动的句子占多数）判 samePerson=false 就 drop。
+     *
+     * 证据组成为主：每对最多 3 句均匀采样的共现句（而非只看标记句）——
+     * 实测 北冥↔厄孔至尊 的 33 句共现全是「北冥，这位就是厄孔至尊。」
+     * 「厄孔至尊和北冥都看向四周。」这类两个独立人物的互动。
+     *
+     * @param names - 待复核的角色名列表（含并入的 loser 与最终主名）
+     * @param pairs - 链式嫌疑对（`name` = loser，`root` = 最终主名）
+     * @param text - 全文
+     * @returns 直接复核为「同一人」的 pair key 集合（`name|root`）
+     */
+    async verifyChainedAliasPairs(
+        names: string[],
+        pairs: Array<{ name: string; root: string }>,
+        text: string,
+    ): Promise<Set<string>> {
+        const confirmed = new Set<string>();
+        if (pairs.length === 0 || !text) return confirmed;
+
+        const nameSet = new Set(names.filter(n => n && n.length >= 2));
+        for (const p of pairs) {
+            if (p.name.length >= 2) nameSet.add(p.name);
+            if (p.root.length >= 2) nameSet.add(p.root);
+        }
+        if (nameSet.size < 2) return confirmed;
+        const sorted = Array.from(nameSet).sort((a, b) => b.length - a.length);
+        const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const nameRe = new RegExp(sorted.map(escapeRe).join('|'), 'g');
+        const wanted = new Set(pairs.map(p => [p.name, p.root].sort().join('|')));
+        const coSentences = new Map<string, string[]>();
+        for (const span of splitSentenceSpans(text)) {
+            const sent = text.slice(span.start, span.end);
+            if (sent.length < 4 || sent.length > 200) continue;
+            const found: string[] = [];
+            nameRe.lastIndex = 0;
+            let m: RegExpExecArray | null;
+            while ((m = nameRe.exec(sent)) !== null) {
+                if (!found.includes(m[0])) found.push(m[0]);
+            }
+            if (found.length < 2) continue;
+            for (let x = 0; x < found.length; x += 1) {
+                for (let y = x + 1; y < found.length; y += 1) {
+                    const key = [found[x], found[y]].sort().join('|');
+                    if (!wanted.has(key)) continue;
+                    const list = coSentences.get(key) ?? [];
+                    list.push(sent.replace(/\s+/g, ' ').trim().slice(0, 110));
+                    coSentences.set(key, list);
+                }
+            }
+        }
+
+        const cacheKey = this.scopedCacheKey(
+            'chainalias::' + pairs.map(p => `${p.name}|${p.root}`).join(',')
+            + `::len=${text.length}::` + text.slice(0, 400),
+        );
+        const cached = this.getFromCache(this.aliasPairCache, cacheKey);
+        if (cached) {
+            for (const r of cached) {
+                if (r.samePerson === true && (r.confidence ?? 0) >= 0.5) {
+                    confirmed.add([r.shortName, r.longName].sort().join('|'));
+                }
+            }
+            return confirmed;
+        }
+
+        const BATCH = 8;
+        const systemPrompt = `你是一个中文小说实体消歧专家。给定若干「名字A / 名字B」组合，以及它们在原文中**同句共现**的句子片段，判断两个名字**是否指同一个人物角色**。
+
+## 什么算同一个人
+
+- 一个是另一个的道号、外号、别称、本名、尊称
+- 别名/尊称/简称
+
+## 什么不算
+
+1. 句子只是并列提到两个人（如「北冥，这位就是厄孔至尊」「厄孔至尊和北冥都看向四周」→ 两人不同）
+2. 只是师徒/兄弟/亲属关系
+3. 只是同名/同姓/同族
+4. 名字出现在物品/功法/地名里
+5. 描述性修饰（白袍）不是固定称呼
+6. 句子是某人提议/称呼把另一个角色叫作某个称号 → 只是提议，不代表同一个人
+
+## 输出要求
+
+只输出 JSON 数组，每项：
+- shortName: 名字A（原样返回）
+- longName: 名字B（原样返回）
+- samePerson: true / false
+- confidence: 0-1
+- reason: 不超过 30 字
+
+**每个组合都必须有一项输出，不要遗漏。**`;
+
+        try {
+            const answered = new Map<string, AliasPairResult>();
+            let pending = pairs.slice();
+            for (let round = 0; round < 2 && pending.length > 0; round += 1) {
+                const nextPending: typeof pending = [];
+                for (let off = 0; off < pending.length; off += BATCH) {
+                    const batch = pending.slice(off, off + BATCH);
+                    const blocks = batch.map((p, idx) => {
+                        const key = [p.name, p.root].sort().join('|');
+                        const sents = sampleEvenly(coSentences.get(key) ?? [], 3);
+                        return `${idx + 1}. 「${p.name}」 vs 「${p.root}」\n`
+                            + (sents.length > 0 ? sents.map(s => `   原文：${s}`).join('\n') : '   原文：（无共现句）');
+                    }).join('\n\n');
+                    const userPrompt = `待判断的组合（共 ${batch.length} 个）：\n\n${blocks}\n\n请以 JSON 数组格式返回结果：`;
+                    let parsed: Array<{ shortName?: string; longName?: string; samePerson?: boolean; confidence?: number; reason?: string }> | null = null;
+                    try {
+                        const response = await this.callLLM(
+                            systemPrompt,
+                            userPrompt,
+                            this.options.llmModel,
+                            this.options.temperature ?? DEFAULT_TEMPERATURE,
+                            this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                            this.options.callOptions,
+                        );
+                        if (response.error) {
+                            log.warn(`[LLMEnhancer] 链式别名复核返回错误（${response.error}），该批稍后重试`);
+                        } else {
+                            const p = this.parseJSONResponse<Array<{ shortName?: string; longName?: string; samePerson?: boolean; confidence?: number; reason?: string }>>(response.content);
+                            if (Array.isArray(p)) parsed = p;
+                            else log.warn('[LLMEnhancer] 链式别名复核返回无法解析为 JSON 数组，该批稍后重试');
+                        }
+                    } catch (e) {
+                        log.warn('[LLMEnhancer] 链式别名复核调用异常，该批稍后重试:', e);
+                    }
+                    const batchKeys = new Set(batch.map(p => [p.name, p.root].sort().join('|')));
+                    const covered = new Set<string>();
+                    if (parsed) {
+                        for (const r of parsed) {
+                            if (!r || typeof r.shortName !== 'string' || typeof r.longName !== 'string') continue;
+                            if (typeof r.samePerson !== 'boolean' || typeof r.confidence !== 'number') continue;
+                            const k = [r.shortName, r.longName].sort().join('|');
+                            if (!batchKeys.has(k)) continue;
+                            covered.add(k);
+                            answered.set(k, {
+                                shortName: r.shortName,
+                                longName: r.longName,
+                                samePerson: r.samePerson,
+                                confidence: Math.max(0, Math.min(1, r.confidence)),
+                                reason: typeof r.reason === 'string' ? r.reason.slice(0, 40) : '',
+                            });
+                        }
+                    }
+                    for (const p of batch) {
+                        if (!covered.has([p.name, p.root].sort().join('|'))) nextPending.push(p);
+                    }
+                }
+                pending = nextPending;
+            }
+            const results = Array.from(answered.values());
+            if (results.length > 0) this.setInCache(this.aliasPairCache, cacheKey, results);
+            for (const r of results) {
+                if (r.samePerson === true && (r.confidence ?? 0) >= 0.5) {
+                    confirmed.add([r.shortName, r.longName].sort().join('|'));
+                }
+            }
+            return confirmed;
+        } catch (e) {
+            const errMsg = e instanceof Error ? e.message : String(e);
+            log.warn('[LLMEnhancer] 链式别名复核异常，跳过:', errMsg);
+            return confirmed;
         }
     }
 

@@ -206,14 +206,16 @@ describe('AR77-335 关系上下文按语义组去重（纪宁↔余薇 恋人→
 
 describe('AR77-336 别名主名按独立出现次数选（易波/绯雪/三清）', () => {
     it('源码：两条路径都按 standaloneCount 比较主名（341 起独立次数取自 extractCandidateEvidence）', () => {
+        const shared = readFileSync(join(ROOT, 'shared/alias-merge.ts'), 'utf8');
         expect(deconSrc).toContain('AR77 缺陷 336');
         expect(deconSrc).toContain('AR77 缺陷 341');
         expect(deconSrc).toContain('extractCandidateEvidence(text, aliasNames');
         expect(segSrc).toContain('AR77 缺陷 336');
         expect(segSrc).toContain('AR77 缺陷 341');
         expect(segSrc).toContain('extractCandidateEvidence(textSample, aliasNames');
-        expect(segSrc).toContain('const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;');
-        expect(deconSrc).toContain('const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;');
+        expect(deconSrc).toContain('buildAliasMergePlan');
+        expect(segSrc).toContain('buildAliasMergePlan');
+        expect(shared).toContain('const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;');
     });
 
     it('行为：分段路径 —— 短名计数大部分被长名吞掉时选长名为主名（绯雪城主）', async () => {

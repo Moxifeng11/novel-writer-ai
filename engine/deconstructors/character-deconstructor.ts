@@ -27,6 +27,7 @@ import { createLogger } from '@/shared/logger';
 import { writeVaultText } from '@/shared/file-system-port';
 import { buildGuardedReport } from '@/shared/report-size-guard';
 import { extractCandidateEvidence } from '@/shared/character-evidence';
+import { buildAliasMergePlan } from '@/shared/alias-merge';
 
 
 const log = createLogger('CharacterDeconstructor');
@@ -858,29 +859,37 @@ export class CharacterDeconstructor {
                             log.warn('[CharacterDeconstructor] 独立出现次数统计失败，回退总次数:', e);
                         }
                     }
-                    const aliasToMain = new Map<string, string>();
-                    for (const m of merges) {
-                        const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;
-                        const longStandalone = standaloneCount.get(m.longName) ?? appearanceOf.get(m.longName) ?? 0;
-                        const shortTotal = appearanceOf.get(m.shortName) ?? 0;
-                        const longTotal = appearanceOf.get(m.longName) ?? 0;
-                        const keepShort = shortStandalone !== longStandalone
-                            ? shortStandalone > longStandalone
-                            : (shortTotal !== longTotal ? shortTotal > longTotal : m.shortName.length >= m.longName.length);
-                        aliasToMain.set(
-                            keepShort ? m.longName : m.shortName,
-                            keepShort ? m.shortName : m.longName,
-                        );
-                    }
-                    const resolve = (name: string): string => {
-                        let cur = name;
-                        const seen = new Set<string>();
-                        while (aliasToMain.has(cur) && !seen.has(cur)) {
-                            seen.add(cur);
-                            cur = aliasToMain.get(cur)!;
+                    // AR77 缺陷 345：主名选择 + aliasToMain + resolve 抽到共享的
+                    // buildAliasMergePlan（与分段路径同口径），并加「链式归并安全闸」：
+                    // loser 的 winner 若又被并入更远的主名（A→B→C），直接复核 A ↔ C；
+                    // 不通过就 drop，不让传递性把一次误判放大成主角别名污染。
+                    const plan = buildAliasMergePlan(merges, standaloneCount, appearanceOf);
+                    const chainedSuspects = plan.findChained();
+                    if (chainedSuspects.length > 0) {
+                        if (typeof this.llmEnhancer?.verifyChainedAliasPairs === 'function') {
+                            try {
+                                const confirmed = await this.llmEnhancer.verifyChainedAliasPairs(
+                                    names,
+                                    chainedSuspects.map(s => ({ name: s.name, root: s.root })),
+                                    text,
+                                );
+                                for (const s of chainedSuspects) {
+                                    const key = [s.name, s.root].sort().join('|');
+                                    if (!confirmed.has(key)) {
+                                        plan.drop(s.name);
+                                        log.warn(
+                                            `[CharacterDeconstructor] 链式归并复核否决：${s.name}↛${s.root}`
+                                            + `（经 ${s.via}），保留为独立角色`,
+                                        );
+                                    }
+                                }
+                            } catch (e) {
+                                log.warn('[CharacterDeconstructor] 链式归并复核失败，保留链式归并:', e);
+                            }
                         }
-                        return cur;
-                    };
+                    }
+                    const aliasToMain = plan.aliasToMain;
+                    const resolve = (name: string): string => plan.resolve(name);
                     const byName = new Map(characters.map(c => [c.name, c]));
                     const merged: Character[] = [];
                     for (const c of characters) {

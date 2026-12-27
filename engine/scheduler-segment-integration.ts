@@ -34,6 +34,7 @@ import { reviewShowTellWithLLM } from './deconstructors/readability-deconstructo
 import { createLogger } from '@/shared/logger';
 import { blankChapterTitleLines } from '@/shared/text-utils';
 import { extractCandidateEvidence } from '@/shared/character-evidence';
+import { buildAliasMergePlan } from '@/shared/alias-merge';
 
 /**
  * 调度器分段选项列表结构定义。
@@ -965,36 +966,47 @@ export class SchedulerSegmentIntegration {
                             log.warn('[SchedulerSegmentIntegration] 独立出现次数统计失败，回退总次数:', e);
                         }
                     }
-                    const aliasToMain = new Map<string, string>();
-                    const mainNameSet = new Set<string>();
-                    for (const m of merges) {
-                        const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;
-                        const longStandalone = standaloneCount.get(m.longName) ?? appearanceOf.get(m.longName) ?? 0;
-                        const shortCount = appearanceOf.get(m.shortName) ?? 0;
-                        const longCount = appearanceOf.get(m.longName) ?? 0;
-                        const keepShort = shortStandalone !== longStandalone
-                            ? shortStandalone > longStandalone
-                            : (shortCount !== longCount ? shortCount > longCount : m.shortName.length >= m.longName.length);
-                        const loser = keepShort ? m.longName : m.shortName;
-                        const winner = keepShort ? m.shortName : m.longName;
-                        aliasToMain.set(loser, winner);
-                        mainNameSet.add(winner);
-                    }
-                    // 冲突消解：若别名本身又是另一对的别名（A→B→C），
-                    // 直接挂到最终主名上，避免出现链式残留
-                    const resolve = (name: string): string => {
-                        let cur = name;
-                        const seen = new Set<string>();
-                        while (aliasToMain.has(cur) && !seen.has(cur)) {
-                            seen.add(cur);
-                            cur = aliasToMain.get(cur)!;
+                    // AR77 缺陷 345：主名选择 + aliasToMain + resolve 抽到共享的
+                    // buildAliasMergePlan（与单块路径同口径），并加「链式归并安全闸」：
+                    // 若 loser 的 winner 自己又被并入更远的主名（A→B→C），必须对
+                    // A ↔ C 做一次**直接**复核——只凭传递性合并会把一次误判放大
+                    // （实测 厄孔至尊→北冥→纪宁 把 156 次的独立角色挂进主角别名）。
+                    const plan = buildAliasMergePlan(merges, standaloneCount, appearanceOf);
+                    const chainedSuspects = plan.findChained();
+                    if (chainedSuspects.length > 0) {
+                        if (typeof enhancer.verifyChainedAliasPairs === 'function') {
+                            try {
+                                const confirmed = await enhancer.verifyChainedAliasPairs(
+                                    names,
+                                    chainedSuspects.map(s => ({ name: s.name, root: s.root })),
+                                    textSample,
+                                );
+                                for (const s of chainedSuspects) {
+                                    const key = [s.name, s.root].sort().join('|');
+                                    if (!confirmed.has(key)) {
+                                        plan.drop(s.name);
+                                        log.warn(
+                                            `[SchedulerSegmentIntegration] 链式归并复核否决：${s.name}↛${s.root}`
+                                            + `（经 ${s.via}），保留为独立角色`,
+                                        );
+                                    }
+                                }
+                            } catch (e) {
+                                log.warn('[SchedulerSegmentIntegration] 链式归并复核失败，保留链式归并:', e);
+                            }
+                        } else {
+                            log.warn(
+                                `[SchedulerSegmentIntegration] 链式归并嫌疑 ${chainedSuspects.length} 对（增强器无复核方法，保留原归并）：`
+                                + chainedSuspects.slice(0, 6).map(s => `${s.name}→${s.via}→${s.root}`).join('、'),
+                            );
                         }
-                        return cur;
-                    };
+                    }
+                    const aliasToMain = plan.aliasToMain;
+                    const resolve = (name: string): string => plan.resolve(name);
                     const mergedCharacters = filtered.filter(c => {
                         const n = String(c.name ?? '');
                         // 主名保留；被判为别名的丢弃
-                        return !aliasToMain.has(n) || (mainNameSet.has(n) && resolve(n) === n);
+                        return plan.keepCharacter(n);
                     });
                     // 把别名的出场次数/对话次数累加到主名
                     const byName = new Map(mergedCharacters.map(c => [String(c.name ?? ''), c]));

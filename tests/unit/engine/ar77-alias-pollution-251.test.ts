@@ -131,24 +131,29 @@ describe('AR77-255 向量相似度不能判主角', () => {
 });
 
 describe('AR77-257 别名归并的主名按出现次数选', () => {
-    it('单段路径按独立出现次数选主名（缺陷 336 起）', () => {
+    it('单段路径按独立出现次数选主名（缺陷 336 起；345 抽到 shared/alias-merge）', () => {
         const src = readDeconstructor();
         expect(src).toContain('AR77 缺陷 257');
-        // AR77 缺陷 336：主名改为按「独立出现次数」比较（最长匹配主正则一次扫全文）
-        expect(src).toContain('const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;');
-        expect(src).toContain('const keepShort = shortStandalone !== longStandalone');
-        expect(src).toContain('aliasToMain');
+        // AR77 缺陷 345：主名选择抽到共享 buildAliasMergePlan（与分段路径同口径）
+        expect(src).toContain('buildAliasMergePlan');
+        const shared = readFileSync(join(ROOT, 'shared/alias-merge.ts'), 'utf8');
+        // AR77 缺陷 336：主名按「独立出现次数」比较
+        expect(shared).toContain('const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;');
+        expect(shared).toContain('const keepShort = shortStandalone !== longStandalone');
+        expect(shared).toContain('aliasToMain');
     });
 
-    it('分段路径同样按独立出现次数选主名（缺陷 336 起）', () => {
+    it('分段路径同样按独立出现次数选主名（缺陷 336 起；345 抽到 shared/alias-merge）', () => {
         const src = readFileSync(
             join(ROOT, 'engine/scheduler-segment-integration.ts'),
             'utf8',
         );
         expect(src).toContain('AR77 缺陷 257');
-        expect(src).toContain('const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;');
-        expect(src).toContain('const keepShort = shortStandalone !== longStandalone');
-        expect(src).toContain('aliasToMain');
+        expect(src).toContain('buildAliasMergePlan');
+        const shared = readFileSync(join(ROOT, 'shared/alias-merge.ts'), 'utf8');
+        expect(shared).toContain('const shortStandalone = standaloneCount.get(m.shortName) ?? appearanceOf.get(m.shortName) ?? 0;');
+        expect(shared).toContain('const keepShort = shortStandalone !== longStandalone');
+        expect(shared).toContain('aliasToMain');
     });
 
     it('不再使用「短名并入长名」的命名（语义已改为 loser→winner）', () => {
