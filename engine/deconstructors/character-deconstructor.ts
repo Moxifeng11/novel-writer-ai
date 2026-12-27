@@ -2478,6 +2478,42 @@ export class CharacterDeconstructor {
             }
             pool.add(w);
         }
+        // AR77 缺陷 343：mined 只收 ≥minCount（5M 字书 ≈129 次）的高频串；
+        // 「短名 + 称谓」的低频完整名（东林宗主 31、金钟老祖 28、白邬祖神 21、陆吾真神 19）
+        // 永远进不了 mined → 名单里只留下半截短名（林宗主 31 / 金钟 90 / 白邬 43 / 陆吾 41），
+        // 完整称呼从名单消失。
+        // 对每个现有中低频短名（5–500 次、≤3 字）做 1–2 字前后扩展扫描：扩展词频次
+        // ≥ max(5, ceil(短名数×0.3)) 且不在 existing/mined 中 → 收进 aliasRelated
+        // （与 338 同路：不占 limit、追加在主池之后；是不是角色仍由 LLM 判）。
+        const CJK_NAME = /^[\u4e00-\u9fa5]+$/;
+        for (const e of existingArr) {
+            const ec = existingCount.get(e) ?? 0;
+            if (ec < 5 || ec > 500 || e.length > 3) continue;
+            const ext = new Map<string, number>();
+            let i = 0;
+            while ((i = text.indexOf(e, i)) !== -1) {
+                for (let pre = 0; pre <= 2; pre += 1) {
+                    for (let suf = 0; suf <= 2; suf += 1) {
+                        if (pre === 0 && suf === 0) continue;
+                        const st = i - pre;
+                        const en = i + e.length + suf;
+                        if (st < 0 || en > text.length) continue;
+                        const w = text.slice(st, en);
+                        if (w.length <= e.length || w.length > 4 || !CJK_NAME.test(w)) continue;
+                        if (existing.has(w)) continue;
+                        ext.set(w, (ext.get(w) ?? 0) + 1);
+                    }
+                }
+                i += e.length;
+            }
+            const minCount = Math.max(5, Math.ceil(ec * 0.3));
+            for (const [w, c] of ext) {
+                if (c < minCount) continue;
+                if (pool.has(w) || aliasRelated.has(w)) continue;
+                if (!this.isPlausibleName(w)) continue;
+                aliasRelated.add(w);
+            }
+        }
         if (pool.size === 0 && aliasRelated.size === 0) return [];
 
         const SPEECH_VERBS = ['说', '道', '问', '答', '喊', '叫', '笑', '叹', '怒道', '冷笑', '低语', '喃喃', '轻声', '大声', '心想', '暗道', '暗想', '默念', '传音', '低喝', '沉声', '开口'];

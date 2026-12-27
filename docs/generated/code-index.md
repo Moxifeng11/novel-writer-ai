@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 168197 | 2081 | 1613 | 78% |
+| `engine/` | 381 | 168283 | 2081 | 1613 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 316 | 65681 | 2722 | 2064 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -162,9 +162,9 @@
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 773 | 17 | 15 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
-| `engine/deconstruction-scheduler.ts` | 4254 | 14 | 10 |
+| `engine/deconstruction-scheduler.ts` | 4267 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 858 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 7309 | 16 | 16 |
+| `engine/deconstructors/character-deconstructor.ts` | 7345 | 16 | 16 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 163 | 4 | 4 |
@@ -249,7 +249,7 @@
 | `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 2783 | 8 | 4 |
+| `engine/llm-enhancer.ts` | 2820 | 8 | 4 |
 | `engine/llm-prompts.ts` | 1808 | 25 | 19 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |

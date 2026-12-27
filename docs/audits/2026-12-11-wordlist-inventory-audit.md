@@ -4044,3 +4044,38 @@ this.lastProgressAt.set(task.id, Date.now());   // 任何 emitProgress 都刷
 199. **别名对的证据句不能只取 2 句（首尾）**：均匀采样的首尾可能都落在非人名用法（白极城/白极郡、一天一更）→ LLM 判 false；取 3 句（首/中/尾）才能覆盖人名用法（缺陷 342）。
 200. **一次性送审全部别名对会被 max_tokens 截断**：40 对 × 6 句 > 输入 11,990 token → 输出 40 对 JSON 被 2048/8192 截断 → parse 失败 → **全部** 别名不合并（216 人）。必须像 verifySemanticAliasPairs 一样 8 对/批 + 漏项重试（缺陷 342 第二段）。
 201. **改采样/证据量要同步评估输出规模**：本轮先只改 `maxSnippets` 2→3 直接炸了 run5（216 人 0 合并）；必须同时分批（同上）。
+## 55. 低频完整称呼进不了补发现 + verify 后 LLM 阶段不刷停滞计时（缺陷 343–344）
+
+### 55.0 来源
+
+**343（task_my0o3ri1_0k6qa2vl，171 角色，缺陷 342 验收轮）**：名单只留下半截短名——`林宗主`(31)、`金钟`(90)、`白邬`(43)、`陆吾`(41)；全文完整称呼 `东林宗主`(31)、`金钟老祖`(28)、`白邬祖神`(21)、`陆吾真神`(19) 频次都 < `mineFrequentStrings` 自适应 minCount（5.18M 字 → round(len/40000)=129），永远进不了 mined 池 → 338 的 `aliasRelated` 分支也看不到它们（它只遍历 mined）。探针 r169：`东林宗主` 0.77、`金钟老祖` 0.74 是角色；`林宗主` 0.05、`金钟` 0.05 是片段。
+
+**344（task_my0phcvz_wpbpab84，343 验收轮）**：06:30 开始 → 06:41 校验结束 → 06:42–06:57 又完成 69 次 LLM 调用（别名判定/复合词/关系/性格/性别/语料复核），但这些阶段不走 `onVerifyProgress`、也不发 progress → `lastProgressAt` 停在 06:41 → 06:57:27 watchdog 以「进度已停滞 > 900s」判死锁 → `controller.abort()` → 任务 failed（error=aborted，进度 98%）。
+
+### 55.1 修复
+
+1. **343** `engine/deconstructors/character-deconstructor.ts` `discoverMissingCharactersFromFullText`：mined 循环之后加「短名扩展扫描」——对现有中低频短名（5–500 次、≤3 字）做 1–2 字前后扩展，扩展词频次 ≥ `max(5, ceil(短名数×0.3))` 且不在 existing 中 → `aliasRelated`（与 338 同路：不占 limit、追加主池之后；是不是角色仍由 LLM 判）。
+2. **344** `engine/llm-enhancer.ts`：`LLMEnhancerOptions` 新增 `onLlmActivity?: () => void`；新增私有统一入口 `callLLM`（先触发 `onLlmActivity` 再转 `caller.callAI`），全部 21 处 `this.caller.callAI` 改走 `callLLM`（helper 内部保留 1 处）；`engine/deconstruction-scheduler.ts` 在分块路径增强器（按 `task.id` 刷新 `lastProgressAt`）与非分块共享增强器（刷新全部活跃任务）构造时传入 `onLlmActivity`。
+
+### 55.2 真实重跑验收（task_my0qrlxb_1wh0d8tt，《莽荒纪》人设，170 角色）
+
+- **344 生效**：07:06:19 开始 → 07:26:21 `completed`（1207091ms，128 次 LLM 调用 0 错误），未再被 STALL_TIMEOUT 误杀。
+- **343 产物**：`金钟[金钟老祖,金钟天仙,金钟夭仙]`、`白邬[白邬祖神]`、`陆吾[陆吾真神]`、`白衣姜君[姜君,姜兄]`——完整称呼进入名单并被并入；170 角色、53 人有别名、关系 405 条。
+- **回归**：纪宁 aliases 出现「厄孔至尊」（run174 时 厄孔至尊 曾是独立角色 155 次）→ 见 §55.3。
+- **其它残余**：空青蛇(174)+空青蛇王(81) 未合并；天火芒涯(96) 未并入 芒涯主宰；绯雪城主/万神道君 al=[]；刑天 missing；林宗主/东林宗主 均不在最终名单。
+- `npm run preflight` EXIT=0（1388 files / 13472 passed / 3 skipped）。
+- `obsidian dev:errors`：`No errors captured.`；error 级 console 无输出。
+
+### 55.3 本轮新发现：厄孔至尊被并入纪宁别名（根因查明，缺陷 345 待修）
+
+- 已排除：`findAliases`（全文 230 名 0 命中）、`verifyAliasPairs`（候选仅 空青蛇|空青蛇王、红雪|红雪天神）、`mergeDuplicateCharacters`（无显式别名句式）、`aliasPairCache`（空）。
+- 命中：`verifySemanticAliasPairs` 在 merge 前名单（170 + 北冥 + 厄孔至尊）上生成 24 对，其中含 **「北冥」vs「厄孔至尊」**，证据句 `“我觉得就叫北冥至尊！”厄孔至尊连道。`（标记词「就叫」距两名 ≤12 字 → `nearAliasMarker` 通过）。
+- 合并链：merges = 北冥↔纪宁（正确）+ 北冥↔厄孔至尊（误判）→ aliasToMain: 北冥→纪宁、厄孔至尊→北冥 → `resolve()` 链式归并后 厄孔至尊 成为 纪宁 的 alias（报告纪宁 出场次数 47058，含并入别名计数）。用同一逻辑的模拟脚本复现：aliasToMain 链式 resolve 后 纪宁 aliases 末尾即出现「厄孔至尊」，与报告一致。
+- 缺陷 345（下一轮修）：语义别名候选「单句含『就叫/称为』+ 两个名字」过宽（一句里 A 被提议称为 X 不代表 A 与同句另一名字同人）；`北冥` 与 `厄孔至尊` 由「北冥至尊」被切开后与同句名字凑成候选。
+
+### 55.4 新增判据（并入 §5）
+
+202. **短名扩展扫描必须独立于 mined 的 minCount**：低频「短名+称谓」完整名（频次 < len/40000）永远进不了 mined，必须由已有中低频短名做 1–2 字前后扩展兜底（缺陷 343）。
+203. **verify 之后的所有 LLM 阶段必须刷新 stall 计时**：统一走 `callLLM` 入口触发 `onLlmActivity`，否则 15 分钟 STALL_TIMEOUT 会把正在工作的 LLM 阶段判死锁并 abort（缺陷 344）。
+204. **语义别名候选的「标记词邻接」不等于语义归属**：一句「就叫北冥至尊！」厄孔至尊连道。同时含 北冥、厄孔至尊、就叫 → 生成错配候选；链式归并（北冥→纪宁）会把错配候选的 loser 挂到最终主名上放大误并（缺陷 345 待修）。
+

@@ -2003,6 +2003,14 @@ export class DeconstructionScheduler {
                 maxTokens: 4096,
                 callOptions: { ...llmCallOptions, signal },
                 onVerifyProgress,
+                // AR77 缺陷 344：verifyCharactersWithLLM 之后的 LLM 阶段（别名/复合词/
+                // 关系/性格/性别复核…）不走 onVerifyProgress、也不发 progress → 15 分钟
+                // STALL_TIMEOUT 会把正在工作的任务判「死锁」并 abort（实测 task_my0phcvz
+                // 在 06:41 校验结束后又跑了 69 次 LLM 调用，06:57 被 aborted）。
+                // 每次 LLM 调用都刷新停滞计时。
+                onLlmActivity: () => {
+                    this.lastProgressAt.set(task.id, Date.now());
+                },
             })
             : undefined;
         const text = this.getEffectiveSourceText(task);
@@ -2354,6 +2362,11 @@ export class DeconstructionScheduler {
             llmModel: model,
             maxTokens: 4096,
             callOptions,
+            // AR77 缺陷 344：非分块路径的增强器是跨任务共享的，用全局活跃任务刷新停滞计时。
+            onLlmActivity: () => {
+                const now = Date.now();
+                for (const id of this.lastProgressAt.keys()) this.lastProgressAt.set(id, now);
+            },
         }));
     }
 

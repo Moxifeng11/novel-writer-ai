@@ -159,6 +159,17 @@ export interface LLMEnhancerOptions {
      * @param elapsedMs - 从校验开始到现在的毫秒数
      */
     onVerifyProgress?: (done: number, total: number, failed: number, elapsedMs: number) => void;
+    /**
+     * LLM 活动回调（AR77 缺陷 344）。
+     *
+     * 每次发起 LLM 调用前触发。verifyCharactersWithLLM 之后还有大量 LLM 阶段
+     * （别名判定/复合词/关系复核/性格复核/性别复核/向量前标记等），它们不走
+     * onVerifyProgress、也不发 progress 事件 → 调度器的 `lastProgressAt` 不前进
+     * → 连续 15 分钟 STALL_TIMEOUT 会把正在工作的任务判「死锁」并 abort
+     * （实测 task_my0phcvz_wpbpab84：06:41 校验结束 → 06:57 被以 aborted 杀掉，
+     * 期间实际完成了 69 次 LLM 调用）。调度器用它在每次 LLM 调用时刷新停滞计时。
+     */
+    onLlmActivity?: () => void;
 }
 
 /** 默认温度：低温度保证结构化输出稳定 */
@@ -316,6 +327,32 @@ export class LLMEnhancer {
     }
 
     /**
+     * 统一的 LLM 调用入口（AR77 缺陷 344）：先触发 `onLlmActivity`（调度器据此刷新
+     * 停滞计时，避免 watchdog 把正在跑 LLM 复核的任务误杀），再转给 caller.callAI。
+     *
+     * @param systemPrompt - 系统提示词
+     * @param userPrompt - 用户提示词
+     * @param model - 模型名
+     * @param temperature - 温度
+     * @param maxTokens - 最大输出
+     * @param options - 调用选项
+     * @returns caller.callAI 的返回
+     */
+    private callLLM(
+        systemPrompt: string,
+        userPrompt: string,
+        model?: string,
+        temperature?: number,
+        maxTokens?: number,
+        options?: LLMCallOptions,
+    ): Promise<{ content: string; error?: string }> {
+        try {
+            this.options.onLlmActivity?.();
+        } catch { /* silent-ok: 回调异常不能阻断 LLM 调用 */ }
+        return this.caller.callAI(systemPrompt, userPrompt, model, temperature, maxTokens, options);
+    }
+
+    /**
      * 通用 LLM 增强方法。
      *
      * 流程：
@@ -353,7 +390,7 @@ export class LLMEnhancer {
                 existingResult
             );
 
-            const response = await this.caller.callAI(
+            const response = await this.callLLM(
                 systemPrompt,
                 userPrompt,
                 this.options.llmModel,
@@ -708,7 +745,7 @@ export class LLMEnhancer {
                     const batch = batches[batchIndex];
                     const { systemPrompt, userPrompt } = buildCharacterVerifyPromptWithEvidence(batch.items);
                     try {
-                        const response = await this.caller.callAI(
+                        const response = await this.callLLM(
                             systemPrompt,
                             userPrompt,
                             this.options.llmModel,
@@ -822,7 +859,7 @@ export class LLMEnhancer {
                     const retryBatch = retryItems.slice(off, off + VERIFY_BATCH_SIZE);
                     const { systemPrompt, userPrompt } = buildCharacterVerifyPromptWithEvidence(retryBatch);
                     try {
-                        const response = await this.caller.callAI(
+                        const response = await this.callLLM(
                             systemPrompt,
                             userPrompt,
                             this.options.llmModel,
@@ -1000,7 +1037,7 @@ export class LLMEnhancer {
                     let timeoutHandle: number | undefined;
                     try {
                         const response = await Promise.race([
-                            this.caller.callAI(
+                            this.callLLM(
                                 systemPrompt,
                                 userPrompt,
                                 this.options.llmModel,
@@ -1242,7 +1279,7 @@ export class LLMEnhancer {
                         confidence?: number; reason?: string; aliasKind?: string;
                     }> | null = null;
                     try {
-                        const response = await this.caller.callAI(
+                        const response = await this.callLLM(
                             systemPrompt,
                             userPrompt,
                             this.options.llmModel,
@@ -1385,7 +1422,7 @@ export class LLMEnhancer {
                     textSample
                 );
 
-                const response = await this.caller.callAI(
+                const response = await this.callLLM(
                     systemPrompt,
                     userPrompt,
                     this.options.llmModel,
@@ -1585,7 +1622,7 @@ export class LLMEnhancer {
             const { systemPrompt, userPrompt } = buildGenderVerifyPrompt(batch);
             let response: { content: string; error?: string };
             try {
-                response = await this.caller.callAI(
+                response = await this.callLLM(
                     systemPrompt,
                     userPrompt,
                     this.options.llmModel,
@@ -1654,7 +1691,7 @@ export class LLMEnhancer {
             const { systemPrompt, userPrompt } = buildCharacterPersonalityPrompt(batch);
             let response: { content: string; error?: string };
             try {
-                response = await this.caller.callAI(
+                response = await this.callLLM(
                     systemPrompt,
                     userPrompt,
                     this.options.llmModel,
@@ -1731,7 +1768,7 @@ export class LLMEnhancer {
             const { systemPrompt, userPrompt } = buildCompoundWordPrompt(batch);
             let response: { content: string; error?: string };
             try {
-                response = await this.caller.callAI(
+                response = await this.callLLM(
                     systemPrompt,
                     userPrompt,
                     this.options.llmModel,
@@ -1830,7 +1867,7 @@ export class LLMEnhancer {
                 const { systemPrompt, userPrompt } = buildRelationTypePrompt(batch);
                 let response: { content: string; error?: string };
                 try {
-                    response = await this.caller.callAI(
+                    response = await this.callLLM(
                         systemPrompt,
                         userPrompt,
                         this.options.llmModel,
@@ -1931,7 +1968,7 @@ export class LLMEnhancer {
             const { systemPrompt, userPrompt } = buildForeshadowTypePrompt(batch);
             let response: { content: string; error?: string };
             try {
-                response = await this.caller.callAI(
+                response = await this.callLLM(
                     systemPrompt,
                     userPrompt,
                     this.options.llmModel,
@@ -2012,7 +2049,7 @@ export class LLMEnhancer {
             const { systemPrompt, userPrompt } = buildEntityMiningPrompt(batch, sampleText);
             let response: { content: string; error?: string };
             try {
-                response = await this.caller.callAI(
+                response = await this.callLLM(
                     systemPrompt,
                     userPrompt,
                     this.options.llmModel,
@@ -2096,7 +2133,7 @@ export class LLMEnhancer {
         const { systemPrompt, userPrompt } = buildTechniqueVerifyPrompt(candidates, sampleText);
         let response: { content: string; error?: string };
         try {
-            response = await this.caller.callAI(
+            response = await this.callLLM(
                 systemPrompt,
                 userPrompt,
                 this.options.llmModel,
@@ -2177,7 +2214,7 @@ export class LLMEnhancer {
             const { systemPrompt, userPrompt } = buildWorldbuildingMinePrompt(batch, sampleText);
             let response: { content: string; error?: string };
             try {
-                response = await this.caller.callAI(
+                response = await this.callLLM(
                     systemPrompt,
                     userPrompt,
                     this.options.llmModel,
@@ -2270,7 +2307,7 @@ export class LLMEnhancer {
             const { systemPrompt, userPrompt } = buildWorldbuildingClassifyPrompt(batch);
             let response: { content: string; error?: string };
             try {
-                response = await this.caller.callAI(
+                response = await this.callLLM(
                     systemPrompt,
                     userPrompt,
                     this.options.llmModel,
@@ -2360,7 +2397,7 @@ export class LLMEnhancer {
         const { systemPrompt, userPrompt } = buildCommercialReviewPrompt(items, chapterText);
         let response: { content: string; error?: string };
         try {
-            response = await this.caller.callAI(
+            response = await this.callLLM(
                 systemPrompt,
                 userPrompt,
                 this.options.llmModel,
@@ -2463,7 +2500,7 @@ export class LLMEnhancer {
         const { systemPrompt, userPrompt } = buildRhythmReviewPrompt(hooks, coolPoints, sampleText);
         let response: { content: string; error?: string };
         try {
-            response = await this.caller.callAI(
+            response = await this.callLLM(
                 systemPrompt,
                 userPrompt,
                 this.options.llmModel,
@@ -2566,7 +2603,7 @@ export class LLMEnhancer {
         const { systemPrompt, userPrompt } = buildQualityDimensionReviewPrompt(items, chapterText);
         let response: { content: string; error?: string };
         try {
-            response = await this.caller.callAI(
+            response = await this.callLLM(
                 systemPrompt,
                 userPrompt,
                 this.options.llmModel,
@@ -2658,7 +2695,7 @@ export class LLMEnhancer {
         const { systemPrompt, userPrompt } = buildStructureOrderReviewPrompt(candidates, sampleText);
         let response: { content: string; error?: string };
         try {
-            response = await this.caller.callAI(
+            response = await this.callLLM(
                 systemPrompt,
                 userPrompt,
                 this.options.llmModel,
@@ -2740,7 +2777,7 @@ export class LLMEnhancer {
         const { systemPrompt, userPrompt } = buildShowTellReviewPrompt(segments, sampleText);
         let response: { content: string; error?: string };
         try {
-            response = await this.caller.callAI(
+            response = await this.callLLM(
                 systemPrompt,
                 userPrompt,
                 this.options.llmModel,
