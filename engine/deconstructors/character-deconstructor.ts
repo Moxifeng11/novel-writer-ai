@@ -1135,7 +1135,10 @@ export class CharacterDeconstructor {
 
 
     private isPlausibleName(name: string): boolean {
-        if (name.length < 2 || name.length > 4) return false;
+        // AR77 缺陷 348：西式译名「名.姓」（克莱恩.莫雷蒂）长度可达 8–9（含分隔符），
+        // 纯中文名的长度上限仍是 4。先识别是否为西式名，再分别卡长度。
+        const isWesternName = /^[\u4e00-\u9fa5]{2,4}[.·．•][\u4e00-\u9fa5]{2,4}$/u.test(name);
+        if (isWesternName ? name.length > 10 : (name.length < 2 || name.length > 4)) return false;
         if (COMMON_WORDS.has(name)) return false;
 
         // AR77 缺陷 258：人名必须**全部是汉字**。
@@ -1149,8 +1152,15 @@ export class CharacterDeconstructor {
         // 而 `？` `?` `。` 都不在 NAME_STOP_CHARS 里，于是全部放行。
         //
         // 人名不可能含标点，这条判据零误杀（复姓/少数民族名/音译名都是汉字）。
-        for (const ch of name) {
-            if (!isChineseChar(ch)) return false;
+        // AR77 缺陷 348：西式译名的「名.姓」分隔符（克莱恩.莫雷蒂）是西方人名的标准写法，
+        // 旧判据把含 `.` `·` `．` `•` 的都拒了 → 长译者名永远进不了候选。
+        // 现在只接受「汉字段 + 1 个分隔符 + 汉字段」的严格形态（两段各 2–4 字），
+        // 其它标点（句号/问号/逗号/引号等）仍一律拒绝。
+        const westMatch = /^([\u4e00-\u9fa5]{2,4})[.·．•]([\u4e00-\u9fa5]{2,4})$/u.exec(name);
+        if (!westMatch) {
+            for (const ch of name) {
+                if (!isChineseChar(ch)) return false;
+            }
         }
 
         const lastChar = name[name.length - 1];
@@ -2466,7 +2476,10 @@ export class CharacterDeconstructor {
         };
         for (const item of mined) {
             const w = item.word;
-            if (w.length < 2 || w.length > 4) continue;
+            // AR77 缺陷 348：西式译名（克莱恩.莫雷蒂）含分隔符 → 长度可达 8–9，
+            // 放行到 10；纯中文名仍卡 2–4。
+            if (w.length < 2 || w.length > 10) continue;
+            if (w.length > 4 && !/[.·．•]/.test(w)) continue;
             if (existing.has(w)) continue;
             if (!this.isPlausibleName(w)) continue;
             const longerExisting = existingArr.filter(e => e.includes(w));
@@ -2565,6 +2578,23 @@ export class CharacterDeconstructor {
                 const after = text[j + len] ?? '';
                 if (/[，,。！？；：、]/.test(after) || /[说问道答笑叹看听走站坐转点摇皱喝]/.test(after)) add(w, 1);
             }
+        }
+        // AR77 缺陷 348：西式译名（克莱恩.莫雷蒂）拿不到上面任何评分——说话/动作动词
+        // 邻接、句首主语两个循环都只按 2–4 个纯汉字切片，永远截不到含分隔符的名字 →
+        // score 恒为 0 → ranked 的 `v >= 1` 过滤把它整批丢掉。
+        // 这里对「池内带分隔符的候选」单独按「全名出现 + 后接说话/动作动词」打分。
+        for (const w of Array.from(new Set([...pool, ...aliasRelated]))) {
+            if (!/[.·．•]/.test(w)) continue;
+            let wScore = 0;
+            let i = 0;
+            while ((i = text.indexOf(w, i)) !== -1) {
+                const after = text.slice(i + w.length, i + w.length + 2);
+                if (SPEECH_VERBS.some(v => after.startsWith(v))) wScore += 2;
+                else if (ACTION_VERBS.some(v => after.startsWith(v))) wScore += 0.5;
+                else wScore += 0.2;
+                i += w.length;
+            }
+            if (wScore > 0) score.set(w, (score.get(w) ?? 0) + wScore);
         }
 
         // AR77 缺陷 321：补发现子串假名（万神 / 魔手 / 三寿 / 三清 / 应龙）。

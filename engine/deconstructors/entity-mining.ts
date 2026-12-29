@@ -73,6 +73,24 @@ export function mineFrequentStrings(
             const w = raw.slice(i, i + len);
             counter.set(w, (counter.get(w) ?? 0) + 1);
         }
+        // AR77 缺陷 348：西式译名「名.姓」（克莱恩.莫雷蒂 / 奥黛丽.霍尔）整体进候选。
+        // 旧窗口遇到分隔符就断（`!cjk.test`），全名永远挖不到、只剩「克莱恩」半边。
+        // 与中文窗口同构：分隔符左右各滑 2–4 字（左段/右段都必须全汉字）。
+        // 分隔符只有 . · ． • 四种。
+        const buf = raw.slice(i, i + 10);
+        const sepIdx = buf.search(/[.·．•]/);
+        if (sepIdx >= 2 && sepIdx <= 4) {
+            const leftOk = buf.slice(0, sepIdx).split('').every(ch => cjk.test(ch));
+            if (leftOk) {
+                for (let rlen = 2; rlen <= 4; rlen += 1) {
+                    const right = buf.slice(sepIdx + 1, sepIdx + 1 + rlen);
+                    if (right.length < rlen) break;
+                    if (!right.split('').every(ch => cjk.test(ch))) break;
+                    const w = buf.slice(0, sepIdx) + buf[sepIdx] + right;
+                    counter.set(w, (counter.get(w) ?? 0) + 1);
+                }
+            }
+        }
     }
 
     const out: MinedCandidate[] = [];

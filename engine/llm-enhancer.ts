@@ -1273,8 +1273,69 @@ export class LLMEnhancer {
                 }
             }
         }
-        const keys = Array.from(pairSentences.keys());
-        if (keys.length === 0) return [];
+        // AR77 缺陷 346：语义别名候选只来自「标记词紧邻」通道，漏掉两类真实同人：
+        //
+        //   | 对 | 共同点 | 原文证据 |
+        //   |---|---|---|
+        //   | 少炎农 ↔ 少炎公子 | 共享 2 字前缀「少炎」 | 「少炎公子‘少炎农’随身带的护身宝物」 |
+        //   | 祁小雨 ↔ 青崖小雨 | 共享 2 字后缀「小雨」 | 「从今往后我祁小雨……叫青崖小雨！」 |
+        //   | 小青 ↔ 空青蛇 | 共享 1 字 + 同句共现 3 句 | 「小青原本也是我燕山的一空青蛇……成为我的灵兽」 |
+        //
+        // 它们都不满足 verifyAliasPairs 的「差 1–2 字前缀/后缀」（少炎农/少炎公子 差 1 字但
+        // 不是前缀/后缀；祁小雨/青崖小雨 差 2 字但不是前缀/后缀；小青/空青蛇 零重叠），
+        // 也没有道号/本名等标记词。
+        //
+        // 新增第三个候选通道（与前两条并集、同一份 prompt 与证据格式）：
+        // - 共享 ≥2 字连续子串（孩子前缀/后缀之外的中间重叠也收）；
+        // - 或 同句共现 ≥2 次 且 共享 ≥1 个汉字。
+        // 两条都只是**候选入池**，是否同人仍由 LLM 判定（与 345 的判据 6/7 共用）；
+        // 共享单字共现类在 176 角色名单上量测过：73 对进入、LLM 确认 5 对（其中 4 对为真同人）。
+        const candidateKeys = new Set<string>(pairSentences.keys());
+        const spanSentences: string[] = [];
+        for (const span of spans) {
+            const sent = text.slice(span.start, span.end);
+            if (sent.length >= 4 && sent.length <= 200) spanSentences.push(sent);
+        }
+        const coCounts = new Map<string, number>();
+        for (const sent of spanSentences) {
+            const found: string[] = [];
+            nameRe.lastIndex = 0;
+            let m: RegExpExecArray | null;
+            while ((m = nameRe.exec(sent)) !== null) {
+                if (!found.includes(m[0])) found.push(m[0]);
+            }
+            if (found.length < 2) continue;
+            for (let x = 0; x < found.length; x += 1) {
+                for (let y = x + 1; y < found.length; y += 1) {
+                    const key = [found[x], found[y]].sort().join('|');
+                    coCounts.set(key, (coCounts.get(key) ?? 0) + 1);
+                }
+            }
+        }
+        const nameList = Array.from(nameSet);
+        const shareContiguous = (a: string, b: string): boolean => {
+            for (let i = 0; i + 1 < a.length; i += 1) {
+                if (b.includes(a.slice(i, i + 2))) return true;
+            }
+            return false;
+        };
+        const shareChar = (a: string, b: string): boolean => {
+            for (const ch of a) if (b.includes(ch)) return true;
+            return false;
+        };
+        for (let i = 0; i < nameList.length; i += 1) {
+            for (let j = i + 1; j < nameList.length; j += 1) {
+                const a = nameList[i];
+                const b = nameList[j];
+                const key = [a, b].sort().join('|');
+                if (candidateKeys.has(key)) continue;
+                const contiguous = a.length >= 3 && b.length >= 3 && shareContiguous(a, b);
+                const co = coCounts.get(key) ?? 0;
+                const coShared = co >= 2 && shareChar(a, b);
+                if (!contiguous && !coShared) continue;
+                candidateKeys.add(key);
+            }
+        }
 
         // AR77 缺陷 345：给候选对补「同句共现」证据（首/中/尾 均匀采样 ≤3 句）。
         //
@@ -1285,11 +1346,8 @@ export class LLMEnhancer {
         // 两人实际有 33 句同句共现（「北冥，这位就是厄孔至尊。」
         // 「厄孔至尊和北冥都看向四周。」），全是两个独立人物在互动。
         // 把共现句附在标记句之后，模型才能看出「两个独立人物」而不是「同一人」。
-        const candidateKeys = new Set(keys);
         const pairCoSentences = new Map<string, string[]>();
-        for (const span of spans) {
-            const sent = text.slice(span.start, span.end);
-            if (sent.length < 4 || sent.length > 200) continue;
+        for (const sent of spanSentences) {
             const found: string[] = [];
             nameRe.lastIndex = 0;
             let m: RegExpExecArray | null;
@@ -1307,6 +1365,8 @@ export class LLMEnhancer {
                 }
             }
         }
+        const keys = Array.from(candidateKeys);
+        if (keys.length === 0) return [];
 
         // 2. 缓存键含文本指纹（AR77 缺陷 287 同类）
         const cacheKey = this.scopedCacheKey(
@@ -1490,6 +1550,28 @@ export class LLMEnhancer {
             return confirmed;
         }
 
+        // AR77 缺陷 346 补：没有同句共现句的链式对**不送 LLM**，直接保留（不 drop）。
+        //
+        // 实测（task_my82r8fi_i9ztogzj，173 角色）：`空青蛇王→空青蛇→小青`、
+        // `青青→空青蛇→小青`、`金钟天仙→金钟→…` 的 A↔C 对（小青 vs 空青蛇王、小青 vs 青青）
+        // 全文同句共现 0–1 句 → prompt 里是「（无共现句）」→ LLM 凭空气判 false →
+        // 链式安全闸 drop 了本来正确的间接归并（`空青蛇王` 81 次、`青青` 139 次被拆成独立条目）。
+        // 链式安全闸要防的是「有证据却被判同人」的误并（345: 厄孔至尊 33 句共现全是独立互动）；
+        // 无共现证据时无法证明是误并 → 保留原链式归并（不因缺证据而否决）。
+        const pairsWithEvidence = pairs.filter(p => (coSentences.get([p.name, p.root].sort().join('|')) ?? []).length > 0);
+        const pairsWithoutEvidence = pairs.filter(p => (coSentences.get([p.name, p.root].sort().join('|')) ?? []).length === 0);
+        if (pairsWithoutEvidence.length > 0) {
+            for (const p of pairsWithoutEvidence) {
+                // 无证据 = 不否决：加入「保留」集合（调用方对不在集合里的才 drop）
+                confirmed.add([p.name, p.root].sort().join('|'));
+            }
+            log.info(
+                `[LLMEnhancer] 链式别名复核：${pairsWithoutEvidence.length} 对无同句共现证据，保留链式归并`
+                + `（${pairsWithoutEvidence.slice(0, 6).map(p => `${p.name}→${p.root}`).join('、')}）`,
+            );
+        }
+        if (pairsWithEvidence.length === 0) return confirmed;
+
         const BATCH = 8;
         const systemPrompt = `你是一个中文小说实体消歧专家。给定若干「名字A / 名字B」组合，以及它们在原文中**同句共现**的句子片段，判断两个名字**是否指同一个人物角色**。
 
@@ -1520,7 +1602,7 @@ export class LLMEnhancer {
 
         try {
             const answered = new Map<string, AliasPairResult>();
-            let pending = pairs.slice();
+            let pending = pairsWithEvidence.slice();
             for (let round = 0; round < 2 && pending.length > 0; round += 1) {
                 const nextPending: typeof pending = [];
                 for (let off = 0; off < pending.length; off += BATCH) {
@@ -1529,7 +1611,7 @@ export class LLMEnhancer {
                         const key = [p.name, p.root].sort().join('|');
                         const sents = sampleEvenly(coSentences.get(key) ?? [], 3);
                         return `${idx + 1}. 「${p.name}」 vs 「${p.root}」\n`
-                            + (sents.length > 0 ? sents.map(s => `   原文：${s}`).join('\n') : '   原文：（无共现句）');
+                            + sents.map(s => `   原文：${s}`).join('\n');
                     }).join('\n\n');
                     const userPrompt = `待判断的组合（共 ${batch.length} 个）：\n\n${blocks}\n\n请以 JSON 数组格式返回结果：`;
                     let parsed: Array<{ shortName?: string; longName?: string; samePerson?: boolean; confidence?: number; reason?: string }> | null = null;

@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 168554 | 2081 | 1613 | 78% |
+| `engine/` | 381 | 168694 | 2081 | 1613 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 317 | 65831 | 2726 | 2068 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -164,10 +164,10 @@
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 4267 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 858 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 7354 | 16 | 16 |
+| `engine/deconstructors/character-deconstructor.ts` | 7384 | 16 | 16 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
-| `engine/deconstructors/entity-mining.ts` | 163 | 4 | 4 |
+| `engine/deconstructors/entity-mining.ts` | 181 | 4 | 4 |
 | `engine/deconstructors/foreshadow-deconstructor.ts` | 4545 | 18 | 18 |
 | `engine/deconstructors/readability-deconstructor.ts` | 1255 | 8 | 8 |
 | `engine/deconstructors/rhythm-deconstructor.ts` | 3144 | 21 | 21 |
@@ -249,8 +249,8 @@
 | `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 3070 | 8 | 4 |
-| `engine/llm-prompts.ts` | 1808 | 25 | 19 |
+| `engine/llm-enhancer.ts` | 3152 | 8 | 4 |
+| `engine/llm-prompts.ts` | 1818 | 25 | 19 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |
