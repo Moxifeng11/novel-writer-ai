@@ -1,0 +1,56 @@
+{
+    "genreId": "wuxia",
+    "displayName": "武侠",
+    "version": 1,
+    "races": [
+        { "name": "武林人", "aliases": ["江湖人", "武人"], "note": "泛称" },
+        { "name": "少林僧", "aliases": ["僧人", "和尚"] },
+        { "name": "道士", "aliases": ["道姑"] },
+        { "name": "镖师", "aliases": ["镖客"] },
+        { "name": "剑客", "aliases": ["剑侠"] },
+        { "name": "刀客" },
+        { "name": "侠客", "aliases": ["大侠"] },
+        { "name": "魔教", "aliases": ["魔门"] }
+    ],
+    "powerTiers": [
+        { "name": "三流高手", "order": 1, "parent": "武道境界" },
+        { "name": "二流高手", "order": 2, "parent": "武道境界" },
+        { "name": "一流高手", "order": 3, "parent": "武道境界" },
+        { "name": "先天", "order": 4, "parent": "武道境界" },
+        { "name": "宗师", "order": 5, "parent": "武道境界" },
+        { "name": "大宗师", "order": 6, "parent": "武道境界" },
+        { "name": "武圣", "order": 7, "parent": "武道境界" },
+        { "name": "武神", "order": 8, "parent": "武道境界" }
+    ],
+    "factions": [
+        { "name": "门派", "aliases": ["帮派", "宗门"] },
+        { "name": "镖局" },
+        { "name": "山庄", "aliases": ["山庄势力"] },
+        { "name": "帮会", "aliases": ["丐帮"] },
+        { "name": "魔教", "aliases": ["魔门", "邪教"] },
+        { "name": "朝廷", "aliases": ["官府"] },
+        { "name": "世家", "aliases": ["武林世家"] }
+    ],
+    "artifacts": [
+        { "name": "神兵", "aliases": ["兵刃", "宝剑"] },
+        { "name": "暗器" },
+        { "name": "软甲", "aliases": ["护甲"] },
+        { "name": "秘籍", "aliases": ["武功秘籍", "剑谱"] },
+        { "name": "丹药", "aliases": ["疗伤药"] }
+    ],
+    "techniques": [
+        { "name": "内功", "aliases": ["内功心法"] },
+        { "name": "真气", "aliases": ["内力"] },
+        { "name": "轻功", "aliases": ["身法"] },
+        { "name": "剑法", "aliases": ["剑术"] },
+        { "name": "刀法" },
+        { "name": "掌法" },
+        { "name": "拳法" },
+        { "name": "暗器手法" }
+    ],
+    "detectorSignals": [
+        "内功", "招式", "江湖", "侠义", "剑客", "掌门", "门派", "比武", "决斗", "侠客", "武林",
+        "武林", "镖局", "轻功", "真气", "内力", "剑法", "刀法", "掌法", "拳法", "武学", "少林",
+        "武当", "峨眉", "魔教", "帮主", "盟主", "暗器", "经脉", "丹田", "穴道"
+    ]
+}

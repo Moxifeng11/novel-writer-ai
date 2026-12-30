@@ -88,6 +88,14 @@ export class DeconstructionWorkerManager {
      */
     private segmentStatsPhaseDepth = 0;
 
+    /**
+     * 当前任务的题材 id（AR77 缺陷 354）。
+     *
+     * 调度器在识别题材后调用 setCurrentGenreId；主线程拆解器直接 setGenreId，
+     * Worker 任务载荷里随 `genreId`，worker 端再 setGenreId 到自己的实例。
+     */
+    private currentGenreId?: string;
+
     constructor(
         vectorEnhancer?: VectorEnhancer,
         options?: DeconstructionWorkerManagerOptions
@@ -453,6 +461,25 @@ export class DeconstructionWorkerManager {
     }
 
     /**
+     * 设置当前任务题材 id（AR77 缺陷 354）。
+     *
+     * 主线程拆解器直接 setGenreId；Worker 载荷在 executeTask 里随 `genreId` 下发。
+     *
+     * @param genreId - 题材 id（可为检测器/知识库风格）
+     */
+    setCurrentGenreId(genreId?: string): void {
+        this.currentGenreId = genreId;
+        const targets: Array<{ setGenreId?: (id: string) => void }> = [
+            this.characterDeconstructor as unknown as { setGenreId?: (id: string) => void },
+            this.foreshadowDeconstructor as unknown as { setGenreId?: (id: string) => void },
+            this.techniqueDeconstructor as unknown as { setGenreId?: (id: string) => void },
+        ];
+        for (const t of targets) {
+            try { if (t && typeof t.setGenreId === 'function' && genreId) t.setGenreId(genreId); } catch { /* silent-ok: 题材注入失败不阻断拆解 */ }
+        }
+    }
+
+    /**
      * 拆解文风（Worker/主线程）。
      *
      * @param text - 文本内容
@@ -748,9 +775,13 @@ export class DeconstructionWorkerManager {
             // R2: Worker 是独立 bundle，主线程设置的扩充词无法自动抵达，
             // 因此随任务载荷下发（空数组时不带该字段，载荷与改造前一致）。
             const extraAiWords = AntiAIDetector.getExtraHighFreqWords();
-            return this.workerManager.executeTask<{ text: string; antiAiWords?: string[] }, T>(
+            // AR77 缺陷 354：Worker 是独立模块实例，题材 id 同样随载荷下发。
+            const payload: { text: string; antiAiWords?: string[]; genreId?: string } = { text };
+            if (extraAiWords.length > 0) payload.antiAiWords = extraAiWords;
+            if (this.currentGenreId) payload.genreId = this.currentGenreId;
+            return this.workerManager.executeTask<typeof payload, T>(
                 taskType,
-                extraAiWords.length > 0 ? { text, antiAiWords: extraAiWords } : { text },
+                payload,
                 onProgress
             );
         }

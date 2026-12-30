@@ -12,6 +12,7 @@ import { WebnovelKnowledgeBase, ForeshadowCategoryDef } from '@/shared/webnovel-
 import { yieldToUI } from '@/shared/yield';
 import { WORLDVIEW_WORDS } from '@/engine/dimension-keywords';
 import type { GenreConfig } from '@/engine/genre/types';
+import { GenreCorpusRegistry, buildGenreCorpusReference } from '@/engine/genre/genre-corpus/genre-corpus-registry';
 import { LLMEnhancer } from '@/engine/llm-enhancer';
 import { createLogger } from '@/shared/logger';
 import { ForeshadowConfigManager, ForeshadowTypeConfig } from '@/engine/foreshadow-config-manager';
@@ -1321,6 +1322,29 @@ export class ForeshadowDeconstructor {
      */
     setConfigManager(configManager: ForeshadowConfigManager): void {
         this.configManager = configManager;
+    }
+
+    /**
+     * 设置当前拆解书籍的题材 id（AR77 缺陷 354）。
+     *
+     * 旧实现 `genreId` 永远是构造默认值 `xuanhuan_xianxia`，`genreConfig` 为 undefined，
+     * `genreForeshadowKeywords` 恒空——题材相关的伏笔关键词与世界观召回从未生效。
+     * 拆解调度器在识别题材后调用本方法覆盖。
+     *
+     * @param genreId - 题材 id（检测器 genreId 或知识库 genreId 均可）
+     */
+    setGenreId(genreId: string): void {
+        if (!genreId) return;
+        this.genreId = genreId;
+    }
+
+    /**
+     * 当前题材 id。
+     *
+     * @returns 当前题材 id（设置前为构造默认值）
+     */
+    getGenreId(): string {
+        return this.genreId;
     }
 
     /**
@@ -3983,20 +4007,25 @@ export class ForeshadowDeconstructor {
      *
      * `positions` 用段落索引记录，最后统一换算成字符位置比例，
      * 避免挖掘路径与关键词路径各算一套坐标系。
+     *
+     * AR77 缺陷 355：在关键词表之外，按**题材语料库**补召回（见 `collectCorpusCandidates`）。
      */
     private collectKeywordCandidates(
         paragraphs: string[],
     ): WorldbuildingCandidate[] {
         const out: WorldbuildingCandidate[] = [];
         const categories = Object.keys(WORLDBUILDING_KEYWORDS) as WorldbuildingCategory[];
+        const seen = new Set<string>();
 
         for (const category of categories) {
             const keywords = WORLDBUILDING_KEYWORDS[category];
             for (const keyword of keywords) {
                 // 单字泛义词不是具名设定（缺陷 165 已证实「观」这类全是噪声）
                 if (keyword.length < 2) continue;
+                if (seen.has(keyword)) continue;
                 const positions = this.findParagraphPositions(paragraphs, keyword);
                 if (positions.length === 0) continue;
+                seen.add(keyword);
                 out.push({
                     name: keyword,
                     category,
@@ -4005,6 +4034,61 @@ export class ForeshadowDeconstructor {
                     source: 'keyword',
                 });
             }
+        }
+        // 题材语料补充（AR77 缺陷 355）：
+        // 关键词表是东方修仙中心（山/河/城/宗），西幻的种族（巨龙/精灵/地精/哥布林）、
+        // 诡秘的序列/魔药、修仙的紫府/万象/元神/返虚 根本不在表里，抽取结果只剩「山脉/河流」。
+        for (const c of this.collectCorpusCandidates(paragraphs)) {
+            if (seen.has(c.name)) continue;
+            seen.add(c.name);
+            out.push(c);
+        }
+        return out;
+    }
+
+    /**
+     * 题材语料召回（AR77 缺陷 355）：按当前题材的语料库（races / powerTiers / factions /
+     * artifacts / techniques）在文中找命中词，映射到 worldbuilding 的十个类别。
+     *
+     * 映射规则：
+     * - races → race
+     * - powerTiers → magic_system（境界/等级体系）
+     * - factions → organization
+     * - artifacts → technology（器物/法宝体系）
+     * - techniques → magic_system（功法/能力体系）
+     *
+     * 只有当前题材语料存在且词在文中真实出现才产出候选；**是否保留、归哪类仍由
+     * LLM（classifyWorldbuildingWithLLM）判定**，语料只是召回。
+     *
+     * @param paragraphs - 段落列表
+     * @returns 题材语料候选
+     */
+    private collectCorpusCandidates(paragraphs: string[]): WorldbuildingCandidate[] {
+        const out: WorldbuildingCandidate[] = [];
+        const corpusId = this.genreId;
+        const registry = GenreCorpusRegistry.getInstance();
+        const terms = registry.listTerms(corpusId);
+        if (terms.length === 0) return out;
+
+        const categoryOfKind: Record<string, WorldbuildingCategory> = {
+            race: 'race',
+            powerTier: 'magic_system',
+            faction: 'organization',
+            artifact: 'technology',
+            technique: 'magic_system',
+        };
+
+        for (const term of terms) {
+            if (!term.name || term.name.length < 2) continue;
+            const positions = this.findParagraphPositions(paragraphs, term.name);
+            if (positions.length === 0) continue;
+            out.push({
+                name: term.name,
+                category: categoryOfKind[term.kind] ?? 'magic_system',
+                positions,
+                hits: this.countOccurrences(paragraphs, term.name),
+                source: 'keyword',
+            });
         }
         return out;
     }
@@ -4096,6 +4180,9 @@ export class ForeshadowDeconstructor {
         const targetSet = new Set(targets);
 
         try {
+            // AR77 缺陷 355：把当前题材的语料参照注入 prompt（如西幻的 巨龙/精灵/地精，
+            // 修仙的 紫府/万象/元神/返虚，诡秘的 序列/魔药/非凡者），帮助归类而不是判 other。
+            const genreReference = buildGenreCorpusReference(this.genreId);
             const verdicts = await this.llmEnhancer.classifyWorldbuildingWithLLM(
                 targets.map(item => ({
                     name: item.name,
@@ -4103,6 +4190,7 @@ export class ForeshadowDeconstructor {
                         .slice(0, 2)
                         .map(idx => (paragraphs[idx] || '').slice(0, 120)),
                 })),
+                genreReference || undefined,
             );
             if (verdicts.size === 0) return; // 整体失败：保留规则分类
 

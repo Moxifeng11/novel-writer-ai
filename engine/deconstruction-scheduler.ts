@@ -45,6 +45,7 @@ import { countTotalChars } from './text-segmenter';
 import { ProgressEmitter } from '@/shared/progress-emitter';
 import { getDegradationNotifier } from '@/shared/degradation-notifier';
 import { resolvePluginWorkerUrl } from '@/shared/plugin-worker-url';
+import { GenreDetector } from './genre/genre-detector';
 
 /** LLM 增强本地模型被拒的一次性通知标记（避免每次拆解都弹） */
 let llmLocalModelNotified = false;
@@ -240,6 +241,14 @@ export interface BreakdownTask {
      */
     failedDimensions?: Array<{ dimension: BreakdownDimension; error: string }>;
     preprocessedText?: { cleaned: string; wordCount: number; paragraphCount: number };
+    /**
+     * 任务识别出的题材 id（AR77 缺陷 354）。
+     *
+     * runTask 开始时用 GenreDetector（+ 题材语料信号）识别一次，传给各拆解器
+     * （character 的性格标签表、foreshadow 的 worldbuilding 召回与题材伏笔词）。
+     * 旧实现从不识别题材，8 个拆解器各自默认 xuanhuan_xianxia——西幻/都市书按修仙配置跑。
+     */
+    genreId?: string;
 }
 
 /**
@@ -573,6 +582,36 @@ export class DeconstructionScheduler {
         this.llmEnhancer = llmEnhancer ?? undefined;
         this.initDeconstructors();
         this.workerManager.setLlmEnhancer(llmEnhancer);
+    }
+
+    /**
+     * 把本次任务的题材 id 应用到各拆解器（AR77 缺陷 354）。
+     *
+     * 只对实现了 `setGenreId` 的拆解器生效（character / foreshadow 等）；
+     * worker 线程内的拆解器由 `workerManager.setCurrentGenreId` 在任务载荷里下发。
+     *
+     * @param genreId - 识别出的题材 id
+     */
+    private applyGenreToDeconstructors(genreId: string): void {
+        const targets: Array<{ setGenreId?: (id: string) => void }> = [
+            this.characterDeconstructor as unknown as { setGenreId?: (id: string) => void },
+            this.foreshadowDeconstructor as unknown as { setGenreId?: (id: string) => void },
+            this.techniqueDeconstructor as unknown as { setGenreId?: (id: string) => void },
+        ];
+        for (const t of targets) {
+            try {
+                if (t && typeof t.setGenreId === 'function') t.setGenreId(genreId);
+            } catch (e) {
+                log.debug('[DeconstructionScheduler] 题材注入拆解器失败（忽略）:', e);
+            }
+        }
+        // 主线程和 worker 的分享实例（workerManager 持有另一套 character/foreshadow）
+        try {
+            const wm = this.workerManager as unknown as { setCurrentGenreId?: (id: string) => void };
+            if (typeof wm.setCurrentGenreId === 'function') wm.setCurrentGenreId(genreId);
+        } catch (e) {
+            log.debug('[DeconstructionScheduler] 题材注入 workerManager 失败（忽略）:', e);
+        }
     }
 
     /**
@@ -1374,6 +1413,25 @@ export class DeconstructionScheduler {
             const isSegmented = segEnabled && !sampleMode && wordCount > segmentThreshold;
             const estimatedSegments = isSegmented ? this.segmentedBreakdown.estimateSegments(task.preprocessedText.cleaned) : 1;
             let effectiveLevel: DeconstructionQualityLevel = qualityLevel;
+
+            // AR77 缺陷 354：识别本书题材（一次，传给拆解器 / worldbuilding 召回 / prompt 参照）。
+            // 旧实现从不识别：8 个拆解器各自默认 xuanhuan_xianxia，西幻=修仙配置。
+            try {
+                if (!task.genreId) {
+                    const detection = new GenreDetector().detect(task.preprocessedText.cleaned);
+                    if (detection.genreId && detection.genreId !== 'generic') {
+                        task.genreId = detection.genreId;
+                    } else {
+                        const kbBook = await this.knowledgeBaseManager.getBook(task.bookId);
+                        if (kbBook?.primaryGenre) task.genreId = kbBook.primaryGenre;
+                    }
+                }
+            } catch (e) {
+                log.warn('[DeconstructionScheduler] 题材识别失败（忽略，按默认题材继续）:', e);
+            }
+            if (task.genreId) {
+                this.applyGenreToDeconstructors(task.genreId);
+            }
 
             // 预检向量模型可用性
             const vectorCheck = await this.checkVectorAvailability();

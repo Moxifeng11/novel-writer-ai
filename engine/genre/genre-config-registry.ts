@@ -21,6 +21,7 @@ import historyPreset from './genre-presets/history.genre.json';
 import fantasyPreset from './genre-presets/fantasy.genre.json';
 import urbanPreset from './genre-presets/urban.genre.json';
 import genericPreset from './genre-presets/generic.genre.json';
+import mysteryOccultPreset from './genre-presets/mystery_occult.genre.json';
 
 // JSON import 在 strict 模式下推断为 readonly 字面量类型，与 mutable string[] 不兼容，
 // 用 as unknown as GenreConfig 双重断言绕过（运行时无开销）
@@ -35,6 +36,7 @@ const BUILTIN_PRESETS: GenreConfig[] = [
     fantasyPreset,
     urbanPreset,
     genericPreset,
+    mysteryOccultPreset,
 ].map(p => ({ ...p }));
 
 /**

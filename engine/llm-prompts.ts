@@ -826,10 +826,12 @@ ${list}
  * 只做复核，不让 LLM 自由发挥——候选来自规则召回，保留高召回、由 LLM 定去留。
  *
  * @param items - 候选（名称 + 上下文章节片段）
+ * @param genreReference - 可选：当前题材的语料参照（AR77 缺陷 355；来自 `buildGenreCorpusReference`）
  * @returns LLM prompt
  */
 export function buildWorldbuildingClassifyPrompt(
     items: Array<{ name: string; contexts: string[] }>,
+    genreReference?: string,
 ): LLMPromptPair {
     const list = items
         .map((item, i) => {
@@ -840,9 +842,12 @@ export function buildWorldbuildingClassifyPrompt(
             return `${i + 1}. ${item.name}${ctx ? '\n' + ctx : ''}`;
         })
         .join('\n');
+    const genreHint = genreReference && genreReference.trim()
+        ? `\n\n## 题材语料参照（AR77 缺陷 355）\n\n${genreReference.trim()}\n\n判断候选是否属于该题材的种族/境界/势力/器物/功法名词时，参考上面的题材语料；语料里的名词（如「巨龙」「精灵」「紫府」「万象」「序列」「魔药」）应判为对应类别而不是 other。`
+        : '';
 
     return {
-        systemPrompt: `你是一个中文小说世界观设定分析专家。给定一批**规则召回**的候选词（可能含大量噪声）和它们在原文中的上下文，逐个判断：**它是不是这个世界观的一条设定？属于哪个类别？**
+        systemPrompt: `你是一个中文小说世界观设定分析专家。给定一批**规则召回**的候选词（可能含大量噪声）和它们在原文中的上下文，逐个判断：**它是不是这个世界观的一条设定？属于哪个类别？**${genreHint}
 
 ## 两类必须剔除的噪声
 

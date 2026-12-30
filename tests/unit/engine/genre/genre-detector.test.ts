@@ -102,20 +102,32 @@ describe('GenreDetector - 题材识别', () => {
     });
 
     describe('detect - 抽样行为', () => {
-        it('文本超过 5000 字时只抽样前 5000 字', () => {
-            // 构造 6000 字的通用前缀 + 修仙特征词
-            const padding = '天气真好'.repeat(1500); // 6000 字
+        // AR77 缺陷 354：抽样从「只取前 5000 字」改为「全文均匀 5 段 × 1000 字」——
+        // 旧行为会被作者感言/开篇梦境误导（《雪中悍刀行》《诡秘之主》实测）。
+        it('文本超过 5000 字时在全文均匀取 5 段（后段特征词也能被采到）', () => {
+            const padding = '天气真好'.repeat(1500); // 6000 字通用前缀
             const text = padding + buildText(CULTIVATION_SIGNALS, 5);
             const result = detector.detect(text);
-            // 修仙特征词在 5000 字之后，抽样不到 → 返回 generic
-            expect(result.genreId).toBe('generic');
-            expect(result.confidence).toBe(0);
+            // 修仙特征词在 5000 字之后，但均匀抽样含尾段 → 仍能识别
+            expect(result.genreId).toBe('cultivation');
+            expect(result.confidence).toBeGreaterThan(0);
         });
 
         it('文本不足 5000 字时使用全部文本', () => {
             const text = buildText(CULTIVATION_SIGNALS, 3); // 总长约 200 字
             const result = detector.detect(text);
             expect(result.genreId).toBe('cultivation');
+        });
+
+        it('sampleForGenreDetection：长文样本 ≤ 5000 字且首/中/尾都取到', async () => {
+            const { sampleForGenreDetection } = await import('../../../../engine/genre/genre-detector');
+            const text = 'A'.repeat(1000) + 'B'.repeat(5000) + 'C'.repeat(1000);
+            const sample = sampleForGenreDetection(text);
+            // 5 段之间用 \n 连接，总长 = 5000 + 4 = 5004
+            expect(sample.length).toBeLessThanOrEqual(5010);
+            expect(sample).toContain('A');
+            expect(sample).toContain('B');
+            expect(sample).toContain('C');
         });
     });
 });

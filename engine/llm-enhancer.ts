@@ -2743,10 +2743,12 @@ export class LLMEnhancer {
      * 由 LLM 定去留与类别。
      *
      * @param items - 候选（名称 + 上下文片段）
+     * @param genreReference - 可选：当前题材的语料参照（AR77 缺陷 355，来自 `buildGenreCorpusReference`）
      * @returns index → { category, confidence, reason }；解析失败返回空 Map（调用方降级到规则分类）
      */
     async classifyWorldbuildingWithLLM(
         items: Array<{ name: string; contexts: string[] }>,
+        genreReference?: string,
     ): Promise<Map<number, { category: string; confidence: number; reason: string }>> {
         const out = new Map<number, { category: string; confidence: number; reason: string }>();
         if (!Array.isArray(items) || items.length === 0) return out;
@@ -2759,7 +2761,8 @@ export class LLMEnhancer {
         for (let offset = 0; offset < items.length; offset += ENTITY_TYPE_BATCH_SIZE) {
             const batch = items.slice(offset, offset + ENTITY_TYPE_BATCH_SIZE);
             const cacheKey = this.scopedCacheKey(
-                batch.map(i => `${i.name}|${(i.contexts || []).join('')}`).join('::'),
+                batch.map(i => `${i.name}|${(i.contexts || []).join('')}`).join('::')
+                + `::genre=${genreReference ?? ''}`,
             );
             const cached = this.getFromCache(this.worldbuildingClassifyCache, cacheKey);
             if (cached) {
@@ -2776,7 +2779,7 @@ export class LLMEnhancer {
                 continue;
             }
 
-            const { systemPrompt, userPrompt } = buildWorldbuildingClassifyPrompt(batch);
+            const { systemPrompt, userPrompt } = buildWorldbuildingClassifyPrompt(batch, genreReference);
             let response: { content: string; error?: string };
             try {
                 response = await this.callLLM(

@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 168844 | 2081 | 1613 | 78% |
+| `engine/` | 383 | 169446 | 2090 | 1616 | 77% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 317 | 65831 | 2726 | 2068 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -162,13 +162,13 @@
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 773 | 17 | 15 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
-| `engine/deconstruction-scheduler.ts` | 4267 | 14 | 10 |
-| `engine/deconstruction-worker-manager.ts` | 858 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 7384 | 16 | 16 |
+| `engine/deconstruction-scheduler.ts` | 4325 | 14 | 10 |
+| `engine/deconstruction-worker-manager.ts` | 889 | 3 | 3 |
+| `engine/deconstructors/character-deconstructor.ts` | 7430 | 16 | 16 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
-| `engine/deconstructors/deconstruction-worker.ts` | 204 | 0 | 0 |
+| `engine/deconstructors/deconstruction-worker.ts` | 224 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 181 | 4 | 4 |
-| `engine/deconstructors/foreshadow-deconstructor.ts` | 4545 | 18 | 18 |
+| `engine/deconstructors/foreshadow-deconstructor.ts` | 4633 | 18 | 18 |
 | `engine/deconstructors/readability-deconstructor.ts` | 1255 | 8 | 8 |
 | `engine/deconstructors/rhythm-deconstructor.ts` | 3144 | 21 | 21 |
 | `engine/deconstructors/structure-deconstructor.ts` | 2107 | 13 | 13 |
@@ -214,9 +214,11 @@
 | `engine/foreshadow-manager.ts` | 1249 | 7 | 7 |
 | `engine/generation-checkpoint-vault.ts` | 102 | 1 | 1 |
 | `engine/generation-checkpoint.ts` | 159 | 6 | 3 |
-| `engine/genre/genre-config-registry.ts` | 154 | 2 | 2 |
-| `engine/genre/genre-detector.ts` | 301 | 1 | 1 |
-| `engine/genre/index.ts` | 12 | 2 | 1 |
+| `engine/genre/genre-config-registry.ts` | 156 | 2 | 2 |
+| `engine/genre/genre-corpus/corpus-types.ts` | 58 | 2 | 0 |
+| `engine/genre/genre-corpus/genre-corpus-registry.ts` | 235 | 4 | 2 |
+| `engine/genre/genre-detector.ts` | 354 | 2 | 2 |
+| `engine/genre/index.ts` | 15 | 4 | 1 |
 | `engine/genre/types.ts` | 66 | 5 | 5 |
 | `engine/graph/graph-validation-trigger.ts` | 62 | 3 | 3 |
 | `engine/graph/graph-validator.ts` | 328 | 7 | 3 |
@@ -249,8 +251,8 @@
 | `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 3292 | 8 | 4 |
-| `engine/llm-prompts.ts` | 1828 | 25 | 19 |
+| `engine/llm-enhancer.ts` | 3295 | 8 | 4 |
+| `engine/llm-prompts.ts` | 1833 | 25 | 19 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |

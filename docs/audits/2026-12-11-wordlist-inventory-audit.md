@@ -4311,3 +4311,102 @@ prompt 里只有名字；空证据时 LLM 靠「无原文佐证」判 false 0.4�
 212. **语义别名候选对不能零证据送审**：空证据时 LLM 靠「无原文佐证」判 false（0.4）；零证据对必须补两人各自原文例句（缺陷 350）。
 213. **`embeddedIn` 不能单独判碎片**：独立句是人名列举/说话主体（刑天）、同词兼作族名与个体（龙鲸）都必须判角色（缺陷 351）。
 214. **高频候选被否后不能一次定案**：只对「≥150 次 + 有 embeddedIn + 独立≥20」的候选单独复判一轮，避免泛词全量复判拖慢任务（缺陷 352）。
+
+## 59. 题材语料库 + 题材识别接入拆解链路 + worldbuilding 语料召回（缺陷 353–355）
+
+> 用户指出方向问题：前 300+ 轮多在修「拆解数据」，没做「拆解功能准确度」的结构性优化；
+> 并要求按题材建语料库（西幻的泰坦/巨龙/地精/哥布林/精灵/食人魔…，巨龙分五色龙/金属龙/宝石龙/元素龙/魔龙；
+> 东方玄幻的境界阶梯；等），改造现有代码与资料数据库，让各题材分析有据可依。
+> 用户同时确认：`白发男子`（白叔=白水泽的外貌描写）**是对的，不要把维度定死板** → 撤销 352 轮遗留的「待复核」。
+>
+> 诊断（现状）：
+> 1. 拆解链路**从未识别题材**：`initDeconstructors()` / `DeconstructionWorkerManager` / worker 构造 8 个拆解器只传
+>    `vectorEnhancer`，`genreId` 默认 `xuanhuan_xianxia`（`CharacterDeconstructor` L623、`ForeshadowDeconstructor` L1309）；
+>    `ForeshadowDeconstructor.genreConfig` 恒 undefined、`genreForeshadowKeywords` 恒空；
+> 2. `GenreDetector.detect` 实测：莽荒纪→cultivation ✓，**诡秘之主→urban✗、雪中悍刀行→generic✗、完美世界→generic✗**；
+>    原因：只取前 5000 字（序章/感言/梦境）+ 10 套 preset 每套仅 ~11 个 signal；
+> 3. worldbuilding 召回全靠 `WORLDBUILDING_KEYWORDS`（mountain/river/city/家族…泛地貌词）；
+>    实测《莽荒纪》无 LLM 91 条大半是「山脉/河流/池塘/岛屿/家族」，**紫府/万象/元神/返虚**一个都没有；
+> 4. 仓内**没有**「西幻种族树 / 修仙境界阶梯 / 诡秘序列途径」这样的结构化题材数据库。
+>
+> ### 59.1 修复
+>
+> **353 题材语料库** `engine/genre/genre-corpus/`：
+> - `corpus-types.ts`：`GenreCorpus { genreId, displayName, version, races[], powerTiers[], factions[], artifacts[], techniques[], detectorSignals[] }`，
+>   `GenreCorpusEntry { name, parent?, order?, aliases?, note? }`（树形：五色龙 parent=巨龙；境界 order 升序）。
+> - 4 套语料 JSON：
+>   - `cultivation.corpus.json`：修仙境界阶梯（炼气期→筑基期→…→飞升 / 先天→紫府→万象→元神→返虚→地仙→天仙→真仙→道祖→世界神→混沌仙人→永恒帝君，
+>     另含斗气体系/武道体系两套）+ 种族/势力/器物/功法。
+>   - `fantasy.corpus.json`：西幻种族树（巨龙→五色龙[红/蓝/绿/黑/白] / 金属龙[金/银/铜/青铜] / 宝石龙 / 元素龙 / 魔龙；
+>     泰坦/精灵/矮人/地精/哥布林/食人魔/兽人/半兽人/半身人/侏儒/亡灵/恶魔/天使/吸血鬼/狼人/树精/蜥蜴人/鱼人/蛇人…）
+>     + 魔法师阶梯 + 骑士阶梯 + 神术阶梯 + 势力/器物/功法。
+>   - `mystery_occult.corpus.json`：诡秘/克苏鲁（序列 9→0、魔药、非凡者、半神、天使、真神、邪神、封印物、占卜、塔罗、值夜者…）。
+>   - `wuxia.corpus.json`：武侠（三流/二流/一流/先天/宗师/大宗师/武圣/武神、内功/轻功/剑法/暗器、门派/镖局/帮会/魔教…）。
+> - `genre-corpus-registry.ts`：`GenreCorpusRegistry`（单例：`getCorpus` / `listTerms` / `listAllNames` / `listSignalWords` /
+>   `listGenreIds` / `registerCorpus`），`buildGenreCorpusReference(genreId)`（给 LLM prompt 的「题材语料参照」摘要），
+>   `normalizeGenreIdToCorpus`（两套 id 互认：xuanhuan_xianxia↔cultivation、qihuan_xifang↔fantasy、xuanyi_tuili↔mystery_occult）。
+> - `engine/genre/genre-presets/mystery_occult.genre.json` 新增 preset 并注册到 `GenreConfigRegistry`。
+>
+> **354 题材识别接入拆解链路**：
+> - `GenreDetector.detect`：① 新增 `sampleForGenreDetection` —— 长文按全文**均匀取 5 段 × 1000 字**
+>   （旧：只取前 5000 字，实测被作者感言/开篇梦境误导）；② 识别信号并入题材语料的种族/境界/势力/器物名词
+>   （只用本体名词、长度≥2；单字别名如「龙/人」不做信号，避免在任何中文书里高频误命中）；
+>   ③ 语料有而 registry 无 config 的题材（如 mystery_occult）也单独计分。
+>   实测（整本书，后 3 本用 GBK 解码）：莽荒纪→cultivation 0.84、诡秘之主→mystery_occult 0.57、
+>   雪中悍刀行→wuxia 0.56、完美世界→cultivation 0.63。
+> - `BreakdownTask.genreId`（新字段）；`runTask` 开头 `new GenreDetector().detect(preprocessedText.cleaned)` 一次，
+>   写 `task.genreId`（为 generic 时回退 book.primaryGenre），`applyGenreToDeconstructors(genreId)`：
+>   `characterDeconstructor.setGenreId` / `foreshadowDeconstructor.setGenreId` / `techniqueDeconstructor.setGenreId` +
+>   `workerManager.setCurrentGenreId`。
+> - `CharacterDeconstructor.setGenreId`：检测器 id → 知识库 id 映射（`GENRE_TO_KB_ID`），命中 `knowledgeBase.getGenre`
+>   后替换 `genreConfig`（人设标签/能力/背景不再一律按修仙过滤）。
+> - `ForeshadowDeconstructor.setGenreId`：覆盖 `genreId`（旧恒 `xuanhuan_xianxia`）。
+> - Worker 链路：`DeconstructInput.genreId`（worker 载荷下发）→ `ensureDeconstructors(antiAiWords, genreId)` →
+>   `applyGenreIfChanged`（构造实例后注入，避免首次构造时机错位）；`DeconstructionWorkerManager.setCurrentGenreId` +
+>   `executeTask` 载荷带 `genreId`。
+>
+> **355 worldbuilding 召回接题材语料 + prompt 参照**：
+> - `ForeshadowDeconstructor.collectCorpusCandidates(paragraphs)`：按 `this.genreId` 取语料 5 张子表名词在文中找命中，
+>   映射 worldbuilding 类别（race→race、powerTier/technique→magic_system、faction→organization、artifact→technology），
+>   并入 `collectKeywordCandidates`（去重、只召回，去留仍由 LLM 判）。
+> - `applyWorldbuildingLLMVerdicts` → `classifyWorldbuildingWithLLM(items, genreReference)`（`buildGenreCorpusReference(this.genreId)`），
+>   `buildWorldbuildingClassifyPrompt(items, genreReference?)` 注入「题材语料参照」段；
+>   `worldbuildingClassifyCache` 键含 `genre=${genreReference}`（防不同题材缓存串味）。
+>
+> ### 59.2 真实运行时验收
+>
+> - `preflight EXIT=0`（1392 files / 13522 passed / 3 skipped）；新单测 `tests/unit/engine/ar77-genre-corpus-353-355.test.ts` 15 条；
+>   `genre-detector.test.ts` 抽样断言更新（均匀 5 段）。
+> - 真实任务 `task_myaf9zot_6quacjkm`（《莽荒纪》foreshadow 维度，临时 opencode/deepseek-v4.1-flash，结束后已恢复 deepseek-flash，
+>   data.json 持久化校验通过；`obsidian dev:errors`：No errors captured.；dev:console level=error 无记录）：
+>   - `task.genreId === "cultivation"`（调度器自动识别写入）✓
+>   - `伏笔库.md` 世界观设定：**25 条 → 30 条**，覆盖度 **62 → 72**；新增 `道祖`、`永恒帝君`、`遁术`、`洞府`、`学宫`
+>     （来自修仙题材语料，旧关键词表没有）✓
+>   - 无 LLM 直跑同函数：莽荒纪 116 条、含 `紫府/万象/元神/返虚` ✓；诡秘之主 136 条、含 `非凡者/魔药/占卜/灵视/序列途径/封印物`、
+>     种族出现 `邪神/天使/灵体/凡人` ✓（对照：同文本 setGenreId('fantasy') 不含 紫府）。
+>   - LLM 归类探针（带/不带语料参照对比）：巨龙 race 0.95、哥布林 race 0.95、序列 magic_system 0.9、魔药 0.85、覆灭 other 0.9 —
+>     LLM 本身能分类，语料参照主要价值在**召回**（把紫府/万象/道祖/永恒帝君/遁术/洞府/学宫/序列/魔药/非凡者等送入候选）。
+>
+> ### 59.3 下一轮候选（356+）
+>
+> 1. **题材语料扩充**：现有 4 套（cultivation/fantasy/mystery_occult/wuxia）；其余 preset（scifi/urban/history/military/romance/mystery）
+>    尚无语料，可照同一 schema 补充；用户可编辑覆盖（vault JSON）可作为后续。
+> 2. **worldbuilding 无 LLM 兜底仍直出泛词**（山脉/河流/池塘/当年/那时/覆灭）——有 LLM 时会判 other，无 LLM 时是旧行为，保持兼容；
+>    要彻底改善可让无 LLM 时也过滤「地貌泛词」，但会改变旧行为（需用户拍板）。
+> 3. **角色 verify prompt 的题材参照**（把语料里的种族名/境界名作为「不是人名」的参照注入）尚未做——本轮只做了 worldbuilding；
+>    verify prompt 本身已有「境界/功法/物品名」规则，语料参照可减少跨题材误判（如西幻 巨龙/精灵 被当人名）。
+> 4. 用户确认：`白发男子` = 白叔（白水泽）的外貌描写，**正确**，不作缺陷；「不要用名单把维度定死板」。
+> 5. `GenreDetector.detectWithLLM` 仍未接入调度器（arm 降级时仅纯统计；完美世界/武动乾坤 的 GBK 文件读成 UTF-8 乱码 → generic，
+>    是 data 读取问题不是识别算法问题）。
+>
+> ### 59.4 新增判据（并入 §5）
+>
+> 215. **题材是「拆解准确度」的前置维度**：8 个拆解器不得各自默认 `xuanhuan_xianxia`；任务级识别一次 genreId，
+>      经 `BreakdownTask.genreId` → `setGenreId` → 工人载荷下发，character 人设标签/foreshadow 召回才不按修仙一条路跑到黑（缺陷 354）。
+> 216. **题材识别抽样不能只取前 5000 字**：序章/作者感言/梦境段会把整本西幻认成都市或 generic；改全文均匀 5 段 × 1000 字（缺陷 354）。
+> 217. **题材语料是「结构化名词体系」不是「判断表」**：races/powerTiers 只用于**召回**（worldbuilding 候选）与 **prompt 参照**，
+>      去留与归类仍由 LLM 判定；语料本身照题材分文件、可扩展（缺陷 353/355）。
+> 218. **两套 genreId 必须互认**：检测器（cultivation/fantasy）与知识库（xuanhuan_xianxia/qihuan_xifang）指同一题材，
+>      语料访问与 `setGenreId` 都经 `normalizeGenreIdToCorpus` / `GENRE_TO_KB_ID` 归一（缺陷 354）。
+> 219. **别用名单把维度定死板**：用户确认「白发男子=白叔的外貌描写」正确、不是误并——描述性修饰在证据充分时可作别名/定性，
+>      不要为它加「描述词一律拒绝」的硬规则（用户 2026-12-31 反馈）。

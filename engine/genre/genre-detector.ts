@@ -2,8 +2,9 @@
  * genre-detector.ts — 题材识别器
  *
  * 基于关键词统计识别小说题材：
- * - 抽样前 5000 字（不足则用全部）
- * - 统计各题材 detectorSignals 的命中频次
+ * - 抽样：文本 ≤ 5000 字用全文；长文按全文**均匀取 5 段 × 1000 字**（AR77 缺陷 354：
+ *   旧实现只取前 5000 字，作者感言/序章/梦境段会把整本西幻认成都市或 generic）
+ * - 统计各题材 detectorSignals + 题材语料库（genre-corpus）的种族/境界/势力/器物名词命中频次
  * - 命中频次最高者为主识别结果，confidence = 命中数 / 总命中数
  * - confidence < 0.4 时返回 generic 兜底
  * - 多题材混合：次题材命中数 / 主题材命中数 >= 0.7 时填充 secondary
@@ -18,6 +19,7 @@
 
 import type { GenreConfig, GenreDetectionResult } from './types';
 import { GenreConfigRegistry } from './genre-config-registry';
+import { GenreCorpusRegistry } from './genre-corpus/genre-corpus-registry';
 import { LLMEnhancer, type LLMCaller } from '@/engine/llm-enhancer';
 import { createLogger } from '@/shared/logger';
 import { hostSetTimeout } from '@/shared/host-timers';
@@ -25,9 +27,35 @@ import { hostSetTimeout } from '@/shared/host-timers';
 
 const log = createLogger('GenreDetector');
 const SAMPLE_SIZE = 5000;
+/** 均匀抽样段数（每段长度 = SAMPLE_SIZE / SAMPLE_CHUNKS） */
+const SAMPLE_CHUNKS = 5;
 const CONFIDENCE_THRESHOLD = 0.4;
 // 次题材命中数 / 主题材命中数 >= 此比例时视为"confidence 相近"，填充 secondary
 const SECONDARY_RATIO_THRESHOLD = 0.7;
+
+/**
+ * 取题材识别用的文本样本（AR77 缺陷 354）。
+ *
+ * 文本不超过 SAMPLE_SIZE → 全文；否则在全文**均匀取 5 段**（每段 1000 字）。
+ * 旧实现只取前 5000 字，实测：
+ * - 《诡秘之主》前 5000 字是主角周明瑞的梦境，几乎无题材信号；
+ * - 《雪中悍刀行》前 5000 字是作者感言 + 第一卷序，被识别成 generic。
+ *
+ * @param text - 全文
+ * @returns 抽样文本（长度 ≤ SAMPLE_SIZE）
+ */
+export function sampleForGenreDetection(text: string): string {
+    if (!text) return '';
+    if (text.length <= SAMPLE_SIZE) return text;
+    const chunk = Math.floor(SAMPLE_SIZE / SAMPLE_CHUNKS);
+    const span = text.length - chunk;
+    const parts: string[] = [];
+    for (let k = 0; k < SAMPLE_CHUNKS; k += 1) {
+        const start = Math.floor((span * k) / (SAMPLE_CHUNKS - 1));
+        parts.push(text.slice(start, start + chunk));
+    }
+    return parts.join('\n');
+}
 
 /**
  * 题材检测器。
@@ -49,16 +77,41 @@ export class GenreDetector {
             return { genreId: 'generic', confidence: 0 };
         }
 
-        const sample = text.length > SAMPLE_SIZE ? text.slice(0, SAMPLE_SIZE) : text;
+        const sample = sampleForGenreDetection(text);
 
         // 统计各题材命中频次（detectorSignals 为空的题材跳过，如 generic）
+        //
+        // AR77 缺陷 354：单靠 genre-presets 的 11 个 signal 太薄——实测
+        // 完美世界/武动乾坤/雪中悍刀行 都识别成 generic、诡秘之主 被认成 urban。
+        // 题材语料库（genre-corpus）的种族/境界/势力/器物名词也作为识别信号并入打分：
+        //   cultivation 的 紫府/万象/元神/返虚/世界神、fantasy 的 巨龙/精灵/地精/哥布林、
+        //   mystery_occult 的 序列/魔药/非凡者/半神/天使…
+        // 语料自带的 genreId 须已在 registry 有对应 config（用其 genreId 权重）。
+        const corpusRegistry = GenreCorpusRegistry.getInstance();
         const genreHits: Array<{ genreId: string; hits: number }> = [];
         for (const genreId of this.registry.listGenreIds()) {
             const config = this.registry.getGenreConfig(genreId);
             if (!config.detectorSignals || config.detectorSignals.length === 0) {
                 continue;
             }
-            const hits = this.countKeywordHits(sample, config.detectorSignals);
+            const corpusSignals = corpusRegistry.listSignalWords(genreId);
+            const merged = corpusSignals.length > 0
+                ? Array.from(new Set([...config.detectorSignals, ...corpusSignals]))
+                : config.detectorSignals;
+            const hits = this.countKeywordHits(sample, merged);
+            if (hits > 0) {
+                genreHits.push({ genreId, hits });
+            }
+        }
+        // 语料有但 registry 没有 config 的题材（如 mystery_occult）：单独计分。
+        // 注意：不能用 hasGenreConfig 判断「是否已计入」——上方循环对每条 registry config
+        // 调用 `getGenreConfig(genreId)`，未知 id 会回退到 generic/首个 config，
+        // 不能据此判断 mystery 已被算过。这里只跳过「本就有 config」的题材（已在上方合并计入）。
+        for (const genreId of corpusRegistry.listGenreIds()) {
+            if (this.registry.hasGenreConfig(genreId)) continue;
+            const corpusSignals = corpusRegistry.listSignalWords(genreId);
+            if (corpusSignals.length === 0) continue;
+            const hits = this.countKeywordHits(sample, corpusSignals);
             if (hits > 0) {
                 genreHits.push({ genreId, hits });
             }
@@ -168,7 +221,7 @@ export class GenreDetector {
             return { genreId: 'generic', confidence: 0 };
         }
 
-        const sample = text.length > SAMPLE_SIZE ? text.slice(0, SAMPLE_SIZE) : text;
+        const sample = sampleForGenreDetection(text);
         const enhancer = new LLMEnhancer(caller, { llmModel: options?.llmModel });
 
         // 最多尝试 2 次（首次 + 1 次重试），应对 LLM 调用网络抖动

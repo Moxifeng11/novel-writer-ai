@@ -1,0 +1,56 @@
+{
+    "genreId": "mystery_occult",
+    "displayName": "诡秘/克苏鲁",
+    "version": 1,
+    "races": [
+        { "name": "非凡者", "aliases": ["非凡", "超凡者"], "note": "喝下魔药获得超凡力量的人" },
+        { "name": "半神", "aliases": ["半神级"], "note": "序列 3 左右" },
+        { "name": "天使", "aliases": ["天使级"], "note": "序列 2 左右" },
+        { "name": "真神", "aliases": ["神明"], "note": "序列 0 左右" },
+        { "name": "邪神", "aliases": ["外神", "旧日支配者"], "note": "克苏鲁系" },
+        { "name": "凡人", "aliases": ["普通人"], "note": "未服魔药者" },
+        { "name": "血族", "aliases": ["吸血鬼"], "note": "可作为非凡途径" },
+        { "name": "狼人" },
+        { "name": "灵体", "aliases": ["怨灵", "幽魂"] }
+    ],
+    "powerTiers": [
+        { "name": "序列 9", "order": 1, "parent": "序列途径", "aliases": ["序列九", "9 级"] },
+        { "name": "序列 8", "order": 2, "parent": "序列途径", "aliases": ["序列八"] },
+        { "name": "序列 7", "order": 3, "parent": "序列途径", "aliases": ["序列七"] },
+        { "name": "序列 6", "order": 4, "parent": "序列途径", "aliases": ["序列六"] },
+        { "name": "序列 5", "order": 5, "parent": "序列途径", "aliases": ["序列五"] },
+        { "name": "序列 4", "order": 6, "parent": "序列途径", "aliases": ["序列四"] },
+        { "name": "序列 3", "order": 7, "parent": "序列途径", "aliases": ["序列三"] },
+        { "name": "序列 2", "order": 8, "parent": "序列途径", "aliases": ["序列二"] },
+        { "name": "序列 1", "order": 9, "parent": "序列途径", "aliases": ["序列一"] },
+        { "name": "序列 0", "order": 10, "parent": "序列途径", "aliases": ["序列零", "真神"] },
+        { "name": "魔药", "order": 0, "parent": "序列途径", "aliases": ["配方", "魔药材料"], "note": "晋升的媒介" }
+    ],
+    "factions": [
+        { "name": "教会", "aliases": ["圣堂", "教廷"] },
+        { "name": "值夜者", "aliases": ["值夜者小队"] },
+        { "name": "塔罗会", "aliases": ["塔罗会成员"] },
+        { "name": "极光会", "aliases": ["极光修会"] },
+        { "name": "蒸汽教会", "aliases": ["机械之心"] },
+        { "name": "隐秘组织", "aliases": ["秘密结社"] }
+    ],
+    "artifacts": [
+        { "name": "封印物", "aliases": ["编号封印物"], "note": "诡秘系典型器物" },
+        { "name": "魔药", "aliases": ["魔药瓶"] },
+        { "name": "护身符", "aliases": ["符咒"] },
+        { "name": "占卜工具", "aliases": ["塔罗牌", "灵摆"] }
+    ],
+    "techniques": [
+        { "name": "占卜", "aliases": ["占卜术", "灵摆占卜"] },
+        { "name": "仪式", "aliases": ["仪式魔法"] },
+        { "name": "通灵", "aliases": ["通灵术"] },
+        { "name": "灵视", "aliases": ["灵视术"] },
+        { "name": "演绎法", "aliases": ["推理"] },
+        { "name": "序列途径", "aliases": ["途径"] }
+    ],
+    "detectorSignals": [
+        "序列", "魔药", "非凡", "非凡者", "半神", "天使", "真神", "封印物", "占卜", "塔罗",
+        "灵视", "通灵", "仪式", "途径", "值夜者", "愚者", "升降", "塔罗会", "外神", "旧日支配者",
+        "克苏鲁", "神秘学", "魔女", "密修会", "圣堂", "死灵", "邪神", "灵界", "灰雾"
+    ]
+}

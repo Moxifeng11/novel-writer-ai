@@ -87,6 +87,25 @@ export const LLM_VERIFY_MIN_CONFIDENCE = 0.08;
 export const ALIAS_MERGE_MIN_CONFIDENCE = 0.5;
 
 /**
+ * 检测器 genreId → 知识库（WebnovelKnowledgeBase）genreId 映射（AR77 缺陷 354）。
+ *
+ * 两套 id 并存：`GenreDetector` 用 genre-presets 的 cultivation/fantasy/...
+ * 知识库 GenreConfig 用 xuanhuan_xianxia/qihuan_xifang/...；同一个题材两种写法。
+ * 拆解器 setGenreId 时按此表归一，使题材配置命中正确的人设标签/能力库。
+ */
+const GENRE_TO_KB_ID: Record<string, string> = {
+    cultivation: 'xuanhuan_xianxia',
+    fantasy: 'qihuan_xifang',
+    wuxia: 'xuanhuan_xianxia',
+    mystery_occult: 'xuanyi_tuili',
+    scifi: 'kehuan_moshi',
+    urban: 'dushi_modern',
+    military: 'lishi_junshi',
+    history: 'lishi_junshi',
+    romance: 'gudai_yanqing',
+};
+
+/**
  * 角色弧线。
  */
 export interface CharacterArc {
@@ -633,6 +652,33 @@ export class CharacterDeconstructor {
      */
     setLLMEnhancer(llmEnhancer?: LLMEnhancer): void {
         this.llmEnhancer = llmEnhancer;
+    }
+
+    /**
+     * 设置当前拆解书籍的题材 id（AR77 缺陷 354）。
+     *
+     * 旧实现 `genreId` 永远是构造默认 `xuanhuan_xianxia`，性格标签/能力类型/
+     * 背景类型全按修仙配置过滤——西幻/都市书的人设标签被滤成空。
+     * 拆解调度器识别题材后调用本方法（检测器 genreId 也可，经这里映射到知识库 id）。
+     *
+     * @param genreId - 题材 id（检测器或知识库 id 均可）
+     */
+    setGenreId(genreId: string): void {
+        if (!genreId) return;
+        this.genreId = genreId;
+        // 检测器 id → 知识库 id 映射（同名题材：cultivation 已是知识库风格 id 时直接用）
+        const kbId = GENRE_TO_KB_ID[genreId] ?? genreId;
+        const cfg = this.knowledgeBase.getGenre(kbId);
+        if (cfg) this.genreConfig = cfg;
+    }
+
+    /**
+     * 当前题材 id。
+     *
+     * @returns 当前题材 id（设置前为构造默认值）
+     */
+    getGenreId(): string {
+        return this.genreId;
     }
 
     private loadDefaultAdaptiveConfig(): AdaptiveGenreConfig {
