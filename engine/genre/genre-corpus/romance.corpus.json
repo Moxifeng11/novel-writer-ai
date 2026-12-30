@@ -1,0 +1,45 @@
+{
+    "genreId": "romance",
+    "displayName": "言情",
+    "version": 1,
+    "races": [
+        { "name": "女主", "aliases": ["女主角"], "note": "女主角" },
+        { "name": "男主", "aliases": ["男主角"], "note": "男主角" },
+        { "name": "情敌", "aliases": ["第三者"], "note": "情感竞争对手" },
+        { "name": "闺蜜", "aliases": ["好友"], "note": "女性好友" }
+    ],
+    "powerTiers": [
+        { "name": "暗恋", "order": 1, "parent": "情感阶段" },
+        { "name": "暧昧", "order": 2, "parent": "情感阶段" },
+        { "name": "告白", "order": 3, "parent": "情感阶段" },
+        { "name": "恋爱", "order": 4, "parent": "情感阶段" },
+        { "name": "订婚", "order": 5, "parent": "情感阶段" },
+        { "name": "结婚", "order": 6, "parent": "情感阶段" }
+    ],
+    "factions": [
+        { "name": "家族", "aliases": ["豪门"] },
+        { "name": "公司", "aliases": ["集团"] },
+        { "name": "娱乐圈", "aliases": ["演艺圈"] },
+        { "name": "校园", "aliases": ["学校"] }
+    ],
+    "artifacts": [
+        { "name": "情书", "aliases": ["情笺"] },
+        { "name": "戒指", "aliases": ["钻戒"] },
+        { "name": "鲜花", "aliases": ["玫瑰"] },
+        { "name": "礼物" },
+        { "name": "婚书" }
+    ],
+    "techniques": [
+        { "name": "告白", "aliases": ["表白"] },
+        { "name": "撩人", "aliases": ["撩拨"] },
+        { "name": "追求", "aliases": ["追妻"] },
+        { "name": "虐恋", "aliases": ["虐心"] },
+        { "name": "甜宠", "aliases": ["撒糖"] },
+        { "name": "契约婚姻", "aliases": ["协议结婚"] }
+    ],
+    "detectorSignals": [
+        "甜宠", "虐恋", "告白", "邂逅", "情书", "约会", "心动", "暧昧", "喜欢", "爱", "恋人", "男友",
+        "女友", "爱情", "恋爱", "暗恋", "表白", "浪漫", "婚约", "结婚", "离婚", "闺蜜", "情敌",
+        "总裁", "豪门", "宠溺", "心动", "深情", "初恋", "情侣"
+    ]
+}

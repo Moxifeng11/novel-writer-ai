@@ -6,9 +6,9 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 383 | 169446 | 2090 | 1616 | 77% |
+| `engine/` | 384 | 170208 | 2101 | 1623 | 77% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 317 | 65831 | 2726 | 2068 | 76% |
+| `shared/` | 317 | 65842 | 2728 | 2070 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
 | `ui/` | 326 | 122340 | 1246 | 984 | 79% |
@@ -162,7 +162,7 @@
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 773 | 17 | 15 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
-| `engine/deconstruction-scheduler.ts` | 4325 | 14 | 10 |
+| `engine/deconstruction-scheduler.ts` | 4478 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 889 | 3 | 3 |
 | `engine/deconstructors/character-deconstructor.ts` | 7430 | 16 | 16 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
@@ -215,8 +215,9 @@
 | `engine/generation-checkpoint-vault.ts` | 102 | 1 | 1 |
 | `engine/generation-checkpoint.ts` | 159 | 6 | 3 |
 | `engine/genre/genre-config-registry.ts` | 156 | 2 | 2 |
-| `engine/genre/genre-corpus/corpus-types.ts` | 58 | 2 | 0 |
-| `engine/genre/genre-corpus/genre-corpus-registry.ts` | 235 | 4 | 2 |
+| `engine/genre/genre-corpus/corpus-types.ts` | 69 | 2 | 0 |
+| `engine/genre/genre-corpus/genre-corpus-learner.ts` | 323 | 10 | 6 |
+| `engine/genre/genre-corpus/genre-corpus-registry.ts` | 291 | 4 | 2 |
 | `engine/genre/genre-detector.ts` | 354 | 2 | 2 |
 | `engine/genre/index.ts` | 15 | 4 | 1 |
 | `engine/genre/types.ts` | 66 | 5 | 5 |
@@ -251,8 +252,8 @@
 | `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 3295 | 8 | 4 |
-| `engine/llm-prompts.ts` | 1833 | 25 | 19 |
+| `engine/llm-enhancer.ts` | 3415 | 8 | 4 |
+| `engine/llm-prompts.ts` | 1932 | 26 | 20 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |
@@ -657,7 +658,7 @@
 | `shared/opening-explore.ts` | 246 | 9 | 4 |
 | `shared/optimization-advisor.ts` | 617 | 16 | 6 |
 | `shared/outline-annotations.ts` | 62 | 4 | 1 |
-| `shared/paths.ts` | 2254 | 246 | 236 |
+| `shared/paths.ts` | 2265 | 248 | 238 |
 | `shared/pet-activity.ts` | 131 | 8 | 5 |
 | `shared/pet-geometry.ts` | 127 | 10 | 4 |
 | `shared/pet-image-model.ts` | 192 | 11 | 7 |

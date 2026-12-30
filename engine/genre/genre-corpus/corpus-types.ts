@@ -32,6 +32,17 @@ export interface GenreCorpusEntry {
     aliases?: string[];
     /** 一句话说明（给 LLM 的是这个名字的「性质」，不是定义） */
     note?: string;
+    /**
+     * 来源（AR77 缺陷 357）：`builtin` 内置种子 / `learned` 从拆解中 LLM 策展学到 /
+     * `user` 用户手工编辑。缺省按 `builtin` 处理。
+     */
+    source?: 'builtin' | 'learned' | 'user';
+    /** 学到/编辑时的证据出处（书名等，仅 learned/user 有） */
+    fromBook?: string;
+    /** 出现次数（learned 时记录，作为置信参考） */
+    count?: number;
+    /** 首次学到/编辑的时间戳 */
+    learnedAt?: number;
 }
 
 /** 一个题材的题材语料 */

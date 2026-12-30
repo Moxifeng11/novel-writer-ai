@@ -169,7 +169,18 @@ import {
     kbBookForeshadowDBFile,
     kbBookCommercialAnalysisFile,
     kbBookReadabilityAnalysisFile,
+    kbGenreCorpusOverridesFile,
 } from '@/shared/paths';
+import {
+    filterLearnableCandidates,
+    loadCorpusOverrides,
+    mapWorldbuildingCategoryToCorpusKind,
+    mergeLearnedIntoOverrides,
+    saveCorpusOverrides,
+    type GenreCorpusOverridesFile,
+    type LearnedCorpusCandidate,
+} from './genre/genre-corpus/genre-corpus-learner';
+import { GenreCorpusRegistry, buildGenreCorpusReference } from './genre/genre-corpus/genre-corpus-registry';
 
 // 维度类型与默认配置已下沉到 shared/deconstruction-settings.ts（core 生成 DEFAULT_SETTINGS 需要），
 // 此处仅再导出以兼容既有 ui / main 引用。
@@ -611,6 +622,15 @@ export class DeconstructionScheduler {
             if (typeof wm.setCurrentGenreId === 'function') wm.setCurrentGenreId(genreId);
         } catch (e) {
             log.debug('[DeconstructionScheduler] 题材注入 workerManager 失败（忽略）:', e);
+        }
+        // AR77 缺陷 358：共享增强器的 verify prompt 也带上题材语料参照
+        try {
+            const enh = this.llmEnhancer as unknown as { setGenreReference?: (ref?: string) => void } | undefined;
+            if (typeof enh?.setGenreReference === 'function') {
+                enh.setGenreReference(buildGenreCorpusReference(genreId) || undefined);
+            }
+        } catch (e) {
+            log.debug('[DeconstructionScheduler] 题材参照注入增强器失败（忽略）:', e);
         }
     }
 
@@ -1416,12 +1436,35 @@ export class DeconstructionScheduler {
 
             // AR77 缺陷 354：识别本书题材（一次，传给拆解器 / worldbuilding 召回 / prompt 参照）。
             // 旧实现从不识别：8 个拆解器各自默认 xuanhuan_xianxia，西幻=修仙配置。
+            //
+            // AR77 缺陷 359：纯统计 detect 返回 generic 时，用 detectWithLLM 兜底（旧实现
+            // 从未被生产路径调用过，只活在单测里）。失败/无 caller 时保持 generic。
             try {
                 if (!task.genreId) {
-                    const detection = new GenreDetector().detect(task.preprocessedText.cleaned);
+                    const detector = new GenreDetector();
+                    const detection = detector.detect(task.preprocessedText.cleaned);
                     if (detection.genreId && detection.genreId !== 'generic') {
                         task.genreId = detection.genreId;
                     } else {
+                        // LLM 兜底：仅在开启 LLM 增强且有 caller 时调用（不额外增加成本）
+                        const llmCaller = this.llmCallerGetter?.();
+                        const llmModel = this.getDeconstructionEngineSettings().llmModel;
+                        if (this.isLlmEnhancementEnabled() && llmCaller && llmModel) {
+                            try {
+                                const llmDet = await detector.detectWithLLM(
+                                    task.preprocessedText.cleaned,
+                                    llmCaller,
+                                    { llmModel },
+                                );
+                                if (llmDet.genreId && llmDet.genreId !== 'generic') {
+                                    task.genreId = llmDet.genreId;
+                                }
+                            } catch (e) {
+                                log.debug('[DeconstructionScheduler] 题材 LLM 兜底识别失败（忽略）:', e);
+                            }
+                        }
+                    }
+                    if (!task.genreId) {
                         const kbBook = await this.knowledgeBaseManager.getBook(task.bookId);
                         if (kbBook?.primaryGenre) task.genreId = kbBook.primaryGenre;
                     }
@@ -2061,6 +2104,8 @@ export class DeconstructionScheduler {
                 maxTokens: 4096,
                 callOptions: { ...llmCallOptions, signal },
                 onVerifyProgress,
+                // AR77 缺陷 358：把当前题材语料参照注入 verify prompt（防 巨龙/精灵/紫府 被当人名）。
+                genreReference: task.genreId ? buildGenreCorpusReference(task.genreId) : undefined,
                 // AR77 缺陷 344：verifyCharactersWithLLM 之后的 LLM 阶段（别名/复合词/
                 // 关系/性格/性别复核…）不走 onVerifyProgress、也不发 progress → 15 分钟
                 // STALL_TIMEOUT 会把正在工作的任务判「死锁」并 abort（实测 task_my0phcvz
@@ -2218,6 +2263,9 @@ export class DeconstructionScheduler {
                     break;
                 case 'foreshadow':
                     await this.foreshadowDeconstructor!.saveAnalysisToMarkdown(this.app, bookName, result as ForeshadowAnalysisResult, this.baseDir);
+                    // AR77 缺陷 357：foreshadow 维度完成后，从 worldbuilding 设定里学习
+                    // 题材语料候选（LLM 策展 → 写入 vault 覆盖层）。失败不影响报告保存。
+                    await this.learnGenreCorpusFromWorldbuilding(task, result as ForeshadowAnalysisResult, bookName);
                     break;
                 case 'commercial':
                     await this.commercialDeconstructor!.saveAnalysisToMarkdown(this.app, bookName, result as CommercialAnalysisResult, this.baseDir);
@@ -2233,6 +2281,111 @@ export class DeconstructionScheduler {
             throw new Error(
                 `保存${DIMENSION_LABELS[dimension]}结果失败: ${e instanceof Error ? e.message : String(e)}`
             );
+        }
+    }
+
+    /**
+     * 从 worldbuilding 设定中学习题材语料候选（AR77 缺陷 357）。
+     *
+     * 流程：
+     * 1. 取 `result.worldbuilding.entries`，按类别映射到语料 5 类（race/powerTier/faction/artifact）；
+     * 2. 跳过题材语料里已有的词；
+     * 3. 调 LLM 策展（`curateGenreCorpusWithLLM`）判断「是否值得进该题材通用语料」；
+     * 4. 置信度 ≥ 0.7 且通过机械门槛（`filterLearnableCandidates`）的条目
+     *    并入学习层 → 写 vault `_config/genre-corpus-overrides.json`；
+     * 5. 刷新 `GenreCorpusRegistry` 覆盖层，后续拆解/写作立即用上。
+     *
+     * 失败一律静默降级（不阻断报告保存）；无 LLM 或题材未知时直接跳过。
+     *
+     * @param task - 当前任务（取 genreId/bookId）
+     * @param result - foreshadow 维度结果（含 worldbuilding）
+     * @param bookName - 书名（来源标注）
+     * @returns Promise<void>
+     */
+    private async learnGenreCorpusFromWorldbuilding(
+        task: BreakdownTask,
+        result: ForeshadowAnalysisResult,
+        bookName: string,
+    ): Promise<void> {
+        try {
+            const genreId = task.genreId;
+            if (!genreId || genreId === 'generic') return;
+            const entries = result?.worldbuilding?.entries;
+            if (!Array.isArray(entries) || entries.length === 0) return;
+            const enhancer = this.llmEnhancer;
+            if (!enhancer || typeof enhancer.curateGenreCorpusWithLLM !== 'function') return;
+
+            const registry = GenreCorpusRegistry.getInstance();
+            const corpus = registry.getCorpus(genreId);
+            const displayName = corpus?.displayName || genreId;
+            const existing = new Set(registry.listAllNames(genreId));
+
+            // 只取能进语料的 5 类，按出现次数降序（高频更可能是通用术语）
+            const candidates: Array<{ name: string; category: string; count?: number }> = [];
+            for (const e of entries) {
+                if (!e?.name) continue;
+                const kind = mapWorldbuildingCategoryToCorpusKind(e.category);
+                if (!kind) continue;
+                if (existing.has(e.name)) continue;
+                if (e.name.length < 2 || e.name.length > 8) continue;
+                candidates.push({ name: e.name, category: e.category, count: e.mentionCount });
+            }
+            if (candidates.length === 0) return;
+            candidates.sort((a, b) => (b.count ?? 0) - (a.count ?? 0));
+            const top = candidates.slice(0, 40);
+
+            const verdicts = await enhancer.curateGenreCorpusWithLLM(genreId, displayName, top, Array.from(existing).slice(0, 40));
+            if (!verdicts || verdicts.size === 0) return;
+
+            const learnedCandidates: LearnedCorpusCandidate[] = [];
+            for (const c of top) {
+                const v = verdicts.get(c.name);
+                if (!v || v.kind === 'other') continue;
+                if (v.confidence < 0.7) continue;
+                learnedCandidates.push({
+                    name: c.name,
+                    kind: v.kind as LearnedCorpusCandidate['kind'],
+                    fromBook: bookName,
+                    count: c.count,
+                    confidence: v.confidence,
+                });
+            }
+            if (learnedCandidates.length === 0) return;
+
+            const path = kbGenreCorpusOverridesFile(this.baseDir);
+            const readText = async (p: string): Promise<string | null> => {
+                try {
+                    if (!(await this.app.vault.adapter.exists(p))) return null;
+                    return await this.app.vault.adapter.read(p);
+                } catch (e) { // silent-ok: 覆盖层读失败按空覆盖处理（loadCorpusOverrides 内有日志），不阻断拆解
+                    log.debug('[DeconstructionScheduler] 读取题材语料覆盖层失败（按空处理）:', e);
+                    return null;
+                }
+            };
+            const writeText = async (p: string, content: string): Promise<void> => {
+                const dir = p.split('/').slice(0, -1).join('/');
+                await this.app.vault.adapter.mkdir(dir).catch(() => undefined); // silent-ok: mkdir 已存在会报错，忽略即可
+                await this.app.vault.adapter.write(p, content); // write-entry-allow: 题材语料覆盖层是 _config 下的 JSON 配置（索引外派生数据，非用户可见 Markdown）
+            };
+            const overrides: GenreCorpusOverridesFile = await loadCorpusOverrides(readText, path);
+            const fresh = filterLearnableCandidates(
+                learnedCandidates,
+                corpus,
+                overrides.learned[genreId],
+            );
+            const freshCount = Object.values(fresh).reduce((n, arr) => n + arr.length, 0);
+            if (freshCount === 0) return;
+
+            const nextLearned = mergeLearnedIntoOverrides(overrides.learned, genreId, fresh);
+            const saved = await saveCorpusOverrides(writeText, path, { ...overrides, learned: nextLearned });
+            if (!saved) return;
+            registry.setOverrides(nextLearned, overrides.user);
+            log.info(
+                `[DeconstructionScheduler] 题材语料学习：${genreId} 新增 ${freshCount} 个词条`
+                + `（${learnedCandidates.slice(0, 6).map(c => c.name).join('、')}）`,
+            );
+        } catch (e) { // silent-ok: 题材语料学习是旁路增强，失败只记日志，不影响报告保存/拆解结果
+            log.warn('[DeconstructionScheduler] 题材语料学习失败（忽略，不影响报告）:', e);
         }
     }
 

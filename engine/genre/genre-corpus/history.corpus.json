@@ -1,0 +1,53 @@
+{
+    "genreId": "history",
+    "displayName": "历史",
+    "version": 1,
+    "races": [
+        { "name": "平民", "aliases": ["百姓", "庶民"], "note": "普通百姓" },
+        { "name": "士族", "aliases": ["世家", "门阀"], "note": "世代官宦家族" },
+        { "name": "贵族", "aliases": ["勋贵"], "note": "世袭贵族" },
+        { "name": "士大夫", "aliases": ["文官"], "note": "读书做官者" },
+        { "name": "胡人", "aliases": ["游牧民族"], "note": "北方游牧民族" },
+        { "name": "流民", "note": "流离失所的百姓" }
+    ],
+    "powerTiers": [
+        { "name": "县令", "order": 1, "parent": "官职阶梯" },
+        { "name": "知府", "order": 2, "parent": "官职阶梯" },
+        { "name": "布政使", "order": 3, "parent": "官职阶梯" },
+        { "name": "巡抚", "order": 4, "parent": "官职阶梯" },
+        { "name": "总督", "order": 5, "parent": "官职阶梯" },
+        { "name": "尚书", "order": 6, "parent": "官职阶梯" },
+        { "name": "宰相", "order": 7, "parent": "官职阶梯", "aliases": ["丞相", "首辅"] },
+        { "name": "皇帝", "order": 8, "parent": "官职阶梯", "aliases": ["天子"] }
+    ],
+    "factions": [
+        { "name": "朝廷", "aliases": ["朝堂"] },
+        { "name": "王朝", "aliases": ["皇朝"] },
+        { "name": "世家", "aliases": ["门阀"] },
+        { "name": "藩王", "aliases": ["藩镇"] },
+        { "name": "书院", "aliases": ["学堂"] },
+        { "name": "边军", "aliases": ["军队"] },
+        { "name": "商会", "aliases": ["商帮"] }
+    ],
+    "artifacts": [
+        { "name": "圣旨", "aliases": ["诏书"] },
+        { "name": "官印", "aliases": ["印绶"] },
+        { "name": "兵符", "aliases": ["虎符"] },
+        { "name": "户籍", "aliases": ["黄册"] },
+        { "name": "奏折" },
+        { "name": "粮草" }
+    ],
+    "techniques": [
+        { "name": "权谋", "aliases": ["权术"] },
+        { "name": "科举", "aliases": ["应试"] },
+        { "name": "兵法", "aliases": ["军事"] },
+        { "name": "治国", "aliases": ["理政"] },
+        { "name": "改革", "aliases": ["变法"] },
+        { "name": "外交" }
+    ],
+    "detectorSignals": [
+        "朝代", "皇权", "政治", "变法", "战争", "皇帝", "朝堂", "宰相", "将军", "王朝", "帝国", "氏族",
+        "朝廷", "知府", "县令", "巡抚", "总督", "尚书", "科举", "太子", "皇子", "公主", "王爷", "侯爷",
+        "圣旨", "奏折", "边关", "藩王", "门阀", "士族", "皇帝", "天子", "朝臣"
+    ]
+}

@@ -1,0 +1,59 @@
+{
+    "genreId": "scifi",
+    "displayName": "科幻",
+    "version": 1,
+    "races": [
+        { "name": "人类", "aliases": ["地球人"], "note": "人类" },
+        { "name": "外星人", "aliases": ["外星生物", "异星种族"], "note": "非地球智慧生命" },
+        { "name": "机械生命", "aliases": ["机器人", "仿生人", "AI"], "note": "人造智能" },
+        { "name": "变种人", "aliases": ["变异人", "超能者"], "note": "基因变异人类" },
+        { "name": "赛博格", "aliases": ["改造人", "义体人"], "note": "机械改造人类" },
+        { "name": "硅基生命", "note": "非碳基生命" },
+        { "name": "虫族", "aliases": ["虫群", "异虫"], "note": "外星虫类种族" }
+    ],
+    "powerTiers": [
+        { "name": "一级文明", "order": 1, "parent": "文明等级", "note": "行星级" },
+        { "name": "二级文明", "order": 2, "parent": "文明等级", "note": "恒星级" },
+        { "name": "三级文明", "order": 3, "parent": "文明等级", "note": "星系级" },
+        { "name": "精神等级", "order": 4, "parent": "异能体系", "note": "精神力分级" },
+        { "name": "基因锁", "order": 5, "parent": "异能体系", "note": "基因解锁层次" },
+        { "name": "机甲师", "order": 6, "parent": "职业体系" },
+        { "name": "舰长", "order": 7, "parent": "职业体系" }
+    ],
+    "factions": [
+        { "name": "联邦", "aliases": ["星际联邦"] },
+        { "name": "帝国", "aliases": ["银河帝国"] },
+        { "name": "联盟", "aliases": ["自由联盟"] },
+        { "name": "军团", "aliases": ["星际军团"] },
+        { "name": "财团", "aliases": ["星际财团"] },
+        { "name": "反抗军", "aliases": ["抵抗组织"] },
+        { "name": "佣兵团", "aliases": ["星际佣兵"] },
+        { "name": "科学院", "aliases": ["研究所"] }
+    ],
+    "artifacts": [
+        { "name": "飞船", "aliases": ["星舰", "战舰"] },
+        { "name": "机甲", "aliases": ["机甲战士"] },
+        { "name": "光剑", "aliases": ["能量剑"] },
+        { "name": "量子计算机", "aliases": ["超算"] },
+        { "name": "曲率引擎", "aliases": ["跃迁引擎"] },
+        { "name": "纳米机器人", "aliases": ["纳米机器"] },
+        { "name": "义体", "aliases": ["机械义肢"] },
+        { "name": "虫洞", "aliases": ["空间通道"] },
+        { "name": "能量护盾", "aliases": ["护盾"] },
+        { "name": "基因药剂", "aliases": ["强化药剂"] }
+    ],
+    "techniques": [
+        { "name": "超能力", "aliases": ["异能"] },
+        { "name": "精神念力", "aliases": ["念力"] },
+        { "name": "基因改造", "aliases": ["基因编辑"] },
+        { "name": "人工智能", "aliases": ["AI"] },
+        { "name": "赛博改造", "aliases": ["机械改造"] },
+        { "name": "量子通信" },
+        { "name": "曲率航行", "aliases": ["超光速航行"] }
+    ],
+    "detectorSignals": [
+        "科技", "异星", "星际", "赛博", "AI", "机器人", "飞船", "星系", "未来", "宇宙", "外星", "维度",
+        "星舰", "机甲", "联邦", "银河", "行星", "太空", "飞船", "光年", "虫洞", "纳米", "基因", "义体",
+        "量子", "仿生人", "赛博格", "殖民星", "空间站", "跃迁", "超光速"
+    ]
+}

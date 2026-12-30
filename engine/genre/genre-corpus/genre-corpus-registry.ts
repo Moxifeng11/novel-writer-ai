@@ -13,10 +13,17 @@
  */
 
 import type { GenreCorpus, GenreCorpusEntry } from './corpus-types';
+import { mergeCorpusWithOverrides, type GenreCorpusBuckets } from './genre-corpus-learner';
 import cultivationCorpus from './cultivation.corpus.json';
 import fantasyCorpus from './fantasy.corpus.json';
 import mysteryOccultCorpus from './mystery_occult.corpus.json';
 import wuxiaCorpus from './wuxia.corpus.json';
+import scifiCorpus from './scifi.corpus.json';
+import urbanCorpus from './urban.corpus.json';
+import historyCorpus from './history.corpus.json';
+import militaryCorpus from './military.corpus.json';
+import romanceCorpus from './romance.corpus.json';
+import mysteryCorpus from './mystery.corpus.json';
 
 /** 打平后的语料条目（带所属类别，供召回/prompt） */
 export interface GenreCorpusTerm {
@@ -37,6 +44,12 @@ const BUILTIN_CORPORA: GenreCorpus[] = [
     fantasyCorpus,
     mysteryOccultCorpus,
     wuxiaCorpus,
+    scifiCorpus,
+    urbanCorpus,
+    historyCorpus,
+    militaryCorpus,
+    romanceCorpus,
+    mysteryCorpus,
 ];
 
 /** 类别 → 语料子表字段 */
@@ -83,6 +96,10 @@ export function normalizeGenreIdToCorpus(genreId: string): string {
 export class GenreCorpusRegistry {
     private static instance: GenreCorpusRegistry | null = null;
     private corpora: Map<string, GenreCorpus> = new Map();
+    /** 学习层（AR77 缺陷 357）：genreId → 学到的条目桶 */
+    private learned: Record<string, Partial<GenreCorpusBuckets>> = {};
+    /** 用户层（AR77 缺陷 357）：genreId → 用户手工条目桶 */
+    private user: Record<string, Partial<GenreCorpusBuckets>> = {};
 
     private constructor() {
         for (const c of BUILTIN_CORPORA) {
@@ -118,13 +135,52 @@ export class GenreCorpusRegistry {
     }
 
     /**
-     * 按 genreId 取语料（支持经别名归一）。
+     * 设置学习层与用户层覆盖（AR77 缺陷 357）。
+     *
+     * 由启动期/学习完成后调用；`getCorpus` 会把它们并入内置语料。
+     *
+     * @param learned - 学习层（genreId → 桶）
+     * @param user - 用户层（genreId → 桶）
+     */
+    setOverrides(
+        learned: Record<string, Partial<GenreCorpusBuckets>>,
+        user: Record<string, Partial<GenreCorpusBuckets>>,
+    ): void {
+        this.learned = learned && typeof learned === 'object' ? learned : {};
+        this.user = user && typeof user === 'object' ? user : {};
+    }
+
+    /**
+     * 取当前学习层（只读快照，供增量更新）。
+     *
+     * @returns 学习层对象
+     */
+    getLearnedOverrides(): Record<string, Partial<GenreCorpusBuckets>> {
+        return this.learned;
+    }
+
+    /**
+     * 取当前用户层（只读快照）。
+     *
+     * @returns 用户层对象
+     */
+    getUserOverrides(): Record<string, Partial<GenreCorpusBuckets>> {
+        return this.user;
+    }
+
+    /**
+     * 按 genreId 取语料（支持经别名归一；已并入学习层/用户层覆盖，AR77 缺陷 357）。
      *
      * @param genreId - 题材 id
      * @returns 题材语料；不存在返回 undefined
      */
     getCorpus(genreId: string): GenreCorpus | undefined {
-        return this.corpora.get(genreId) ?? this.corpora.get(normalizeGenreIdToCorpus(genreId));
+        const id = normalizeGenreIdToCorpus(genreId);
+        const builtin = this.corpora.get(genreId) ?? this.corpora.get(id);
+        const learned = this.learned[id] ?? this.learned[genreId];
+        const user = this.user[id] ?? this.user[genreId];
+        if (!builtin && !learned && !user) return undefined;
+        return mergeCorpusWithOverrides(builtin, learned, user);
     }
 
     /**

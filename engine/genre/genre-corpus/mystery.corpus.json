@@ -1,0 +1,47 @@
+{
+    "genreId": "mystery",
+    "displayName": "悬疑",
+    "version": 1,
+    "races": [
+        { "name": "侦探", "aliases": ["探长", "警探"], "note": "查案者" },
+        { "name": "嫌疑人", "aliases": ["疑犯"], "note": "被怀疑对象" },
+        { "name": "目击者", "aliases": ["证人"], "note": "目击证人" },
+        { "name": "凶手", "aliases": ["真凶"], "note": "行凶者" },
+        { "name": "受害者", "aliases": ["死者"], "note": "受害之人" }
+    ],
+    "powerTiers": [
+        { "name": "警员", "order": 1, "parent": "警衔" },
+        { "name": "警司", "order": 2, "parent": "警衔" },
+        { "name": "督察", "order": 3, "parent": "警衔" },
+        { "name": "警监", "order": 4, "parent": "警衔" }
+    ],
+    "factions": [
+        { "name": "警局", "aliases": ["警署", "警方"] },
+        { "name": "侦探事务所", "aliases": ["侦探社"] },
+        { "name": "检察院", "aliases": ["检方"] },
+        { "name": "法院", "aliases": ["法庭"] },
+        { "name": "黑帮", "aliases": ["黑道"] }
+    ],
+    "artifacts": [
+        { "name": "证据", "aliases": ["证物"] },
+        { "name": "线索", "aliases": ["线索链"] },
+        { "name": "尸检报告", "aliases": ["验尸报告"] },
+        { "name": "监控录像", "aliases": ["监控"] },
+        { "name": "凶器" },
+        { "name": "指纹" },
+        { "name": "笔录", "aliases": ["口供"] }
+    ],
+    "techniques": [
+        { "name": "推理", "aliases": ["演绎法"] },
+        { "name": "验尸", "aliases": ["尸检"] },
+        { "name": "审讯", "aliases": ["讯问"] },
+        { "name": "取证", "aliases": ["现场勘查"] },
+        { "name": "不在场证明", "aliases": ["不在场证据"] },
+        { "name": "密室诡计", "aliases": ["密室杀人"] }
+    ],
+    "detectorSignals": [
+        "诡计", "线索", "反转", "嫌疑人", "真相", "证据", "案件", "侦探", "密室", "谋杀", "命案", "破案",
+        "凶手", "受害者", "尸检", "审讯", "推理", "证物", "不在场证明", "警局", "警探", "悬疑", "疑点",
+        "谜团", "凶器", "目击者", "死因", "案发现场"
+    ]
+}

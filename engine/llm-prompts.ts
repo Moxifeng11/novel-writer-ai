@@ -1393,10 +1393,14 @@ ${list}
  * - 势力名：「他出身白学宫。」
  *
  * @param evidence - 每个候选的证据（名 + 原文片段 + 出现次数）
+ * @param genreReference - 可选：当前题材的语料参照（AR77 缺陷 358；来自 `buildGenreCorpusReference`）。
+ *   注入后提示模型「语料里的种族/境界/势力/器物名词不是人名」——防西幻 巨龙/精灵、
+ *   修仙 紫府/万象 被当成人名放行。
  * @returns LLM prompt
  */
 export function buildCharacterVerifyPromptWithEvidence(
     evidence: CandidateEvidence[],
+    genreReference?: string,
 ): LLMPromptPair {
     const blocks = evidence.map((item, i) => {
         const countLine = item.totalOccurrences > 0
@@ -1539,7 +1543,9 @@ export function buildCharacterVerifyPromptWithEvidence(
 JSON 结构（每项）：
 - name: 候选名称（原样返回）
 - isCharacter: 0-1 置信度
-- reason: 不超过 20 字，说明它「是什么」（如「姓名」「势力名」「境界」「方位词」）`,
+- reason: 不超过 20 字，说明它「是什么」（如「姓名」「势力名」「境界」「方位词」）${genreReference && genreReference.trim()
+    ? `\n\n## 题材语料参照（AR77 缺陷 358）\n\n${genreReference.trim()}\n\n上面「题材语料」里的种族/境界/势力/器物/功法名词（如「巨龙」「精灵」「哥布林」「紫府」「万象」「序列」「魔药」）**不是人名**——它们是题材设定术语，判 0.05 或归入对应类别；不要把语料里的词当角色放行。`
+    : ''}`,
         userPrompt: `待判断的候选（共 ${evidence.length} 个，每个附原文证据）：
 
 ${blocks}
@@ -1828,5 +1834,98 @@ export function buildCompoundWordPrompt(
 ${blocks}
 
 请以 JSON 数组格式返回结果：`,
+    };
+}
+
+/**
+ * buildGenreCorpusCuratePrompt — 从拆解出的世界设定里策展「可进题材语料」的新词条
+ *（AR77 缺陷 357）。
+ *
+ * ## 为什么
+ *
+ * 内置题材语料（`*.corpus.json`）是种子，网文在持续变化（新流派/新境界/新种族）。
+ * 拆解产出的 worldbuilding 里，已经有一批「这本书独有的设定名词」——但它们只是
+ * 一本书的词汇，不等于「该题材的通用语料」。本 prompt 让 LLM 判断：
+ * **这个设定词是否值得作为该题材的通用语料条目**（跨书可复用），并归到 5 类之一。
+ *
+ * ## 与 `buildWorldbuildingClassifyPrompt` 的分工
+ *
+ * - 后者：判定「是不是本书的设定」并归 10 类（单书视角，worldbuilding 报告用）；
+ * - 本 prompt：判定「是否值得进题材语料」（跨书视角，只收通用术语，不收本书专名）。
+ *
+ * @param genreId - 题材 id
+ * @param displayName - 题材中文名
+ * @param candidates - 候选（name + 原 worldbuilding 类别 + 出现次数）
+ * @param existingNames - 该题材语料里已有的词（已存在的不必再学）
+ * @returns LLM prompt
+ * @example
+ * ```ts
+ * const { systemPrompt } = buildGenreCorpusCuratePrompt('cultivation', '修仙', [
+ *   { name: '紫府', category: 'magic_system', count: 176 },
+ * ], ['炼气期']);
+ * // systemPrompt 含「紫府」候选块与 5 类 kind 的判定规则
+ * ```
+ */
+export function buildGenreCorpusCuratePrompt(
+    genreId: string,
+    displayName: string,
+    candidates: Array<{ name: string; category: string; count?: number }>,
+    existingNames: string[] = [],
+): LLMPromptPair {
+    const list = candidates
+        .map((c, i) => {
+            const cnt = typeof c.count === 'number' ? `（出现 ${c.count} 次）` : '';
+            return `${i + 1}. ${c.name}${cnt} [原类别: ${c.category}]`;
+        })
+        .join('\n');
+    const existingLine = existingNames.length > 0
+        ? `\n已在该题材语料中的词（不必再学）：${existingNames.slice(0, 40).join('、')}`
+        : '';
+
+    return {
+        systemPrompt: `你是一个中文网文题材研究专家。给定一批从某本书拆解出的**世界设定名词**，判断其中哪些值得进入「${displayName}（${genreId}）」题材的**通用语料库**（供后续拆解/写作参考）。
+
+## 五类可入库的 kind
+
+| kind | 含义 | 例（修仙） | 例（西幻） |
+|---|---|---|---|
+| race | 种族/物种 | 妖族、灵族、人族 | 巨龙、精灵、哥布林 |
+| powerTier | 境界/等级/体系 | 炼气期、紫府、元神 | 魔法学徒、魔导师、圣骑士 |
+| faction | 势力/组织类型 | 宗门、世家、魔道 | 王国、魔法学院、骑士团 |
+| artifact | 器物/法宝/装备类型 | 法宝、丹药、符箓 | 魔杖、圣剑、炼金药剂 |
+| technique | 功法/能力体系 | 功法、神通、剑诀 | 魔法、元素魔法、炼金术 |
+
+## 什么算「值得进题材语料」（跨书通用）
+
+- 是该题材**通用**的设定名词（别的同题材书里也这么叫）
+- 是**类型名**（宗门/法宝/紫府/精灵/魔导师），不是某一本书的**专有名词**（如「夏王朝」「黑白学宫」「纪宁」）
+- 必须是**具体的层级/类别名**：如「紫府」「万象」「元神」「炼气期」「魔法学徒」「五色龙」「哥布林」
+  —— 不是「境界」「修炼」「法术」「兵器」这种**上位泛称**（它们不是某本书的术语，是任何修仙书都用的普通词）
+
+## 什么不算（判 other）
+
+1. **本书专有名词**：具名的王朝/宗门/门派/地名/人物名（如「大夏」「黑白学宫」「纪宁」「青崖小雨」）
+2. **泛词/动词/形容词**：覆灭、历史、纪元、崛起、强大、当年、那时
+3. **上位泛称**：境界、修炼、法术、兵器、功法、神通、法宝、宗门、家族、丹药、阵法、功法
+   —— 这些是「类别词」而不是「具体设定名」；语料里要的是**具体的**（紫府/万象/元神/剑诀/炼丹…）
+4. **人物姓名**：任何具体人名
+5. **普通名词**：天空、石头、河流、草原（除非是设定化的种族/境界名）
+6. **不确定是否为该题材通用术语**的——判 other
+
+## 输出要求
+
+只输出 JSON 数组，不要解释或代码块。每项：
+- index: 序号（从 1 开始）
+- kind: "race" | "powerTier" | "faction" | "artifact" | "technique" | "other"
+- confidence: 0-1（0.7 以上才入库）
+- reason: 不超过 20 字
+
+**每个候选都必须有一项输出**（判 other 也要输出）。${existingLine}
+
+待策展的候选（共 ${candidates.length} 个）：
+${list}
+
+请输出 JSON 数组：`,
+        userPrompt: '请按要求输出 JSON 数组。',
     };
 }

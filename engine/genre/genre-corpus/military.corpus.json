@@ -1,0 +1,62 @@
+{
+    "genreId": "military",
+    "displayName": "军事",
+    "version": 1,
+    "races": [
+        { "name": "士兵", "aliases": ["士卒", "小兵"], "note": "普通士兵" },
+        { "name": "军官", "aliases": ["将官"], "note": "军队指挥者" },
+        { "name": "特种兵", "aliases": ["特战队员"], "note": "精锐部队" },
+        { "name": "雇佣兵", "aliases": ["佣兵"], "note": "受雇作战者" },
+        { "name": "民兵", "note": "民间武装" }
+    ],
+    "powerTiers": [
+        { "name": "列兵", "order": 1, "parent": "军衔" },
+        { "name": "下士", "order": 2, "parent": "军衔" },
+        { "name": "中士", "order": 3, "parent": "军衔" },
+        { "name": "上士", "order": 4, "parent": "军衔" },
+        { "name": "少尉", "order": 5, "parent": "军衔" },
+        { "name": "中尉", "order": 6, "parent": "军衔" },
+        { "name": "上尉", "order": 7, "parent": "军衔" },
+        { "name": "少校", "order": 8, "parent": "军衔" },
+        { "name": "中校", "order": 9, "parent": "军衔" },
+        { "name": "上校", "order": 10, "parent": "军衔" },
+        { "name": "准将", "order": 11, "parent": "军衔" },
+        { "name": "少将", "order": 12, "parent": "军衔" },
+        { "name": "中将", "order": 13, "parent": "军衔" },
+        { "name": "上将", "order": 14, "parent": "军衔" },
+        { "name": "元帅", "order": 15, "parent": "军衔" }
+    ],
+    "factions": [
+        { "name": "军团", "aliases": ["集团军"] },
+        { "name": "师团", "aliases": ["师"] },
+        { "name": "旅团", "aliases": ["旅"] },
+        { "name": "特种部队", "aliases": ["特战队"] },
+        { "name": "海军", "aliases": ["舰队"] },
+        { "name": "空军" },
+        { "name": "陆军" },
+        { "name": "指挥部", "aliases": ["司令部"] }
+    ],
+    "artifacts": [
+        { "name": "步枪", "aliases": ["枪械"] },
+        { "name": "坦克", "aliases": ["装甲车"] },
+        { "name": "战斗机", "aliases": ["战机"] },
+        { "name": "军舰", "aliases": ["战舰"] },
+        { "name": "导弹", "aliases": ["火箭弹"] },
+        { "name": "火炮", "aliases": ["大炮"] },
+        { "name": "无人机" },
+        { "name": "军需" }
+    ],
+    "techniques": [
+        { "name": "战术", "aliases": ["战法"] },
+        { "name": "战略", "aliases": ["谋略"] },
+        { "name": "作战计划" },
+        { "name": "指挥", "aliases": ["统帅"] },
+        { "name": "情报战", "aliases": ["谍报"] },
+        { "name": "电子战" }
+    ],
+    "detectorSignals": [
+        "统帅", "谋略", "厮杀", "溃退", "军团", "帝国", "战争", "将军", "统领", "战役", "战术", "战略",
+        "军衔", "上校", "少将", "中将", "上将", "元帅", "特种部队", "指挥部", "士兵", "装甲", "导弹",
+        "火炮", "舰队", "海战", "陆战", "空战", "前线", "战场", "军事"
+    ]
+}

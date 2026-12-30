@@ -4410,3 +4410,86 @@ prompt 里只有名字；空证据时 LLM 靠「无原文佐证」判 false 0.4�
 >      语料访问与 `setGenreId` 都经 `normalizeGenreIdToCorpus` / `GENRE_TO_KB_ID` 归一（缺陷 354）。
 > 219. **别用名单把维度定死板**：用户确认「白发男子=白叔的外貌描写」正确、不是误并——描述性修饰在证据充分时可作别名/定性，
 >      不要为它加「描述词一律拒绝」的硬规则（用户 2026-12-31 反馈）。
+
+## 60. 题材语料补全 + 语料自我迭代（学习层）+ verify 题材参照 + LLM 兜底（缺陷 356–359）
+
+> 用户方向：**按推荐项继续打磨、不要停留表面**；中文语义分析需要「自我迭代的程序」，
+> 网文与时俱进，语料库要往 AGI 靠拢（不是单一死板代码，而是不断迭代）；
+> 获取信息的渠道要核验；小说本质是梦想的实现/天马行空的想象力 → 基于此迭代插件功能与创作工具。
+>
+> 本轮落地：356 语料补全 10 题材；357 语料**自我迭代**（学习层 + 用户层 + LLM 策展 + 溯源）；
+> 358 角色 verify prompt 注入题材语料参照；359 `detectWithLLM` 接入调度器（统计 generic 时 LLM 兜底）。
+>
+> ### 60.1 修复
+>
+> **356 题材语料补全** `engine/genre/genre-corpus/`：新增 6 套 JSON（`scifi` / `urban` / `history` /
+> `military` / `romance` / `mystery`），与既有 4 套（cultivation / fantasy / mystery_occult / wuxia）
+> 共 **10 套**，每套含 races / powerTiers / factions / artifacts / techniques + detectorSignals。
+> 例：scifi 机甲/星舰/外星人/曲率引擎/虫洞；urban 总裁/商战/豪门/董事长；history 皇帝/宰相/科举/圣旨；
+> military 元帅/军团/战术/导弹；romance 告白/甜宠/情书/结婚；mystery 侦探/嫌疑人/凶手/证据。
+>
+> **357 题材语料自我迭代**（`engine/genre/genre-corpus/genre-corpus-learner.ts`）：
+> - **三层合并**：内置种子（builtin）< 学习层（learned，LLM 策展）< 用户层（user，手改）——
+>   `mergeCorpusWithOverrides(builtin, learned, user)`；`GenreCorpusRegistry.setOverrides()` +
+>   `getCorpus` 自动并入（`getLearnedOverrides`/`getUserOverrides` 可取快照）。
+> - **学习链路**：`foreshadow` 维度完成后 → `learnGenreCorpusFromWorldbuilding`（调度器）：
+>   取 `result.worldbuilding.entries` → 类别映射 5 类（`mapWorldbuildingCategoryToCorpusKind`：
+>   race→race、magic_system→powerTier、organization→faction、technology→artifact）→
+>   去内置已有 → `llmEnhancer.curateGenreCorpusWithLLM`（LLM 策展「是否值得进该题材通用语料」）→
+>   置信度 ≥ 0.7（`CORPUS_LEARN_MIN_CONFIDENCE`）→ `filterLearnableCandidates`（去重/长度 2–8/内置已有跳过）→
+>   `mergeLearnedIntoOverrides` → 写 vault `写作知识库/_config/genre-corpus-overrides.json` →
+>   `GenreCorpusRegistry.setOverrides` 立即生效。
+> - **溯源**：每条 learned 条目带 `source:'learned'`、`fromBook`（书名）、`count`（原文次数）、`learnedAt`。
+> - **持久化**：`loadCorpusOverrides` / `saveCorpusOverrides`（坏 JSON → 空覆盖不抛，读失败不覆盖磁盘）；
+>   启动期 `_runStartupMaintenance` 加载覆盖层（不阻塞启动）。
+> - **策展 prompt** `buildGenreCorpusCuratePrompt`（`engine/llm-prompts.ts`）：
+>   5 类 kind 定义 + 判 other 六条（本书专有名词 / 泛词动词 / **上位泛称**（境界/修炼/法术/兵器/功法/神通/法宝/宗门/家族/丹药/阵法）/
+>   人物姓名 / 普通名词 / 不确定）。
+> - **收紧过程（真实探针）**：初版策展 prompt 学到「境界/修炼/法术/兵器/巨人/凶兽」等泛词 →
+>   补「上位泛称判 other」后重探：`境界 other 0.9`、`法术 other 0.9`、`修炼 other 0.95`、`兵器 other 0.9`；
+>   `紫府 powerTier 0.9`、`万象 powerTier 0.72`、`道祖 powerTier 0.85`、`遁术 technique 0.85` 保留。
+>
+> **358 角色 verify 题材参照**：
+> - `LLMEnhancerOptions.genreReference?: string`；`LLMEnhancer.setGenreReference(ref)`；
+>   `verifyCharactersWithLLM` 三处 `buildCharacterVerifyPromptWithEvidence(..., this.options.genreReference)`
+>   与 verify cache key 含 `genre=`（防不同题材串缓存）。
+> - `buildCharacterVerifyPromptWithEvidence(evidence, genreReference?)`：有参照时 systemPrompt 末尾
+>   注入「## 题材语料参照（AR77 缺陷 358）… 上面「题材语料」里的种族/境界/势力/器物/功法名词**不是人名**」。
+> - 调度器 `applyGenreToDeconstructors` 同步 `enhancer.setGenreReference(buildGenreCorpusReference(genreId))`；
+>   分块路径临时 enhancer 构造时也带 `genreReference`。
+>
+> **359 detectWithLLM 接入调度器**：`runTask` 题材识别——`detect` 返回 generic 时，若 LLM 增强开启
+> 且有 caller/model → `detector.detectWithLLM(cleaned, llmCaller, { llmModel })` 兜底（旧实现只在单测里活着）；
+> 失败/无 caller 保持 generic，再回退 `book.primaryGenre`。
+>
+> ### 60.2 真实运行时验收
+>
+> - `preflight EXIT=0`（1393 files / 13540 passed / 3 skipped）；新单测
+>   `tests/unit/engine/ar77-genre-corpus-356-359.test.ts` 18 条 + 更新 `ar77-genre-corpus-353-355.test.ts`。
+> - 真实任务 `task_myam94yw_45r4kr5h`（《莽荒纪》foreshadow，临时 opencode/deepseek-v4.1-flash，已恢复 deepseek-flash）：
+>   - `task.genreId = cultivation` ✓；`genre-corpus-overrides.json` 首次生成（learned 6 条：巨人/凶兽/境界/兵器/法术/修炼）→
+>     **暴露泛词入库问题** → 收紧策展 prompt（上位泛称判 other）；
+> - 真实任务 `task_myamkqz5_cyup1vkd`（同书 foreshadow，收紧后）：覆盖层 learned 仅剩
+>   `races: 巨人(42), 凶兽(2)`（`境界/法术/修炼/兵器` 已被 LLM 判 other 拒收）✓
+> - 探针（重载后的共享 enhancer）：`applyGenreToDeconstructors('fantasy')` → `genreReference` 长度 245 字（含 巨龙/五色龙/魔法学徒…）；
+>   `verifyCharactersWithLLM` 捕获 systemPrompt 含「题材语料参照」+「巨龙」；候选 `巨龙` 判 0.05 ✓
+> - `obsidian dev:errors`：No errors captured.；dev:console level=error 无记录。
+>
+> ### 60.3 下一轮候选（360+）
+>
+> 1. **用户层（user）编辑入口**：目前 `user` 覆盖层只能手改 JSON；可做设置页/命令「编辑题材语料」UI（增删改词条，写 user 层）。
+> 2. **学习节流/复评**：目前每次 foreshadow 都调 LLM 策展（top 40）；可加「同一题材每 N 小时/每本书只学一次」或缓存（enhancer 已有 curate 缓存）。
+> 3. **其他维度接入题材参照**：worldbuilding 已接（355）、verify 已接（358）；alias/semantic 别名判定、关系类型、性格复核等 prompt 尚未注入题材参照。
+> 4. **语料质量看板**：已学条目可展示来源/次数/置信，支持一键撤销（删除 learned 条目）。
+> 5. **跨书验证**：用《诡秘之主》文本验证 356–358（mystery_occult 语料 + verify 对 序列/魔药 判非人名）。
+>
+> ### 60.4 新增判据（并入 §5）
+>
+> 220. **题材语料不能只靠内置种子**：网文在变（新境界/新种族/新流派），必须能从拆解结果里**自我迭代**——
+>      内置 < learned（LLM 策展）< user（手改）三层合并，条目带 source/fromBook/count 可溯源（缺陷 357）。
+> 221. **语料学习是「策展」不是「照单全收」**：worldbuilding 条目≠题材语料；必须经 LLM 判「跨书通用」，
+>      并明确拒「上位泛称」（境界/修炼/法术/兵器/功法/神通/法宝/宗门/家族/丹药/阵法）与「本书专名」（缺陷 357）。
+> 222. **题材参照要进 verify prompt**：只给 worldbuilding 召回不够——角色校验 prompt 也要带「语料里的种族/境界/势力/器物
+>      名词不是人名」的提示，防 巨龙/精灵/紫府/万象 被当成人名放行（缺陷 358）。
+> 223. **纯统计题材识别 generic 时要 LLM 兜底**：`detectWithLLM` 不能只活在单测里；有 LLM 增强时在调度器 runTask
+>      调用（失败保持 generic，不阻断）（缺陷 359）。

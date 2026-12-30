@@ -112,7 +112,8 @@ describe('AR77-354 题材识别接入（抽样均匀 + 语料信号 + 任务题�
     it('源码：调度器 runTask 识别题材并写入 task.genreId；applyGenreToDeconstructors 下发', () => {
         expect(schedulerSrc).toContain('AR77 缺陷 354');
         expect(schedulerSrc).toContain('task.genreId');
-        expect(schedulerSrc).toContain('new GenreDetector().detect(');
+        expect(schedulerSrc).toContain('const detector = new GenreDetector();');
+        expect(schedulerSrc).toContain('detector.detect(task.preprocessedText.cleaned)');
         expect(schedulerSrc).toContain('applyGenreToDeconstructors(');
         expect(schedulerSrc).toContain('setCurrentGenreId');
     });

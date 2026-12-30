@@ -53,7 +53,7 @@ import { WritingPet } from './ui/writing-pet';
 import { formatWords } from './shared/writing-stats';
 import { redactSecrets } from './shared/secret-redaction';
 import type { InjectionLedger } from './shared/injection-ledger';
-import { projectIdFromPath, pluginRootDirPath, resolvePluginRootDir, setPluginRootDir } from './shared/paths';
+import { projectIdFromPath, pluginRootDirPath, resolvePluginRootDir, setPluginRootDir, kbGenreCorpusOverridesFile } from './shared/paths';
 import { CoWritingView, VIEW_TYPE_CO_WRITE } from './ui/co-writing-view';
 import { KnowledgeBaseView, VIEW_TYPE_KNOWLEDGE_BASE } from './ui/views/knowledge-base-view';
 import { ReaderPreviewView, VIEW_TYPE_READER_PREVIEW } from './ui/reader-preview-view';
@@ -154,7 +154,8 @@ import { normalizePetImageConfig } from './shared/pet-image-model';
 import { clearPetImageFromDisk, loadPetImageFromDisk, savePetImageToDisk } from './shared/pet-image-store';
 import { shouldAutoOpenFirstRunGuide } from './shared/first-run-guide';
 import { RulesService } from './services/rules-service';
-import { GenreConfigRegistry } from './engine/genre';
+import { GenreConfigRegistry, GenreCorpusRegistry } from './engine/genre';
+import { loadCorpusOverrides } from './engine/genre/genre-corpus/genre-corpus-learner';
 import { clearSharedEmbeddingProvider } from './engine/embedding/embedding-service';
 import { getPromptCache } from './engine/prompt-cache';
 import { StyleFingerprintLibrary } from './engine/style-fingerprint-library';
@@ -1514,6 +1515,30 @@ export default class NovelWriterPlugin extends Plugin {
             } catch (e) {
                 log.warn('[小说工坊] 孤儿向量清理失败（不影响启动）:', e);
             }
+        }
+        // AR77 缺陷 357：加载题材语料学习层/用户层覆盖（vault `_config/genre-corpus-overrides.json`）。
+        // 学习层来自历次拆解的 LLM 策展（`learnGenreCorpusFromWorldbuilding`），用户层可手改；
+        // 读失败/文件不存在都按空覆盖处理，不写盘。
+        try {
+            const adapter = this.app.vault.adapter;
+            const overridesPath = kbGenreCorpusOverridesFile();
+            const overrides = await loadCorpusOverrides(
+                async (p: string) => {
+                    if (!(await adapter.exists(p))) return null;
+                    return await adapter.read(p);
+                },
+                overridesPath,
+            );
+            GenreCorpusRegistry.getInstance().setOverrides(overrides.learned, overrides.user);
+            const learnedCount = Object.values(overrides.learned).reduce(
+                (n, b) => n + Object.values(b ?? {}).reduce((m, arr) => m + (Array.isArray(arr) ? arr.length : 0), 0),
+                0,
+            );
+            if (learnedCount > 0) {
+                log.info(`[小说工坊] 已加载题材语料学习层：${learnedCount} 个词条`);
+            }
+        } catch (e) {
+            log.warn('[小说工坊] 加载题材语料覆盖层失败（不影响启动）:', e);
         }
     }
 

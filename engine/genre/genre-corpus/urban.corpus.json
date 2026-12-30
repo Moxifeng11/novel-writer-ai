@@ -1,0 +1,52 @@
+{
+    "genreId": "urban",
+    "displayName": "都市",
+    "version": 1,
+    "races": [
+        { "name": "都市白领", "aliases": ["上班族", "职员"], "note": "城市上班族" },
+        { "name": "富二代", "aliases": ["富家子弟"], "note": "富豪子女" },
+        { "name": "豪门", "aliases": ["豪门世家"], "note": "富贵家族" },
+        { "name": "普通人", "aliases": ["平民"], "note": "普通市民" }
+    ],
+    "powerTiers": [
+        { "name": "实习生", "order": 1, "parent": "职场阶梯" },
+        { "name": "职员", "order": 2, "parent": "职场阶梯" },
+        { "name": "主管", "order": 3, "parent": "职场阶梯" },
+        { "name": "经理", "order": 4, "parent": "职场阶梯" },
+        { "name": "总监", "order": 5, "parent": "职场阶梯" },
+        { "name": "副总裁", "order": 6, "parent": "职场阶梯" },
+        { "name": "总裁", "order": 7, "parent": "职场阶梯", "aliases": ["CEO"] },
+        { "name": "董事长", "order": 8, "parent": "职场阶梯" }
+    ],
+    "factions": [
+        { "name": "公司", "aliases": ["集团", "企业"] },
+        { "name": "豪门家族", "aliases": ["世家"] },
+        { "name": "娱乐圈", "aliases": ["经纪公司"] },
+        { "name": "医院" },
+        { "name": "学校", "aliases": ["大学"] },
+        { "name": "警局", "aliases": ["警方"] },
+        { "name": "商会", "aliases": ["企业家协会"] }
+    ],
+    "artifacts": [
+        { "name": "豪车", "aliases": ["跑车"] },
+        { "name": "别墅", "aliases": ["豪宅"] },
+        { "name": "合同", "aliases": ["协议"] },
+        { "name": "股权", "aliases": ["股份"] },
+        { "name": "名片" },
+        { "name": "手机" }
+    ],
+    "techniques": [
+        { "name": "商战", "aliases": ["商业谈判"] },
+        { "name": "投资", "aliases": ["风投"] },
+        { "name": "职场晋升" },
+        { "name": "黑客技术", "aliases": ["黑客"] },
+        { "name": "演技" },
+        { "name": "厨艺" },
+        { "name": "医术" }
+    ],
+    "detectorSignals": [
+        "商战", "职场", "都市", "豪门", "逆袭", "公司", "CEO", "总裁", "投资", "商业", "合同", "股权",
+        "集团", "董事长", "副总裁", "娱乐圈", "豪门恩怨", "富二代", "白领", "写字楼", "办公室", "上市",
+        "融资", "并购", "董事", "董事会", "股东", "股东会", "房价", "股票"
+    ]
+}

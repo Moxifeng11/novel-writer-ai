@@ -26,6 +26,7 @@ import {
     buildTechniqueVerifyPrompt,
     buildWorldbuildingMinePrompt,
     buildWorldbuildingClassifyPrompt,
+    buildGenreCorpusCuratePrompt,
     buildCommercialReviewPrompt,
     buildRhythmReviewPrompt,
     buildQualityDimensionReviewPrompt,
@@ -188,6 +189,14 @@ export interface LLMEnhancerOptions {
      * 期间实际完成了 69 次 LLM 调用）。调度器用它在每次 LLM 调用时刷新停滞计时。
      */
     onLlmActivity?: () => void;
+    /**
+     * 当前题材语料参照（AR77 缺陷 358）：`buildGenreCorpusReference(genreId)` 的产物。
+     *
+     * 注入后 `verifyCharactersWithLLM` 的 prompt 会带上「语料里的种族/境界/势力/器物名词
+     * 不是人名」的提示，防西幻 巨龙/精灵、修仙 紫府/万象 被当成人名放行。
+     * 为空时 verify prompt 与旧行为一致。
+     */
+    genreReference?: string;
 }
 
 /** 默认温度：低温度保证结构化输出稳定 */
@@ -347,6 +356,8 @@ export class LLMEnhancer {
     private techniqueVerifyCache: Map<string, CacheEntry<Array<{ index: number; exists: number; reason: string }>>>;
     private worldbuildingMineCache: Map<string, CacheEntry<Array<{ name: string; category: string; confidence: number }>>>;
     private worldbuildingClassifyCache: Map<string, CacheEntry<Array<{ index: number; category: string; confidence: number; reason: string }>>>;
+    /** AR77 缺陷 357：题材语料策展（worldbuilding → 题材语料候选）缓存 */
+    private genreCorpusCurateCache: Map<string, CacheEntry<Array<{ index: number; kind: string; confidence: number; reason: string }>>>;
     private commercialReviewCache: Map<string, CacheEntry<Array<{ key: string; verdict: string; reason: string; confidence: number }>>>;
     private rhythmReviewCache: Map<string, CacheEntry<Array<{ kind: 'hook' | 'coolPoint'; index: number; verdict: 'confirmed' | 'reclassified' | 'absent'; newType: string; reason: string; confidence: number }>>>;
     private qualityReviewCache: Map<string, CacheEntry<Array<{ key: string; verdict: string; reason: string; confidence: number }>>>;
@@ -372,6 +383,7 @@ export class LLMEnhancer {
         this.techniqueVerifyCache = new Map();
         this.worldbuildingMineCache = new Map();
         this.worldbuildingClassifyCache = new Map();
+        this.genreCorpusCurateCache = new Map();
         this.commercialReviewCache = new Map();
         this.rhythmReviewCache = new Map();
         this.qualityReviewCache = new Map();
@@ -680,7 +692,8 @@ export class LLMEnhancer {
         }
 
         const cacheKey = this.scopedCacheKey(
-            candidates.map(c => c.name).join('|') + '::' + textSample.slice(0, 400),
+            candidates.map(c => c.name).join('|') + '::' + textSample.slice(0, 400)
+            + `::genre=${this.options.genreReference ?? ''}`,
         );
         const cached = this.getFromCache(this.verifyCache, cacheKey);
         if (cached) {
@@ -800,7 +813,7 @@ export class LLMEnhancer {
                     const batchIndex = cursor;
                     cursor += 1;
                     const batch = batches[batchIndex];
-                    const { systemPrompt, userPrompt } = buildCharacterVerifyPromptWithEvidence(batch.items);
+                    const { systemPrompt, userPrompt } = buildCharacterVerifyPromptWithEvidence(batch.items, this.options.genreReference);
                     try {
                         const response = await this.callLLM(
                             systemPrompt,
@@ -914,7 +927,7 @@ export class LLMEnhancer {
                 );
                 for (let off = 0; off < retryItems.length; off += VERIFY_BATCH_SIZE) {
                     const retryBatch = retryItems.slice(off, off + VERIFY_BATCH_SIZE);
-                    const { systemPrompt, userPrompt } = buildCharacterVerifyPromptWithEvidence(retryBatch);
+                    const { systemPrompt, userPrompt } = buildCharacterVerifyPromptWithEvidence(retryBatch, this.options.genreReference);
                     try {
                         const response = await this.callLLM(
                             systemPrompt,
@@ -994,7 +1007,7 @@ export class LLMEnhancer {
                     const retryPool = evidence.filter(i => rejectedHighFreqNames.includes(i.name));
                     for (let off = 0; off < retryPool.length; off += HIGH_FREQ_RETRY_BATCH) {
                         const retryBatch = retryPool.slice(off, off + HIGH_FREQ_RETRY_BATCH);
-                        const { systemPrompt, userPrompt } = buildCharacterVerifyPromptWithEvidence(retryBatch);
+                        const { systemPrompt, userPrompt } = buildCharacterVerifyPromptWithEvidence(retryBatch, this.options.genreReference);
                         try {
                             const response = await this.callLLM(
                                 systemPrompt,
@@ -1964,6 +1977,18 @@ export class LLMEnhancer {
     }
 
     /**
+     * 设置当前题材语料参照（AR77 缺陷 358）。
+     *
+     * 共享增强器跨任务复用时，任务识别出新题材后调用本方法刷新；
+     * 为空时 verify prompt 不带题材参照（与旧行为一致）。
+     *
+     * @param reference - `buildGenreCorpusReference(genreId)` 的产物；undefined 清空
+     */
+    setGenreReference(reference?: string): void {
+        this.options.genreReference = reference || undefined;
+    }
+
+    /**
      * 清空 LLM 调用缓存（AR77 缺陷 287：清全部判定缓存，不再漏 aliasPairCache 等）
      */
     clearLLMCache(): void {
@@ -1976,6 +2001,7 @@ export class LLMEnhancer {
         this.techniqueVerifyCache.clear();
         this.worldbuildingMineCache.clear();
         this.worldbuildingClassifyCache.clear();
+        this.genreCorpusCurateCache.clear();
         this.commercialReviewCache.clear();
         this.rhythmReviewCache.clear();
         this.qualityReviewCache.clear();
@@ -2832,6 +2858,100 @@ export class LLMEnhancer {
             }
         }
 
+        return out;
+    }
+
+    /**
+     * 题材语料策展（AR77 缺陷 357）：从拆解产出的 worldbuilding 设定里，
+     * 让 LLM 判断哪些值得进入该题材的**通用语料**（race/powerTier/faction/artifact/technique）。
+     *
+     * ## 为什么
+     *
+     * 内置题材语料是种子，网文在变（新境界/新种族/新流派）。拆解出的 worldbuilding
+     * 里有「这本书独有的设定名词」，但一本书的词不等于「该题材的通用语料」——
+     * 必须由 LLM 判断「跨书通用」而不是「本书专有」（如「夏王朝」「纪宁」判 other）。
+     *
+     * ## 边界
+     *
+     * - 只做**策展**（给 kind + confidence），是否入库由调用方按阈值（0.7）过滤；
+     * - 学到的条目只进语料召回/prompt 参照，不直接判「是不是角色/设定」；
+     * - 每批 20 个，失败降级返回空（不影响拆解主流程）。
+     *
+     * @param genreId - 题材 id
+     * @param displayName - 题材中文名
+     * @param candidates - 候选（name + 原 worldbuilding 类别 + 出现次数）
+     * @param existingNames - 该题材语料已有词（跳过不学）
+     * @returns 策展结果（name → { kind, confidence, reason }），解析失败返回空 Map
+     * @example
+     * ```ts
+     * const verdicts = await enhancer.curateGenreCorpusWithLLM('cultivation', '修仙',
+     *   [{ name: '紫府', category: 'magic_system', count: 176 }], ['炼气期']);
+     * verdicts.get('紫府')?.kind; // 'powerTier'
+     * ```
+     */
+    async curateGenreCorpusWithLLM(
+        genreId: string,
+        displayName: string,
+        candidates: Array<{ name: string; category: string; count?: number }>,
+        existingNames: string[] = [],
+    ): Promise<Map<string, { kind: string; confidence: number; reason: string }>> {
+        const out = new Map<string, { kind: string; confidence: number; reason: string }>();
+        if (!Array.isArray(candidates) || candidates.length === 0) return out;
+
+        const VALID = new Set(['race', 'powerTier', 'faction', 'artifact', 'technique', 'other']);
+        for (let offset = 0; offset < candidates.length; offset += ENTITY_TYPE_BATCH_SIZE) {
+            const batch = candidates.slice(offset, offset + ENTITY_TYPE_BATCH_SIZE);
+            const cacheKey = this.scopedCacheKey(
+                `gccurate::${genreId}::${batch.map(c => `${c.name}:${c.category}:${c.count ?? 0}`).join('|')}`,
+            );
+            const cached = this.getFromCache(this.genreCorpusCurateCache, cacheKey);
+            if (cached) {
+                for (const item of cached) {
+                    const globalIndex = offset + item.index - 1;
+                    const c = candidates[globalIndex];
+                    if (c) out.set(c.name, { kind: item.kind, confidence: item.confidence, reason: item.reason });
+                }
+                continue;
+            }
+
+            const { systemPrompt, userPrompt } = buildGenreCorpusCuratePrompt(genreId, displayName, batch, existingNames);
+            let response: { content: string; error?: string };
+            try {
+                response = await this.callLLM(
+                    systemPrompt,
+                    userPrompt,
+                    this.options.llmModel,
+                    this.options.temperature ?? DEFAULT_TEMPERATURE,
+                    this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                    this.options.callOptions,
+                );
+            } catch (e) {
+                log.warn('[LLMEnhancer] 题材语料策展调用异常，本批跳过:', e);
+                continue;
+            }
+            if (response.error) {
+                log.warn(`[LLMEnhancer] 题材语料策展返回错误（${response.error}），本批跳过`);
+                continue;
+            }
+            const parsed = this.parseJSONResponse<Array<{ index: number; kind: string; confidence: number; reason: string }>>(response.content);
+            if (!Array.isArray(parsed)) {
+                log.warn('[LLMEnhancer] 题材语料策展返回无法解析为 JSON 数组，本批跳过');
+                continue;
+            }
+            const normalized = parsed
+                .filter(item => item && Number.isFinite(item.index))
+                .map(item => ({
+                    index: Number(item.index),
+                    kind: VALID.has(item.kind) ? item.kind : 'other',
+                    confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0)),
+                    reason: typeof item.reason === 'string' ? item.reason.slice(0, 40) : '',
+                }));
+            this.setInCache(this.genreCorpusCurateCache, cacheKey, normalized);
+            for (const item of normalized) {
+                const c = candidates[offset + item.index - 1];
+                if (c) out.set(c.name, { kind: item.kind, confidence: item.confidence, reason: item.reason });
+            }
+        }
         return out;
     }
 

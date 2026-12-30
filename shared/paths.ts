@@ -1824,6 +1824,10 @@ export const KB_IMPORT_HISTORY_FILE = 'import-history.json';
  * 路径常量 KB_IMPORT_PRESETS_FILE：`'import-presets.json'`。
  */
 export const KB_IMPORT_PRESETS_FILE = 'import-presets.json';
+/**
+ * 路径常量 KB_GENRE_CORPUS_OVERRIDES_FILE：`'genre-corpus-overrides.json'`（AR77 缺陷 357：题材语料学习层/用户层覆盖）。
+ */
+export const KB_GENRE_CORPUS_OVERRIDES_FILE = 'genre-corpus-overrides.json';
 
 /**
  * kbKnowledgeBaseDir：返回路径 `baseDir || DEFAULT_KNOWLEDGE_BASE_DIR`。
@@ -1984,6 +1988,13 @@ export function kbImportHistoryFile(baseDir?: string): string { return `${kbConf
  * @returns 拼接后的 vault/插件相对路径
  */
 export function kbImportPresetsFile(baseDir?: string): string { return `${kbConfigDir(baseDir)}/${KB_IMPORT_PRESETS_FILE}`; }
+/**
+ * kbGenreCorpusOverridesFile：题材语料学习/用户覆盖层文件路径。
+ *
+ * @param baseDir - 基础目录
+ * @returns 拼接后的 vault 相对路径
+ */
+export function kbGenreCorpusOverridesFile(baseDir?: string): string { return `${kbConfigDir(baseDir)}/${KB_GENRE_CORPUS_OVERRIDES_FILE}`; }
 
 // ============================================================
 // 17. 版本管理
