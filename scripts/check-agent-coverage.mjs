@@ -129,6 +129,9 @@ const DESIGNED_INTERACTIVE = new Set([
     'FACTION', 'LOCATION', 'ITEM', 'ENTITY_GENERATE',
     'CHAPTER_SETTLEMENT', 'REVIEW_CHAPTER', 'TARGETED_REVISION',
     'QUALITY_LOOP', 'RUN_DISTILL_BATCH',
+    // 题材语料管理（AR77 缺陷 360）：三层语料查看/新增用户词条/撤销学习词条，
+    // 纯人工维护面板（LLM 策展在拆解时自动发生，无头调用无意义）
+    'GENRE_CORPUS',
 ]);
 
 const reachability = JSON.parse(fs.readFileSync(reachabilityPath, 'utf8'));

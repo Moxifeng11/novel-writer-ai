@@ -139,6 +139,7 @@ const COMMAND_DEFINITIONS: CommandDefinition[] = [
     { id: CommandIds.STYLE_DISTILLER, name: '文笔风格蒸馏', group: CommandGroup.KnowledgeBase, description: '蒸馏文笔风格' },
     { id: CommandIds.CONTEXT_INJECTOR, name: '上下文注入', group: CommandGroup.KnowledgeBase, description: '上下文注入配置' },
     { id: CommandIds.OPEN_KNOWLEDGE_BASE, name: '📚 打开知识库管理界面', group: CommandGroup.KnowledgeBase, description: '打开知识库管理视图' },
+    { id: CommandIds.GENRE_CORPUS, name: '📚 题材语料管理', group: CommandGroup.KnowledgeBase, description: '查看/编辑题材语料三层（内置/学习/用户）：新增用户词条、撤销学到的词条' },
 
     // ─── 工具类 ───
     { id: CommandIds.DIAGNOSE, name: '流程诊断', group: CommandGroup.Tools, description: '诊断写作流程问题' },
@@ -384,6 +385,7 @@ export class CommandRegistry {
             CommandIds.CHARACTER_RECOGNITION,
             CommandIds.FINGERPRINT_LIBRARY,
             CommandIds.OPEN_KNOWLEDGE_BASE,
+            CommandIds.GENRE_CORPUS,
             CommandIds.IDEATION,
             CommandIds.OPENING_EXPLORE,
             CommandIds.GOLDEN_OPENING,
@@ -652,6 +654,7 @@ export class CommandRegistry {
         addCommand({ id: CommandIds.BATCH_NOVELS, name: t('commands.BatchNovels'), checkCallback: execGuarded(CommandIds.BATCH_NOVELS, LONG_ONLY) });
         addCommand({ id: CommandIds.FINGERPRINT_LIBRARY, name: t('commands.FingerprintLibrary'), callback: exec(CommandIds.FINGERPRINT_LIBRARY) });
         addCommand({ id: CommandIds.OPEN_KNOWLEDGE_BASE, name: t('commands.OpenKnowledgeBase'), callback: exec(CommandIds.OPEN_KNOWLEDGE_BASE) });
+        addCommand({ id: CommandIds.GENRE_CORPUS, name: t('commands.GenreCorpus'), callback: exec(CommandIds.GENRE_CORPUS) });
         addCommand({ id: CommandIds.SWITCH_PROVIDER, name: t('commands.SwitchProvider'), callback: exec(CommandIds.SWITCH_PROVIDER) });
         addCommand({ id: CommandIds.OPEN_SETTINGS, name: t('commands.OpenSettings'), callback: exec(CommandIds.OPEN_SETTINGS) });
         // v4.34.0：手动会话清理。不进 InternalRegistry（registerInternalCommands 的

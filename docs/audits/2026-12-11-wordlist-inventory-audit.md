@@ -4493,3 +4493,86 @@ prompt 里只有名字；空证据时 LLM 靠「无原文佐证」判 false 0.4�
 >      名词不是人名」的提示，防 巨龙/精灵/紫府/万象 被当成人名放行（缺陷 358）。
 > 223. **纯统计题材识别 generic 时要 LLM 兜底**：`detectWithLLM` 不能只活在单测里；有 LLM 增强时在调度器 runTask
 >      调用（失败保持 generic，不阻断）（缺陷 359）。
+
+> ### 61. 题材语料三层可维护化 + 学习节流 + 四维题材参照（缺陷 360–363）
+>
+> 承接 §60.3 的 5 项候选，本轮全部落地：
+> 360 用户层（user）编辑入口 + 语料质量看板（弹窗 + 命令）；361 学习节流（同题材 12h 内不重复调 LLM 策展）；
+> 362 其他维度接入题材参照（alias / relation / gender / personality 四个 prompt + 缓存键）；
+> 363 诡秘之主跨书验证（mystery_occult 语料 + 参照注入 + verify 术语 0.05）。
+>
+> ### 61.1 修复
+>
+> **360 用户层编辑入口 + 质量看板**：
+> - 新弹窗 `ui/genre-corpus-modal.ts`（`GenreCorpusModal`）：
+>   题材下拉（10 套）→ 统计行（已学 N 条 / 用户 M 条 / 上次学习时间）→ 「新增用户词条」行
+>   （名字输入 + 5 类下拉 + 添加按钮）→ 5 张子表（种族/境界/势力/器物/功法）逐条列出，
+>   每条带来源徽章 `[内置]` / `[学习]`（附 `（书名·次数）`）/ `[用户]`；
+>   - learned 条目带「撤销」按钮 → `undoLearnedCorpusEntry` 写回 learned 层；
+>   - user 条目带「删除」按钮 → `applyUserCorpusEdit(op:'remove')`；
+>   - 保存走 `saveCorpusOverrides` 写 vault `写作知识库/_config/genre-corpus-overrides.json`，
+>     并同步 `GenreCorpusRegistry.setOverrides`（立即生效）。
+> - 新命令 `novel-writer-genre-corpus`（`CommandIds.GENRE_CORPUS`）：`shared/command-ids.ts` →
+>   `core/command-registry.ts`（COMMAND_DEFINITIONS + uiCommandIds + addCommand）→
+>   `ui/command-ui-executor.ts` case（动态 import 弹窗）；i18n 中英 32 键（`knowledgebase.genreCorpus.*` + `commands.GenreCorpus`）。
+> - 学习器新增 `applyUserCorpusEdit`（add/remove，同名覆盖，不修改入参）与 `undoLearnedCorpusEntry`（只删目标词条）。
+>
+> **361 学习节流**：
+> - `GenreCorpusOverridesFile.lastLearnedAt?: Record<string, number>`（旧文件缺字段 → 读成空映射，向后兼容）；
+> - `CORPUS_LEARN_THROTTLE_MS = 12h`；`isCorpusLearnThrottled(lastLearnedAt, genreId, now?)`（窗口内 true；
+>   非法/缺失/≤0 → false）；`markCorpusLearned(lastLearnedAt, genreId, now?)`（返回新映射）。
+> - 调度器 `learnGenreCorpusFromWorldbuilding`：先 `loadCorpusOverrides` → 节流窗口内直接 return（不调 LLM）；
+>   学习成功写回时一并写 `lastLearnedAt[genreId] = now`。
+>
+> **362 四维接入题材参照**：
+> - `engine/llm-prompts.ts` 四个 builder 增加可选 `genreReference?`，有值时 systemPrompt 注入
+>   「## 题材语料参照（AR77 缺陷 362）… 种族/境界/势力/器物/功法名词是题材设定术语，不是人物名」：
+>   `buildAliasPairPrompt` / `buildRelationTypePrompt` / `buildGenderVerifyPrompt` / `buildCharacterPersonalityPrompt`；
+> - `engine/llm-enhancer.ts` 四处调用改传 `this.options.genreReference`；gender / persona / relation / aliasPair
+>   四个缓存键追加 `::genre=${this.options.genreReference ?? ''}`（防跨题材串缓存）。
+>
+> **363 诡秘之主跨书验证**：
+> - 离线探针（`tmp/t363-crossbook.ts`，读 `指纹资料库/诡秘之主.txt` 前 30 万字）：
+>   `GenreDetector.detect` → `mystery_occult` 0.525；worldbuilding 136 条含 魔药/非凡者/封印物/占卜/仪式/通灵/灵视；
+>   `buildGenreCorpusReference('mystery_occult')` 含 序列/魔药/非凡者/封印物。
+> - 真实 LLM 探针（临时 opencode/deepseek-v4.1-flash，已恢复 deepseek-flash）：
+>   带 mystery_occult 参照的 `verifyCharactersWithLLM` → 克莱恩 0.794（人名保留）；
+>   序列 / 魔药 / 非凡者 / 封印物 全部 0.05（题材术语被拒）。
+> - 语料补强：`mystery_occult.corpus.json` detectorSignals 补 诡秘/序列途径/非凡特性/灵性/魔药材料（去重后仍 < 60 条）。
+>
+> ### 61.2 真实运行时验收
+>
+> - `preflight EXIT=0`（1394 files / 13563 passed / 3 skipped）；新单测
+>   `tests/unit/engine/ar77-genre-corpus-360-363.test.ts` 23 条（节流 7 + 用户层/弹窗 9 + 四维 prompt 5 + 跨书语料 3）。
+> - 命令注册：`app.commands.commands` 含 `novel-writer-ai:novel-writer-genre-corpus` ✓
+> - 真实弹窗（`app.commands.executeCommandById` → 真实 DOM）：`.nw-genre-corpus-modal` 渲染 87 行 / 87 徽章；
+>   输入「龙裔」+ 点「添加」→ 覆盖层 JSON 出现 `user.cultivation.races:[{name:'龙裔',source:'user'}]`，
+>   界面显示「用户 1 条」+ `[用户]` 徽章；点 learned 条目「凶兽」的「撤销」→ 该条消失、统计「已学 1 条」；
+>   点「龙裔」的「删除」→ 用户条数归 0、文件恢复。测试后覆盖层已还原为验收前快照（learned: 巨人/凶兽）。
+> - 节流探针（`tmp/t361-throttle-probe.js`，真实调度器 + 假 curate 计数）：
+>   窗口内（lastLearnedAt=now）→ curate 调用 0 次；清空 lastLearnedAt → curate 调用 1 次；
+>   写回后 `lastLearnedAt.cultivation > 0` ✓；探针结束还原原覆盖层 ✓。
+> - 362 prompt 探针（`tmp/t362-prompt-probe.js`，重载后 enhancer）：
+>   alias/gender/persona/relation 四个调用捕获的 systemPrompt 均含「题材语料参照」+ 参照词「紫府」；
+>   `setGenreReference(undefined)` 后不再注入 ✓。
+> - `applyGenreToDeconstructors('mystery_occult')` → genreReference 185 字含「序列」；
+>   切回 cultivation → 含「紫府」✓。
+> - `obsidian dev:errors`：No errors captured.；`dev:console level=error` 无记录；data.json model=deepseek-flash、provider=null ✓。
+>
+> ### 61.3 残余 / 下一轮候选
+>
+> 1. **节流粒度**：当前按「题材」12h（跨书共享）；若想「每本书每题材各学一次」，需把 lastLearnedAt 键扩成 `genreId::bookId`。
+> 2. **语料质量看板**：已能看来源/次数/撤销；尚无「按置信度排序 / 搜索 / 一键导出」。
+> 3. **序列 一词在 worldbuilding 召回未命中**：语料 powerTiers 里是「序列 9…序列 0」（带空格），
+>    纯子串召回「序列」不命中；detectorSignals 已含「序列」故题材识别/参照均正常，召回侧可后续补「父名/词根」通道。
+> 4. **alias/relation 的语义别名路径**（`verifySemanticAliasPairs` / `verifyChainedAliasPairs`）尚未注入题材参照，
+>    目前只覆盖字面 aliasPair 通道。
+>
+> ### 61.4 新增判据（并入 §5）
+>
+> 224. **语料三层必须「看得见、改得了、撤得掉」**：内置/学习/用户三层不能只写 JSON 文档——要有 UI 入口
+>      （命令 → 弹窗）标来源徽章、支持新增 user 词条与一键撤销 learned 词条（缺陷 360）。
+> 225. **语料学习要节流**：同一题材短时间反复拆解不得重复调 LLM 策展；lastLearnedAt 持久化、窗口内直接跳过（缺陷 361）。
+> 226. **题材参照要覆盖全部 LLM 判定维度**：不止 verify——alias/relation/gender/personality 的 prompt 也要注入，
+>      且缓存键必须带 genre（防跨题材串缓存）（缺陷 362）。
+> 227. **新题材语料必须跨书验证**：除《莽荒纪》外，用《诡秘之主》验证 mystery_occult：识别/召回/参照/术语 0.05 全链路（缺陷 363）。

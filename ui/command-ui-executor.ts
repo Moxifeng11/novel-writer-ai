@@ -582,6 +582,11 @@ export class CommandUiExecutor implements CommandUiPort {
             case CommandIds.OPEN_KNOWLEDGE_BASE:
                 await this.openKnowledgeBase();
                 return true;
+            case CommandIds.GENRE_CORPUS: {
+                const { GenreCorpusModal } = await import('./genre-corpus-modal');
+                new GenreCorpusModal(app, plugin).open();
+                return true;
+            }
 
             // ── 工具类 ──
             case CommandIds.IDEATION:

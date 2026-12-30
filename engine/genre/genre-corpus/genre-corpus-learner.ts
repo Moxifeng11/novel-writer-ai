@@ -46,6 +46,131 @@ export interface GenreCorpusOverridesFile {
     learned: Record<string, Partial<GenreCorpusBuckets>>;
     /** genreId → 用户手工条目（优先级最高） */
     user: Record<string, Partial<GenreCorpusBuckets>>;
+    /**
+     * genreId → 上次学习时间戳（AR77 缺陷 361：学习节流）。
+     *
+     * 同一题材在节流窗口（默认 12 小时）内不重复调 LLM 策展；
+     * 缺失/非法时视为从未学过（允许学）。
+     */
+    lastLearnedAt?: Record<string, number>;
+}
+
+/** 学习节流窗口：同一题材 12 小时内不重复调 LLM 策展（AR77 缺陷 361） */
+export const CORPUS_LEARN_THROTTLE_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * 判断某题材是否仍在学习节流窗口内（AR77 缺陷 361）。
+ *
+ * @param lastLearnedAt - 覆盖层里的 lastLearnedAt 映射
+ * @param genreId - 题材 id
+ * @param now - 当前时间戳（默认 Date.now()）
+ * @returns true = 窗口内应跳过学习
+ * @example
+ * ```ts
+ * isCorpusLearnThrottled({ cultivation: Date.now() - 1000 }, 'cultivation'); // true
+ * ```
+ */
+export function isCorpusLearnThrottled(
+    lastLearnedAt: Record<string, number> | undefined,
+    genreId: string,
+    now: number = Date.now(),
+): boolean {
+    const last = lastLearnedAt?.[genreId];
+    if (typeof last !== 'number' || !Number.isFinite(last) || last <= 0) return false;
+    return now - last < CORPUS_LEARN_THROTTLE_MS;
+}
+
+/**
+ * 记录某题材的学习时间（返回新的 lastLearnedAt 映射，不修改入参）。
+ *
+ * @param lastLearnedAt - 已有映射
+ * @param genreId - 题材 id
+ * @param now - 时间戳
+ * @returns 新映射
+ * @example
+ * ```ts
+ * markCorpusLearned({}, 'cultivation'); // { cultivation: <now> }
+ * ```
+ */
+export function markCorpusLearned(
+    lastLearnedAt: Record<string, number> | undefined,
+    genreId: string,
+    now: number = Date.now(),
+): Record<string, number> {
+    return { ...(lastLearnedAt ?? {}), [genreId]: now };
+}
+
+/**
+ * 把用户层的新增/删除应用到桶（AR77 缺陷 360：user 层编辑）。
+ *
+ * @param buckets - 当前 user 层桶
+ * @param op - 操作：add（新增/覆盖同名）或 remove（删除）
+ * @returns 新桶（不修改入参）
+ * @example
+ * ```ts
+ * applyUserCorpusEdit({}, { kind: 'race', op: 'add', name: '龙裔' }); // { races: [{name:'龙裔', source:'user'}] }
+ * ```
+ */
+export function applyUserCorpusEdit(
+    buckets: Partial<GenreCorpusBuckets> | undefined,
+    op: { kind: LearnedCorpusCandidate['kind']; op: 'add' | 'remove'; name: string; note?: string },
+): Partial<GenreCorpusBuckets> {
+    const bucketOfKind: Record<LearnedCorpusCandidate['kind'], keyof GenreCorpusBuckets> = {
+        race: 'races',
+        powerTier: 'powerTiers',
+        faction: 'factions',
+        artifact: 'artifacts',
+        technique: 'techniques',
+    };
+    const field = bucketOfKind[op.kind];
+    const next: Partial<GenreCorpusBuckets> = { ...(buckets ?? {}) };
+    const list = [...(next[field] ?? [])];
+    const name = op.name.trim();
+    if (!name) return next;
+    if (op.op === 'remove') {
+        next[field] = list.filter(e => e.name !== name);
+        return next;
+    }
+    const entry: GenreCorpusEntry = { name, source: 'user', ...(op.note ? { note: op.note } : {}) };
+    const idx = list.findIndex(e => e.name === name);
+    if (idx >= 0) list[idx] = entry;
+    else list.push(entry);
+    next[field] = list;
+    return next;
+}
+
+/**
+ * 撤销某题材 learned 层的单个条目（AR77 缺陷 360：一键撤销学到的词）。
+ *
+ * @param learned - learned 层映射
+ * @param genreId - 题材 id
+ * @param kind - 子表类别
+ * @param name - 词条名
+ * @returns 新 learned 映射（不修改入参）
+ * @example
+ * ```ts
+ * undoLearnedCorpusEntry(learned, 'cultivation', 'race', '巨人');
+ * ```
+ */
+export function undoLearnedCorpusEntry(
+    learned: Record<string, Partial<GenreCorpusBuckets>>,
+    genreId: string,
+    kind: LearnedCorpusCandidate['kind'],
+    name: string,
+): Record<string, Partial<GenreCorpusBuckets>> {
+    const bucketOfKind: Record<LearnedCorpusCandidate['kind'], keyof GenreCorpusBuckets> = {
+        race: 'races',
+        powerTier: 'powerTiers',
+        faction: 'factions',
+        artifact: 'artifacts',
+        technique: 'techniques',
+    };
+    const field = bucketOfKind[kind];
+    const next: Record<string, Partial<GenreCorpusBuckets>> = { ...learned };
+    const prev = next[genreId];
+    if (!prev || !Array.isArray(prev[field])) return next;
+    next[genreId] = { ...prev, [field]: prev[field].filter(e => e.name !== name) };
+    return next;
 }
 
 /** 五张子表的通用桶形态 */
@@ -253,17 +378,18 @@ export async function loadCorpusOverrides(
 ): Promise<GenreCorpusOverridesFile> {
     try {
         const raw = await readText(path);
-        if (!raw) return { version: 1, updatedAt: 0, learned: {}, user: {} };
+        if (!raw) return { version: 1, updatedAt: 0, learned: {}, user: {}, lastLearnedAt: {} };
         const parsed = JSON.parse(raw) as Partial<GenreCorpusOverridesFile>;
         return {
             version: 1,
             updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
             learned: parsed.learned && typeof parsed.learned === 'object' ? parsed.learned : {},
             user: parsed.user && typeof parsed.user === 'object' ? parsed.user : {},
+            lastLearnedAt: parsed.lastLearnedAt && typeof parsed.lastLearnedAt === 'object' ? parsed.lastLearnedAt : {},
         };
     } catch (e) {
         log.warn('[GenreCorpusLearner] 读取覆盖层失败（按空覆盖处理，不覆盖磁盘）:', e);
-        return { version: 1, updatedAt: 0, learned: {}, user: {} };
+        return { version: 1, updatedAt: 0, learned: {}, user: {}, lastLearnedAt: {} };
     }
 }
 

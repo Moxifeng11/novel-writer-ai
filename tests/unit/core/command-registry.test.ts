@@ -137,6 +137,8 @@ const EXPECTED_REGISTERED_IDS: string[] = [
     // 一致性审核（S1 断言层 + S2 配对器合成入口）
     CommandIds.CONSISTENCY_AUDIT,
   CommandIds.FACT_STORE,
+    // AR77 缺陷 360：题材语料管理（builtin/learned/user 三层查看与编辑）
+    CommandIds.GENRE_CORPUS,
 ];
 
 interface Harness {

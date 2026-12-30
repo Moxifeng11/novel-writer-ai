@@ -434,11 +434,22 @@ ${candidatesList}
  * 每对角色给 **2 段共现上下文**（不是全文），既省 token 又足够判断。
  *
  * @param pairs - 待判定的角色对（含名称与共现上下文片段）
+ * @param genreReference - 可选：当前题材的语料参照（AR77 缺陷 362）
  * @returns LLM prompt
  */
 export function buildRelationTypePrompt(
     pairs: Array<{ a: string; b: string; contexts: string[] }>,
+    genreReference?: string,
 ): LLMPromptPair {
+    const genreHint = genreReference && genreReference.trim()
+        ? `
+
+## 题材语料参照（AR77 缺陷 362）
+
+${genreReference.trim()}
+
+上面「题材语料」里的种族/境界/势力/器物/功法名词是题材设定术语（如「巨龙」「精灵」「紫府」「序列」），不是人物名——判断角色关系时不要把它们当作具体角色。`
+        : '';
     const pairsList = pairs
         .map((p, i) => {
             // AR77 缺陷 325：采样器给 3 句（关系词句优先），旧实现只渲染前 2 句，
@@ -452,7 +463,7 @@ export function buildRelationTypePrompt(
         .join('\n\n');
 
     return {
-        systemPrompt: `你是一个中文小说人物关系分析专家。给定若干对角色名和它们共现的原文片段，判断每对之间是什么关系。
+        systemPrompt: `你是一个中文小说人物关系分析专家。给定若干对角色名和它们共现的原文片段，判断每对之间是什么关系。${genreHint}
 
 ## 关系类型（只能从这些里选）
 
@@ -1562,11 +1573,22 @@ ${blocks}
  * 让 LLM 看每个角色的真实句子证据，直接判 male / female / unknown。
  *
  * @param items - 待复核角色（名字 + 证据片段）
+ * @param genreReference - 可选：当前题材的语料参照（AR77 缺陷 362）
  * @returns LLM prompt
  */
 export function buildGenderVerifyPrompt(
     items: Array<{ name: string; snippets: string[] }>,
+    genreReference?: string,
 ): LLMPromptPair {
+    const genreHint = genreReference && genreReference.trim()
+        ? `
+
+## 题材语料参照（AR77 缺陷 362）
+
+${genreReference.trim()}
+
+上面「题材语料」里的种族/境界/势力/器物/功法名词是题材设定术语（如「巨龙」「精灵」「紫府」「序列」），不是具体角色。`
+        : '';
     const blocks = items.map((item, i) => {
         const snip = item.snippets.length > 0
             ? item.snippets.map(s => `   原文：${s}`).join('\n')
@@ -1575,7 +1597,7 @@ export function buildGenderVerifyPrompt(
     }).join('\n\n');
 
     return {
-        systemPrompt: `你是一个中文小说角色分析专家。给定一批角色名和它们在原文中的真实句子片段，逐个判断该角色的**性别**。
+        systemPrompt: `你是一个中文小说角色分析专家。给定一批角色名和它们在原文中的真实句子片段，逐个判断该角色的**性别**。${genreHint}
 
 ## 判断规则
 
@@ -1642,11 +1664,22 @@ export interface AliasPairResult {
  * 任何单一常数都分不开 —— 必须看语义。
  *
  * @param pairs - 待判定的名字对（每个带原文证据）
+ * @param genreReference - 可选：当前题材的语料参照（AR77 缺陷 362）
  * @returns LLM prompt
  */
 export function buildAliasPairPrompt(
     pairs: Array<{ shortName: string; longName: string; shortSnippets: string[]; longSnippets: string[] }>,
+    genreReference?: string,
 ): LLMPromptPair {
+    const genreHint = genreReference && genreReference.trim()
+        ? `
+
+## 题材语料参照（AR77 缺陷 362）
+
+${genreReference.trim()}
+
+上面「题材语料」里的种族/境界/势力/器物/功法名词是题材设定术语（如「巨龙」「精灵」「紫府」「序列」），不是人物名——判断「短名/长名是否同一人」时不要把它们当角色。`
+        : '';
     const blocks = pairs.map((p, i) => {
         const shortEv = p.shortSnippets.length > 0
             ? p.shortSnippets.map(s => `     ${s}`).join('\n')
@@ -1662,7 +1695,7 @@ ${longEv}`;
     }).join('\n\n');
 
     return {
-        systemPrompt: `你是一个中文小说实体分析专家。给定若干「短名 / 长名」组合，以及它们在原文中的真实出现片段，判断每个组合里的两个名字**是否指同一个人物角色**。
+        systemPrompt: `你是一个中文小说实体分析专家。给定若干「短名 / 长名」组合，以及它们在原文中的真实出现片段，判断每个组合里的两个名字**是否指同一个人物角色**。${genreHint}
 
 ## 什么算同一个人
 
@@ -1721,11 +1754,22 @@ ${blocks}
  * 统计标签只在 LLM 给不出结果时保留。
  *
  * @param items - 待复核角色（名字 + 证据片段）
+ * @param genreReference - 可选：当前题材的语料参照（AR77 缺陷 362）
  * @returns LLM prompt
  */
 export function buildCharacterPersonalityPrompt(
     items: Array<{ name: string; snippets: string[] }>,
+    genreReference?: string,
 ): LLMPromptPair {
+    const genreHint = genreReference && genreReference.trim()
+        ? `
+
+## 题材语料参照（AR77 缺陷 362）
+
+${genreReference.trim()}
+
+上面「题材语料」里的种族/境界/势力/器物/功法名词是题材设定术语（如「巨龙」「精灵」「紫府」「序列」），不是具体角色。`
+        : '';
     const blocks = items.map((item, i) => {
         const snip = item.snippets.length > 0
             ? item.snippets.map(s => `   原文：${s}`).join('\n')
@@ -1734,7 +1778,7 @@ export function buildCharacterPersonalityPrompt(
     }).join('\n\n');
 
     return {
-        systemPrompt: `你是一个中文小说角色分析专家。给定一批角色名和它们在原文中的真实句子片段，逐个归纳该角色的**性格标签**。
+        systemPrompt: `你是一个中文小说角色分析专家。给定一批角色名和它们在原文中的真实句子片段，逐个归纳该角色的**性格标签**。${genreHint}
 
 ## 判断规则
 

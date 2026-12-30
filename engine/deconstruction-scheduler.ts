@@ -173,8 +173,10 @@ import {
 } from '@/shared/paths';
 import {
     filterLearnableCandidates,
+    isCorpusLearnThrottled,
     loadCorpusOverrides,
     mapWorldbuildingCategoryToCorpusKind,
+    markCorpusLearned,
     mergeLearnedIntoOverrides,
     saveCorpusOverrides,
     type GenreCorpusOverridesFile,
@@ -2320,6 +2322,29 @@ export class DeconstructionScheduler {
             const displayName = corpus?.displayName || genreId;
             const existing = new Set(registry.listAllNames(genreId));
 
+            // AR77 缺陷 361：学习节流——同一题材 12 小时内不重复调 LLM 策展。
+            // 覆盖层里记录 lastLearnedAt[genreId]；窗口内直接跳过（不耗 LLM 调用）。
+            const path = kbGenreCorpusOverridesFile(this.baseDir);
+            const readText = async (p: string): Promise<string | null> => {
+                try {
+                    if (!(await this.app.vault.adapter.exists(p))) return null;
+                    return await this.app.vault.adapter.read(p);
+                } catch (e) { // silent-ok: 覆盖层读失败按空覆盖处理（loadCorpusOverrides 内有日志），不阻断拆解
+                    log.debug('[DeconstructionScheduler] 读取题材语料覆盖层失败（按空处理）:', e);
+                    return null;
+                }
+            };
+            const writeText = async (p: string, content: string): Promise<void> => {
+                const dir = p.split('/').slice(0, -1).join('/');
+                await this.app.vault.adapter.mkdir(dir).catch(() => undefined); // silent-ok: mkdir 已存在会报错，忽略即可
+                await this.app.vault.adapter.write(p, content); // write-entry-allow: 题材语料覆盖层是 _config 下的 JSON 配置（索引外派生数据，非用户可见 Markdown）
+            };
+            const overrides: GenreCorpusOverridesFile = await loadCorpusOverrides(readText, path);
+            if (isCorpusLearnThrottled(overrides.lastLearnedAt, genreId)) {
+                log.info(`[DeconstructionScheduler] 题材语料学习节流：${genreId} 12 小时内已学过，跳过`);
+                return;
+            }
+
             // 只取能进语料的 5 类，按出现次数降序（高频更可能是通用术语）
             const candidates: Array<{ name: string; category: string; count?: number }> = [];
             for (const e of entries) {
@@ -2352,22 +2377,6 @@ export class DeconstructionScheduler {
             }
             if (learnedCandidates.length === 0) return;
 
-            const path = kbGenreCorpusOverridesFile(this.baseDir);
-            const readText = async (p: string): Promise<string | null> => {
-                try {
-                    if (!(await this.app.vault.adapter.exists(p))) return null;
-                    return await this.app.vault.adapter.read(p);
-                } catch (e) { // silent-ok: 覆盖层读失败按空覆盖处理（loadCorpusOverrides 内有日志），不阻断拆解
-                    log.debug('[DeconstructionScheduler] 读取题材语料覆盖层失败（按空处理）:', e);
-                    return null;
-                }
-            };
-            const writeText = async (p: string, content: string): Promise<void> => {
-                const dir = p.split('/').slice(0, -1).join('/');
-                await this.app.vault.adapter.mkdir(dir).catch(() => undefined); // silent-ok: mkdir 已存在会报错，忽略即可
-                await this.app.vault.adapter.write(p, content); // write-entry-allow: 题材语料覆盖层是 _config 下的 JSON 配置（索引外派生数据，非用户可见 Markdown）
-            };
-            const overrides: GenreCorpusOverridesFile = await loadCorpusOverrides(readText, path);
             const fresh = filterLearnableCandidates(
                 learnedCandidates,
                 corpus,
@@ -2377,7 +2386,12 @@ export class DeconstructionScheduler {
             if (freshCount === 0) return;
 
             const nextLearned = mergeLearnedIntoOverrides(overrides.learned, genreId, fresh);
-            const saved = await saveCorpusOverrides(writeText, path, { ...overrides, learned: nextLearned });
+            const nextLastLearnedAt = markCorpusLearned(overrides.lastLearnedAt, genreId);
+            const saved = await saveCorpusOverrides(writeText, path, {
+                ...overrides,
+                learned: nextLearned,
+                lastLearnedAt: nextLastLearnedAt,
+            });
             if (!saved) return;
             registry.setOverrides(nextLearned, overrides.user);
             log.info(

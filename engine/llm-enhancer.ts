@@ -1132,7 +1132,8 @@ export class LLMEnhancer {
         // 可能是「同一人」也可能是「不同指代」，旧键只有名字会跨书误用。
         const cacheKey = this.scopedCacheKey(
             pairs.map(p => `${p.shortName}|${p.longName}`).join(',')
-            + `::len=${text.length}::` + text.slice(0, 400),
+            + `::len=${text.length}::` + text.slice(0, 400)
+            + `::genre=${this.options.genreReference ?? ''}`,
         );
         const cached = this.getFromCache(this.aliasPairCache, cacheKey);
         if (cached) {
@@ -1184,7 +1185,7 @@ export class LLMEnhancer {
                     const batch = pending.slice(off, off + ALIAS_PAIR_BATCH);
                     const remaining = deadline - Date.now();
                     if (remaining <= 0) { nextPending.push(...batch); continue; }
-                    const { systemPrompt, userPrompt } = buildAliasPairPrompt(batch);
+                    const { systemPrompt, userPrompt } = buildAliasPairPrompt(batch, this.options.genreReference);
                     const batchKeys = new Set(batch.map(pairKey));
                     let parsed: AliasPairResult[] | null = null;
                     let timeoutHandle: number | undefined;
@@ -2103,7 +2104,7 @@ export class LLMEnhancer {
         for (let offset = 0; offset < items.length; offset += GENDER_BATCH) {
             const batch = items.slice(offset, offset + GENDER_BATCH);
             const cacheKey = this.scopedCacheKey(
-                'gender::' + batch.map(i => `${i.name}|${(i.snippets || []).join('')}`).join('::'),
+                'gender::' + batch.map(i => `${i.name}|${(i.snippets || []).join('')}`).join('::') + `::genre=${this.options.genreReference ?? ''}`,
             );
             const cached = this.getFromCache(this.genderVerifyCache, cacheKey);
             if (cached) {
@@ -2117,7 +2118,7 @@ export class LLMEnhancer {
                 }
                 continue;
             }
-            const { systemPrompt, userPrompt } = buildGenderVerifyPrompt(batch);
+            const { systemPrompt, userPrompt } = buildGenderVerifyPrompt(batch, this.options.genreReference);
             let response: { content: string; error?: string };
             try {
                 response = await this.callLLM(
@@ -2177,7 +2178,7 @@ export class LLMEnhancer {
         for (let offset = 0; offset < items.length; offset += PERSONA_BATCH) {
             const batch = items.slice(offset, offset + PERSONA_BATCH);
             const cacheKey = this.scopedCacheKey(
-                'persona::' + batch.map(i => `${i.name}|${(i.snippets || []).join('')}`).join('::'),
+                'persona::' + batch.map(i => `${i.name}|${(i.snippets || []).join('')}`).join('::') + `::genre=${this.options.genreReference ?? ''}`,
             );
             const cached = this.getFromCache(this.personalityVerifyCache, cacheKey);
             if (cached) {
@@ -2186,7 +2187,7 @@ export class LLMEnhancer {
                 }
                 continue;
             }
-            const { systemPrompt, userPrompt } = buildCharacterPersonalityPrompt(batch);
+            const { systemPrompt, userPrompt } = buildCharacterPersonalityPrompt(batch, this.options.genreReference);
             let response: { content: string; error?: string };
             try {
                 response = await this.callLLM(
@@ -2351,7 +2352,7 @@ export class LLMEnhancer {
                 const offset = batchOffsets[batchIndex];
                 const batch = pairs.slice(offset, offset + RELATION_BATCH_SIZE);
                 const cacheKey = this.scopedCacheKey(
-                    batch.map(p => `${p.a}|${p.b}|${(p.contexts || []).join('')}`).join('::'),
+                    batch.map(p => `${p.a}|${p.b}|${(p.contexts || []).join('')}`).join('::') + `::genre=${this.options.genreReference ?? ''}`,
                 );
                 const cached = this.getFromCache(this.relationCache, cacheKey);
                 if (cached) {
@@ -2362,7 +2363,7 @@ export class LLMEnhancer {
                     continue;
                 }
 
-                const { systemPrompt, userPrompt } = buildRelationTypePrompt(batch);
+                const { systemPrompt, userPrompt } = buildRelationTypePrompt(batch, this.options.genreReference);
                 let response: { content: string; error?: string };
                 try {
                     response = await this.callLLM(

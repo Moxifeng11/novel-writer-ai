@@ -64,6 +64,8 @@ export const CommandIds = {
     STYLE_DISTILLER: 'novel-writer-style-distiller',
     CONTEXT_INJECTOR: 'novel-writer-context-injector',
     OPEN_KNOWLEDGE_BASE: 'novel-writer-open-knowledge-base',
+    /** 题材语料管理（AR77 缺陷 360：builtin/learned/user 三层查看与编辑） */
+    GENRE_CORPUS: 'novel-writer-genre-corpus',
 
     // ─── 工具类 ───
     DIAGNOSE: 'novel-writer-diagnose',
