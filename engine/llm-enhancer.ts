@@ -219,6 +219,7 @@ const SEMANTIC_ALIAS_SYSTEM_PROMPT = `你是一个中文小说实体消歧专家
 5. 描述性修饰（「白袍」= 白袍纪宁/白袍鸿然/白袍少年）不是固定称呼，不算别名
 6. 句子是某人提议/称呼把另一个角色叫作某个称号（如「我觉得就叫北冥至尊！」厄孔至尊连道）→ 这只是提议的称号，不代表句子里出现的两个名字是同一个人
 7. 候选对的两条证据里，两个人各自作为独立人物与其他角色互动（如「北冥，这位就是厄孔至尊」「厄孔至尊和北冥都看向四周」）→ 不同人
+8. 同号异称 / 形近异写 = 同一人（AR77 缺陷 350）：两个名字共享同一个专名（号），只是后面的称谓不同（如 金钟老祖 / 金钟天仙 / 金钟夭仙），或只是形近字异写（「夭仙」≈「天仙」），且各自证据显示处于同一势力、同一批人物同一档位 → 判 samePerson=true（0.8+）。只是共享泛称后缀而专名不同（玄机老祖 vs 金钟老祖、通合天仙 vs 金钟天仙、天一道君 vs 孔撒道君）→ 仍是不同人。
 
 ## 输出要求
 
@@ -948,6 +949,89 @@ export class LLMEnhancer {
                     }
                 }
             }
+            // AR77 缺陷 352：高频候选被判否决后做一次「独立复判」（换更少干扰的批次）。
+            //
+            // 实测（task_my84wtkn_cs2c8vfa 170 人轮）：`刑天`(616 次) 第 4 次 missing。
+            // 复现探针：单独送审 0.77 ×3 稳定、同批 0.62 通过；只有和大量垃圾词同批时
+            // 才会偶发被判 0.05（模型注意力被其它候选分散）。
+            // 旧行为：一次判定 isCharacter < 0.3 即定案（applyVerifyResults 直接采用），
+            // 高频真角色（刑天/龙鲸/空青蛇）会因一次批次污染整条消失。
+            //
+            // 修：对「出现次数 ≥ HIGH_FREQ_RETRY_MIN（150）」且被判否决（< VERIFY_NEGATIVE_THRESHOLD）
+            // 的候选，**再按「有 embeddedIn」筛**（只出现在更长词里当片段/简称的候选才复判）。
+            // 不按总次数无条件复判：451 个 ≥150 候选里 400+ 是「混沌/天神/直接」这类泛词，
+            // 全量复判会多发 ~55 个小批调用、把任务拖长一倍（实测 51 分钟→预计 70+）。
+            // 有 embeddedIn 的候选中「刑天(617, indep 159←刑天神 448)」「龙鲸(232, indep 49←龙鲸大妖 125)」
+            // 都在其列；纯泛词（混沌 4705, embed=false）不复判，仍是 0.05。
+            // 不是拿统计拍板：复判仍由 LLM 判定，统计只用来「值不值得再问一次」。
+            const HIGH_FREQ_RETRY_MIN = 150;
+            // 复判批大小与首判一致（VERIFY_BATCH_SIZE=20）：复判 prompt 与首判同构，
+            // 20/批模型本就稳定（实测），8/批会把 146 个候选拆成 18 批白耗时间。
+            const HIGH_FREQ_RETRY_BATCH = 20;
+            const rejectedHighFreqNames: string[] = [];
+            if (internalAbort.signal.aborted === false) {
+                const rejected = new Map<string, CharacterVerifyResult>();
+                for (const r of allResults) {
+                    if (r && typeof r.name === 'string' && typeof r.isCharacter === 'number'
+                        && r.isCharacter < VERIFY_NEGATIVE_THRESHOLD) {
+                        rejected.set(r.name, r);
+                    }
+                }
+                for (const item of evidence) {
+                    if (!rejected.has(item.name)) continue;
+                    if (item.totalOccurrences < HIGH_FREQ_RETRY_MIN) continue;
+                    // 只复判「有 embeddedIn（被更长词吞并）」的候选：泛词/体系词 embed=false 不复判。
+                    if (!item.embeddedIn || item.embeddedIn.length === 0) continue;
+                    // 且独立出现次数不能太低（< 20 = 几乎全是别词的一部分，是碎片不是人名）
+                    if ((item.independentOccurrences ?? item.totalOccurrences) < 20) continue;
+                    rejectedHighFreqNames.push(item.name);
+                }
+                if (rejectedHighFreqNames.length > 0) {
+                    log.warn(
+                        `[LLMEnhancer] 高频候选被判否决 ${rejectedHighFreqNames.length} 个，单独复判一轮：`
+                        + rejectedHighFreqNames.slice(0, 8).join('、'),
+                    );
+                    const retryPool = evidence.filter(i => rejectedHighFreqNames.includes(i.name));
+                    for (let off = 0; off < retryPool.length; off += HIGH_FREQ_RETRY_BATCH) {
+                        const retryBatch = retryPool.slice(off, off + HIGH_FREQ_RETRY_BATCH);
+                        const { systemPrompt, userPrompt } = buildCharacterVerifyPromptWithEvidence(retryBatch);
+                        try {
+                            const response = await this.callLLM(
+                                systemPrompt,
+                                userPrompt,
+                                this.options.llmModel,
+                                this.options.temperature ?? DEFAULT_TEMPERATURE,
+                                this.options.maxTokens ?? DEFAULT_MAX_TOKENS,
+                                combinedCallOptions,
+                            );
+                            if (response.error) {
+                                log.warn(`[LLMEnhancer] 高频候选复判批返回错误（${response.error}），沿用首判`);
+                                continue;
+                            }
+                            const parsed = this.parseJSONResponse<CharacterVerifyResult[]>(response.content);
+                            if (!Array.isArray(parsed)) {
+                                log.warn('[LLMEnhancer] 高频候选复判返回无法解析为 JSON 数组，沿用首判');
+                                continue;
+                            }
+                            for (const r of parsed) {
+                                if (!r || typeof r.name !== 'string' || typeof r.isCharacter !== 'number') continue;
+                                const prev = rejected.get(r.name);
+                                if (!prev) continue;
+                                if (r.isCharacter > prev.isCharacter) {
+                                    // 复判更积极 → 用复判值覆盖首判（同一 name 在 allResults 里有多条，
+                                    // applyVerifyResults 按 resultMap.set 取最后一条 → 追加即可覆盖）
+                                    allResults.push(r);
+                                    log.warn(
+                                        `[LLMEnhancer] 高频候选复判改判：${r.name} ${prev.isCharacter} → ${r.isCharacter}`,
+                                    );
+                                }
+                            }
+                        } catch (e) {
+                            log.warn('[LLMEnhancer] 高频候选复判异常，沿用首判:', e);
+                        }
+                    }
+                }
+            }
             if (allResults.length === 0) {
                 // AR77 缺陷 259：**全部批次失败必须通知用户**。
                 //
@@ -1332,7 +1416,12 @@ export class LLMEnhancer {
                 const contiguous = a.length >= 3 && b.length >= 3 && shareContiguous(a, b);
                 const co = coCounts.get(key) ?? 0;
                 const coShared = co >= 2 && shareChar(a, b);
-                if (!contiguous && !coShared) continue;
+                // AR77 缺陷 349：2 字短名（青青/小青）被「共现≥2」门槛漏掉——同名两人
+                // 从不同句出现，只有 1 句同时叫到两人的共现句（「木子朔、青青：“师弟，小青…”」）。
+                // 2 字短名 + 同句共现≥1 + 共享 ≥1 字 → 同样只作**候选入池**，是否同人仍交 LLM。
+                // 实测在 170 人名册上只多 7 对（明月|赤明道祖、白叔|白衣姜君…），噪声可控。
+                const shortCo = co >= 1 && shareChar(a, b) && (a.length <= 2 || b.length <= 2);
+                if (!contiguous && !coShared && !shortCo) continue;
                 candidateKeys.add(key);
             }
         }
@@ -1375,6 +1464,53 @@ export class LLMEnhancer {
         const cached = this.getFromCache(this.aliasPairCache, cacheKey);
         if (cached) return cached;
 
+        // AR77 缺陷 350：第三通道（共享子串）收进来的候选对常常**零证据**——
+        // 没有标记词句、也没有同句共现句（实测 170 人名单 109 对里 36 对为空证据，
+        // 金钟天仙/金钟夭仙/金钟老祖 三对全在其中）。空证据时 LLM 只能靠「无原文佐证」
+        // 判 false（0.4），三对金钟因此分裂成三条；同批给上各自证据句时判 true 0.86–0.96。
+        //
+        // 修：候选对没有任何证据时，补两人**各自的**示例句（独立出现，首/中/尾各 1 句，
+        // 与 verifySemanticAliasPairs 的其它候选对同一份 prompt 与证据格式）。
+        // 仍然不替 LLM 拍板：只把原文给到它面前。
+        const ownSentenceFor = (name: string): string[] => {
+            const out: string[] = [];
+            const positions: number[] = [];
+            let p = 0;
+            while ((p = text.indexOf(name, p)) !== -1) { positions.push(p); p += name.length; }
+            if (positions.length === 0) return out;
+            // 最多采样 3 个位置，且后一个必须是独立区间（首/中/尾）
+            const picked = positions.length <= 3
+                ? positions
+                : [0, Math.floor((positions.length - 1) / 2), positions.length - 1].map(k => positions[k]);
+            for (const pos of picked) {
+                // spans 有序：二分找包含 pos 的区间（避免 O(spans) 全量扫描）
+                let lo = 0;
+                let hi = spans.length - 1;
+                let found: { start: number; end: number } | null = null;
+                while (lo <= hi) {
+                    const mid = (lo + hi) >> 1;
+                    const cur = spans[mid];
+                    if (cur.start <= pos && pos < cur.end) { found = cur; break; }
+                    if (cur.end <= pos) lo = mid + 1;
+                    else hi = mid - 1;
+                }
+                if (!found) continue;
+                const sent = text.slice(found.start, found.end).replace(/\s+/g, ' ').trim().slice(0, 110);
+                if (sent && !out.includes(sent)) out.push(sent);
+            }
+            return out;
+        };
+        const ownPairs = new Map<string, string[]>();
+        for (const k of keys) {
+            const sents = pairSentences.get(k) ?? [];
+            const co = pairCoSentences.get(k) ?? [];
+            if (sents.length + co.length > 0) continue;
+            const [a, b] = k.split('|');
+            const sentsA = ownSentenceFor(a);
+            const sentsB = ownSentenceFor(b);
+            ownPairs.set(k, [`「${a}」：`, ...sentsA.map(s => `   原文：${s}`), `「${b}」：`, ...sentsB.map(s => `   原文：${s}`)]);
+        }
+
         // AR77 缺陷 326 补：批次大小 16 → 8，且「漏答对重试一轮」。
         //
         // 真实重跑（task_mxxp88cn_ww5a4tf1）：92 个候选对分 6 批，模型在 16 对/批
@@ -1394,6 +1530,10 @@ export class LLMEnhancer {
                     const batch = pending.slice(off, off + SEMANTIC_ALIAS_BATCH);
                     const blocks = batch.map((k, idx) => {
                         const [a, b] = k.split('|');
+                        const own = ownPairs.get(k);
+                        if (own && own.length > 0) {
+                            return `${idx + 1}. 「${a}」 vs 「${b}」\n${own.join('\n')}`;
+                        }
                         const sents = pairSentences.get(k) ?? [];
                         const co = sampleEvenly(pairCoSentences.get(k) ?? [], 3);
                         const lines = sents.map(s => `   原文：${s}`);

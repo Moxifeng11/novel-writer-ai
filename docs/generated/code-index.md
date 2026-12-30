@@ -6,7 +6,7 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 381 | 168694 | 2081 | 1613 | 78% |
+| `engine/` | 381 | 168844 | 2081 | 1613 | 78% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 317 | 65831 | 2726 | 2068 | 76% |
 | `core/` | 7 | 3581 | 35 | 20 | 57% |
@@ -249,8 +249,8 @@
 | `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 3152 | 8 | 4 |
-| `engine/llm-prompts.ts` | 1818 | 25 | 19 |
+| `engine/llm-enhancer.ts` | 3292 | 8 | 4 |
+| `engine/llm-prompts.ts` | 1828 | 25 | 19 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |
