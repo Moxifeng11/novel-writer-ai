@@ -13,6 +13,7 @@ import { yieldToUI } from '@/shared/yield';
 import { WORLDVIEW_WORDS } from '@/engine/dimension-keywords';
 import type { GenreConfig } from '@/engine/genre/types';
 import { GenreCorpusRegistry, buildGenreCorpusReference } from '@/engine/genre/genre-corpus/genre-corpus-registry';
+import { GenreConfigRegistry } from '@/engine/genre/genre-config-registry';
 import { LLMEnhancer } from '@/engine/llm-enhancer';
 import { createLogger } from '@/shared/logger';
 import { ForeshadowConfigManager, ForeshadowTypeConfig } from '@/engine/foreshadow-config-manager';
@@ -150,6 +151,11 @@ export interface WorldbuildingEntry {
     mentionCount: number;
     chapters: number[];
     relatedEntries: string[];
+    /**
+     * 召回来源（2027-01-01 多信号学习用）：`keyword` 关键词/题材语料命中，
+     * `mined` 高频串挖掘。缺省按 keyword（旧数据兼容）。
+     */
+    source?: 'keyword' | 'mined';
 }
 
 /**
@@ -1336,6 +1342,21 @@ export class ForeshadowDeconstructor {
     setGenreId(genreId: string): void {
         if (!genreId) return;
         this.genreId = genreId;
+        // 2027-01-01 修：旧实现只改 id，genreConfig / genreForeshadowKeywords 仍为空——
+        // 调度器传的是检测器 id（cultivation/fantasy/…），而这里是「知识库 id」命名空间
+        // （xuanhuan_xianxia/…）；两套命名空间混用导致伏笔题材关键词永远不生效。
+        // 现在按检测器 id 从 GenreConfigRegistry 取框架 preset（foreshadowTypes → 伏笔关键词），
+        // 并把 this.genreId 归一到「与 genreTypeWeights 同键」的命名空间。
+        try {
+            const registry = GenreConfigRegistry.getInstance();
+            if (registry.hasGenreConfig(genreId)) {
+                const cfg = registry.getGenreConfig(genreId);
+                this.genreConfig = cfg;
+                this.genreForeshadowKeywords = Array.isArray(cfg.foreshadowTypes) ? [...cfg.foreshadowTypes] : [];
+            }
+        } catch (e) {
+            log.debug('[ForeshadowDeconstructor] 题材配置注入失败（保留原关键词）:', e);
+        }
     }
 
     /**
@@ -2658,7 +2679,19 @@ export class ForeshadowDeconstructor {
             gudai_yanqing: { item: 1.0, skill: 0.8, character: 1.3, setting: 1.0, event: 1.1 },
             xiandai_yanqing: { item: 0.9, skill: 0.7, character: 1.3, setting: 0.9, event: 1.2 },
             lishi_junshi: { item: 1.0, skill: 0.9, character: 1.1, setting: 1.1, event: 1.2 },
-            kehuan_moshi: { item: 1.1, skill: 1.2, character: 1.0, setting: 1.2, event: 1.1 }
+            kehuan_moshi: { item: 1.1, skill: 1.2, character: 1.0, setting: 1.2, event: 1.1 },
+            // 2027-01-01：调度器传的是检测器 id（cultivation/fantasy/…），补齐同键权重，
+            // 否则 `genreTypeWeights[this.genreId]` 恒 undefined → typeWeight 恒 1.0（题材权重失效）。
+            cultivation: { item: 1.2, skill: 1.2, character: 1.0, setting: 1.1, event: 0.9 },
+            fantasy: { item: 1.15, skill: 1.1, character: 1.05, setting: 1.15, event: 1.0 },
+            wuxia: { item: 1.1, skill: 1.15, character: 1.1, setting: 0.95, event: 1.0 },
+            scifi: { item: 1.1, skill: 1.2, character: 1.0, setting: 1.2, event: 1.1 },
+            urban: { item: 0.9, skill: 1.0, character: 1.2, setting: 0.9, event: 1.1 },
+            history: { item: 1.0, skill: 0.9, character: 1.1, setting: 1.1, event: 1.2 },
+            military: { item: 1.0, skill: 0.95, character: 1.05, setting: 1.1, event: 1.2 },
+            romance: { item: 1.0, skill: 0.8, character: 1.3, setting: 1.0, event: 1.1 },
+            mystery: { item: 1.05, skill: 0.95, character: 1.15, setting: 1.05, event: 1.25 },
+            mystery_occult: { item: 1.1, skill: 1.05, character: 1.1, setting: 1.2, event: 1.1 },
         };
 
         const typeWeight = genreTypeWeights[this.genreId]?.[type] || 1.0;
@@ -3941,14 +3974,14 @@ export class ForeshadowDeconstructor {
             for (const item of allCandidates) {
                 if (item.dropped) continue;
                 allEntries.push(this.buildWorldbuildingEntry(
-                    item.name, item.category, item.positions, item.hits, paragraphOffsets, totalLength,
+                    item.name, item.category, item.positions, item.hits, paragraphOffsets, totalLength, item.source,
                 ));
             }
         } else {
             // 无 LLM：退回关键词表原逻辑（保持旧行为，不引入回归）
             for (const item of keywordCandidates) {
                 allEntries.push(this.buildWorldbuildingEntry(
-                    item.name, item.category, item.positions, item.hits, paragraphOffsets, totalLength,
+                    item.name, item.category, item.positions, item.hits, paragraphOffsets, totalLength, item.source,
                 ));
             }
         }
@@ -4241,6 +4274,7 @@ export class ForeshadowDeconstructor {
      * @param positions - 段落索引列表
      * @param paragraphOffsets - 每段在全文中的起始字符偏移
      * @param totalLength - 全文长度
+     * @param source - 召回来源（keyword / mined；2027-01-01 多信号学习用）
      * @returns 条目
      */
     private buildWorldbuildingEntry(
@@ -4250,6 +4284,7 @@ export class ForeshadowDeconstructor {
         hits: number,
         paragraphOffsets: number[],
         totalLength: number,
+        source?: 'keyword' | 'mined',
     ): WorldbuildingEntry {
         const sorted = [...positions].sort((a, b) => a - b);
         const ratios = sorted.map(idx => {
@@ -4265,6 +4300,7 @@ export class ForeshadowDeconstructor {
             mentionCount: Math.max(1, hits),
             chapters: this.positionsToChapterIndices(ratios),
             relatedEntries: [],
+            ...(source ? { source } : {}),
         };
     }
 

@@ -86,7 +86,9 @@ export class NovelWriterSettingTab extends PluginSettingTab {
         const definition = SETTINGS_TAB_DEFINITIONS.find(tab => tab.id === resolvedId);
         if (!definition) return false;
         this.activeTab = resolvedId;
-        this.activeGroup = this.groupOfTab(tabId);
+        // 2027-01-01 修：legacy id（layout/recognition/projects）已解析为 resolvedId，
+        // 旧实现却拿未解析的 tabId 找分组 → 落到第一个分组（connect）高亮错乱。
+        this.activeGroup = this.groupOfTab(resolvedId);
         if (!this.groupBar) return true;
         this.renderBars();
         this.renderActiveTab(false);

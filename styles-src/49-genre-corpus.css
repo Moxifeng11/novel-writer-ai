@@ -1,0 +1,64 @@
+/* ==========================================================================
+   49-genre-corpus.css — 题材语料管理弹窗（AR77 缺陷 360）
+   ========================================================================== */
+
+.nw-genre-corpus-modal {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.nw-genre-corpus-add,
+.nw-genre-corpus-section {
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    padding: 4px 10px;
+    margin: 6px 0;
+}
+
+.nw-genre-corpus-section h3 {
+    margin: 8px 0 4px;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.nw-genre-corpus-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0;
+    font-size: 13px;
+    border-bottom: 1px dashed var(--background-modifier-border);
+}
+
+.nw-genre-corpus-row:last-child {
+    border-bottom: none;
+}
+
+.nw-genre-corpus-badge {
+    font-size: 11px;
+    padding: 0 4px;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+
+.nw-genre-corpus-badge-builtin {
+    color: var(--text-muted);
+    background: var(--background-secondary);
+}
+
+.nw-genre-corpus-badge-learned {
+    color: var(--text-accent);
+    background: var(--background-modifier-hover);
+}
+
+.nw-genre-corpus-badge-user {
+    color: var(--text-success, var(--color-green));
+    background: var(--background-modifier-hover);
+}
+
+.nw-genre-corpus-row button {
+    margin-left: auto;
+    padding: 0 6px;
+    font-size: 12px;
+}

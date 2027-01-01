@@ -1473,7 +1473,8 @@ export class LLMEnhancer {
 
         // 2. 缓存键含文本指纹（AR77 缺陷 287 同类）
         const cacheKey = this.scopedCacheKey(
-            'semalias::' + keys.join(',') + `::len=${text.length}::` + text.slice(0, 400),
+            'semalias::' + keys.join(',') + `::len=${text.length}::` + text.slice(0, 400)
+            + `::genre=${this.options.genreReference ?? ''}`,
         );
         const cached = this.getFromCache(this.aliasPairCache, cacheKey);
         if (cached) return cached;
@@ -1533,7 +1534,18 @@ export class LLMEnhancer {
         // 现在：批大小减半到 8（输出更短不易截断），且每批未覆盖的候选对再重试一轮。
         const SEMANTIC_ALIAS_BATCH = 8;
         const MAX_ROUNDS = 2;
-        const systemPrompt = SEMANTIC_ALIAS_SYSTEM_PROMPT;
+        // 2027-01-01：语义别名路径也注入题材语料参照（缺陷 362 漏了此路径）。
+        // 与 aliasPair/relation/gender/personality 同一段落格式：题材术语不是人物名。
+        const semanticGenreHint = this.options.genreReference && this.options.genreReference.trim()
+            ? `
+
+## 题材语料参照（AR77 缺陷 362）
+
+${this.options.genreReference.trim()}
+
+上面「题材语料」里的种族/境界/势力/器物/功法名词是题材设定术语，不是人物名——判断两个名字是否同一人时不要把它们当作角色。`
+            : '';
+        const systemPrompt = SEMANTIC_ALIAS_SYSTEM_PROMPT + semanticGenreHint;
 
         try {
             const answered = new Map<string, AliasPairResult>();
@@ -1692,7 +1704,8 @@ export class LLMEnhancer {
 
         const cacheKey = this.scopedCacheKey(
             'chainalias::' + pairs.map(p => `${p.name}|${p.root}`).join(',')
-            + `::len=${text.length}::` + text.slice(0, 400),
+            + `::len=${text.length}::` + text.slice(0, 400)
+            + `::genre=${this.options.genreReference ?? ''}`,
         );
         const cached = this.getFromCache(this.aliasPairCache, cacheKey);
         if (cached) {
@@ -1727,7 +1740,16 @@ export class LLMEnhancer {
         if (pairsWithEvidence.length === 0) return confirmed;
 
         const BATCH = 8;
-        const systemPrompt = `你是一个中文小说实体消歧专家。给定若干「名字A / 名字B」组合，以及它们在原文中**同句共现**的句子片段，判断两个名字**是否指同一个人物角色**。
+        const chainGenreHint = this.options.genreReference && this.options.genreReference.trim()
+            ? `
+
+## 题材语料参照（AR77 缺陷 362）
+
+${this.options.genreReference.trim()}
+
+上面「题材语料」里的种族/境界/势力/器物/功法名词是题材设定术语，不是人物名——判断两个名字是否同一人时不要把它们当作角色。`
+            : '';
+        const systemPrompt = `你是一个中文小说实体消歧专家。给定若干「名字A / 名字B」组合，以及它们在原文中**同句共现**的句子片段，判断两个名字**是否指同一个人物角色**。${chainGenreHint}
 
 ## 什么算同一个人
 

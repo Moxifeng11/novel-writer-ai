@@ -4576,3 +4576,114 @@ prompt 里只有名字；空证据时 LLM 靠「无原文佐证」判 false 0.4�
 > 226. **题材参照要覆盖全部 LLM 判定维度**：不止 verify——alias/relation/gender/personality 的 prompt 也要注入，
 >      且缓存键必须带 genre（防跨题材串缓存）（缺陷 362）。
 > 227. **新题材语料必须跨书验证**：除《莽荒纪》外，用《诡秘之主》验证 mystery_occult：识别/召回/参照/术语 0.05 全链路（缺陷 363）。
+
+> ### 62. 每本书每题材各学一次 + 多信号准入 + 全仓功能完成度盘点与缺陷摸排（2027-01-01，缺陷 364–372）
+>
+> 用户指示：① 学习节流必须是「每本书每题材各学一次」，**不能使用单一置信度数据来决定创作**；
+> ② 扩大修改范围，梳理整个插件功能完成度，用 obsidian CLI / computer-use / visualize 做实际调用测试；
+> ③ 摸排此前完成的多个程序是否存在细微 bug 与大逻辑错误；有更好方案应落实，不靠猜测。
+>
+> 本轮：学习节流键改 `genreId::bookId`（缺陷 364）；语料学习准入改多信号（缺陷 365）；
+> 补齐语义/链式别名两条通道的题材参照（缺陷 366）；修 `mergeCorpusWithOverrides` 原地改内置语料（缺陷 367）；
+> 修 foreshadow/technique 题材命名空间混用（缺陷 368）；只读模式 4 条写命令绕过（缺陷 369）；
+> 卸载漏摘 3 个视图（缺陷 370）；题材弹窗无 nw-scope/CSS、设置页 legacy tab 分组错、
+> POPULATE_SETTING_LIB 用错内部 id（缺陷 371）；全插件功能完成度盘点（缺陷 372）。
+>
+> ### 62.1 修复
+>
+> **364 每本书每题材各学一次**（`engine/genre/genre-corpus/genre-corpus-learner.ts` + `engine/deconstruction-scheduler.ts`）：
+> - `buildCorpusLearnKey(genreId, bookId?)` → `genreId::bookId`（无 bookId 退回旧键 `genreId` 兼容旧文件）；
+> - `isCorpusLearnThrottled(lastLearnedAt, genreId, now?, bookId?)` / `markCorpusLearned(..., bookId?)`；
+> - 调度器 `learnGenreCorpusFromWorldbuilding` 用 `task.bookId` 作为 bookKey，日志带书名/id；
+> - 看板（`ui/genre-corpus-modal.ts`）统计行「上次学习」改成取该题材所有 `genreId::*` 键的最大值；
+> - 旧覆盖层只有 `genreId` 键时不再阻塞新书（不同书互不阻塞）。
+>
+> **365 多信号准入（弃单一置信度）**（`genre-corpus-learner.ts` + `foreshadow-deconstructor.ts` + 调度器）：
+> - `scoreLearnCandidate(c)`：四路信号加权 —— LLM 置信度 ×0.40 + 频次（`log10(1+count)/2`）×0.25
+>   + 跨章覆盖（`chapters/min(total,20)`）×0.20 + 来源（keyword 1.0 / mined 0.5）×0.15；
+> - `admitLearnCandidate(c)`：`confidence >= CORPUS_LEARN_HARD_FLOOR(0.45)` 且 `score >= CORPUS_LEARN_ADMIT_SCORE(0.62)`；
+> - `filterLearnableCandidates` 不再用单一 `confidence >= 0.7` 判决；旧导出 `CORPUS_LEARN_MIN_CONFIDENCE` 保留兼容；
+> - `WorldbuildingEntry` 新增 `source?: 'keyword' | 'mined'`（`buildWorldbuildingEntry` 透传召回来源），
+>   调度器再取 `chapters.length`（20 等分章节段）作为跨章覆盖信号传入；
+> - 效果：高置信但「只出现 1 次+挖掘」的词不再入库；中等置信但「高频+跨章+语料召回」的词可以入库。
+>
+> **366 语义别名 / 链式别名补齐题材参照**（`engine/llm-enhancer.ts`）：
+> - `verifySemanticAliasPairs` 与 `verifyChainedAliasPairs` 的 systemPrompt 追加「## 题材语料参照（AR77 缺陷 362）」
+>   段（措辞与四维一致：题材设定术语不是人物名），两个缓存键补 `::genre=`。
+>
+> **367 `mergeCorpusWithOverrides` 原地改内置语料（真实 bug）**：
+> - 旧实现只浅拷贝数组，`Object.assign(prev, e)` 把 learned/user 的 source/fromBook 写进内置条目对象；
+>   之后所有 `getCorpus()`（甚至 `resetInstance()` 后）都把内置词当成「学到的」。现在逐条深拷贝条目对象。
+>
+> **368 题材命名空间混用 / setGenreId 缺失（真实 bug）**：
+> - `ForeshadowDeconstructor.setGenreId` 只改 id，不注入 genreConfig/foreshadowTypes → 补从 `GenreConfigRegistry`
+>   取框架 preset 并设 `genreForeshadowKeywords`；`genreTypeWeights` 只认 KB id，补全套检测器 id 键；
+> - `TechniqueDeconstructor` 没有 `setGenreId`（调度器/worker 的 `typeof t.setGenreId === 'function'` 静默跳过）→
+>   新增 `setGenreId/getGenreId`，设置 `frameworkGenreConfig` 并重建技巧库；`resolveGenreFromText` 尊重显式注入。
+>
+> **369 只读模式被 4 条写命令绕过（真实 bug，审计 P0）**（`shared/action-contract.ts`）：
+> - `prune-sessions`（'session' 命中 READ_TOKENS）、`genre-corpus`、`mcp-manager`、`add-fanfic` 实际写盘/改设置但被判 read；
+>   显式 `ACTION_KIND_OVERRIDES` 覆盖为 admin（`blockAdmin:true` 下被拦）。
+>
+> **370 卸载漏摘 3 个主视图**（`main.ts`）：`detachPluginLeaves` 补 `MEMORY_GRAPH_VIEW_TYPE`、
+> `PLANNING_CANVAS_VIEW_TYPE`、`VIEW_TYPE_READER_PREVIEW`（注册 10 个只摘了 7 个）。
+>
+> **371 其他细节 bug**：
+> - `ui/genre-corpus-modal.ts`：补 `modalEl.addClass('nw-scope','nw-modal')`（旧实现只在 contentEl 挂私有类 →
+>   弹窗 560px 默认宽度、无 nw-modal 样式）；新增 `styles-src/49-genre-corpus.css`（此前 nw-genre-corpus-* 全仓无 CSS）；
+> - `ui/settings-tab.ts`：`openTab` 用已解析的 resolvedId 找分组（旧实现拿 legacy id → 高亮落错分组）；
+> - `core/command-registry.ts`：`POPULATE_SETTING_LIB` 命令面板的 checkCallback 改用自身 id（旧实现误用
+>   `POPULATE_SETTING_LIB_INTERNAL`）。
+>
+> ### 62.2 全插件功能完成度盘点（缺陷 372，详见 `docs/audits/2027-01-01-feature-completeness.md`）
+>
+> - 命令：`COMMAND_DEFINITIONS` 108 条 ↔ `CommandIds` 108 个 ↔ `InternalRegistry` 注册 108 个完全一致；
+>   命令面板 `addCommand` 105 条（3 条 internalOnly）；executor switch 93 个 case 覆盖 77+9 UI 委托，
+>   另有 15 条 core 直连有执行体——**无「有定义无执行体」/「有执行体无定义」**；
+> - 视图：`main.ts` 注册 10 个 + FloatWorkspaceManager 2 个浮窗，全部有命令/入口可达；
+> - 弹窗：ui/ 下 88 个 `*-modal.ts`，除 1 个（fingerprint-detail 被 views/ 引用）外均被引用；无死弹窗；
+> - 设置：6 个分组 17 个页签，引用集合与定义集合差集为空；`open-settings-<id>` 17 条导航命令面板可达；
+> - Agent：108 命令 = 40 有等价工具 + 68 设计保留交互 + 0 待补；75 个 Agent 工具；
+> - 测试：1381 个单测文件 / 13,585 用例（preflight 实测 13582 passed / 3 skipped）；
+> - 探针实测：`func-probe` 15/15、`decon-probe` 6/6、`prod-smoke --no-ai` 4 pass + 1 skip、
+>   `ui-probe` 抽查 diagnose/quality-loop/story-structure/genre-corpus 全部正常（genre-corpus 640px、圆角 16px）；
+> - 未接入口/死代码清单（非阻断，已在完成度文档列出）：`GenreConfigRegistry` 自定义 loader 零生产调用；
+>   `KnowledgeBaseManager` 6 个题材偏好方法无调用方；`hasBlockingConsistencyIssue` 仅单测；
+>   `GenreCorpusRegistry.registerCorpus/getLearnedOverrides/getUserOverrides` 无调用方；
+>   若干 shared/service 导出仅测试引用——**不删除**（可能有外部/计划用途），但标记为「待评估」。
+>
+> ### 62.3 真实运行时验收
+>
+> - `preflight EXIT=0`（1394 files / 13582 passed / 3 skipped）；
+> - 单测：`ar77-genre-corpus-360-363.test.ts` 38 条（含新增：per-book 节流 3、多信号 4、mutation 1、
+>   命名空间 5、语义/链式别名参照 3）；`action-contract.test.ts` +4（只读绕过修复）；
+> - 真实运行（app:reload 后）：
+>   - 三拆解器 `setGenreId/getGenreId` 均为 function；`foreshadow.setGenreId('mystery_occult')` →
+>     genreConfig.genreId=mystery_occult、genreForeshadowKeywords 6 个含「封印物」；切 cultivation 含「天劫」；
+>   - `technique.setGenreId('fantasy')` → frameworkGenreConfig.genreId=fantasy；
+>   - `applyGenreToDeconstructors('mystery_occult')` → enhancer genresRef 185 字含「序列」；切 cultivation → 215 字含「紫府」；
+>   - per-book 节流探针（tmp 文件，已清）：同书第二次调 curate 0 次；换书（kb_bookB）调 1 次；
+>     lastLearnedAt 键为 `cultivation::kb_bookA`；写完还原覆盖层原样；
+>   - 只读模式：`readOnlyMode=true` 时 `executeCommandById('novel-writer-genre-corpus')` 不开弹窗（modalOpened=0）；
+>     恢复 false 后正常打开（rows=87）；
+>   - 题材弹窗几何：w=640、radius=16px（nw-scope+nw-modal 生效）；
+>   - `obsidian dev:errors`：No errors captured；dev:console level=error 无记录；data.json model=deepseek-flash、provider=null。
+>
+> ### 62.4 残余 / 下一轮候选
+>
+> 1. **其他单点置信度**：alias 合并（ALIAS_MERGE_MIN_CONFIDENCE=0.5）、relation/personality/gender LLM 准入
+>    仍以单一 confidence 阈值为主（各自有上下文/证据但判决仍是单值）；下一步可推广多信号（证据句数、共现次数、
+>    跨章覆盖、规则与 LLM 一致度）。
+> 2. **executorKind 生成器失真**：audit-agent-reachability 按首条语句正则把 9 条 open-modal 记成 open-view、
+>    9 条 action 记成 modal；只影响报表口径，不影响门禁。
+> 3. **未接入口能力**：见 §62.2 清单（GenreConfig 自定义 loader、KB 题材偏好 6 方法、hasBlockingConsistencyIssue 等）。
+> 4. **文档过期**：main.ts 注释「20 条设置导航命令」实为 17；PRUNE_SESSIONS 注释与注册表矛盾。
+>
+> ### 62.5 新增判据（并入 §5）
+>
+> 228. **学习节流键必须是「书 × 题材」**：单书单题材各学一次；同题材不同书不得互相阻塞（缺陷 364）。
+> 229. **语料准入不得由单一置信度拍板**：至少联合 LLM 置信度、频次、跨章覆盖、召回来源四路信号（缺陷 365）。
+> 230. **题材参照覆盖 ALL 别名通道**：字面 aliasPair 之外，语义别名 / 链式别名同样注入（缺陷 366）。
+> 231. **内置语料不可被覆盖层原地污染**：合并前深拷贝条目对象（缺陷 367）。
+> 232. **拆解器题材 id 必须统一命名空间并覆盖 setGenreId**：两套 id（检测器 vs KB）由映射表归一（缺陷 368）。
+> 233. **写盘/改设置的命令不得被 action-contract 判成 read**：只读模式必须拦（缺陷 369）。

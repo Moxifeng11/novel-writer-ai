@@ -3848,6 +3848,11 @@ export default class NovelWriterPlugin extends Plugin {
             VIEW_TYPE_AGENT_WORKBENCH,
             VIEW_TYPE_WRITING_FINGERPRINT,
             VIEW_TYPE_PROJECT_SIDE_PANEL,
+            // 2027-01-01 修：注册了 10 个主视图但卸载只摘了 7 个——
+            // 漏 MEMORY_GRAPH / PLANNING_CANVAS / READER_PREVIEW，热重载后残留空白页签。
+            MEMORY_GRAPH_VIEW_TYPE,
+            PLANNING_CANVAS_VIEW_TYPE,
+            VIEW_TYPE_READER_PREVIEW,
         ]);
         // L2-1：detach 只触发 onClose，不 await 其 Promise；在 disposeAll 之前
         // 有界等待协同正文保存/Agent 会话 flush，避免旧快照在新实例启动后覆盖。

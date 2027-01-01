@@ -687,7 +687,9 @@ export class CommandRegistry {
                 void this.ui.executeCommand(CommandIds.REWRITE_SUGGESTION, { editor });
             },
         });
-        addCommand({ id: CommandIds.POPULATE_SETTING_LIB, name: t('commands.PopulateSettingLib'), checkCallback: execGuarded(CommandIds.POPULATE_SETTING_LIB_INTERNAL, LONG_ONLY) });
+        // 2027-01-01 修：旧实现 checkCallback/execute 用了内部命令 id POPULATE_SETTING_LIB_INTERNAL，
+        // 导致模式规则/动作语义查的是另一条命令（两条恰好都 LONG_ONLY 才没暴露）。
+        addCommand({ id: CommandIds.POPULATE_SETTING_LIB, name: t('commands.PopulateSettingLib'), checkCallback: execGuarded(CommandIds.POPULATE_SETTING_LIB, LONG_ONLY) });
         addCommand({ id: CommandIds.RENAME_PROJECT, name: t('commands.RenameProject'), callback: () => this.renameProject() });
 
         // 叙事总览（直接执行，不走 registry）

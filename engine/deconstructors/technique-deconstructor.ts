@@ -514,6 +514,36 @@ export class TechniqueDeconstructor {
         }
     }
 
+    /**
+     * 设置当前拆解书籍的题材 id（2027-01-01 修：调度器/worker 都调这个方法，
+     * 但此类此前没有 setGenreId → 调用被 `typeof t.setGenreId === 'function'` 静默跳过，
+     * 技巧拆解永远用通用技巧库、题材自适应筛选从未生效）。
+     *
+     * @param genreId - 题材 id（检测器 id；registry 有对应 preset 时直接生效）
+     */
+    setGenreId(genreId: string): void {
+        if (!genreId) return;
+        this.genreId = genreId;
+        try {
+            const registry = GenreConfigRegistry.getInstance();
+            if (registry.hasGenreConfig(genreId)) {
+                this.frameworkGenreConfig = registry.getGenreConfig(genreId);
+                this.applyFrameworkGenreConfig();
+            }
+        } catch (e) {
+            log.warn('[TechniqueDeconstructor] 题材配置注入失败，保持通用技巧库:', e);
+        }
+    }
+
+    /**
+     * 当前题材 id。
+     *
+     * @returns 题材 id（未设置返回 undefined）
+     */
+    getGenreId(): string | undefined {
+        return this.genreId;
+    }
+
     private initializeBasePatterns(): void {
         for (const pattern of BASE_TECHNIQUE_PATTERNS) {
             this.patternMap.set(pattern.id, { ...pattern });
@@ -592,8 +622,8 @@ export class TechniqueDeconstructor {
         if (this.genreResolved) return;
         this.genreResolved = true;
 
-        // 已通过旧 API（webnovel-knowledge-base + genreId）注入题材配置时，跳过新框架识别
-        if (this.genreConfig) return;
+        // 已通过旧 API（webnovel-knowledge-base + genreId）或 setGenreId 注入题材配置时，跳过自动识别
+        if (this.genreConfig || this.frameworkGenreConfig) return;
 
         try {
             if (!this.genreDetector) {

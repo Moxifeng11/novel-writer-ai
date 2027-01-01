@@ -71,6 +71,11 @@ describe('真实命令分类（金标准）', () => {
         ['novel-writer-chapter-outline-tree', 'write-setting'],
         ['novel-writer-story-structure', 'write-setting'],
         ['novel-writer-memory-manager', 'write-setting'],
+        // 2027-01-01：只读模式绕过修复——4 条实际写盘/改设置的命令必须非 read
+        ['novel-writer-prune-sessions', 'admin'],
+        ['novel-writer-genre-corpus', 'admin'],
+        ['novel-writer-mcp-manager', 'admin'],
+        ['novel-writer-add-fanfic', 'admin'],
     ];
 
     for (const [id, expected] of cases) {

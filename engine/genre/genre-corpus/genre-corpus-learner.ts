@@ -47,57 +47,80 @@ export interface GenreCorpusOverridesFile {
     /** genreId → 用户手工条目（优先级最高） */
     user: Record<string, Partial<GenreCorpusBuckets>>;
     /**
-     * genreId → 上次学习时间戳（AR77 缺陷 361：学习节流）。
+     * 学习节流时间戳表（AR77 缺陷 361；2027-01-01 改为每本书每题材各学一次）。
      *
-     * 同一题材在节流窗口（默认 12 小时）内不重复调 LLM 策展；
-     * 缺失/非法时视为从未学过（允许学）。
+     * 键 = `genreId::bookId`（推荐）或旧版的 `genreId`（兼容旧文件）。
+     * 同一本书同一题材在节流窗口（默认 12 小时）内不重复调 LLM 策展；
+     * **不同书之间互不阻塞**——新书必须能学自己的设定词。
      */
     lastLearnedAt?: Record<string, number>;
 }
 
-/** 学习节流窗口：同一题材 12 小时内不重复调 LLM 策展（AR77 缺陷 361） */
+/** 学习节流窗口：同一本书同一题材 12 小时内不重复调 LLM 策展（每本书各学一次） */
 export const CORPUS_LEARN_THROTTLE_MS = 12 * 60 * 60 * 1000;
 
 /**
- * 判断某题材是否仍在学习节流窗口内（AR77 缺陷 361）。
+ * 构造学习节流键（每本书每题材各学一次）。
+ *
+ * 有 bookId 时用 `genreId::bookId`；无 bookId 时退回旧键 `genreId`（兼容旧调用/旧文件）。
+ *
+ * @param genreId - 题材 id
+ * @param bookId - 书籍 id（可选）
+ * @returns 节流键
+ * @example
+ * ```ts
+ * buildCorpusLearnKey('cultivation', 'kb_123'); // 'cultivation::kb_123'
+ * ```
+ */
+export function buildCorpusLearnKey(genreId: string, bookId?: string): string {
+    return bookId ? `${genreId}::${bookId}` : genreId;
+}
+
+/**
+ * 判断某题材（某本书）是否仍在学习节流窗口内。
  *
  * @param lastLearnedAt - 覆盖层里的 lastLearnedAt 映射
  * @param genreId - 题材 id
  * @param now - 当前时间戳（默认 Date.now()）
+ * @param bookId - 书籍 id（给了就按 `genreId::bookId` 查，不同书互不阻塞）
  * @returns true = 窗口内应跳过学习
  * @example
  * ```ts
- * isCorpusLearnThrottled({ cultivation: Date.now() - 1000 }, 'cultivation'); // true
+ * isCorpusLearnThrottled({ 'cultivation::kb_1': Date.now() - 1000 }, 'cultivation', Date.now(), 'kb_1'); // true
+ * isCorpusLearnThrottled({ 'cultivation::kb_1': Date.now() - 1000 }, 'cultivation', Date.now(), 'kb_2'); // false
  * ```
  */
 export function isCorpusLearnThrottled(
     lastLearnedAt: Record<string, number> | undefined,
     genreId: string,
     now: number = Date.now(),
+    bookId?: string,
 ): boolean {
-    const last = lastLearnedAt?.[genreId];
+    const last = lastLearnedAt?.[buildCorpusLearnKey(genreId, bookId)];
     if (typeof last !== 'number' || !Number.isFinite(last) || last <= 0) return false;
     return now - last < CORPUS_LEARN_THROTTLE_MS;
 }
 
 /**
- * 记录某题材的学习时间（返回新的 lastLearnedAt 映射，不修改入参）。
+ * 记录某题材（某本书）的学习时间（返回新的 lastLearnedAt 映射，不修改入参）。
  *
  * @param lastLearnedAt - 已有映射
  * @param genreId - 题材 id
  * @param now - 时间戳
+ * @param bookId - 书籍 id（给了就写 `genreId::bookId` 键）
  * @returns 新映射
  * @example
  * ```ts
- * markCorpusLearned({}, 'cultivation'); // { cultivation: <now> }
+ * markCorpusLearned({}, 'cultivation', 123, 'kb_1'); // { 'cultivation::kb_1': 123 }
  * ```
  */
 export function markCorpusLearned(
     lastLearnedAt: Record<string, number> | undefined,
     genreId: string,
     now: number = Date.now(),
+    bookId?: string,
 ): Record<string, number> {
-    return { ...(lastLearnedAt ?? {}), [genreId]: now };
+    return { ...(lastLearnedAt ?? {}), [buildCorpusLearnKey(genreId, bookId)]: now };
 }
 
 /**
@@ -194,10 +217,107 @@ export interface LearnedCorpusCandidate {
     count?: number;
     /** LLM 策展置信度（0-1） */
     confidence?: number;
+    /** 召回来源（2027-01-01 多信号）：keyword=题材语料/关键词命中；mined=高频串挖掘 */
+    origin?: 'keyword' | 'mined';
+    /** 跨章出现数（多信号：只在 1 章出现更像本书专名，跨多章出现更像通用术语） */
+    chapterCount?: number;
+    /** 原文总章数（用于归一化章节覆盖度） */
+    totalChapters?: number;
 }
 
-/** 学习准入阈值：低于此值不入语料（宁可少学，不可学歪） */
+/**
+ * 学习准入的多信号判据（2027-01-01 用户要求：不能只用单一置信度）：
+ *
+ * 旧实现是 `confidence >= 0.7` 一刀切——一个数决定一切。
+ * 现在改为**四路信号加权**（每路 0–1，语义判断仍由 LLM 的 kind 给出，这里只决定「够不够格入库」）：
+ *
+ * 1. `confidence`（LLM 策展置信度，0–1）× 0.40
+ * 2. `frequency`（出现次数对数归一：`min(1, log10(1+count)/2)`，1 次≈0.15，10 次≈0.52，100 次≈1.0）× 0.25
+ * 3. `coverage`（跨章覆盖：`chapterCount / min(totalChapters, 20)`，至少 1 章给 0.1 保底）× 0.20
+ * 4. `provenance`（召回来源：keyword=1.0 因为它在题材语料/关键词白名单里；mined=0.5 需要更强证据）× 0.15
+ *
+ * 综合分 ≥ `CORPUS_LEARN_ADMIT_SCORE`（0.62）才准入；
+ * 若 LLM 置信度 < 0.45 直接拒（模型自己也拿不准的不硬塞）。
+ * 这样「高置信但只出现 1 次且是挖掘来的」不会入库，
+ * 「中等置信但出现 100 次、跨 5 章、来自语料召回」也能入库——不再由单一数字拍板。
+ */
+export const CORPUS_LEARN_ADMIT_SCORE = 0.62;
+
+/** 学习准入阈值（旧单一置信度口径，保留导出用于向后兼容/测试基线） */
 export const CORPUS_LEARN_MIN_CONFIDENCE = 0.7;
+
+/** LLM 置信度硬下限：低于此值直接拒（多信号也救不回来） */
+export const CORPUS_LEARN_HARD_FLOOR = 0.45;
+
+/** 多信号准入分解（可观测/可测试） */
+export interface CorpusLearnSignalBreakdown {
+    /** 综合分 0–1 */
+    score: number;
+    /** LLM 置信度信号 */
+    confidence: number;
+    /** 频次信号 */
+    frequency: number;
+    /** 跨章覆盖信号 */
+    coverage: number;
+    /** 来源信号 */
+    provenance: number;
+}
+
+/**
+ * 计算学习候选的多信号综合分（不修改入参）。
+ *
+ * @param c - 学习候选（需 confidence / count / chapterCount / totalChapters / origin）
+ * @returns 分项与综合分
+ * @example
+ * ```ts
+ * const sig = scoreLearnCandidate({ name: '紫府', kind: 'powerTier', confidence: 0.85, count: 176, chapterCount: 8, totalChapters: 20, origin: 'keyword' });
+ * sig.score; // ≈ 0.86
+ * ```
+ */
+export function scoreLearnCandidate(c: LearnedCorpusCandidate): CorpusLearnSignalBreakdown {
+    const confidence = Math.max(0, Math.min(1, Number(c.confidence) || 0));
+    // 缺字段时取中性值（0.5）：旧调用只传 confidence 也能算分，但「只有置信度」拿不到高分
+    const count = c.count === undefined ? undefined : Math.max(0, Number(c.count) || 0);
+    const frequency = count === undefined
+        ? 0.5
+        : Math.min(1, Math.log10(1 + count) / 2);
+    const chapters = c.chapterCount === undefined ? undefined : Math.max(0, Number(c.chapterCount) || 0);
+    const total = Math.max(0, Number(c.totalChapters) || 0);
+    const coverage = chapters === undefined
+        ? 0.5
+        : chapters <= 0
+            ? 0.1
+            : Math.min(1, chapters / Math.max(1, Math.min(total || chapters, 20)));
+    // 来源：keyword（题材语料/关键词命中）1.0 > 缺省 0.7 > mined（高频串挖掘）0.5
+    const provenance = c.origin === 'mined' ? 0.5 : c.origin === 'keyword' ? 1 : 0.7;
+    const score = confidence * 0.4 + frequency * 0.25 + coverage * 0.2 + provenance * 0.15;
+    return {
+        score: Math.round(score * 1000) / 1000,
+        confidence: Math.round(confidence * 1000) / 1000,
+        frequency: Math.round(frequency * 1000) / 1000,
+        coverage: Math.round(coverage * 1000) / 1000,
+        provenance,
+    };
+}
+
+/**
+ * 多信号准入判决（不修改入参）。
+ *
+ * 准入条件：`confidence >= CORPUS_LEARN_HARD_FLOOR` 且 `score >= CORPUS_LEARN_ADMIT_SCORE`。
+ *
+ * @param c - 学习候选
+ * @returns 是否准入与信号分解
+ * @example
+ * ```ts
+ * const { admitted } = admitLearnCandidate({ name: '紫府', kind: 'powerTier', confidence: 0.85, count: 176, chapterCount: 8, totalChapters: 20, origin: 'keyword' });
+ * admitted; // true
+ * ```
+ */
+export function admitLearnCandidate(c: LearnedCorpusCandidate): { admitted: boolean; signals: CorpusLearnSignalBreakdown } {
+    const signals = scoreLearnCandidate(c);
+    const admitted = signals.confidence >= CORPUS_LEARN_HARD_FLOOR && signals.score >= CORPUS_LEARN_ADMIT_SCORE;
+    return { admitted, signals };
+}
 
 /** 单词条最大长度（超过 8 字多半是短语/句子，不是术语） */
 const MAX_TERM_LENGTH = 8;
@@ -229,8 +349,25 @@ export function mergeCorpusWithOverrides(
     user?: Partial<GenreCorpusBuckets>,
 ): GenreCorpus | undefined {
     if (!builtin && !learned && !user) return undefined;
+    // 2027-01-01 修：旧实现只浅拷贝数组（`[...builtin.races]`），数组里的条目对象
+    // 与内置 JSON 共享引用；`Object.assign(prev, e)` 会把 learned/user 的 source/fromBook
+    // 写进内置条目本身 → 之后所有 `getCorpus()`（甚至 resetInstance 后）都以为内置词是
+    // 「学到的」，且撤销/用户编辑会污染全局内置语料。这里逐条深拷贝条目。
+    const cloneEntries = (list: GenreCorpusEntry[] | undefined): GenreCorpusEntry[] =>
+        (list ?? []).map(e => ({
+            ...e,
+            ...(e.aliases ? { aliases: [...e.aliases] } : {}),
+        }));
     const base: GenreCorpus = builtin
-        ? { ...builtin, races: [...(builtin.races ?? [])], powerTiers: [...(builtin.powerTiers ?? [])], factions: [...(builtin.factions ?? [])], artifacts: [...(builtin.artifacts ?? [])], techniques: [...(builtin.techniques ?? [])], detectorSignals: [...(builtin.detectorSignals ?? [])] }
+        ? {
+            ...builtin,
+            races: cloneEntries(builtin.races),
+            powerTiers: cloneEntries(builtin.powerTiers),
+            factions: cloneEntries(builtin.factions),
+            artifacts: cloneEntries(builtin.artifacts),
+            techniques: cloneEntries(builtin.techniques),
+            detectorSignals: [...(builtin.detectorSignals ?? [])],
+        }
         : { genreId: '', displayName: '', version: 1, races: [], powerTiers: [], factions: [], artifacts: [], techniques: [], detectorSignals: [] };
 
     const mergeBucket = (field: keyof GenreCorpusBuckets, extra: Partial<GenreCorpusBuckets> | undefined): void => {
@@ -246,7 +383,7 @@ export function mergeCorpusWithOverrides(
                 // 同名：保留已有字段，覆盖来源与备注（后层优先）
                 Object.assign(prev, e);
             } else {
-                list.push(e);
+                list.push({ ...e, ...(e.aliases ? { aliases: [...e.aliases] } : {}) });
                 byName.set(e.name, e);
             }
         }
@@ -260,11 +397,18 @@ export function mergeCorpusWithOverrides(
 }
 
 /**
- * 把 LLM 策展后的候选过滤成可入库条目（AR77 缺陷 357）。
+ * 把 LLM 策展后的候选过滤成可入库条目（AR77 缺陷 357；2027-01-01 多信号准入）。
  *
- * 只做机械门槛（置信度、长度、去重、去内置已有），语义判断在 LLM 策展阶段完成。
+ * 门槛分三层（语义判断在 LLM 策展阶段完成，这里只做机械与信号判定）：
+ * 1. 硬底线：长度 2–8、非内置已有、非已学过、kind 合法；
+ * 2. 硬底线：LLM 置信度 ≥ CORPUS_LEARN_HARD_FLOOR（0.45）；
+ * 3. 多信号综合分 `scoreLearnCandidate(c).score ≥ CORPUS_LEARN_ADMIT_SCORE`（0.62）
+ *    —— 置信度 × 0.40 + 频次 × 0.25 + 跨章覆盖 × 0.20 + 来源 × 0.15。
  *
- * @param candidates - 策展后的候选（含 kind/confidence）
+ * 注意：只传 `confidence`（旧调用/旧测试）时，频次/覆盖/来源取中性 0.5/0.5/0.7，
+ * 综合分 = 0.4c + 0.125 + 0.1 + 0.105 = 0.4c + 0.33；c=0.85 → 0.67 准入，c=0.3 → 拒。
+ *
+ * @param candidates - 策展后的候选（含 kind/confidence，可选 count/chapterCount/origin）
  * @param builtin - 内置语料（用于跳过已存在的词）
  * @param existingLearned - 已有学习层（用于去重）
  * @returns 可入库的新条目（按 kind 分桶）
@@ -302,7 +446,9 @@ export function filterLearnableCandidates(
         const name = c.name.trim();
         if (name.length < 2 || name.length > MAX_TERM_LENGTH) continue;
         if (builtinNames.has(name)) continue;
-        if (typeof c.confidence === 'number' && c.confidence < CORPUS_LEARN_MIN_CONFIDENCE) continue;
+        // 多信号准入（2027-01-01：不再只靠单一 confidence）
+        const { admitted } = admitLearnCandidate(c);
+        if (!admitted) continue;
         const bucket = bucketOfKind[c.kind];
         if (!bucket) continue;
         const key = `${bucket}:${name}`;

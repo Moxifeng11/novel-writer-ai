@@ -6,18 +6,18 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 384 | 170393 | 2106 | 1627 | 77% |
+| `engine/` | 384 | 170647 | 2112 | 1631 | 77% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 317 | 65844 | 2728 | 2070 | 76% |
-| `core/` | 7 | 3584 | 35 | 20 | 57% |
+| `shared/` | 317 | 65852 | 2728 | 2070 | 76% |
+| `core/` | 7 | 3586 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 327 | 122623 | 1247 | 985 | 79% |
+| `ui/` | 327 | 122637 | 1247 | 985 | 79% |
 
 ## 文件清单
 
 | 文件 | 行数 | 导出 | 有 JSDoc |
 |---|---:|---:|---:|
-| `core/command-registry.ts` | 895 | 9 | 5 |
+| `core/command-registry.ts` | 897 | 9 | 5 |
 | `core/crypto-service.ts` | 447 | 5 | 3 |
 | `core/example-project-service.ts` | 331 | 3 | 3 |
 | `core/index.ts` | 22 | 5 | 0 |
@@ -162,18 +162,18 @@
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 773 | 17 | 15 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
-| `engine/deconstruction-scheduler.ts` | 4492 | 14 | 10 |
+| `engine/deconstruction-scheduler.ts` | 4512 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 889 | 3 | 3 |
 | `engine/deconstructors/character-deconstructor.ts` | 7430 | 16 | 16 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 224 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 181 | 4 | 4 |
-| `engine/deconstructors/foreshadow-deconstructor.ts` | 4633 | 18 | 18 |
+| `engine/deconstructors/foreshadow-deconstructor.ts` | 4669 | 18 | 18 |
 | `engine/deconstructors/readability-deconstructor.ts` | 1255 | 8 | 8 |
 | `engine/deconstructors/rhythm-deconstructor.ts` | 3144 | 21 | 21 |
 | `engine/deconstructors/structure-deconstructor.ts` | 2107 | 13 | 13 |
 | `engine/deconstructors/style-deconstructor.ts` | 2407 | 14 | 14 |
-| `engine/deconstructors/technique-deconstructor.ts` | 1949 | 5 | 5 |
+| `engine/deconstructors/technique-deconstructor.ts` | 1979 | 5 | 5 |
 | `engine/dimension-keywords.ts` | 458 | 9 | 9 |
 | `engine/distill-apply-service.ts` | 274 | 2 | 1 |
 | `engine/distill-auto.ts` | 99 | 4 | 1 |
@@ -216,7 +216,7 @@
 | `engine/generation-checkpoint.ts` | 159 | 6 | 3 |
 | `engine/genre/genre-config-registry.ts` | 156 | 2 | 2 |
 | `engine/genre/genre-corpus/corpus-types.ts` | 69 | 2 | 0 |
-| `engine/genre/genre-corpus/genre-corpus-learner.ts` | 449 | 15 | 10 |
+| `engine/genre/genre-corpus/genre-corpus-learner.ts` | 595 | 21 | 14 |
 | `engine/genre/genre-corpus/genre-corpus-registry.ts` | 291 | 4 | 2 |
 | `engine/genre/genre-detector.ts` | 354 | 2 | 2 |
 | `engine/genre/index.ts` | 15 | 4 | 1 |
@@ -252,7 +252,7 @@
 | `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 3416 | 8 | 4 |
+| `engine/llm-enhancer.ts` | 3438 | 8 | 4 |
 | `engine/llm-prompts.ts` | 1976 | 26 | 20 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
@@ -495,7 +495,7 @@
 | `services/writeback-review-service.ts` | 79 | 2 | 1 |
 | `services/writing-stats-service.ts` | 540 | 6 | 6 |
 | `shared/abortable.ts` | 40 | 1 | 1 |
-| `shared/action-contract.ts` | 311 | 14 | 13 |
+| `shared/action-contract.ts` | 319 | 14 | 13 |
 | `shared/adaptive-debounce-manager.ts` | 315 | 2 | 2 |
 | `shared/ai-credentials.ts` | 136 | 5 | 5 |
 | `shared/ai-task-profile.ts` | 167 | 6 | 4 |
@@ -977,7 +977,7 @@
 | `ui/generate-item-modal.ts` | 367 | 1 | 1 |
 | `ui/generate-location-modal.ts` | 367 | 1 | 1 |
 | `ui/generate-worldview-modal.ts` | 306 | 1 | 1 |
-| `ui/genre-corpus-modal.ts` | 278 | 1 | 1 |
+| `ui/genre-corpus-modal.ts` | 290 | 1 | 1 |
 | `ui/golden-opening-modal.ts` | 1466 | 1 | 1 |
 | `ui/home-view.ts` | 296 | 2 | 1 |
 | `ui/humanize-report-modal.ts` | 217 | 2 | 2 |
@@ -1053,7 +1053,7 @@
 | `ui/services/memory-manager-host.ts` | 61 | 1 | 1 |
 | `ui/services/project-create-service.ts` | 618 | 7 | 6 |
 | `ui/services/scene-confirm-entry.ts` | 70 | 2 | 1 |
-| `ui/settings-tab.ts` | 394 | 1 | 1 |
+| `ui/settings-tab.ts` | 396 | 1 | 1 |
 | `ui/settings-utils.ts` | 64 | 2 | 2 |
 | `ui/settings/agent-section.ts` | 87 | 1 | 1 |
 | `ui/settings/api-section.ts` | 1888 | 1 | 1 |

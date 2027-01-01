@@ -2287,15 +2287,16 @@ export class DeconstructionScheduler {
     }
 
     /**
-     * 从 worldbuilding 设定中学习题材语料候选（AR77 缺陷 357）。
+     * 从 worldbuilding 设定中学习题材语料候选（AR77 缺陷 357；2027-01-01 改每本书每题材 + 多信号）。
      *
      * 流程：
      * 1. 取 `result.worldbuilding.entries`，按类别映射到语料 5 类（race/powerTier/faction/artifact）；
      * 2. 跳过题材语料里已有的词；
      * 3. 调 LLM 策展（`curateGenreCorpusWithLLM`）判断「是否值得进该题材通用语料」；
-     * 4. 置信度 ≥ 0.7 且通过机械门槛（`filterLearnableCandidates`）的条目
-     *    并入学习层 → 写 vault `_config/genre-corpus-overrides.json`；
-     * 5. 刷新 `GenreCorpusRegistry` 覆盖层，后续拆解/写作立即用上。
+     * 4. 多信号准入（`filterLearnableCandidates`：confidence × 频次 × 跨章覆盖 × 来源，
+     *    不再由单一 0.7 置信度拍板）的条目并入学习层 → 写 vault `_config/genre-corpus-overrides.json`；
+     * 5. 刷新 `GenreCorpusRegistry` 覆盖层，后续拆解/写作立即用上；
+     * 节流按「每本书每题材各学一次」：`lastLearnedAt['genreId::bookId']`，不同书互不阻塞。
      *
      * 失败一律静默降级（不阻断报告保存）；无 LLM 或题材未知时直接跳过。
      *
@@ -2322,8 +2323,9 @@ export class DeconstructionScheduler {
             const displayName = corpus?.displayName || genreId;
             const existing = new Set(registry.listAllNames(genreId));
 
-            // AR77 缺陷 361：学习节流——同一题材 12 小时内不重复调 LLM 策展。
-            // 覆盖层里记录 lastLearnedAt[genreId]；窗口内直接跳过（不耗 LLM 调用）。
+            // AR77 缺陷 361 + 2027-01-01：学习节流按「每本书每题材各学一次」——key = genreId::bookId，
+            // 不同书互不阻塞（旧实现按 genreId 全局记，新书会被另本书的窗口挡住学不到东西）。
+            const bookKey = task.bookId;
             const path = kbGenreCorpusOverridesFile(this.baseDir);
             const readText = async (p: string): Promise<string | null> => {
                 try {
@@ -2340,20 +2342,34 @@ export class DeconstructionScheduler {
                 await this.app.vault.adapter.write(p, content); // write-entry-allow: 题材语料覆盖层是 _config 下的 JSON 配置（索引外派生数据，非用户可见 Markdown）
             };
             const overrides: GenreCorpusOverridesFile = await loadCorpusOverrides(readText, path);
-            if (isCorpusLearnThrottled(overrides.lastLearnedAt, genreId)) {
-                log.info(`[DeconstructionScheduler] 题材语料学习节流：${genreId} 12 小时内已学过，跳过`);
+            if (isCorpusLearnThrottled(overrides.lastLearnedAt, genreId, Date.now(), bookKey)) {
+                log.info(`[DeconstructionScheduler] 题材语料学习节流：${genreId}（${bookKey}）12 小时内已学过，跳过`);
                 return;
             }
 
             // 只取能进语料的 5 类，按出现次数降序（高频更可能是通用术语）
-            const candidates: Array<{ name: string; category: string; count?: number }> = [];
+            const candidates: Array<{
+                name: string; category: string; count?: number;
+                origin: 'keyword' | 'mined';
+                chapterCount: number;
+                totalChapters: number;
+            }> = [];
+            // positionsToChapterIndices 把全文切成 20 个等分章节段（与拆解器同口径）
+            const totalChapters = 20;
             for (const e of entries) {
                 if (!e?.name) continue;
                 const kind = mapWorldbuildingCategoryToCorpusKind(e.category);
                 if (!kind) continue;
                 if (existing.has(e.name)) continue;
                 if (e.name.length < 2 || e.name.length > 8) continue;
-                candidates.push({ name: e.name, category: e.category, count: e.mentionCount });
+                candidates.push({
+                    name: e.name,
+                    category: e.category,
+                    count: e.mentionCount,
+                    origin: e.source === 'mined' ? 'mined' : 'keyword',
+                    chapterCount: Array.isArray(e.chapters) ? e.chapters.length : 0,
+                    totalChapters,
+                });
             }
             if (candidates.length === 0) return;
             candidates.sort((a, b) => (b.count ?? 0) - (a.count ?? 0));
@@ -2362,17 +2378,21 @@ export class DeconstructionScheduler {
             const verdicts = await enhancer.curateGenreCorpusWithLLM(genreId, displayName, top, Array.from(existing).slice(0, 40));
             if (!verdicts || verdicts.size === 0) return;
 
+            // 2027-01-01：准入不再由单一 confidence 拍板——带上频次/跨章覆盖/来源，
+            // 由 filterLearnableCandidates 做多信号加权判决（LLM 只负责语义 kind + 置信度信号）。
             const learnedCandidates: LearnedCorpusCandidate[] = [];
             for (const c of top) {
                 const v = verdicts.get(c.name);
                 if (!v || v.kind === 'other') continue;
-                if (v.confidence < 0.7) continue;
                 learnedCandidates.push({
                     name: c.name,
                     kind: v.kind as LearnedCorpusCandidate['kind'],
                     fromBook: bookName,
                     count: c.count,
                     confidence: v.confidence,
+                    origin: c.origin,
+                    chapterCount: c.chapterCount,
+                    totalChapters: c.totalChapters,
                 });
             }
             if (learnedCandidates.length === 0) return;
@@ -2386,7 +2406,7 @@ export class DeconstructionScheduler {
             if (freshCount === 0) return;
 
             const nextLearned = mergeLearnedIntoOverrides(overrides.learned, genreId, fresh);
-            const nextLastLearnedAt = markCorpusLearned(overrides.lastLearnedAt, genreId);
+            const nextLastLearnedAt = markCorpusLearned(overrides.lastLearnedAt, genreId, Date.now(), bookKey);
             const saved = await saveCorpusOverrides(writeText, path, {
                 ...overrides,
                 learned: nextLearned,
@@ -2395,7 +2415,7 @@ export class DeconstructionScheduler {
             if (!saved) return;
             registry.setOverrides(nextLearned, overrides.user);
             log.info(
-                `[DeconstructionScheduler] 题材语料学习：${genreId} 新增 ${freshCount} 个词条`
+                `[DeconstructionScheduler] 题材语料学习：${genreId}（${bookKey}）新增 ${freshCount} 个词条`
                 + `（${learnedCandidates.slice(0, 6).map(c => c.name).join('、')}）`,
             );
         } catch (e) { // silent-ok: 题材语料学习是旁路增强，失败只记日志，不影响报告保存/拆解结果

@@ -105,6 +105,14 @@ export const ACTION_KIND_OVERRIDES: Readonly<Record<string, ActionKind>> = Objec
     // 偏好记忆会写项目偏好文件；未登记会落默认只读
     'memory-manager': 'write-setting',
     'opening-explore': 'write-setting',
+    // 2027-01-01 修（只读模式绕过，审计 P0）：以下 4 条命令实际写盘/改设置，
+    // 但旧命名规则把 prune-sessions 判成 read（'session' 在 READ_TOKENS）、
+    // genre-corpus / mcp-manager / add-fanfic 未命中任何 token 回落 read →
+    // 只读模式下 UI/命令面板仍可执行并改磁盘。显式覆盖为 admin（管理类写操作）。
+    'prune-sessions': 'admin',
+    'genre-corpus': 'admin',
+    'mcp-manager': 'admin',
+    'add-fanfic': 'admin',
 });
 
 /**

@@ -68,6 +68,9 @@ export class GenreCorpusModal extends Modal {
 
     /** 打开弹窗：加载覆盖层并渲染 */
     onOpen(): void {
+        // 2027-01-01：补 nw-scope/nw-modal —— 全插件统一 Modal 命名空间（尺寸/圆角/主题变量），
+        // 旧实现只在 contentEl 挂私有类 → 尺寸退化为 Obsidian 默认 560px 且无 nw-modal 样式。
+        this.modalEl.addClass('nw-scope', 'nw-modal');
         this.contentEl.addClass('nw-genre-corpus-modal');
         this.contentEl.createEl('h2', { text: t('knowledgebase.genreCorpus.title') });
         this.contentEl.createEl('p', {
@@ -153,7 +156,16 @@ export class GenreCorpusModal extends Modal {
         const user = this.overrides.user[this.genreId] ?? {};
         const countOf = (b: Partial<GenreCorpusBuckets> | undefined): number =>
             KIND_META.reduce((n, k) => n + (b?.[k.field]?.length ?? 0), 0);
-        const last = this.overrides.lastLearnedAt?.[this.genreId];
+        // 2027-01-01：节流键改为 `genreId::bookId`（每本书每题材各学一次）；
+        // 看板显示该题材最近一次学习时间（取所有 book 键/旧 genreId 键中最大者）。
+        const lastMap = this.overrides.lastLearnedAt ?? {};
+        let last: number | undefined;
+        for (const [k, v] of Object.entries(lastMap)) {
+            if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+            if (k === this.genreId || k.startsWith(`${this.genreId}::`)) {
+                if (last === undefined || v > last) last = v;
+            }
+        }
         body.createEl('p', {
             text: t('knowledgebase.genreCorpus.stats', {
                 learned: countOf(learned),
