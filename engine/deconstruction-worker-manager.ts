@@ -131,6 +131,10 @@ export class DeconstructionWorkerManager {
             this.structureDeconstructor.setLLMEnhancer(this.llmEnhancer);
             this.readabilityDeconstructor.setLLMEnhancer(this.llmEnhancer);
         }
+        // 2027-01-01 审计 P2：重建实例后把 currentGenreId 重新注入（旧实现丢失题材）。
+        if (this.currentGenreId) {
+            this.setCurrentGenreId(this.currentGenreId);
+        }
     }
 
     private initWorkerManager(): void {

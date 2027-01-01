@@ -465,7 +465,7 @@ export class SchedulerSegmentIntegration {
         const map: Record<DeconstructDimension, (text: string, onProgress?: (p: number, m?: string) => void) => unknown> = {
             style: useVector ? this.workerManager.analyzeStyleWithVector.bind(this.workerManager) : this.workerManager.analyzeStyle.bind(this.workerManager),
             rhythm: useVector ? this.workerManager.analyzeRhythmWithVector.bind(this.workerManager) : this.workerManager.analyzeRhythm.bind(this.workerManager),
-            technique: useVector ? this.workerManager.analyzeTechniqueWithVector.bind(this.workerManager) : this.workerManager.analyzeTechniqueWithVector.bind(this.workerManager),
+            technique: useVector ? this.workerManager.analyzeTechniqueWithVector.bind(this.workerManager) : this.workerManager.analyzeTechnique.bind(this.workerManager),
             structure: useVector ? this.workerManager.analyzeStructureWithVector.bind(this.workerManager) : this.workerManager.analyzeStructure.bind(this.workerManager),
             character: useVector ? this.workerManager.analyzeCharacterWithVector.bind(this.workerManager) : this.workerManager.analyzeCharacter.bind(this.workerManager),
             foreshadow: useVector ? this.workerManager.analyzeForeshadowWithVector.bind(this.workerManager) : this.workerManager.analyzeForeshadow.bind(this.workerManager),

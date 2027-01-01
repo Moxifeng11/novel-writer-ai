@@ -78,7 +78,8 @@ describe('AR77-288 语料提取来源与校验', () => {
     it('不再有 Top-120 截断，也不再调用旧 buildCharacterVerifyPrompt', () => {
         expect(schedSrc).not.toContain('CORPUS_VERIFY_TOP_N');
         expect(schedSrc).not.toContain('buildCharacterVerifyPrompt(batch, sample)');
-        expect(schedSrc).toContain('buildCharacterVerifyPromptWithEvidence(batch)');
+        // 2027-01-01：verify 语料复核补传 genreReference（第二参），断言放宽为含调用
+        expect(schedSrc).toContain('buildCharacterVerifyPromptWithEvidence(\n                    batch,');
         expect(schedSrc).toContain('extractCandidateEvidence(fullText, names');
     });
 

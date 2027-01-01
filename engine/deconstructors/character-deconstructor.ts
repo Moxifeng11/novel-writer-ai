@@ -103,6 +103,9 @@ const GENRE_TO_KB_ID: Record<string, string> = {
     military: 'lishi_junshi',
     history: 'lishi_junshi',
     romance: 'gudai_yanqing',
+    // 2027-01-01 审计 P1：检测器有 mystery 预设，知识库对应 xuanyi_tuili；
+    // 旧映射缺此键 → 悬疑书 getGenre('mystery') 返回 undefined，仍用默认修仙配置。
+    mystery: 'xuanyi_tuili',
 };
 
 /**
@@ -669,7 +672,23 @@ export class CharacterDeconstructor {
         // 检测器 id → 知识库 id 映射（同名题材：cultivation 已是知识库风格 id 时直接用）
         const kbId = GENRE_TO_KB_ID[genreId] ?? genreId;
         const cfg = this.knowledgeBase.getGenre(kbId);
-        if (cfg) this.genreConfig = cfg;
+        if (cfg) {
+            this.genreConfig = cfg;
+        } else {
+            // 2027-01-01 审计 P1：查不到配置时旧实现保留上一次的 genreConfig（默认修仙配置）
+            // → 未知/新题材仍按修仙标签/能力表过滤。显式回退默认题材。
+            const dflt = this.knowledgeBase.getDefaultGenre();
+            if (dflt) this.genreConfig = dflt;
+            log.warn(`[CharacterDeconstructor] 未找到题材配置 ${genreId}（kb=${kbId}），回退默认题材`);
+        }
+        // 2027-01-01 审计 P1：性格/能力通道读的是 adaptiveGenreConfig（旧 setGenreId 从不更新它），
+        // 所以西幻/都市书的 behaviorTraits / abilityKeywords 仍是 generic 兜底。
+        try {
+            const adaptive = GenreConfigRegistry.getInstance().getGenreConfig(genreId);
+            if (adaptive) this.adaptiveGenreConfig = adaptive;
+        } catch (e) {
+            log.debug('[CharacterDeconstructor] adaptiveGenreConfig 注入失败（保留原值）:', e);
+        }
     }
 
     /**
@@ -1030,7 +1049,30 @@ export class CharacterDeconstructor {
         // 可选 LLM 增强：仅在注入了 llmEnhancer 时调用，失败时优雅降级
         if (this.llmEnhancer) {
             try {
-                return await this.enhanceCharacterPersonalityWithLLM(text, paragraphs, result, signal);
+                let enriched = await this.enhanceCharacterPersonalityWithLLM(text, paragraphs, result, signal);
+                // 2027-01-01 审计 P2：单块/非分块 analyze 此前只做复合词归类，不做
+                // 关系类型/性格/性别 LLM 复核（这三步只在分段 verifyCombinedCharacters 调），
+                // 同一本书短文本与长文本的判定口径不一致。这里按分段路径同一顺序补齐。
+                if (Array.isArray(enriched.relations) && enriched.relations.length > 0) {
+                    try {
+                        enriched = await this.refineRelationTypesWithLLM(text, enriched, this.llmEnhancer);
+                    } catch (e) {
+                        log.warn('[CharacterDeconstructor] 单块关系类型复核失败，保留原结果:', e);
+                    }
+                }
+                if (Array.isArray(enriched.characters) && enriched.characters.length > 0) {
+                    try {
+                        enriched = await this.refinePersonalitiesWithLLM(text, enriched, this.llmEnhancer);
+                    } catch (e) {
+                        log.warn('[CharacterDeconstructor] 单块性格复核失败，保留原结果:', e);
+                    }
+                    try {
+                        enriched = await this.refineGendersWithLLM(text, enriched, this.llmEnhancer);
+                    } catch (e) {
+                        log.warn('[CharacterDeconstructor] 单块性别复核失败，保留原结果:', e);
+                    }
+                }
+                return enriched;
             } catch (e) {
                 log.warn('[CharacterDeconstructor] LLM 增强失败，使用纯统计结果', e);
                 return result;

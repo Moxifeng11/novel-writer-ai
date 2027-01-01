@@ -277,7 +277,14 @@ export class GenreCorpusModal extends Modal {
         this.busy = true;
         try {
             const nextLearned = undoLearnedCorpusEntry(this.overrides.learned, this.genreId, kind, name);
-            const ok = await this.persist({ ...this.overrides, learned: nextLearned });
+            // 2027-01-01 审计备注：撤销学到的词后清掉该题材的节流时间戳，
+            // 否则 12h 窗口内同书同题材重拆无法把被撤销的词重新学回来。
+            const nextLast: Record<string, number> = {};
+            for (const [k, v] of Object.entries(this.overrides.lastLearnedAt ?? {})) {
+                if (k === this.genreId || k.startsWith(`${this.genreId}::`)) continue;
+                nextLast[k] = v;
+            }
+            const ok = await this.persist({ ...this.overrides, learned: nextLearned, lastLearnedAt: nextLast });
             if (ok) {
                 new Notice(t('knowledgebase.genreCorpus.undone', { name }));
                 this.render();

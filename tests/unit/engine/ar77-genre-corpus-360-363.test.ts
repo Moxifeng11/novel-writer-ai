@@ -451,3 +451,148 @@ describe('2027-01-01 语义别名/链式别名也注入题材参照（缺陷 362
         expect(enhSrc).toContain('是题材设定术语，不是人物名');
     });
 });
+
+
+describe('2027-01-01 审计残留修复（P1/P2）', () => {
+    it('loadCorpusOverrides：坏 JSON 返回 loadOk=false（调度器据此放弃写盘，不清空 user 层）', async () => {
+        const bad = await loadCorpusOverrides(async () => '{bad json', 'x.json');
+        expect(bad.loadOk).toBe(false);
+        const missing = await loadCorpusOverrides(async () => null, 'x.json');
+        expect(missing.loadOk).toBe(true);
+        const good = await loadCorpusOverrides(async () => JSON.stringify({ version: 1, updatedAt: 1, learned: {}, user: {} }), 'x.json');
+        expect(good.loadOk).toBe(true);
+    });
+
+    it('mergeCorpusWithOverrides：同桶重名条目也不原地修改入参（byName 指向 clone）', () => {
+        const learned = { races: [{ name: '甲', source: 'learned' as const }] };
+        const user = { races: [{ name: '甲', source: 'user' as const }, { name: '甲', source: 'user' as const, note: 'x' }] };
+        const merged = mergeCorpusWithOverrides(undefined, learned, user);
+        // user 名字以最后一次为准，且 learned 入参对象不应被改
+        expect(merged?.races.find(r => r.name === '甲')?.source).toBe('user');
+        expect(learned.races[0].source).toBe('learned');
+    });
+
+    it('buildGenreCorpusReference：顶层优先+子类轮询，fantasy 含精灵/地精/哥布林/五色龙，cultivation 含紫府/万象', () => {
+        GenreCorpusRegistry.resetInstance();
+        const f = buildGenreCorpusReference('fantasy');
+        expect(f).toContain('精灵');
+        expect(f).toContain('地精');
+        expect(f).toContain('哥布林');
+        expect(f).toContain('五色龙');
+        const c = buildGenreCorpusReference('cultivation');
+        expect(c).toContain('紫府');
+        expect(c).toContain('万象');
+    });
+
+    it('GENRE_ALIASES：知识库 id（gudai_yanqing/lishi_junshi/xuanyi_tuili）能查到语料', () => {
+        GenreCorpusRegistry.resetInstance();
+        const r = GenreCorpusRegistry.getInstance();
+        expect(r.getCorpus('gudai_yanqing')?.genreId).toBe('romance');
+        expect(r.getCorpus('lishi_junshi')?.genreId).toBe('military');
+        expect(r.getCorpus('xuanyi_tuili')?.genreId).toBe('mystery_occult');
+        expect(r.getCorpus('xiandai_yanqing')?.genreId).toBe('romance');
+    });
+
+    it('admitLearnCandidate：未舍入的原始值判准（0.4496 不应通过 0.45 硬下限）', () => {
+        expect(admitLearnCandidate({ name: 'x', kind: 'race', confidence: 0.4496 }).admitted).toBe(false);
+    });
+
+    it('ForeshadowDeconstructor.setGenreId：知识库 id 也归一映射（xuanhuan_xianxia → cultivation preset）', async () => {
+        const { ForeshadowDeconstructor } = await import('../../../engine/deconstructors/foreshadow-deconstructor');
+        const fd = new ForeshadowDeconstructor();
+        fd.setGenreId('xuanhuan_xianxia');
+        const kws = (fd as unknown as { genreForeshadowKeywords: string[] }).genreForeshadowKeywords;
+        expect(kws).toContain('天劫');
+    });
+
+    it('TechniqueDeconstructor.setGenreId：知识库 id 也归一（qihuan_xifang → fantasy preset）', async () => {
+        const { TechniqueDeconstructor } = await import('../../../engine/deconstructors/technique-deconstructor');
+        const td = new TechniqueDeconstructor();
+        (td as unknown as { setGenreId: (id: string) => void }).setGenreId('qihuan_xifang');
+        const fw = (td as unknown as { frameworkGenreConfig?: { genreId?: string } }).frameworkGenreConfig;
+        expect(fw?.genreId).toBe('fantasy');
+    });
+
+    it('CharacterDeconstructor.setGenreId：mystery 映射 xuanyi_tuili + 同步 adaptiveGenreConfig', async () => {
+        const { CharacterDeconstructor } = await import('../../../engine/deconstructors/character-deconstructor');
+        const cd = new CharacterDeconstructor();
+        (cd as unknown as { setGenreId: (id: string) => void }).setGenreId('mystery');
+        const cfg = (cd as unknown as { genreConfig?: { id?: string } }).genreConfig;
+        const adaptive = (cd as unknown as { adaptiveGenreConfig?: { genreId?: string } }).adaptiveGenreConfig;
+        expect(cfg?.id).toBe('xuanyi_tuili');
+        expect(adaptive?.genreId).toBe('mystery');
+    });
+
+    it('源码：分段 handler 的 technique 非向量分支调 analyzeTechnique（不再误调 vector 版）', () => {
+        const seg = readFileSync(join(ROOT, 'engine/scheduler-segment-integration.ts'), 'utf8');
+        expect(seg).toContain('technique: useVector ? this.workerManager.analyzeTechniqueWithVector.bind(this.workerManager) : this.workerManager.analyzeTechnique.bind(this.workerManager)');
+    });
+
+    it('源码：combineForeshadowResults 合并各段 worldbuilding（按名称聚合）', () => {
+        const agg = readFileSync(join(ROOT, 'engine/incremental-result-aggregator.ts'), 'utf8');
+        expect(agg).toContain('wbByName');
+        expect(agg).toContain('mergedWorldbuilding');
+    });
+
+    it('源码：非分段 breakdownForeshadow 也调用 learnGenreCorpusFromWorldbuilding', () => {
+        const idx = schedulerSrc.indexOf('private async breakdownForeshadow');
+        const tail = schedulerSrc.slice(idx, idx + 6000);
+        expect(tail).toContain('learnGenreCorpusFromWorldbuilding(task, result, task.bookName)');
+    });
+
+    it('源码：学习节流无新词（freshCount===0）也持久化 lastLearnedAt', () => {
+        expect(schedulerSrc).toContain('const persistLearnedAt');
+        expect(schedulerSrc).toContain('await persistLearnedAt();');
+    });
+
+    it('源码：foreshadow/technique/character setGenreId 均有 KB id 归一映射', () => {
+        const fore = readFileSync(join(ROOT, 'engine/deconstructors/foreshadow-deconstructor.ts'), 'utf8');
+        const tech = readFileSync(join(ROOT, 'engine/deconstructors/technique-deconstructor.ts'), 'utf8');
+        const ch = readFileSync(join(ROOT, 'engine/deconstructors/character-deconstructor.ts'), 'utf8');
+        expect(fore).toContain('KB_TO_DETECTOR_GENRE');
+        expect(tech).toContain('TECH_KB_TO_DETECTOR_GENRE');
+        expect(ch).toContain("mystery: 'xuanyi_tuili'");
+        expect(ch).toContain('this.adaptiveGenreConfig = adaptive;');
+    });
+
+    it('源码：verifyChainedAliasPairs 缓存命中补回无证据保留集合；语义别名空结果不缓存', () => {
+        expect(enhSrc).toContain('2027-01-01 审计 P1：缓存里只存了「带共现证据对」的 LLM 结果');
+        expect(enhSrc).toContain('if (results.length > 0 && pending.length === 0)');
+    });
+
+    it('源码：curate 缓存键含 displayName 与 existingNames 摘要', () => {
+        expect(enhSrc).toContain('const existingDigest = existingNames.slice(0, 40).join');
+    });
+});
+
+
+describe('2027-01-01 审计残留修复 · 续', () => {
+    it('源码：非分段 foreshadow 保存后调 learnGenreCorpusFromWorldbuilding；foreshadow 有 sourceKind 透传', () => {
+        expect(schedulerSrc).toContain('await this.learnGenreCorpusFromWorldbuilding(task, result, task.bookName);');
+        expect(schedulerSrc).toContain('const kind = e.sourceKind ?? mapWorldbuildingCategoryToCorpusKind(e.category);');
+    });
+
+    it('源码：character analyze 单块补齐关系/性格/性别 LLM 复核', () => {
+        const ch = readFileSync(join(ROOT, 'engine/deconstructors/character-deconstructor.ts'), 'utf8');
+        expect(ch).toContain('enriched = await this.refineRelationTypesWithLLM(text, enriched, this.llmEnhancer);');
+        expect(ch).toContain('enriched = await this.refinePersonalitiesWithLLM(text, enriched, this.llmEnhancer);');
+        expect(ch).toContain('enriched = await this.refineGendersWithLLM(text, enriched, this.llmEnhancer);');
+    });
+
+    it('源码：setLlmEnhancer/initDeconstructors 重建后恢复 currentGenreId', () => {
+        expect(schedulerSrc).toContain('if (this.currentGenreId) {');
+        expect(schedulerSrc).toContain('this.applyGenreToDeconstructors(this.currentGenreId);');
+    });
+
+    it('源码：ensureLlmEnhancer 创建时带 genreReference；verifyCorpusCharacters 传 genreReference', () => {
+        expect(schedulerSrc).toContain('genreReference: this.currentGenreReference,');
+        expect(schedulerSrc).toContain('buildCharacterVerifyPromptWithEvidence(');
+        expect(schedulerSrc).toContain("task.genreId ? buildGenreCorpusReference(task.genreId) : undefined,");
+    });
+
+    it('curate prompt 不再写 0.7 门槛，并说明多信号准入', () => {
+        const prompts = readFileSync(join(ROOT, 'engine/llm-prompts.ts'), 'utf8');
+        expect(prompts).not.toContain('0.7 以上才入库');
+        expect(prompts).toContain('多信号综合判定');
+    });
+});

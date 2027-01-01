@@ -1023,6 +1023,44 @@ export class IncrementalResultAggregator {
         const timeline = results.flatMap(r => r.timeline ?? []);
         const semanticPairs = results.flatMap(r => r.semanticPairs ?? []);
 
+        // 2027-01-01 审计 P1：分段合并时旧实现只保留最后一段的 worldbuilding——
+        // 每个分段各自 extractWorldbuilding，最终结果只剩末段条目，题材语料学习
+        // 拿不到全书设定（末段无设定时整本书不学习）。这里按名称聚合所有分段的
+        // worldbuilding entries（合并 mentionCount/chapters、重算分布）。
+        const wbByName = new Map<string, NonNullable<ForeshadowAnalysisResult['worldbuilding']>['entries'][number]>();
+        for (const r of results) {
+            for (const e of r.worldbuilding?.entries ?? []) {
+                if (!e?.name) continue;
+                const prev = wbByName.get(e.name);
+                if (!prev) {
+                    wbByName.set(e.name, { ...e, chapters: [...(e.chapters ?? [])], relatedEntries: [...(e.relatedEntries ?? [])] });
+                    continue;
+                }
+                prev.mentionCount += e.mentionCount ?? 0;
+                if (e.firstMention < prev.firstMention) prev.firstMention = e.firstMention;
+                const chSet = new Set([...(prev.chapters ?? []), ...(e.chapters ?? [])]);
+                prev.chapters = Array.from(chSet).sort((a, b) => a - b);
+                if (!prev.source && e.source) prev.source = e.source;
+            }
+        }
+        const mergedWorldbuilding = wbByName.size > 0
+            ? (() => {
+                const entries = Array.from(wbByName.values());
+                const distribution = {
+                    geography: 0, history: 0, politics: 0, economy: 0, culture: 0,
+                    religion: 0, magic_system: 0, race: 0, technology: 0, organization: 0,
+                } as NonNullable<ForeshadowAnalysisResult['worldbuilding']>['categoryDistribution'];
+                for (const e of entries) distribution[e.category] = (distribution[e.category] ?? 0) + 1;
+                return {
+                    entries,
+                    categoryDistribution: distribution,
+                    totalEntries: entries.length,
+                    coverageScore: Math.max(...results.map(r => r.worldbuilding?.coverageScore ?? 0), 0),
+                    description: results[results.length - 1].worldbuilding?.description ?? '',
+                };
+            })()
+            : results[results.length - 1].worldbuilding;
+
         return {
             ...results[results.length - 1],
             foreshadows,
@@ -1035,6 +1073,7 @@ export class IncrementalResultAggregator {
             },
             timeline,
             semanticPairs: semanticPairs.length > 0 ? semanticPairs : results[results.length - 1].semanticPairs,
+            ...(mergedWorldbuilding ? { worldbuilding: mergedWorldbuilding } : {}),
         };
     }
 

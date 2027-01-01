@@ -29,6 +29,48 @@ const log = createLogger('ForeshadowDeconstructor');
 export type ForeshadowType = 'item' | 'skill' | 'character' | 'setting' | 'event';
 
 /**
+ * 知识库 GenreConfig id → 检测器/框架 genreId（2027-01-01 审计 P1）。
+ *
+ * 两套命名空间并存（知识库 `xuanhuan_xianxia`/`xuanyi_tuili`…，框架 preset
+ * `cultivation`/`mystery_occult`…）；调度器回退 `kbBook.primaryGenre` 时传的是知识库 id，
+ * setGenreId 查 GenreConfigRegistry 前必须归一。
+ */
+const KB_TO_DETECTOR_GENRE: Record<string, string> = {
+    xuanhuan_xianxia: 'cultivation',
+    xianxia: 'cultivation',
+    xuanhuan: 'cultivation',
+    honghuang: 'cultivation',
+    qihuan_xifang: 'fantasy',
+    xifang_qihuan: 'fantasy',
+    western_fantasy: 'fantasy',
+    zhongtian_qishi: 'fantasy',
+    longqishi: 'fantasy',
+    mofa_xueyuan: 'fantasy',
+    yongzhe_mowang: 'fantasy',
+    kehuan_moshi: 'scifi',
+    xingji_kehuan: 'scifi',
+    jijia: 'scifi',
+    youxi_jingji: 'scifi',
+    dushi_modern: 'urban',
+    gudai_yanqing: 'romance',
+    xiandai_yanqing: 'romance',
+    lishi_junshi: 'military',
+    xuanyi_tuili: 'mystery_occult',
+    mystery: 'mystery',
+    mystery_occult: 'mystery_occult',
+    wuxia: 'wuxia',
+    mozhe_wuxia: 'wuxia',
+    cultivation: 'cultivation',
+    fantasy: 'fantasy',
+    scifi: 'scifi',
+    urban: 'urban',
+    romance: 'romance',
+    military: 'military',
+    history: 'history',
+    lingyi_guiguai: 'mystery_occult',
+};
+
+/**
  * 伏笔条目：名称、类型、埋设/计划回收章节、状态等。
  */
 export interface Foreshadow {
@@ -156,6 +198,11 @@ export interface WorldbuildingEntry {
      * `mined` 高频串挖掘。缺省按 keyword（旧数据兼容）。
      */
     source?: 'keyword' | 'mined';
+    /**
+     * 来源题材语料的原始 kind（2027-01-01 审计 P2）：
+     * technique 与 powerTier 在 worldbuilding 都归 magic_system，学习时靠它还原桶。
+     */
+    sourceKind?: 'race' | 'powerTier' | 'faction' | 'artifact' | 'technique';
 }
 
 /**
@@ -188,6 +235,12 @@ export interface WorldbuildingCandidate {
     source: 'keyword' | 'mined';
     /** LLM 判定为非设定时置 true */
     dropped?: boolean;
+    /**
+     * 来源题材语料的原始 kind（2027-01-01 审计 P2）：
+     * technique 与 powerTier 在 worldbuilding 里都映射为 magic_system，
+     * 学习时靠它还原回 technique 桶，避免类别往返漂移。
+     */
+    sourceKind?: 'race' | 'powerTier' | 'faction' | 'artifact' | 'technique';
 }
 
 /**
@@ -1349,10 +1402,18 @@ export class ForeshadowDeconstructor {
         // 并把 this.genreId 归一到「与 genreTypeWeights 同键」的命名空间。
         try {
             const registry = GenreConfigRegistry.getInstance();
-            if (registry.hasGenreConfig(genreId)) {
-                const cfg = registry.getGenreConfig(genreId);
+            // 2027-01-01 审计 P1：调度器回退 kbBook.primaryGenre 时传的是知识库 id
+            // （xuanhuan_xianxia / xuanyi_tuili / lishi_junshi / gudai_yanqing …），
+            // 而 GenreConfigRegistry 里只有检测器 id（cultivation/fantasy/...）。
+            // 先经 KB→检测器 映射归一，再查 preset。
+            const detectorId = KB_TO_DETECTOR_GENRE[genreId] ?? genreId;
+            if (registry.hasGenreConfig(detectorId)) {
+                const cfg = registry.getGenreConfig(detectorId);
                 this.genreConfig = cfg;
                 this.genreForeshadowKeywords = Array.isArray(cfg.foreshadowTypes) ? [...cfg.foreshadowTypes] : [];
+            } else {
+                // 未知 id：清掉旧关键词，避免沿用上一本书的题材
+                this.genreForeshadowKeywords = [];
             }
         } catch (e) {
             log.debug('[ForeshadowDeconstructor] 题材配置注入失败（保留原关键词）:', e);
@@ -2692,6 +2753,9 @@ export class ForeshadowDeconstructor {
             romance: { item: 1.0, skill: 0.8, character: 1.3, setting: 1.0, event: 1.1 },
             mystery: { item: 1.05, skill: 0.95, character: 1.15, setting: 1.05, event: 1.25 },
             mystery_occult: { item: 1.1, skill: 1.05, character: 1.1, setting: 1.2, event: 1.1 },
+            // 2027-01-01 审计 P1：知识库 id 键（调度器回退 primaryGenre 时传的是这些）
+            qihuan_xifang: { item: 1.15, skill: 1.1, character: 1.05, setting: 1.15, event: 1.0 },
+            xuanyi_tuili: { item: 1.05, skill: 0.95, character: 1.15, setting: 1.05, event: 1.25 },
         };
 
         const typeWeight = genreTypeWeights[this.genreId]?.[type] || 1.0;
@@ -3974,14 +4038,14 @@ export class ForeshadowDeconstructor {
             for (const item of allCandidates) {
                 if (item.dropped) continue;
                 allEntries.push(this.buildWorldbuildingEntry(
-                    item.name, item.category, item.positions, item.hits, paragraphOffsets, totalLength, item.source,
+                    item.name, item.category, item.positions, item.hits, paragraphOffsets, totalLength, item.source, item.sourceKind,
                 ));
             }
         } else {
             // 无 LLM：退回关键词表原逻辑（保持旧行为，不引入回归）
             for (const item of keywordCandidates) {
                 allEntries.push(this.buildWorldbuildingEntry(
-                    item.name, item.category, item.positions, item.hits, paragraphOffsets, totalLength, item.source,
+                    item.name, item.category, item.positions, item.hits, paragraphOffsets, totalLength, item.source, item.sourceKind,
                 ));
             }
         }
@@ -4121,7 +4185,32 @@ export class ForeshadowDeconstructor {
                 positions,
                 hits: this.countOccurrences(paragraphs, term.name),
                 source: 'keyword',
+                sourceKind: term.kind,
             });
+        }
+        // 2027-01-01 审计 P2：别名也参与召回（listAllNames 此前只用于学习去重）——
+        // 只在别名形式出现的设定词（如「龙族」「精灵族」「地精族」）此前既不被召回
+        // 也不进 worldbuilding entries。别名命中时以主名为候选名（避免重复条目）。
+        const hitNames = new Set(out.map(o => o.name));
+        for (const term of terms) {
+            const aliases = (term.aliases ?? []).filter(a => a && a.length >= 2);
+            if (aliases.length === 0) continue;
+            for (const alias of aliases) {
+                if (alias === term.name) continue;
+                const positions = this.findParagraphPositions(paragraphs, alias);
+                if (positions.length === 0) continue;
+                if (hitNames.has(term.name)) continue;
+                hitNames.add(term.name);
+                out.push({
+                    name: term.name,
+                    category: categoryOfKind[term.kind] ?? 'magic_system',
+                    positions,
+                    hits: this.countOccurrences(paragraphs, term.name) + this.countOccurrences(paragraphs, alias),
+                    source: 'keyword',
+                    sourceKind: term.kind,
+                });
+                break;
+            }
         }
         return out;
     }
@@ -4285,6 +4374,7 @@ export class ForeshadowDeconstructor {
         paragraphOffsets: number[],
         totalLength: number,
         source?: 'keyword' | 'mined',
+        sourceKind?: 'race' | 'powerTier' | 'faction' | 'artifact' | 'technique',
     ): WorldbuildingEntry {
         const sorted = [...positions].sort((a, b) => a - b);
         const ratios = sorted.map(idx => {
@@ -4301,6 +4391,7 @@ export class ForeshadowDeconstructor {
             chapters: this.positionsToChapterIndices(ratios),
             relatedEntries: [],
             ...(source ? { source } : {}),
+            ...(sourceKind ? { sourceKind } : {}),
         };
     }
 

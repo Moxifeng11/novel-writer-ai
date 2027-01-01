@@ -4687,3 +4687,74 @@ prompt 里只有名字；空证据时 LLM 靠「无原文佐证」判 false 0.4�
 > 231. **内置语料不可被覆盖层原地污染**：合并前深拷贝条目对象（缺陷 367）。
 > 232. **拆解器题材 id 必须统一命名空间并覆盖 setGenreId**：两套 id（检测器 vs KB）由映射表归一（缺陷 368）。
 > 233. **写盘/改设置的命令不得被 action-contract 判成 read**：只读模式必须拦（缺陷 369）。
+
+> ### 63. 三个只读审计 agent 的残留缺陷修复（2027-01-01 第二轮，缺陷 373–395）
+>
+> §62 之后，三个只读审计 agent（语料学习链路 / 近期 AR77 逻辑 / 命令与 UI 接线）复核出
+> 一批残留缺陷。逐条核实后修复如下（§62 已修项不再重复）：
+>
+> **P1：学习链路 / 数据正确性**
+> - **373** 非分段路径（短书/采样/分段关闭）`breakdownForeshadow` 直接 `saveAnalysisToMarkdown`
+>   后从不调 `learnGenreCorpusFromWorldbuilding` → 短书永远学不到题材语料。补统一调用。
+> - **374** `combineForeshadowResults` 只保留最后一段的 `worldbuilding` → 分块合并后学习只拿到
+>   末段设定。改为按名称聚合各段 entries（合并 mentionCount/chapters、重算 categoryDistribution）。
+> - **375** `freshCount === 0`（LLM 策展成功但 0 新词）提前 return 漏写 `lastLearnedAt` →
+>   同一本书每次重跑 foreshadow 都重新调 LLM。补 persistLearnedAt()（learnedCandidates=0 与
+>   freshCount=0 两条路径都写）。
+> - **376** `loadCorpusOverrides` 读失败/坏 JSON 与「文件不存在」不可区分 → 调度器拿空覆盖整文件
+>   写回会清空 user 层与旧 learned 层。新增 loadOk 标志：false 时调度器放弃本次学习不写盘。
+> - **377** `GENRE_ALIASES` 缺知识库主 genreId（gudai_yanqing/xiandai_yanqing/lishi_junshi/xuanyi_tuili）
+>   + `getCorpus` 查 learned/user 只用 ?? 取一个键（检测器 id 写、KB id 读会丢）。补齐别名映射，
+>   getCorpus 改为合并两键桶（按名称去重）。
+> - **378** `verifyCorpusCharacters` 调 `buildCharacterVerifyPromptWithEvidence(batch)` 漏传 genreReference。
+> - **379** 非分段共享 enhancer 首次创建/重建时没带 genreReference（applyGenreToDeconstructors
+>   在 enhancer 创建前调用）→ 首任务所有 prompt 无题材参照。加 currentGenreReference 并在
+>   ensureLlmEnhancer 创建时传入。
+> - **380** ForeshadowDeconstructor/TechniqueDeconstructor 的 setGenreId 只认检测器 id，
+>   调度器回退 kbBook.primaryGenre 传 KB id 时查不到 preset → 补 KB_TO_DETECTOR_GENRE 归一；
+>   找不到时清空旧题材（foreshadow）或回退通用库（technique）。genreTypeWeights 补 KB id 键。
+> - **381** CharacterDeconstructor.setGenreId 不更新 adaptiveGenreConfig（性格/能力通道仍用
+>   generic 兜底）且 GENRE_TO_KB_ID 缺 mystery、查不到时保留旧配置。补 adaptive 同步、
+>   mystery→xuanyi_tuili、查不到回退默认题材。
+> - **382** 并发任务（maxConcurrency=2）共享拆解器/enhancer/workerManager.currentGenreId 题材
+>   互相覆盖。加「题材锁」：不同 genre 的任务串行（同 genre 可并发）；等待可被 abort 取消；
+>   并在 initDeconstructors / setVectorEnhancer 重建后恢复 currentGenreId。
+> - **383** verifyChainedAliasPairs 缓存命中时丢掉「无共现证据、应保留」的 pair（缓存只存了
+>   带证据对）→ 第二次调用把它们当未确认 drop。命中后补回无证据保留集合。
+>
+> **P2：缓存 / 口径 / 其它**
+> - **384** verifySemanticAliasPairs 无条件缓存空/部分结果（一次失败永久空缓存）。改为
+>   results.length > 0 && pending.length === 0 才缓存。
+> - **385** curateGenreCorpusWithLLM 缓存键缺 displayName/existingNames；prompt 写「0.7 以上才入库」
+>   与多信号准入冲突；prompt 五类示例与「上位泛称判 other」自相矛盾。补缓存键摘要、改文案为
+>   多信号说明、去掉示例里的泛称并加「示例只是类别举例」说明。
+> - **386** admitLearnCandidate 用 3 位四舍五入后的值判硬下限（0.4496→0.45 通过）。改为原始值判。
+> - **387** scheduler-segment-integration 分块 technique 非向量分支误调 analyzeTechniqueWithVector
+>   → 改回 analyzeTechnique。
+> - **388** 单块 CharacterDeconstructor.analyze 只做复合词归类，缺关系/性格/性别 LLM 复核
+>   （只有分段 verifyCombinedCharacters 做）→ 补同序调用。
+> - **389** 语料召回只查 listTerms 主名，别名从未参与召回；technique 召回映射为 magic_system
+>   学习又映射回 powerTier（类别漂移）。listTerms 带 aliases，召回补别名命中；
+>   WorldbuildingCandidate/Entry 带 sourceKind，学习时优先用它还原桶。
+> - **390** buildGenreCorpusReference 直接 slice(0,12) 截掉重要术语（cultivation 万象/元神/返虚、
+>   fantasy 精灵/地精/哥布林全丢）→ 改为「顶层条目优先 + parent 分组轮询」。
+> - **391** detectWithLLM 不传 callOptions（用户选的供应商端点被忽略）/不跳本地模型 → 传
+>   callOptions、scheduler 先 resolveLlmCallOptions 并拒绝 localModelRejected。
+> - **392** verify 漏答重试上限 40 截断且无告警 → 提到 200 并在超限时 log.warn。
+> - **393** enhancer 缓存键证据数组无分隔符（['ab','c']=['a','bc']）、verifyCharacters 键缺
+>   ::len= → JSON.stringify + len。
+> - **394** relation/gender/persona 缓存回放无边界/批次过滤（模型返回 0/越界 index 可写入 -1 键、
+>   缓存复用可返回非本批 name）→ 补边界与 batchSet 过滤。
+> - **395** undoLearned 撤销学到的词后不清节流时间戳 → 12h 内同书重拆学不回来。撤销时清该题材
+>   所有 genreId::* 键。
+>
+> **未修（记录在案）**：entity/worldbuilding/technique 挖掘、称号抽取、复合词/实体类型等 6 条
+> prompt 通道仍未注入 genreReference（P2，影响面小，列入下一轮）；「单点 confidence」的其余
+> 阈值（relation 0.3 / personality 0.4 / gender 0.5 / alias 0.5 等）仍是单值，列入下一轮多信号。
+>
+> **验证**：preflight EXIT=0（1394 files / 13602 passed / 3 skipped）；新增测试 17 条
+> （ar77-genre-corpus-360-363.test.ts 58 条含本批 15 + ar77-corpus-from-memory-288 断言放宽）；
+> 运行期实测：foreshadow.setGenreId('xuanhuan_xianxia') → 关键词含 功法/秘宝/传承；
+> technique.setGenreId('qihuan_xifang') → framework=fantasy；character.setGenreId('mystery') →
+> kb=xuanyi_tuili、adaptive=mystery；applyGenreToDeconstructors('mystery_occult') →
+> currentGenreId=mystery_occult、foreshadow 关键词 封印物/预言；dev:errors 无错。

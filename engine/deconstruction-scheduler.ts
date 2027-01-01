@@ -555,6 +555,13 @@ export class DeconstructionScheduler {
         };
     }
 
+    /**
+     * 最近一次 applyGenreToDeconstructors 注入的题材 id（2027-01-01 审计 P1：
+     * setLlmEnhancer / setVectorEnhancer 会重建全部拆解器，必须重新注入并清掉
+     * 上一任务的题材残留）。
+     */
+    private currentGenreId?: string;
+
     private initDeconstructors(): void {
         this.styleDeconstructor = new StyleDeconstructor(this.vectorEnhancer);
         this.rhythmDeconstructor = new RhythmDeconstructor(this.vectorEnhancer);
@@ -569,9 +576,14 @@ export class DeconstructionScheduler {
             this.rhythmDeconstructor.setLLMEnhancer(this.llmEnhancer);
             this.characterDeconstructor.setLLMEnhancer(this.llmEnhancer);
             this.foreshadowDeconstructor.setLLMEnhancer(this.llmEnhancer);
+            this.techniqueDeconstructor.setLLMEnhancer(this.llmEnhancer);
             this.commercialDeconstructor.setLLMEnhancer(this.llmEnhancer);
             this.structureDeconstructor.setLLMEnhancer(this.llmEnhancer);
             this.readabilityDeconstructor.setLLMEnhancer(this.llmEnhancer);
+        }
+        // 重建后恢复题材注入（构造阶段 currentGenreId 为空，无副作用）
+        if (this.currentGenreId) {
+            this.applyGenreToDeconstructors(this.currentGenreId);
         }
     }
 
@@ -598,6 +610,42 @@ export class DeconstructionScheduler {
     }
 
     /**
+     * 题材串行锁（2027-01-01 审计 P1）：`maxConcurrency` 默认 2，多个任务并发时
+     * 共享拆解器 / 共享 llmEnhancer.options.genreReference / workerManager.currentGenreId
+     * 会被不同题材互相覆盖。不同题材的任务串行执行；同题材可并发。
+     */
+    private activeGenre: string | null = null;
+    private genreLockCount = 0;
+    private genreWaiters: Array<() => void> = [];
+
+    private async acquireGenreLock(genre: string, signal?: AbortSignal): Promise<void> {
+        while (this.activeGenre && this.activeGenre !== genre) {
+            if (signal?.aborted) throw new Error('任务已取消');
+            await new Promise<void>((resolve, reject) => {
+                const waiter = (): void => { signal?.removeEventListener('abort', onAbort); resolve(); };
+                const onAbort = (): void => {
+                    // 取消时立即退出等待并移出队列（否则被取消的任务会永久挂在锁上）
+                    const idx = this.genreWaiters.indexOf(waiter);
+                    if (idx >= 0) this.genreWaiters.splice(idx, 1);
+                    reject(new Error('任务已取消'));
+                };
+                this.genreWaiters.push(waiter);
+                if (signal) signal.addEventListener('abort', onAbort, { once: true });
+            });
+        }
+        this.activeGenre = genre;
+        this.genreLockCount += 1;
+    }
+
+    private releaseGenreLock(genre: string | undefined): void {
+        if (!genre || this.activeGenre !== genre) return;
+        this.genreLockCount = Math.max(0, this.genreLockCount - 1);
+        if (this.genreLockCount > 0) return;
+        this.activeGenre = null;
+        for (const w of this.genreWaiters.splice(0)) w();
+    }
+
+    /**
      * 把本次任务的题材 id 应用到各拆解器（AR77 缺陷 354）。
      *
      * 只对实现了 `setGenreId` 的拆解器生效（character / foreshadow 等）；
@@ -606,6 +654,7 @@ export class DeconstructionScheduler {
      * @param genreId - 识别出的题材 id
      */
     private applyGenreToDeconstructors(genreId: string): void {
+        this.currentGenreId = genreId;
         const targets: Array<{ setGenreId?: (id: string) => void }> = [
             this.characterDeconstructor as unknown as { setGenreId?: (id: string) => void },
             this.foreshadowDeconstructor as unknown as { setGenreId?: (id: string) => void },
@@ -626,15 +675,22 @@ export class DeconstructionScheduler {
             log.debug('[DeconstructionScheduler] 题材注入 workerManager 失败（忽略）:', e);
         }
         // AR77 缺陷 358：共享增强器的 verify prompt 也带上题材语料参照
+        // 2027-01-01 审计 P1：同时记住本任务题材参照——非分段路径的共享增强器在
+        // 首任务/重建时由 ensureLlmEnhancer 创建（此刻 llmEnhancer 还不存在），
+        // 旧实现只在 applyGenreToDeconstructors 给已存在增强器设引 → 首任务参照为空。
+        this.currentGenreReference = buildGenreCorpusReference(genreId) || undefined;
         try {
             const enh = this.llmEnhancer as unknown as { setGenreReference?: (ref?: string) => void } | undefined;
             if (typeof enh?.setGenreReference === 'function') {
-                enh.setGenreReference(buildGenreCorpusReference(genreId) || undefined);
+                enh.setGenreReference(this.currentGenreReference);
             }
         } catch (e) {
             log.debug('[DeconstructionScheduler] 题材参照注入增强器失败（忽略）:', e);
         }
     }
+
+    /** 最近一次识别出的题材语料参照（非分段路径共享增强器创建时使用；2027-01-01） */
+    private currentGenreReference?: string;
 
     /**
      * 注入设置读取器。
@@ -1453,13 +1509,18 @@ export class DeconstructionScheduler {
                         const llmModel = this.getDeconstructionEngineSettings().llmModel;
                         if (this.isLlmEnhancementEnabled() && llmCaller && llmModel) {
                             try {
-                                const llmDet = await detector.detectWithLLM(
-                                    task.preprocessedText.cleaned,
-                                    llmCaller,
-                                    { llmModel },
-                                );
-                                if (llmDet.genreId && llmDet.genreId !== 'generic') {
-                                    task.genreId = llmDet.genreId;
+                                // 2027-01-01 审计 P2：LLM 题材兜底也要走用户选择的供应商/端点
+                                // （旧实现只传模型名，caller 默认端点）；本地模型不支持结构化输出，跳过。
+                                const detCallOptions = this.resolveLlmCallOptions(llmModel);
+                                if (!detCallOptions?.localModelRejected) {
+                                    const llmDet = await detector.detectWithLLM(
+                                        task.preprocessedText.cleaned,
+                                        llmCaller,
+                                        { llmModel, callOptions: detCallOptions },
+                                    );
+                                    if (llmDet.genreId && llmDet.genreId !== 'generic') {
+                                        task.genreId = llmDet.genreId;
+                                    }
                                 }
                             } catch (e) {
                                 log.debug('[DeconstructionScheduler] 题材 LLM 兜底识别失败（忽略）:', e);
@@ -1475,6 +1536,8 @@ export class DeconstructionScheduler {
                 log.warn('[DeconstructionScheduler] 题材识别失败（忽略，按默认题材继续）:', e);
             }
             if (task.genreId) {
+                // 2027-01-01：不同题材的任务串行（避免并发任务互相覆盖共享拆解器的题材）
+                await this.acquireGenreLock(task.genreId, controller.signal);
                 this.applyGenreToDeconstructors(task.genreId);
             }
 
@@ -1988,6 +2051,7 @@ export class DeconstructionScheduler {
                 this.abortControllers.delete(taskId);
                 this.pauseResolvers.delete(taskId);
                 this.cleanupTaskMaps(taskId);
+                this.releaseGenreLock(task.genreId);
                 this.activeCount--;
                 this.scheduleNext();
                 // 2026-11-28 修真实缺陷（无界内存）：任务终态后 tasks Map 仍长持
@@ -2017,6 +2081,7 @@ export class DeconstructionScheduler {
                 this.abortControllers.delete(taskId);
                 this.pauseResolvers.delete(taskId);
                 this.cleanupTaskMaps(taskId);
+                this.releaseGenreLock(task.genreId);
                 this.activeCount--;
                 this.scheduleNext();
             }
@@ -2342,6 +2407,12 @@ export class DeconstructionScheduler {
                 await this.app.vault.adapter.write(p, content); // write-entry-allow: 题材语料覆盖层是 _config 下的 JSON 配置（索引外派生数据，非用户可见 Markdown）
             };
             const overrides: GenreCorpusOverridesFile = await loadCorpusOverrides(readText, path);
+            // 2027-01-01 审计 P1：覆盖层读/解析失败（loadOk=false）时放弃本次学习，
+            // 否则空覆盖整文件写回会清空 user 层和旧 learned 层。
+            if (overrides.loadOk === false) {
+                log.warn('[DeconstructionScheduler] 题材语料覆盖层读取/解析失败，跳过本次学习（不写盘）');
+                return;
+            }
             if (isCorpusLearnThrottled(overrides.lastLearnedAt, genreId, Date.now(), bookKey)) {
                 log.info(`[DeconstructionScheduler] 题材语料学习节流：${genreId}（${bookKey}）12 小时内已学过，跳过`);
                 return;
@@ -2353,12 +2424,15 @@ export class DeconstructionScheduler {
                 origin: 'keyword' | 'mined';
                 chapterCount: number;
                 totalChapters: number;
+                sourceKind?: 'race' | 'powerTier' | 'faction' | 'artifact' | 'technique';
             }> = [];
             // positionsToChapterIndices 把全文切成 20 个等分章节段（与拆解器同口径）
             const totalChapters = 20;
             for (const e of entries) {
                 if (!e?.name) continue;
-                const kind = mapWorldbuildingCategoryToCorpusKind(e.category);
+                // 2027-01-01 审计 P2：优先用题材语料原始 kind（technique 与 powerTier 在
+                // worldbuilding 都归 magic_system，不还原会把功法学成境界）。
+                const kind = e.sourceKind ?? mapWorldbuildingCategoryToCorpusKind(e.category);
                 if (!kind) continue;
                 if (existing.has(e.name)) continue;
                 if (e.name.length < 2 || e.name.length > 8) continue;
@@ -2369,6 +2443,7 @@ export class DeconstructionScheduler {
                     origin: e.source === 'mined' ? 'mined' : 'keyword',
                     chapterCount: Array.isArray(e.chapters) ? e.chapters.length : 0,
                     totalChapters,
+                    sourceKind: e.sourceKind,
                 });
             }
             if (candidates.length === 0) return;
@@ -2377,6 +2452,17 @@ export class DeconstructionScheduler {
 
             const verdicts = await enhancer.curateGenreCorpusWithLLM(genreId, displayName, top, Array.from(existing).slice(0, 40));
             if (!verdicts || verdicts.size === 0) return;
+
+            // 2027-01-01 审计 P1：LLM 策展**成功返回**后，即使后续没有新词通过
+            // （全部 other / 低置信 / 已存在），也必须写 lastLearnedAt，否则同一本书
+            // 每次重跑 foreshadow 都会重新调 LLM 策展（12h 节流窗口形同虚设）。
+            const persistLearnedAt = async (): Promise<void> => {
+                const nextLast = markCorpusLearned(overrides.lastLearnedAt, genreId, Date.now(), bookKey);
+                await saveCorpusOverrides(writeText, path, {
+                    ...overrides,
+                    lastLearnedAt: nextLast,
+                });
+            };
 
             // 2027-01-01：准入不再由单一 confidence 拍板——带上频次/跨章覆盖/来源，
             // 由 filterLearnableCandidates 做多信号加权判决（LLM 只负责语义 kind + 置信度信号）。
@@ -2393,9 +2479,13 @@ export class DeconstructionScheduler {
                     origin: c.origin,
                     chapterCount: c.chapterCount,
                     totalChapters: c.totalChapters,
+                    sourceKind: c.sourceKind,
                 });
             }
-            if (learnedCandidates.length === 0) return;
+            if (learnedCandidates.length === 0) {
+                await persistLearnedAt();
+                return;
+            }
 
             const fresh = filterLearnableCandidates(
                 learnedCandidates,
@@ -2403,7 +2493,10 @@ export class DeconstructionScheduler {
                 overrides.learned[genreId],
             );
             const freshCount = Object.values(fresh).reduce((n, arr) => n + arr.length, 0);
-            if (freshCount === 0) return;
+            if (freshCount === 0) {
+                await persistLearnedAt();
+                return;
+            }
 
             const nextLearned = mergeLearnedIntoOverrides(overrides.learned, genreId, fresh);
             const nextLastLearnedAt = markCorpusLearned(overrides.lastLearnedAt, genreId, Date.now(), bookKey);
@@ -2607,6 +2700,8 @@ export class DeconstructionScheduler {
             llmModel: model,
             maxTokens: 4096,
             callOptions,
+            // 2027-01-01 审计 P1：创建时带上当前任务题材参照（首任务/重建路径）。
+            genreReference: this.currentGenreReference,
             // AR77 缺陷 344：非分块路径的增强器是跨任务共享的，用全局活跃任务刷新停滞计时。
             onLlmActivity: () => {
                 const now = Date.now();
@@ -3209,6 +3304,11 @@ export class DeconstructionScheduler {
         } catch (e) {
             log.warn('[DeconstructionScheduler] 保存伏笔分析结果失败:', e);
         }
+
+        // 2027-01-01 审计 P1：非分段路径（短书/采样/分段关闭）此前不经过 saveDimensionResult，
+        // 学习钩子从未被调用 → 题材语料学习只在分段/缓存命中路径发生。这里补一次统一调用
+        // （learnGenreCorpusFromWorldbuilding 自带节流与异常兜底，重复调用安全）。
+        await this.learnGenreCorpusFromWorldbuilding(task, result, task.bookName);
 
         this.checkAbort(signal);
         onProgress(100, vectorUsed ? `伏笔梳理完成（向量增强，耗时 ${elapsed}ms）` : '伏笔梳理完成');
@@ -3996,7 +4096,12 @@ export class DeconstructionScheduler {
 
             for (let i = 0; i < evidence.length; i += CORPUS_VERIFY_BATCH) {
                 const batch = evidence.slice(i, i + CORPUS_VERIFY_BATCH);
-                const { systemPrompt, userPrompt } = buildCharacterVerifyPromptWithEvidence(batch);
+                // 2027-01-01 审计 P1：语料复核的 verify prompt 也带题材参照
+                // （旧实现不传 → 巨龙/精灵/紫府 等题材术语可能被当角色放行）。
+                const { systemPrompt, userPrompt } = buildCharacterVerifyPromptWithEvidence(
+                    batch,
+                    task.genreId ? buildGenreCorpusReference(task.genreId) : undefined,
+                );
                 const response = await caller.callAI(
                     systemPrompt,
                     userPrompt,

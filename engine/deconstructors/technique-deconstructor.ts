@@ -469,6 +469,34 @@ const GENRE_DEPENDENT_PATTERNS: TechniquePattern[] = [
 ];
 
 /**
+ * 知识库 GenreConfig id → 检测器/框架 genreId（2027-01-01 审计 P1）。
+ */
+const TECH_KB_TO_DETECTOR_GENRE: Record<string, string> = {
+    xuanhuan_xianxia: 'cultivation',
+    xianxia: 'cultivation',
+    xuanhuan: 'cultivation',
+    honghuang: 'cultivation',
+    qihuan_xifang: 'fantasy',
+    xifang_qihuan: 'fantasy',
+    western_fantasy: 'fantasy',
+    zhongtian_qishi: 'fantasy',
+    longqishi: 'fantasy',
+    mofa_xueyuan: 'fantasy',
+    yongzhe_mowang: 'fantasy',
+    kehuan_moshi: 'scifi',
+    xingji_kehuan: 'scifi',
+    jijia: 'scifi',
+    youxi_jingji: 'scifi',
+    dushi_modern: 'urban',
+    gudai_yanqing: 'romance',
+    xiandai_yanqing: 'romance',
+    lishi_junshi: 'military',
+    xuanyi_tuili: 'mystery_occult',
+    lingyi_guiguai: 'mystery_occult',
+    mozhe_wuxia: 'wuxia',
+};
+
+/**
  * 技法拆解器。
  */
 export class TechniqueDeconstructor {
@@ -526,9 +554,16 @@ export class TechniqueDeconstructor {
         this.genreId = genreId;
         try {
             const registry = GenreConfigRegistry.getInstance();
-            if (registry.hasGenreConfig(genreId)) {
-                this.frameworkGenreConfig = registry.getGenreConfig(genreId);
+            // 2027-01-01 审计 P1：调度器可能传知识库 id（xuanhuan_xianxia…），
+            // 框架 preset 只有检测器 id；先归一再查。
+            const detectorId = TECH_KB_TO_DETECTOR_GENRE[genreId] ?? genreId;
+            if (registry.hasGenreConfig(detectorId)) {
+                this.frameworkGenreConfig = registry.getGenreConfig(detectorId);
                 this.applyFrameworkGenreConfig();
+            } else {
+                // 未知 id：清掉框架筛选，回通用技巧库（避免沿用上一本书的题材模式）
+                this.frameworkGenreConfig = undefined;
+                this.initializeBasePatterns();
             }
         } catch (e) {
             log.warn('[TechniqueDeconstructor] 题材配置注入失败，保持通用技巧库:', e);

@@ -244,6 +244,11 @@ const SEMANTIC_ALIAS_SYSTEM_PROMPT = `你是一个中文小说实体消歧专家
 
 /** 角色校验每批候选数 */
 const VERIFY_BATCH_SIZE = 20;
+/**
+ * 链式别名复核采纳阈值（2027-01-01 审计 P2：原先两处硬编码 0.5，
+ * 与 character-deconstructor 的 ALIAS_MERGE_MIN_CONFIDENCE 分家）。
+ */
+const CHAIN_ALIAS_MIN_CONFIDENCE = 0.5;
 // AR77 缺陷 283：紧凑输出格式（去掉 reason）实测不可行，维持 20/批。
 //
 // 实测（2026-12-14，sensenova-6.8-flash-lite）：
@@ -692,7 +697,7 @@ export class LLMEnhancer {
         }
 
         const cacheKey = this.scopedCacheKey(
-            candidates.map(c => c.name).join('|') + '::' + textSample.slice(0, 400)
+            candidates.map(c => c.name).join('|') + '::len=' + textSample.length + '::' + textSample.slice(0, 400)
             + `::genre=${this.options.genreReference ?? ''}`,
         );
         const cached = this.getFromCache(this.verifyCache, cacheKey);
@@ -920,11 +925,22 @@ export class LLMEnhancer {
             const missingItems: typeof evidence = [];
             for (const items of missingByBatch.values()) missingItems.push(...items);
             if (missingItems.length > 0 && internalAbort.signal.aborted === false) {
-                const retryItems = missingItems.slice(0, VERIFY_BATCH_SIZE * 2);
-                log.warn(
-                    `[LLMEnhancer] 角色校验漏答/失败批 ${missingItems.length} 个候选，单独重试 ${retryItems.length} 个：`
-                    + retryItems.slice(0, 8).map(i => i.name).join('、'),
-                );
+                // 2027-01-01 审计 P2：旧实现只重试前 40 个（VERIFY_BATCH_SIZE * 2），
+                // 超过 40 个漏答时其余永不重试且无告警。现在重试全部（仍有上限保护：
+                // 最多 10 批 = 200 个，防全批失败时无限重试）。
+                const RETRY_MAX = VERIFY_BATCH_SIZE * 10;
+                const retryItems = missingItems.slice(0, RETRY_MAX);
+                if (missingItems.length > retryItems.length) {
+                    log.warn(
+                        `[LLMEnhancer] 角色校验漏答/失败批 ${missingItems.length} 个，超过重试上限，`
+                        + `仅重试前 ${retryItems.length} 个（其余保留统计置信度）`,
+                    );
+                } else {
+                    log.warn(
+                        `[LLMEnhancer] 角色校验漏答/失败批 ${missingItems.length} 个候选，单独重试 ${retryItems.length} 个：`
+                        + retryItems.slice(0, 8).map(i => i.name).join('、'),
+                    );
+                }
                 for (let off = 0; off < retryItems.length; off += VERIFY_BATCH_SIZE) {
                     const retryBatch = retryItems.slice(off, off + VERIFY_BATCH_SIZE);
                     const { systemPrompt, userPrompt } = buildCharacterVerifyPromptWithEvidence(retryBatch, this.options.genreReference);
@@ -1627,7 +1643,12 @@ ${this.options.genreReference.trim()}
                 log.warn(`[LLMEnhancer] 语义别名判定重试后仍有 ${pending.length} 对未获结论：${pending.slice(0, 8).join('、')}`);
             }
             const results = Array.from(answered.values());
-            this.setInCache(this.aliasPairCache, cacheKey, results);
+            // 2027-01-01 审计 P2：旧实现无条件缓存（空结果/部分结果也缓存），
+            // 一次调用失败后同 enhancer 后续相同请求永久命中空缓存、不再重试。
+            // 与 verifyAliasPairs 同口径：只有非空且无未覆盖对才写缓存。
+            if (results.length > 0 && pending.length === 0) {
+                this.setInCache(this.aliasPairCache, cacheKey, results);
+            }
             return results;
         } catch (e) {
             const errMsg = e instanceof Error ? e.message : String(e);
@@ -1709,8 +1730,16 @@ ${this.options.genreReference.trim()}
         );
         const cached = this.getFromCache(this.aliasPairCache, cacheKey);
         if (cached) {
+            // 2027-01-01 审计 P1：缓存里只存了「带共现证据对」的 LLM 结果——
+            // 无证据对（走「不否决、直接保留」分支）不在缓存里；旧实现在这里
+            // 直接 return，导致同一 enhancer 第二次命中缓存时把它们误判为「未确认」→ 被 drop。
+            // 命中后补回无证据保留集合（与 miss 路径同口径）。
+            for (const p of pairs) {
+                const k = [p.name, p.root].sort().join('|');
+                if ((coSentences.get(k) ?? []).length === 0) confirmed.add(k);
+            }
             for (const r of cached) {
-                if (r.samePerson === true && (r.confidence ?? 0) >= 0.5) {
+                if (r.samePerson === true && (r.confidence ?? 0) >= CHAIN_ALIAS_MIN_CONFIDENCE) {
                     confirmed.add([r.shortName, r.longName].sort().join('|'));
                 }
             }
@@ -1837,7 +1866,7 @@ ${this.options.genreReference.trim()}
             const results = Array.from(answered.values());
             if (results.length > 0) this.setInCache(this.aliasPairCache, cacheKey, results);
             for (const r of results) {
-                if (r.samePerson === true && (r.confidence ?? 0) >= 0.5) {
+                if (r.samePerson === true && (r.confidence ?? 0) >= CHAIN_ALIAS_MIN_CONFIDENCE) {
                     confirmed.add([r.shortName, r.longName].sort().join('|'));
                 }
             }
@@ -2126,11 +2155,14 @@ ${this.options.genreReference.trim()}
         for (let offset = 0; offset < items.length; offset += GENDER_BATCH) {
             const batch = items.slice(offset, offset + GENDER_BATCH);
             const cacheKey = this.scopedCacheKey(
-                'gender::' + batch.map(i => `${i.name}|${(i.snippets || []).join('')}`).join('::') + `::genre=${this.options.genreReference ?? ''}`,
+                'gender::' + batch.map(i => `${i.name}|${JSON.stringify(i.snippets || [])}`).join('::') + `::genre=${this.options.genreReference ?? ''}`,
             );
             const cached = this.getFromCache(this.genderVerifyCache, cacheKey);
             if (cached) {
+                const cachedBatchSet = new Set(batch.map(b => b.name));
                 for (const item of cached) {
+                    // 2027-01-01 审计 P2：缓存回放按当前批次名单过滤（解析路径有 batchSet 过滤）
+                    if (!cachedBatchSet.has(item.name)) continue;
                     if (VALID.has(item.gender)) {
                         out.set(item.name, {
                             gender: item.gender as 'male' | 'female' | 'unknown',
@@ -2200,11 +2232,14 @@ ${this.options.genreReference.trim()}
         for (let offset = 0; offset < items.length; offset += PERSONA_BATCH) {
             const batch = items.slice(offset, offset + PERSONA_BATCH);
             const cacheKey = this.scopedCacheKey(
-                'persona::' + batch.map(i => `${i.name}|${(i.snippets || []).join('')}`).join('::') + `::genre=${this.options.genreReference ?? ''}`,
+                'persona::' + batch.map(i => `${i.name}|${JSON.stringify(i.snippets || [])}`).join('::') + `::genre=${this.options.genreReference ?? ''}`,
             );
             const cached = this.getFromCache(this.personalityVerifyCache, cacheKey);
             if (cached) {
+                // 2027-01-01 审计 P2：缓存回放按当前批次名单过滤（解析路径有 batchSet 过滤）
+                const batchNames = new Set(batch.map(i => i.name));
                 for (const item of cached) {
+                    if (!batchNames.has(item.name)) continue;
                     out.set(item.name, { personality: item.personality, confidence: item.confidence });
                 }
                 continue;
@@ -2374,12 +2409,14 @@ ${this.options.genreReference.trim()}
                 const offset = batchOffsets[batchIndex];
                 const batch = pairs.slice(offset, offset + RELATION_BATCH_SIZE);
                 const cacheKey = this.scopedCacheKey(
-                    batch.map(p => `${p.a}|${p.b}|${(p.contexts || []).join('')}`).join('::') + `::genre=${this.options.genreReference ?? ''}`,
+                    batch.map(p => `${p.a}|${p.b}|${JSON.stringify(p.contexts || [])}`).join('::') + `::genre=${this.options.genreReference ?? ''}`,
                 );
                 const cached = this.getFromCache(this.relationCache, cacheKey);
                 if (cached) {
                     for (const item of cached) {
                         const globalIndex = offset + item.index - 1;
+                        // 2027-01-01 审计 P2：缓存回放补边界检查（模型可能返回 0/超界 index）
+                        if (globalIndex < 0 || globalIndex >= pairs.length) continue;
                         out.set(globalIndex, { relation: item.relation, confidence: item.confidence });
                     }
                     continue;
@@ -2896,7 +2933,8 @@ ${this.options.genreReference.trim()}
      *
      * ## 边界
      *
-     * - 只做**策展**（给 kind + confidence），是否入库由调用方按阈值（0.7）过滤；
+     * - 只做**策展**（给 kind + confidence），是否入库由调用方按多信号综合判定
+     *   （confidence / 频次 / 跨章覆盖 / 来源，见 `filterLearnableCandidates`）；
      * - 学到的条目只进语料召回/prompt 参照，不直接判「是不是角色/设定」；
      * - 每批 20 个，失败降级返回空（不影响拆解主流程）。
      *
@@ -2924,8 +2962,11 @@ ${this.options.genreReference.trim()}
         const VALID = new Set(['race', 'powerTier', 'faction', 'artifact', 'technique', 'other']);
         for (let offset = 0; offset < candidates.length; offset += ENTITY_TYPE_BATCH_SIZE) {
             const batch = candidates.slice(offset, offset + ENTITY_TYPE_BATCH_SIZE);
+            // 2027-01-01 审计 P2：缓存键补 displayName 与 existingNames 摘要
+            // （prompt 依赖这两个上下文，旧键只有候选+count → 换书/换已有词表时命中旧缓存）。
+            const existingDigest = existingNames.slice(0, 40).join(',');
             const cacheKey = this.scopedCacheKey(
-                `gccurate::${genreId}::${batch.map(c => `${c.name}:${c.category}:${c.count ?? 0}`).join('|')}`,
+                `gccurate::${genreId}::${displayName}::${existingDigest}::${batch.map(c => `${c.name}:${c.category}:${c.count ?? 0}`).join('|')}`,
             );
             const cached = this.getFromCache(this.genreCorpusCurateCache, cacheKey);
             if (cached) {

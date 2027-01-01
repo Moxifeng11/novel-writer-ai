@@ -20,7 +20,7 @@
 import type { GenreConfig, GenreDetectionResult } from './types';
 import { GenreConfigRegistry } from './genre-config-registry';
 import { GenreCorpusRegistry } from './genre-corpus/genre-corpus-registry';
-import { LLMEnhancer, type LLMCaller } from '@/engine/llm-enhancer';
+import { LLMEnhancer, type LLMCaller, type LLMCallOptions } from '@/engine/llm-enhancer';
 import { createLogger } from '@/shared/logger';
 import { hostSetTimeout } from '@/shared/host-timers';
 
@@ -215,14 +215,19 @@ export class GenreDetector {
     async detectWithLLM(
         text: string,
         caller: LLMCaller,
-        options?: { llmModel?: string }
+        options?: { llmModel?: string; callOptions?: LLMCallOptions; maxTokens?: number }
     ): Promise<GenreDetectionResult> {
         if (!text || text.length === 0) {
             return { genreId: 'generic', confidence: 0 };
         }
 
         const sample = sampleForGenreDetection(text);
-        const enhancer = new LLMEnhancer(caller, { llmModel: options?.llmModel });
+        // 2027-01-01 审计 P2：透传 callOptions（用户选的供应商/端点）与 maxTokens。
+        const enhancer = new LLMEnhancer(caller, {
+            llmModel: options?.llmModel,
+            ...(options?.callOptions ? { callOptions: options.callOptions } : {}),
+            ...(options?.maxTokens ? { maxTokens: options.maxTokens } : {}),
+        });
 
         // 最多尝试 2 次（首次 + 1 次重试），应对 LLM 调用网络抖动
         const MAX_RETRIES = 1;

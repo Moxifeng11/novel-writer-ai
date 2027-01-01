@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 384 | 170647 | 2112 | 1631 | 77% |
+| `engine/` | 384 | 171143 | 2112 | 1631 | 77% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
 | `shared/` | 317 | 65852 | 2728 | 2070 | 76% |
 | `core/` | 7 | 3586 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 327 | 122637 | 1247 | 985 | 79% |
+| `ui/` | 327 | 122644 | 1247 | 985 | 79% |
 
 ## 文件清单
 
@@ -162,18 +162,18 @@
 | `engine/cross-volume-integration.ts` | 493 | 6 | 1 |
 | `engine/cross-volume-outline-validator.ts` | 773 | 17 | 15 |
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
-| `engine/deconstruction-scheduler.ts` | 4512 | 14 | 10 |
-| `engine/deconstruction-worker-manager.ts` | 889 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 7430 | 16 | 16 |
+| `engine/deconstruction-scheduler.ts` | 4617 | 14 | 10 |
+| `engine/deconstruction-worker-manager.ts` | 893 | 3 | 3 |
+| `engine/deconstructors/character-deconstructor.ts` | 7472 | 16 | 16 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 224 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 181 | 4 | 4 |
-| `engine/deconstructors/foreshadow-deconstructor.ts` | 4669 | 18 | 18 |
+| `engine/deconstructors/foreshadow-deconstructor.ts` | 4760 | 18 | 18 |
 | `engine/deconstructors/readability-deconstructor.ts` | 1255 | 8 | 8 |
 | `engine/deconstructors/rhythm-deconstructor.ts` | 3144 | 21 | 21 |
 | `engine/deconstructors/structure-deconstructor.ts` | 2107 | 13 | 13 |
 | `engine/deconstructors/style-deconstructor.ts` | 2407 | 14 | 14 |
-| `engine/deconstructors/technique-deconstructor.ts` | 1979 | 5 | 5 |
+| `engine/deconstructors/technique-deconstructor.ts` | 2014 | 5 | 5 |
 | `engine/dimension-keywords.ts` | 458 | 9 | 9 |
 | `engine/distill-apply-service.ts` | 274 | 2 | 1 |
 | `engine/distill-auto.ts` | 99 | 4 | 1 |
@@ -216,9 +216,9 @@
 | `engine/generation-checkpoint.ts` | 159 | 6 | 3 |
 | `engine/genre/genre-config-registry.ts` | 156 | 2 | 2 |
 | `engine/genre/genre-corpus/corpus-types.ts` | 69 | 2 | 0 |
-| `engine/genre/genre-corpus/genre-corpus-learner.ts` | 595 | 21 | 14 |
-| `engine/genre/genre-corpus/genre-corpus-registry.ts` | 291 | 4 | 2 |
-| `engine/genre/genre-detector.ts` | 354 | 2 | 2 |
+| `engine/genre/genre-corpus/genre-corpus-learner.ts` | 625 | 21 | 14 |
+| `engine/genre/genre-corpus/genre-corpus-registry.ts` | 394 | 4 | 2 |
+| `engine/genre/genre-detector.ts` | 359 | 2 | 2 |
 | `engine/genre/index.ts` | 15 | 4 | 1 |
 | `engine/genre/types.ts` | 66 | 5 | 5 |
 | `engine/graph/graph-validation-trigger.ts` | 62 | 3 | 3 |
@@ -237,7 +237,7 @@
 | `engine/harness/true-random.ts` | 8 | 0 | 0 |
 | `engine/heavy-task-worker-manager.ts` | 319 | 2 | 2 |
 | `engine/image-generation-service.ts` | 155 | 4 | 2 |
-| `engine/incremental-result-aggregator.ts` | 1803 | 3 | 3 |
+| `engine/incremental-result-aggregator.ts` | 1842 | 3 | 3 |
 | `engine/knowledge-base-config.ts` | 524 | 5 | 5 |
 | `engine/knowledge-injector.ts` | 2376 | 13 | 7 |
 | `engine/knowledge-tags.ts` | 630 | 2 | 2 |
@@ -252,8 +252,8 @@
 | `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 3438 | 8 | 4 |
-| `engine/llm-prompts.ts` | 1976 | 26 | 20 |
+| `engine/llm-enhancer.ts` | 3479 | 8 | 4 |
+| `engine/llm-prompts.ts` | 1977 | 26 | 20 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |
@@ -977,7 +977,7 @@
 | `ui/generate-item-modal.ts` | 367 | 1 | 1 |
 | `ui/generate-location-modal.ts` | 367 | 1 | 1 |
 | `ui/generate-worldview-modal.ts` | 306 | 1 | 1 |
-| `ui/genre-corpus-modal.ts` | 290 | 1 | 1 |
+| `ui/genre-corpus-modal.ts` | 297 | 1 | 1 |
 | `ui/golden-opening-modal.ts` | 1466 | 1 | 1 |
 | `ui/home-view.ts` | 296 | 2 | 1 |
 | `ui/humanize-report-modal.ts` | 217 | 2 | 2 |

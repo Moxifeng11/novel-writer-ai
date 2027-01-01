@@ -54,6 +54,12 @@ export interface GenreCorpusOverridesFile {
      * **不同书之间互不阻塞**——新书必须能学自己的设定词。
      */
     lastLearnedAt?: Record<string, number>;
+    /**
+     * 读盘成功标志（loadCorpusOverrides 产物，2027-01-01 审计 P1）：
+     * false = 读取/解析失败（调用方不得把空覆盖整文件写回，否则清空 user/learned）；
+     * true/缺省 = 正常（文件不存在也按空覆盖 ok）。
+     */
+    loadOk?: boolean;
 }
 
 /** 学习节流窗口：同一本书同一题材 12 小时内不重复调 LLM 策展（每本书各学一次） */
@@ -96,6 +102,8 @@ export function isCorpusLearnThrottled(
     now: number = Date.now(),
     bookId?: string,
 ): boolean {
+    // 仅查「书 × 题材」键：旧文件的 `genreId` 键不参与节流（否则会挡住新书）；
+    // 旧键在下次学习/写回时自然被 markCorpusLearned 合并保留，不影响兼容。
     const last = lastLearnedAt?.[buildCorpusLearnKey(genreId, bookId)];
     if (typeof last !== 'number' || !Number.isFinite(last) || last <= 0) return false;
     return now - last < CORPUS_LEARN_THROTTLE_MS;
@@ -223,6 +231,11 @@ export interface LearnedCorpusCandidate {
     chapterCount?: number;
     /** 原文总章数（用于归一化章节覆盖度） */
     totalChapters?: number;
+    /**
+     * 来源题材语料的原始 kind（2027-01-01 审计 P2）：technique 与 powerTier 在
+     * worldbuilding 都归 magic_system，学习时优先用它还原桶，避免类别往返漂移。
+     */
+    sourceKind?: 'race' | 'powerTier' | 'faction' | 'artifact' | 'technique';
 }
 
 /**
@@ -314,8 +327,11 @@ export function scoreLearnCandidate(c: LearnedCorpusCandidate): CorpusLearnSigna
  * ```
  */
 export function admitLearnCandidate(c: LearnedCorpusCandidate): { admitted: boolean; signals: CorpusLearnSignalBreakdown } {
+    // 2027-01-01 审计 P2：旧实现用 scoreLearnCandidate 返回的**四舍五入**值比较，
+    // 原始 0.4496 会被舍入成 0.45 通过硬下限。这里用未舍入的原始值判，返回值再舍入。
+    const rawConfidence = Math.max(0, Math.min(1, Number(c.confidence) || 0));
     const signals = scoreLearnCandidate(c);
-    const admitted = signals.confidence >= CORPUS_LEARN_HARD_FLOOR && signals.score >= CORPUS_LEARN_ADMIT_SCORE;
+    const admitted = rawConfidence >= CORPUS_LEARN_HARD_FLOOR && signals.score >= CORPUS_LEARN_ADMIT_SCORE;
     return { admitted, signals };
 }
 
@@ -383,8 +399,11 @@ export function mergeCorpusWithOverrides(
                 // 同名：保留已有字段，覆盖来源与备注（后层优先）
                 Object.assign(prev, e);
             } else {
-                list.push({ ...e, ...(e.aliases ? { aliases: [...e.aliases] } : {}) });
-                byName.set(e.name, e);
+                const cloned = { ...e, ...(e.aliases ? { aliases: [...e.aliases] } : {}) };
+                list.push(cloned);
+                // 2027-01-01 审计 P2：旧实现 byName.set(e.name, e) 指向入参对象——
+                // 同桶重名时第二次 Object.assign(prev,e) 会原地下写入参（learned/user）。
+                byName.set(e.name, cloned);
             }
         }
     };
@@ -449,7 +468,8 @@ export function filterLearnableCandidates(
         // 多信号准入（2027-01-01：不再只靠单一 confidence）
         const { admitted } = admitLearnCandidate(c);
         if (!admitted) continue;
-        const bucket = bucketOfKind[c.kind];
+        // 2027-01-01：有原始语料 kind 时优先用它（technique 还原），否则用 LLM 判的 kind
+        const bucket = bucketOfKind[c.sourceKind ?? c.kind];
         if (!bucket) continue;
         const key = `${bucket}:${name}`;
         if (seen.has(key)) continue;
@@ -522,9 +542,16 @@ export async function loadCorpusOverrides(
     readText: (path: string) => Promise<string | null>,
     path: string,
 ): Promise<GenreCorpusOverridesFile> {
+    // 2027-01-01（审计 P1）：读/解析失败必须与「文件不存在」区分——
+    // 旧实现两者都返回空覆盖，调用方随后整文件写回会把 user 层和旧 learned 层清空。
+    // 现在：文件不存在返回空覆盖 + ok=true（正常首次）；读失败/坏 JSON 返回 ok=false，
+    // 调用方（调度器学习）看到 ok=false 必须放弃本次写盘。
+    const empty = (): GenreCorpusOverridesFile & { loadOk: boolean } => ({
+        version: 1, updatedAt: 0, learned: {}, user: {}, lastLearnedAt: {}, loadOk: true,
+    });
     try {
         const raw = await readText(path);
-        if (!raw) return { version: 1, updatedAt: 0, learned: {}, user: {}, lastLearnedAt: {} };
+        if (!raw) return empty();
         const parsed = JSON.parse(raw) as Partial<GenreCorpusOverridesFile>;
         return {
             version: 1,
@@ -532,10 +559,13 @@ export async function loadCorpusOverrides(
             learned: parsed.learned && typeof parsed.learned === 'object' ? parsed.learned : {},
             user: parsed.user && typeof parsed.user === 'object' ? parsed.user : {},
             lastLearnedAt: parsed.lastLearnedAt && typeof parsed.lastLearnedAt === 'object' ? parsed.lastLearnedAt : {},
+            loadOk: true,
         };
     } catch (e) {
-        log.warn('[GenreCorpusLearner] 读取覆盖层失败（按空覆盖处理，不覆盖磁盘）:', e);
-        return { version: 1, updatedAt: 0, learned: {}, user: {}, lastLearnedAt: {} };
+        log.warn('[GenreCorpusLearner] 读取覆盖层失败（放弃本次写盘，不覆盖磁盘）:', e);
+        const fallback = empty();
+        fallback.loadOk = false;
+        return fallback;
     }
 }
 

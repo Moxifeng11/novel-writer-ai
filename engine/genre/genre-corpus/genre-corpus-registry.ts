@@ -37,6 +37,8 @@ export interface GenreCorpusTerm {
     parent?: string;
     /** 层级顺序（境界阶梯） */
     order?: number;
+    /** 别名/别称（2027-01-01：供 worldbuilding 召回补别名命中） */
+    aliases?: string[];
 }
 
 const BUILTIN_CORPORA: GenreCorpus[] = [
@@ -79,6 +81,28 @@ const GENRE_ALIASES: Record<string, string> = {
     mystery_occult: 'mystery_occult',
     kehuan_moshi: 'scifi',
     dushi_modern: 'urban',
+    // 2027-01-01 审计 P1：知识库 GenreConfig 的其余主 genreId 漏映射，
+    // 检测 generic 回退 kbBook.primaryGenre 后 getCorpus 返回 undefined（参照/召回全空）。
+    gudai_yanqing: 'romance',
+    xiandai_yanqing: 'romance',
+    lishi_junshi: 'military',
+    xuanyi_tuili: 'mystery_occult',
+    // 知识库常见的子类/题材 id → 归属语料（只做参照/召回兜底）
+    honghuang: 'cultivation',
+    xuanyi: 'mystery_occult',
+    lingyi_guiguai: 'mystery_occult',
+    kesulu: 'mystery_occult',
+    xingji_kehuan: 'scifi',
+    jijia: 'scifi',
+    youxi_jingji: 'scifi',
+    zhongtian_qishi: 'fantasy',
+    longqishi: 'fantasy',
+    mofa_xueyuan: 'fantasy',
+    yongzhe_mowang: 'fantasy',
+    mozhe_wuxia: 'wuxia',
+    quanmou_tianxia: 'history',
+    jiakong_lishi: 'history',
+    chuanzhengba: 'history',
 };
 
 /**
@@ -177,8 +201,26 @@ export class GenreCorpusRegistry {
     getCorpus(genreId: string): GenreCorpus | undefined {
         const id = normalizeGenreIdToCorpus(genreId);
         const builtin = this.corpora.get(genreId) ?? this.corpora.get(id);
-        const learned = this.learned[id] ?? this.learned[genreId];
-        const user = this.user[id] ?? this.user[genreId];
+        // 2027-01-01 审计 P2：同时存在归一键与原始键时合并两者（旧实现 ?? 只取一个，丢另一桶）。
+        const pick = (map: Record<string, Partial<GenreCorpusBuckets>>): Partial<GenreCorpusBuckets> | undefined => {
+            const a = map[id];
+            const b = genreId !== id ? map[genreId] : undefined;
+            if (!a) return b;
+            if (!b) return a;
+            const merged: Partial<GenreCorpusBuckets> = { ...a };
+            for (const field of ['races', 'powerTiers', 'factions', 'artifacts', 'techniques'] as const) {
+                const arrA = a[field];
+                const arrB = b[field];
+                if (!Array.isArray(arrB) || arrB.length === 0) continue;
+                const list = Array.isArray(arrA) ? [...arrA] : [];
+                const names = new Set(list.map(e => e.name));
+                for (const e of arrB) if (e && e.name && !names.has(e.name)) { list.push(e); names.add(e.name); }
+                merged[field] = list;
+            }
+            return merged;
+        };
+        const learned = pick(this.learned);
+        const user = pick(this.user);
         if (!builtin && !learned && !user) return undefined;
         return mergeCorpusWithOverrides(builtin, learned, user);
     }
@@ -206,7 +248,10 @@ export class GenreCorpusRegistry {
             const entries = corpus[field] ?? [];
             for (const e of entries) {
                 if (!e || !e.name) continue;
-                out.push({ name: e.name, kind, note: e.note, parent: e.parent, order: e.order });
+                out.push({
+                    name: e.name, kind, note: e.note, parent: e.parent, order: e.order,
+                    ...(e.aliases && e.aliases.length > 0 ? { aliases: e.aliases } : {}),
+                });
             }
         }
         return out;
@@ -256,9 +301,62 @@ export class GenreCorpusRegistry {
 }
 
 /**
+ * 按 parent 轮询取均衡的术语清单（2027-01-01 审计 P2）。
+ *
+ * 语料数组常按「体系块」排列（cultivation.powerTiers 前 22 条全是同一套境界），
+ * 直接 slice 会让后几个体系的代表词永远进不了参照。
+ *
+ * @param entries - 某子表的全部条目
+ * @param maxPerKind - 最多取多少个名字
+ * @returns 均衡选取的名字列表
+ */
+function buildBalancedNames(entries: GenreCorpusEntry[], maxPerKind: number): string[] {
+    const valid = entries.filter(e => e && e.name);
+    if (valid.length <= maxPerKind) return valid.map(e => e.name);
+    // 2027-01-01：先取「无 parent 的顶层条目」（如 fantasy 的 巨龙/精灵/地精/哥布林），
+    // 留一部分名额给子类（如 五色龙/金属龙/宝石龙），再按 parent 轮询补齐。
+    const roots = valid.filter(e => !e.parent).map(e => e.name);
+    const childGroups = new Map<string, string[]>();
+    for (const e of valid) {
+        if (!e.parent) continue;
+        const list = childGroups.get(e.parent) ?? [];
+        list.push(e.name);
+        childGroups.set(e.parent, list);
+    }
+    const picked: string[] = [];
+    const rootQuota = childGroups.size > 0 ? Math.max(1, maxPerKind - Math.min(4, childGroups.size * 2)) : maxPerKind;
+    for (const n of roots) {
+        if (picked.length >= rootQuota || picked.length >= maxPerKind) break;
+        picked.push(n);
+    }
+    const queues = Array.from(childGroups.values());
+    let round = 0;
+    while (picked.length < maxPerKind) {
+        let added = false;
+        for (const q of queues) {
+            if (round < q.length && picked.length < maxPerKind) {
+                picked.push(q[round]);
+                added = true;
+            }
+        }
+        if (!added) break;
+        round += 1;
+    }
+    // roots 不足时用剩余的 roots 补齐
+    if (picked.length < maxPerKind && roots.length > 0) {
+        for (const n of roots) {
+            if (picked.includes(n)) continue;
+            if (picked.length >= maxPerKind) break;
+            picked.push(n);
+        }
+    }
+    return picked;
+}
+
+/**
  * 取某题材语料的「术语参照」摘要，供 LLM prompt 注入。
  *
- * 只给名词与类别标注（不注入整段说明），控制在 ~300 字内，避免撑爆 prompt。
+ * 只给名词与类别标注（不注入整段说明），按 parent 轮询均衡取词，控制在 prompt 可承受长度内。
  *
  * @param genreId - 题材 id
  * @param maxPerKind - 每类最多取多少个名词
@@ -282,7 +380,12 @@ export function buildGenreCorpusReference(genreId: string, maxPerKind = 12): str
     ];
     const parts: string[] = [];
     for (const [label, entries] of groups) {
-        const names = entries.map(e => e?.name).filter(Boolean).slice(0, maxPerKind);
+        // 2027-01-01 审计 P2：旧实现直接 slice(0,12) 取数组前 12 个——
+        // cultivation.powerTiers 前 12 止于紫府（万象/元神/返虚全丢），
+        // fantasy.races 前 12 止于青铜龙（精灵/地精/哥布林全丢）。
+        // 改为「按 parent 分组轮询取代表」：每个体系/父类各取 1 个，保证覆盖多体系，
+        // 再按出现顺序补足到 maxPerKind（不够时用剩余项补齐）。
+        const names = buildBalancedNames(entries, maxPerKind);
         if (names.length > 0) parts.push(`${label}：${names.join('、')}`);
     }
     if (parts.length === 0) return '';
