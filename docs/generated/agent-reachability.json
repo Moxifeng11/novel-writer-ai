@@ -3,12 +3,12 @@
     "commands": 108,
     "agentRunnable": 108,
     "byExecutorKind": {
-      "open-modal": 56,
-      "open-view": 16,
-      "action": 36
+      "open-modal": 70,
+      "open-view": 9,
+      "action": 29
     },
     "agentTools": 75,
-    "generatedAt": "2026-12-30T21:54:30.038Z"
+    "generatedAt": "2027-01-02T04:42:38.391Z"
   },
   "commands": [
     {
@@ -186,7 +186,7 @@
       "name": "定向修订（当前章）",
       "group": "WritingAssistant",
       "agentRunnable": true,
-      "executorKind": "open-view"
+      "executorKind": "action"
     },
     {
       "id": "QUALITY_DASHBOARD",
@@ -207,21 +207,24 @@
       "name": "📝 段落扩写",
       "group": "WritingAssistant",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "open-modal",
+      "via": "expandText"
     },
     {
       "id": "OUTLINE_EXPAND",
       "name": "✨ 智能大纲扩写",
       "group": "WritingAssistant",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "open-modal",
+      "via": "outlineExpand"
     },
     {
       "id": "REWRITE_SUGGESTION",
       "name": "✨ AI 改写建议",
       "group": "WritingAssistant",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "open-modal",
+      "via": "rewriteSuggestion"
     },
     {
       "id": "CROSS_VOLUME_STATE",
@@ -328,7 +331,8 @@
       "name": "🔍 打开写作指纹库",
       "group": "KnowledgeBase",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "open-view",
+      "via": "openFingerprintLibrary"
     },
     {
       "id": "STYLE_DISTILLER",
@@ -349,7 +353,8 @@
       "name": "📚 打开知识库管理界面",
       "group": "KnowledgeBase",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "open-view",
+      "via": "openKnowledgeBase"
     },
     {
       "id": "GENRE_CORPUS",
@@ -377,7 +382,8 @@
       "name": "一致性审核",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "open-modal",
+      "via": "runConsistencyAudit"
     },
     {
       "id": "QUALITY_LOOP",
@@ -463,14 +469,16 @@
       "name": "🧬 应用蒸馏回流",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "action",
+      "via": "applyDistillBackflowFromActiveFile"
     },
     {
       "id": "RUN_DISTILL_BATCH",
       "name": "🧬 批量蒸馏",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "action",
+      "via": "runDistillBatch"
     },
     {
       "id": "VALIDATE_STORY_GRAPH",
@@ -484,7 +492,8 @@
       "name": "📚 批量拆解",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "open-view",
+      "via": "openKnowledgeBase"
     },
     {
       "id": "EXPORT_MANUSCRIPT",
@@ -505,14 +514,16 @@
       "name": "🎧 听校：朗读当前章",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "action",
+      "via": "ttsReadChapter"
     },
     {
       "id": "TTS_READ_SELECTION",
       "name": "🎧 听校：朗读选中文字",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "action",
+      "via": "ttsReadSelection"
     },
     {
       "id": "TTS_STOP",
@@ -556,35 +567,40 @@
       "name": "🧵 任务中心",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "open-view"
+      "executorKind": "open-modal",
+      "via": "openJobCenter"
     },
     {
       "id": "PROJECT_HEALTH",
       "name": "🩺 项目体检",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "open-view"
+      "executorKind": "open-modal",
+      "via": "openProjectHealth"
     },
     {
       "id": "ASSET_REGISTRY",
       "name": "🧩 资产总览",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "open-view"
+      "executorKind": "open-modal",
+      "via": "openAssetRegistry"
     },
     {
       "id": "USAGE_LEDGER",
       "name": "💰 AI 用量账本",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "open-view"
+      "executorKind": "open-modal",
+      "via": "openUsageLedger"
     },
     {
       "id": "BACKUP_CENTER",
       "name": "🗂 版本与备份中心",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "open-view"
+      "executorKind": "open-modal",
+      "via": "openBackupCenter"
     },
     {
       "id": "FULL_WRITER",
@@ -612,7 +628,8 @@
       "name": "🎬 逐场确认生成",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "open-modal",
+      "via": "openSceneConfirmForActiveChapter"
     },
     {
       "id": "CHAPTER_OUTLINE_TREE",
@@ -633,7 +650,8 @@
       "name": "🧠 风格/偏好记忆",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "open-modal",
+      "via": "openProjectMemoryManager"
     },
     {
       "id": "CREATION_FLOW",
@@ -647,7 +665,8 @@
       "name": "🔗 实体链接迁移（存量关系图谱化）",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "action",
+      "via": "runEntityLinkMigration"
     },
     {
       "id": "PROJECT_SIDE_PANEL",
@@ -661,14 +680,16 @@
       "name": "📊 生成/刷新项目看板（Bases）",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "action",
+      "via": "runGenerateBases"
     },
     {
       "id": "MIGRATE_NAMESPACE_TAGS",
       "name": "🏷️ 补齐分层标签（先预览）",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "action",
+      "via": "runTagMigration"
     },
     {
       "id": "MIGRATE_LEDGER_CARDS",
@@ -699,14 +720,16 @@
       "name": "🧩 补齐笔记属性（先预览）",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "action"
+      "executorKind": "action",
+      "via": "runPropertyCompletion"
     },
     {
       "id": "CO_WRITING",
       "name": "✍️ 句级协同写作工作台",
       "group": "Views",
       "agentRunnable": true,
-      "executorKind": "open-view"
+      "executorKind": "action",
+      "via": "openCoWritingFromActiveContext"
     },
     {
       "id": "READER_PREVIEW",
@@ -720,7 +743,8 @@
       "name": "📜 版本历史与回滚",
       "group": "Version",
       "agentRunnable": true,
-      "executorKind": "open-view"
+      "executorKind": "open-modal",
+      "via": "openVersionHistory"
     },
     {
       "id": "SAVE_VERSION",
@@ -735,7 +759,8 @@
       "name": "🚀 首启引导（3 分钟）",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "open-view"
+      "executorKind": "open-modal",
+      "via": "openOnboarding"
     },
     {
       "id": "OPEN_SETTINGS",
@@ -749,7 +774,8 @@
       "name": "📊 写作统计（日/周/月）",
       "group": "Tools",
       "agentRunnable": true,
-      "executorKind": "open-view"
+      "executorKind": "open-modal",
+      "via": "openWritingStats"
     },
     {
       "id": "TOGGLE_PET",

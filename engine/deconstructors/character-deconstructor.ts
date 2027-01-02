@@ -27,6 +27,7 @@ import { createLogger } from '@/shared/logger';
 import { writeVaultText } from '@/shared/file-system-port';
 import { buildGuardedReport } from '@/shared/report-size-guard';
 import { extractCandidateEvidence } from '@/shared/character-evidence';
+import { admitVerdict, VERDICT_THRESHOLDS } from '@/shared/verdict-signals';
 import { buildAliasMergePlan } from '@/shared/alias-merge';
 
 
@@ -84,7 +85,7 @@ export const LLM_VERIFY_MIN_CONFIDENCE = 0.08;
  *
  * 置信度只用于挡住「模型自己也不确定」的模糊判定（prompt 要求证据不足时给 0.3 以下）。
  */
-export const ALIAS_MERGE_MIN_CONFIDENCE = 0.5;
+export const ALIAS_MERGE_MIN_CONFIDENCE = VERDICT_THRESHOLDS.alias.legacyConfidence;
 
 /**
  * 检测器 genreId → 知识库（WebnovelKnowledgeBase）genreId 映射（AR77 缺陷 354）。
@@ -885,9 +886,24 @@ export class CharacterDeconstructor {
                     }
                 }
                 const allAliasResults = [...aliasResults, ...semanticResults];
-                const merges = allAliasResults.filter(
-                    r => r.samePerson === true && (r.confidence ?? 0) >= ALIAS_MERGE_MIN_CONFIDENCE,
+                // 2027-01-02 多信号准入（不再单靠 confidence 阈值）：
+                // LLM 置信度 × 0.6 + 证据强度（频次对数 × 0.5 + 证据句数/3 × 0.5）× 0.25
+                // + 一致性 × 0.15；硬下限 0.35、综合门槛 0.5（VERDICT_THRESHOLDS.alias）。
+                const appearanceForAlias = new Map<string, number>(
+                    characters.map(c => [c.name, Number(c.appearanceCount ?? 0) || 0]),
                 );
+                const merges = allAliasResults.filter(r => {
+                    if (r.samePerson === true) { /* proceed */ } else return false;
+                    const mentions = Math.max(
+                        appearanceForAlias.get(r.shortName ?? '') ?? 0,
+                        appearanceForAlias.get(r.longName ?? '') ?? 0,
+                    );
+                    return admitVerdict('alias', {
+                        confidence: r.confidence ?? 0,
+                        mentions,
+                        snippets: 3,
+                    }).admitted;
+                });
                 if (merges.length > 0) {
                     // AR77 缺陷 257：主名按出现次数选，不按字面长度。
                     // 「纪宁」(43,929) 是他的形态「金衣纪宁」(几十) 的真正主名，
@@ -3852,7 +3868,8 @@ export class CharacterDeconstructor {
 
         // ── 第二遍：LLM 判定（有增强器时） ──
         const llmRelations = new Map<number, { relation: string; confidence: number }>();
-        const RELATION_LLM_MIN_CONFIDENCE = 0.3;
+        // 2027-01-02 多信号准入（替代单点 0.3）：confidence × 0.6 + 共现/关系权重证据 × 0.25 + 一致性 × 0.15；
+        // 硬下限 0.25、综合门槛 0.3（VERDICT_THRESHOLDS.relation）。
         if (this.llmEnhancer && candidates.length > 0) {
             try {
                 // AR77 缺陷 230：按共现度排序，只把 Top-N 对送 LLM 判定。
@@ -3903,8 +3920,19 @@ export class CharacterDeconstructor {
             const cand = candidates[index];
             const llm = llmRelations.get(index);
             let relationType: string | null = cand.ruleRelation;
-            if (llm && llm.confidence >= RELATION_LLM_MIN_CONFIDENCE) {
-                relationType = llm.relation;
+            if (llm) {
+                const mentions = Math.round(Math.max(0, cand.coOccurrenceScore) * 100);
+                const agrees = cand.ruleRelation
+                    ? (cand.ruleRelation === llm.relation ? true : false)
+                    : undefined;
+                if (admitVerdict('relation', {
+                    confidence: llm.confidence,
+                    mentions,
+                    snippets: 3,
+                    ruleAgrees: agrees,
+                }).admitted) {
+                    relationType = llm.relation;
+                }
             }
 
             const coOccurrenceScore = coOccurrence.get(`${cand.a.id}_${cand.b.id}`) ?? 0;
@@ -5867,12 +5895,16 @@ export class CharacterDeconstructor {
                     contexts: pairContexts[idx],
                 })),
             );
-            const RELATION_LLM_MIN_CONFIDENCE = 0.3;
+            // 2027-01-02 多信号准入（不再单靠 0.3 置信度阈值）：
+            // confidence × 0.6 + (关系权重/共现频次代理) × 0.25 + 一致性 0.15；
+            // 硬下限 0.25、综合门槛 0.3（VERDICT_THRESHOLDS.relation）。
             const upgraded = new Map<number, string>();
             const demotedToInteraction = new Map<number, true>();
             for (const [idx, value] of judged) {
-                if (value.confidence < RELATION_LLM_MIN_CONFIDENCE) continue;
                 if (!value.relation) continue;
+                const relWeight = Number((candidates[idx] as { weight?: number } | undefined)?.weight ?? 0) || 0;
+                const mentions = Math.round(Math.max(0, relWeight) * 100);
+                if (!admitVerdict('relation', { confidence: value.confidence, mentions, snippets: 3 }).admitted) continue;
                 // AR77 缺陷 304：LLM 判定为「互动」也要生效——规则版可能误判成具体关系
                 if (value.relation === '互动') {
                     if (candidates[idx] && candidates[idx].type !== '互动') demotedToInteraction.set(idx, true);
@@ -5977,7 +6009,6 @@ export class CharacterDeconstructor {
                 evidence.map(e => ({ name: e.name, snippets: e.snippets })),
             );
             if (judged.size === 0) return result;
-            const PERSONALITY_LLM_MIN_CONFIDENCE = 0.4;
             let changed = 0;
             let cleared = 0;
             // AR77 缺陷 322：旧实现「LLM 空标签 / 低置信 → 保留统计标签」，
@@ -5993,7 +6024,12 @@ export class CharacterDeconstructor {
                     .map(tag => this.normalizeTraitText(tag))
                     .filter(tag => tag.length >= 2 && tag.length <= 8)
                     .slice(0, 4);
-                const trusted = verdict.confidence >= PERSONALITY_LLM_MIN_CONFIDENCE && labels.length > 0;
+                // 2027-01-02 多信号准入：confidence + 出场频次 + 标签个数信号（>=4 硬下限、0.4 门槛）。
+                const trusted = labels.length > 0 && admitVerdict('personality', {
+                    confidence: verdict.confidence,
+                    mentions: Number(c.appearanceCount ?? 0) || 0,
+                    snippets: Math.min(3, labels.length),
+                }).admitted;
                 const merged = trusted ? Array.from(new Set(labels)).slice(0, 4) : [];
                 const before = c.personality ?? [];
                 // 弧光里的初始/最终性格同步为 LLM 定稿（或清空旧统计标签）
@@ -6066,11 +6102,20 @@ export class CharacterDeconstructor {
             const items = evidence.map(e => ({ name: e.name, snippets: e.snippets }));
             const judged = await llm.verifyGendersWithLLM(items);
             if (judged.size === 0) return result;
-            const GENDER_LLM_MIN_CONFIDENCE = 0.5;
+            // 2027-01-02 多信号准入：confidence × 0.6 + 出场频次/证据句 × 0.25 + 统计一致性 × 0.15；
+            // 硬下限 0.35、综合门槛 0.5（VERDICT_THRESHOLDS.gender）。统计已有性别时一致 → 加分。
             let changed = 0;
             const nextCharacters = characters.map(c => {
                 const verdict = judged.get(c.name);
-                if (!verdict || verdict.confidence < GENDER_LLM_MIN_CONFIDENCE) return c;
+                if (!verdict) return c;
+                const ruleAgrees = c.gender === verdict.gender ? true : undefined;
+                const admittedGender = admitVerdict('gender', {
+                    confidence: verdict.confidence,
+                    mentions: Number(c.appearanceCount ?? 0) || 0,
+                    snippets: 3,
+                    ruleAgrees,
+                }).admitted;
+                if (!admittedGender) return c;
                 // AR77 缺陷 309：LLM 判「unknown」不得覆盖统计已定下的 male/female。
                 // 实测（158 角色重跑）：统计全文重判出 尉迟雪 female / 菩提 male /
                 // 纪一川 male，LLM 看 3 句证据给 unknown（0.5+）又全部冲掉，

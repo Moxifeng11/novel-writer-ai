@@ -657,9 +657,9 @@ export class CommandRegistry {
         addCommand({ id: CommandIds.GENRE_CORPUS, name: t('commands.GenreCorpus'), callback: exec(CommandIds.GENRE_CORPUS) });
         addCommand({ id: CommandIds.SWITCH_PROVIDER, name: t('commands.SwitchProvider'), callback: exec(CommandIds.SWITCH_PROVIDER) });
         addCommand({ id: CommandIds.OPEN_SETTINGS, name: t('commands.OpenSettings'), callback: exec(CommandIds.OPEN_SETTINGS) });
-        // v4.34.0：手动会话清理。不进 InternalRegistry（registerInternalCommands 的
-        // 注册集合被 command-registry.test.ts 快照钉死），与 RENAME_PROJECT 同模式：
-        // 直接委托 UI 执行器，由 command-ui-executor 的 switch 分支调用 runSessionPrune
+        // v4.34.0：手动会话清理。2027-01-02 修正过期注释：v4.72.0 起 PRUNE_SESSIONS
+        // 已进 InternalRegistry（见 registerInternalCommands 的 r.register(PRUNE_SESSIONS)），
+        // 命令面板走 exec(CommandIds.PRUNE_SESSIONS) → guardExecute → registry.execute。
         addCommand({
             id: CommandIds.PRUNE_SESSIONS,
             name: t('commands.PruneSessions'),

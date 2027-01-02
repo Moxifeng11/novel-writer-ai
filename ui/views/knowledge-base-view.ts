@@ -2062,7 +2062,78 @@ export class KnowledgeBaseView extends ItemView {
                     log.error('删除题材失败:', err);
                 });
             },
+            // 2027-01-02 §3.6：题材偏好导出/导入/重置（此前 KnowledgeBaseManager 三方法无 UI 入口）
+            exportGenrePreference: () => this.handleExportGenrePreference(),
+            importGenrePreference: () => this.handleImportGenrePreference(),
+            resetGenrePreference: () => {
+                this.handleResetGenrePreference().catch(err => {
+                    log.error('[KnowledgeBaseView] reset genre preference failed:', err);
+                });
+            },
         });
+    }
+
+    /**
+     * 导出题材偏好（人工纠正学到的分类倾向）为 JSON 文件（2027-01-02 §3.6）。
+     */
+    private async handleExportGenrePreference(): Promise<void> {
+        if (!this.kbManager) return;
+        try {
+            const json = await this.kbManager.exportGenrePreference();
+            const parsed = JSON.parse(json) as { corrections?: unknown[] };
+            if (!parsed.corrections || parsed.corrections.length === 0) {
+                new Notice(t('knowledgebase.genrePref.exportEmpty'));
+                return;
+            }
+            await exportTextFile(this.app, 'genre-preference.json', json, {
+                mime: 'application/json',
+                successMessage: t('knowledgebase.genrePref.exported'),
+            });
+        } catch (e) {
+            log.warn('[KnowledgeBaseView] export genre preference failed:', e);
+            showErrorNotice(e instanceof Error ? e.message : String(e));
+        }
+    }
+
+    /**
+     * 导入题材偏好 JSON 文件（2027-01-02 §3.6）。
+     */
+    private handleImportGenrePreference(): void {
+        const input = createEl('input', {
+            cls: 'nw-kb-hidden-input',
+            attr: { type: 'file', accept: '.json' },
+        });
+        input.addEventListener('change', (e) => { void (async () => {
+            const file = (e.target as HTMLInputElement).files?.[0];
+            if (!file) return;
+            try {
+                const text = await file.text();
+                const ok = await this.kbManager?.importGenrePreference(text);
+                if (ok) showSuccessNotice(t('knowledgebase.genrePref.importDone'));
+                else showErrorNotice(t('knowledgebase.genrePref.importFailed'));
+            } catch {
+                showErrorNotice(t('knowledgebase.genrePref.importFailed'));
+            }
+        })(); });
+        document.body.appendChild(input);
+        input.click();
+        document.body.removeChild(input);
+    }
+
+    /**
+     * 重置题材偏好（二次确认后清空，2027-01-02 §3.6）。
+     */
+    private async handleResetGenrePreference(): Promise<void> {
+        if (!this.kbManager) return;
+        const confirmed = await OperationConfirmModal.confirm(this.app, {
+            title: t('knowledgebase.genrePref.resetTitle'),
+            description: t('knowledgebase.genrePref.resetDesc'),
+            confirmText: t('knowledgebase.genrePref.resetConfirm'),
+            cancelText: t('knowledgebase.common.cancel'),
+        });
+        if (!confirmed) return;
+        await this.kbManager.resetGenrePreference();
+        showSuccessNotice(t('knowledgebase.genrePref.resetDone'));
     }
 
     private handleAddGenre(): void {

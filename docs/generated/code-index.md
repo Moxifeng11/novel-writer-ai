@@ -6,12 +6,12 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 384 | 171143 | 2112 | 1631 | 77% |
+| `engine/` | 384 | 171250 | 2112 | 1631 | 77% |
 | `services/` | 71 | 21817 | 310 | 214 | 69% |
-| `shared/` | 317 | 65852 | 2728 | 2070 | 76% |
+| `shared/` | 318 | 65995 | 2736 | 2074 | 76% |
 | `core/` | 7 | 3586 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
-| `ui/` | 327 | 122644 | 1247 | 985 | 79% |
+| `ui/` | 327 | 122746 | 1247 | 985 | 79% |
 
 ## 文件清单
 
@@ -164,7 +164,7 @@
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 4617 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 893 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 7472 | 16 | 16 |
+| `engine/deconstructors/character-deconstructor.ts` | 7517 | 16 | 16 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 224 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 181 | 4 | 4 |
@@ -252,8 +252,8 @@
 | `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 3479 | 8 | 4 |
-| `engine/llm-prompts.ts` | 1977 | 26 | 20 |
+| `engine/llm-enhancer.ts` | 3484 | 8 | 4 |
+| `engine/llm-prompts.ts` | 2008 | 26 | 20 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
 | `engine/logic-consistency-checker.ts` | 168 | 4 | 4 |
@@ -359,7 +359,7 @@
 | `engine/scene-expander.ts` | 460 | 11 | 7 |
 | `engine/scene-generation-loop.ts` | 256 | 7 | 4 |
 | `engine/scene-visit-sync.ts` | 158 | 3 | 2 |
-| `engine/scheduler-segment-integration.ts` | 1554 | 3 | 3 |
+| `engine/scheduler-segment-integration.ts` | 1564 | 3 | 3 |
 | `engine/segment-aware-breakdown.ts` | 185 | 3 | 3 |
 | `engine/semantic-analyzer.ts` | 1373 | 5 | 5 |
 | `engine/sentence-diversity-engine.ts` | 130 | 2 | 2 |
@@ -380,7 +380,7 @@
 | `engine/step-result-saver.ts` | 1144 | 5 | 4 |
 | `engine/step-runner-callbacks.ts` | 192 | 5 | 0 |
 | `engine/step-runner-retry.ts` | 234 | 6 | 5 |
-| `engine/step-runner.ts` | 2942 | 2 | 1 |
+| `engine/step-runner.ts` | 2958 | 2 | 1 |
 | `engine/step-sequential.ts` | 116 | 4 | 3 |
 | `engine/step-settlement.ts` | 221 | 3 | 3 |
 | `engine/step-specials.ts` | 286 | 5 | 4 |
@@ -788,6 +788,7 @@
 | `shared/usage-guide-content.ts` | 101 | 2 | 1 |
 | `shared/validators/normalizers-entity.ts` | 232 | 5 | 5 |
 | `shared/vault-tree.ts` | 131 | 6 | 6 |
+| `shared/verdict-signals.ts` | 143 | 8 | 4 |
 | `shared/version-types.ts` | 125 | 10 | 0 |
 | `shared/versioned-registry.ts` | 269 | 11 | 11 |
 | `shared/view-open-guard.ts` | 37 | 2 | 1 |
@@ -1109,7 +1110,7 @@
 | `ui/views/kb-book-filter.ts` | 190 | 11 | 7 |
 | `ui/views/kb-card-logic.ts` | 259 | 20 | 16 |
 | `ui/views/kb-config-import-logic.ts` | 98 | 5 | 4 |
-| `ui/views/kb-config-panel.ts` | 216 | 3 | 3 |
+| `ui/views/kb-config-panel.ts` | 247 | 3 | 3 |
 | `ui/views/kb-detail-actions.ts` | 181 | 2 | 2 |
 | `ui/views/kb-format.ts` | 171 | 9 | 7 |
 | `ui/views/kb-import-file-logic.ts` | 88 | 6 | 5 |
@@ -1119,7 +1120,7 @@
 | `ui/views/kb-task-panel.ts` | 305 | 25 | 20 |
 | `ui/views/kb-view-logic.ts` | 117 | 7 | 4 |
 | `ui/views/knowledge-base-modals.ts` | 1356 | 5 | 5 |
-| `ui/views/knowledge-base-view.ts` | 3526 | 13 | 13 |
+| `ui/views/knowledge-base-view.ts` | 3597 | 13 | 13 |
 | `ui/views/knowledge-capability.ts` | 116 | 3 | 1 |
 | `ui/views/knowledge-detail-state.ts` | 80 | 6 | 5 |
 | `ui/views/link-status.ts` | 130 | 2 | 1 |

@@ -302,7 +302,8 @@ export function getDimensionPrompt(
  * - 批处理模式：每批最多 20 个候选，避免 prompt 过长
  * @param candidates - 候选
  * @param textSample - 文本样本
-  * @returns LLMPromptPair 实例
+ * @param genreReference - 可选：当前题材的语料参照（AR77 缺陷 362）
+ * @returns LLMPromptPair 实例
  */
 export function buildCharacterVerifyPrompt(
     candidates: string[],
@@ -364,6 +365,18 @@ ${candidatesList}
 }
 
 /**
+ * 题材语料参照注入段（2027-01-02 审计 P2 补齐：挖掘/称号/复合词/实体类型/技法/世界观 6 条通道）。
+ *
+ * @param genreReference - 当前题材的语料参照（`buildGenreCorpusReference` 产物）；空则返回空串
+ * @param usage - 该通道的使用说明（会拼进提示）
+ * @returns 可直接拼进 systemPrompt 的段落；无参照时返回空串
+ */
+function buildGenreReferenceHint(genreReference: string | undefined, usage: string): string {
+    if (!genreReference || !genreReference.trim()) return '';
+    return `\n\n## 题材语料参照（AR77 缺陷 362 补齐）\n\n${genreReference.trim()}\n\n上面「题材语料」里的种族/境界/势力/器物/功法名词是题材设定术语，不是人物名——${usage}。`;
+}
+
+/**
  * 构建称号/别名抽取 Prompt
  *
  * 设计思路：
@@ -374,16 +387,19 @@ ${candidatesList}
  * - 批处理模式：每批处理 5-10 个角色的上下文
  * @param candidates - 候选
  * @param textSample - 文本样本
-  * @returns LLMPromptPair 实例
+ * @param genreReference - 可选：当前题材的语料参照（AR77 缺陷 362）
+ * @returns LLMPromptPair 实例
  */
 export function buildTitleAliasPrompt(
     candidates: string[],
-    textSample: string
+    textSample: string,
+    genreReference?: string,
 ): LLMPromptPair {
     const candidatesList = candidates.map((name, i) => `${i + 1}. ${name}`).join('\n');
+    const genreHint = buildGenreReferenceHint(genreReference, '判断称号/别名时不要把题材设定术语当作角色');
 
     return {
-        systemPrompt: `你是一个中文小说角色分析专家。请分析文本中同一角色的不同称呼、称号、身份、别名。
+        systemPrompt: `你是一个中文小说角色分析专家。请分析文本中同一角色的不同称呼、称号、身份、别名。${genreHint}
 
 严格要求：
 1. 只输出一个 JSON 数组，不要输出任何解释性文字、Markdown 代码块或前后缀
@@ -524,11 +540,14 @@ ${pairsList}
  * LLM 只回答「这个实体是什么类型」。
  *
  * @param items - 待判定实体（名称 + 2 段上下文）
+ * @param genreReference - 可选：当前题材的语料参照（AR77 缺陷 362）
  * @returns LLM prompt
  */
 export function buildForeshadowTypePrompt(
     items: Array<{ name: string; contexts: string[] }>,
+    genreReference?: string,
 ): LLMPromptPair {
+    const genreHint = buildGenreReferenceHint(genreReference, '分类时结合题材语料参照（如题材术语归 setting，不要判成角色）');
     const list = items
         .map((item, i) => {
             const ctx = (item.contexts || [])
@@ -571,7 +590,7 @@ export function buildForeshadowTypePrompt(
 
 待判定候选：
 
-${list}
+${list}${genreHint}
 
 请输出 JSON 数组：`,
         userPrompt: '请按要求输出 JSON 数组。',
@@ -607,12 +626,15 @@ ${list}
  *
  * @param candidates - 高频词串（已按频次降序）
  * @param sampleText - 原文片段（提供语境，帮助判断）
+ * @param genreReference - 可选：当前题材的语料参照（AR77 缺陷 362）
  * @returns LLM prompt
  */
 export function buildEntityMiningPrompt(
     candidates: string[],
     sampleText: string,
+    genreReference?: string,
 ): LLMPromptPair {
+    const genreHint = buildGenreReferenceHint(genreReference, '挑实体时结合题材语料参照（题材术语可能是 setting/skill，不要误判成人物）');
     const list = candidates.map((w, i) => `${i + 1}. ${w}`).join('\n');
 
     return {
@@ -662,7 +684,7 @@ export function buildEntityMiningPrompt(
 ${sampleText.slice(0, 2000)}
 
 待筛选的高频词串（共 ${candidates.length} 个）：
-${list}
+${list}${genreHint}
 
 请输出 JSON 数组：`,
         userPrompt: '请按要求输出 JSON 数组（只含判为实体的项）。',
@@ -693,12 +715,15 @@ ${list}
  *
  * @param candidates - 规则产出的技法候选（名称 + 命中次数 + 置信度）
  * @param sampleText - 原文片段
+ * @param genreReference - 可选：当前题材的语料参照（AR77 缺陷 362）
  * @returns LLM prompt
  */
 export function buildTechniqueVerifyPrompt(
     candidates: Array<{ name: string; count: number; confidence: number }>,
     sampleText: string,
+    genreReference?: string,
 ): LLMPromptPair {
+    const genreHint = buildGenreReferenceHint(genreReference, '判断技法是否存在时结合题材语料参照（题材术语不等于该技法存在）');
     const list = candidates
         .map((c, i) => `${i + 1}. ${c.name}（关键词命中 ${c.count} 次，当前置信度 ${Math.round(c.confidence * 100)}%）`)
         .join('\n');
@@ -738,7 +763,7 @@ export function buildTechniqueVerifyPrompt(
 ${sampleText.slice(0, 3000)}
 
 候选技法：
-${list}
+${list}${genreHint}
 
 请输出 JSON 数组：`,
         userPrompt: '请按要求输出 JSON 数组。',
@@ -758,12 +783,15 @@ ${list}
  *
  * @param candidates - 高频词串（频次降序）
  * @param sampleText - 原文片段（提供语境）
+ * @param genreReference - 可选：当前题材的语料参照（AR77 缺陷 362）
  * @returns LLM prompt
  */
 export function buildWorldbuildingMinePrompt(
     candidates: string[],
     sampleText: string,
+    genreReference?: string,
 ): LLMPromptPair {
+    const genreHint = buildGenreReferenceHint(genreReference, '挑世界观设定时参考题材语料中的同类术语');
     const list = candidates.map((w, i) => `${i + 1}. ${w}`).join('\n');
 
     return {
@@ -818,7 +846,7 @@ export function buildWorldbuildingMinePrompt(
 ${sampleText.slice(0, 2000)}
 
 待筛选的高频词串（共 ${candidates.length} 个）：
-${list}
+${list}${genreHint}
 
 请输出 JSON 数组：`,
         userPrompt: '请按要求输出 JSON 数组。',
@@ -1833,11 +1861,14 @@ export interface CompoundWordResult {
  * 两者只差语义，不能用词表（「卫/阵/湖/汤」）或频次比拍板，交给 LLM 逐条看证据句。
  *
  * @param items - 待判定项（角色名、扩展词、次数、证据句）
+ * @param genreReference - 可选：当前题材的语料参照（AR77 缺陷 362）
  * @returns LLM prompt
  */
 export function buildCompoundWordPrompt(
     items: Array<{ character: string; word: string; count: number; total: number; snippets: string[] }>,
+    genreReference?: string,
 ): LLMPromptPair {
+    const genreHint = buildGenreReferenceHint(genreReference, '判断扩展词是否同一角色时，题材设定术语（种族/境界/势力/器物/功法）不是角色本人');
     const blocks = items.map((item, i) => {
         const snip = item.snippets.length > 0
             ? item.snippets.map(s => `   原文：${s}`).join('\n')
@@ -1860,7 +1891,7 @@ export function buildCompoundWordPrompt(
    - 「孟婆」/「孟婆汤」→ 物品 → false；「木泗连」/「木泗连道」→ 碎片（木泗 + 连道）→ false
    - 「罗睺」/「罗睺阵」「罗睺弓」→ 阵法/物品 → false
    - 「万神」/「万神府」→ 地名 → false；「东歧」/「东歧派」→ 组织 → false
-3. 拿不准时看证据句子：扩展词出现的地方是在说这个人，还是在说一个地方/组织/功法/别的人。
+3. 拿不准时看证据句子：扩展词出现的地方是在说这个人，还是在说一个地方/组织/功法/别的人。${genreHint}
 
 ## 输出要求
 

@@ -25,7 +25,8 @@ const promptSrc = readFileSync(join(ROOT, 'engine/llm-prompts.ts'), 'utf8');
 describe('AR77-322 性格复核：LLM 空标签/低置信清空旧统计标签 + 同步弧光', () => {
     it('源码含 trusted 判据与弧光同步', () => {
         expect(deconSrc).toContain('AR77 缺陷 322');
-        expect(deconSrc).toContain('const trusted = verdict.confidence >= PERSONALITY_LLM_MIN_CONFIDENCE && labels.length > 0;');
+        // 2027-01-02：单点 confidence 阈值改为多信号准入（admitVerdict('personality', ...)）
+        expect(deconSrc).toContain("const trusted = labels.length > 0 && admitVerdict('personality', {");
         expect(deconSrc).toContain('initialState: { ...c.characterArc.initialState, personality: merged.slice(0, 5) }');
     });
 

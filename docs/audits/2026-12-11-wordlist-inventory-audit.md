@@ -4758,3 +4758,65 @@ prompt 里只有名字；空证据时 LLM 靠「无原文佐证」判 false 0.4�
 > technique.setGenreId('qihuan_xifang') → framework=fantasy；character.setGenreId('mystery') →
 > kb=xuanyi_tuili、adaptive=mystery；applyGenreToDeconstructors('mystery_occult') →
 > currentGenreId=mystery_occult、foreshadow 关键词 封印物/预言；dev:errors 无错。
+
+> ### 64. 未修复内容收尾：6 条 prompt 通道题材参照 + 多信号判决推广 + §3.6 清单落地 + executorKind 修正（2027-01-02，缺陷 396–405）
+>
+> 承接 §63 的「未修记录在案」四项与 §62.3 的下一轮候选：
+>
+> **396 · 6 条 prompt 通道补题材参照**（`engine/llm-prompts.ts` + `engine/llm-enhancer.ts`）：
+> - `buildTitleAliasPrompt` / `buildForeshadowTypePrompt` / `buildEntityMiningPrompt` /
+>   `buildTechniqueVerifyPrompt` / `buildWorldbuildingMinePrompt` / `buildCompoundWordPrompt`
+>   新增可选 `genreReference?`，经共享 `buildGenreReferenceHint()` 注入「## 题材语料参照（AR77 缺陷 362 补齐）」；
+> - `llm-enhancer.ts` 6 处调用传 `this.options.genreReference`，6 个缓存键补 `::genre=`；
+>   有界文本类缓存键补 `len=` 与 `JSON.stringify`（mine/wbmine/tech 的 sampleText、entityType 的 contexts）。
+>
+> **397 · 单一 confidence 阈值 → 多信号判决**（新模块 `shared/verdict-signals.ts`）：
+> - `scoreVerdict` = confidence × 0.60 + 证据强度（频次对数×0.5 + 证据句数/3×0.5）× 0.25 + 一致性 × 0.15；
+> - `admitVerdict(scene, signals)`：硬下限 + 综合门槛（alias 0.35/0.5、relation 0.25/0.3、
+>   personality 0.25/0.4、gender 0.35/0.5）；`legacyConfidencePass()` 保留旧阈值兼容；
+> - 接入：`character-deconstructor.ts` 4 处（别名归并、关系 refine、关系 analyze、性格、性别）、
+>   `scheduler-segment-integration.ts` 别名归并、`llm-enhancer.ts` 链式别名阈值改常量引用；
+> - 删除 `RELATION_LLM_MIN_CONFIDENCE` / `PERSONALITY_LLM_MIN_CONFIDENCE` / `GENDER_LLM_MIN_CONFIDENCE`
+>   三个单点阈值常量（`ALIAS_MERGE_MIN_CONFIDENCE` 保留为 `VERDICT_THRESHOLDS.alias.legacyConfidence` 别名）。
+>
+> **398 · hasBlockingConsistencyIssue 接入**（`engine/step-runner.ts`）：
+> - 正文步骤的设定-正文一致性检查此前只 `reportFailure`（high 也只提示、不阻断）；
+>   现 `hasBlockingConsistencyIssue` 为 true（主角声明了但正文 0 次出现）→ 与四项校验 fail 同档：
+>   `verdict.level = 'partial'`、`verdict.valid = false`、`missing.push('设定与正文不一致（高严重度）')`；
+>   medium（无主角声明）仍只提示。
+>
+> **399 · 知识库题材偏好 6 方法接 UI**（`ui/views/kb-config-panel.ts` + `knowledge-base-view.ts` + i18n）：
+> - 题材偏好（`GenrePreferenceMemory`，人工纠正学到的分类倾向）在题材配置页签工具栏加 3 个按钮：
+>   导入题材偏好 / 导出题材偏好 / 重置题材偏好（二次确认）；
+> - host 接口新增 3 个**可选**回调（旧测试/旧调用不渲染，向后兼容）；
+> - i18n 中英各 +11 键（`knowledgebase.genrePref.*`）。
+> - `classifyAllUncategorized` / `getGenreClassifier` 仍为内部/测试能力（未加 UI 入口，已在完成度文档标注）。
+>
+> **400 · GenreConfig 自定义 loader 接入**（`main.ts`）：
+> - `GenreConfigRegistry.setCustomConfigLoader` / `reloadCustomConfigs` 此前仅单测调用；
+>   启动维护时注入 loader：读 `写作知识库/_config/knowledge-base-config.json` 的 `customGenres`
+>   （知识库题材编辑器保存的）→ 转框架 GenreConfig（genreId/displayName/abilityKeywords/
+>   techniqueKeywords/foreshadowTypes/detectorSignals）→ `reloadCustomConfigs()`；失败只 log。
+>
+> **401 · executorKind 生成器口径修正**（`scripts/audit-agent-reachability.mjs`）：
+> - `classifyDelegate` 改为锚定方法定义 + 花括号配平取完整方法体（旧实现截 2500 字符、且
+>   `src.search` 无锚点会命中调用点——把 openFingerprintLibrary 误判 open-modal）；
+> - 新增 `classifyPluginOpen`（把 `plugin.openXxx()` 解析回 main.ts 方法体：7 个 openX 实际是 Modal：
+>   JobCenter/ProjectHealth/AssetRegistry/UsageLedger/BackupCenter/Onboarding/WritingStats）；
+> - 新增 `classifyImportedHelper` + `classifyHelperInFile`（解析 `await openSceneConfirmForChapter(...)`
+>   → import → 函数体 → 同文件/跨文件再跟进 `openSceneConfirmWizard` → `.open()` 判 open-modal）；
+> - 结果：open-modal 56→70、open-view 16→9、action 36→29（`VERSION_HISTORY` / `SCENE_CONFIRM` /
+>   `MEMORY_MANAGER` / `EXPAND_TEXT` / `OUTLINE_EXPAND` / `REWRITE_SUGGESTION` / `CONSISTENCY_AUDIT` /
+>   7 个 `openX` / `TARGETED_REVISION`（action）全部归位）。
+>
+> **402 · 文档过期注释修正**：`main.ts`「20 条设置导航命令」→ 实际按 `SETTINGS_GROUPS` 展开 17 条（改为
+>   动态描述）；`core/command-registry.ts` `PRUNE_SESSIONS` 的「不进 InternalRegistry」过期注释改述。
+>
+> **验证**：
+> - `preflight EXIT=0`（1394 files / 13614 passed / 3 skipped）；
+> - 单测：`ar77-genre-corpus-360-363.test.ts` 70 条（本批 +12：verdict-signals 2、源码断言 5、reachability 断言 1 等）；
+>   `kb-config-panel-render.test.ts` 16 条通过（可选回调不破坏旧用例）；
+> - 运行期探针（app:reload 后）：6 条 prompt 通道捕获 systemPrompt 全含「题材语料参照」+「紫府」；
+>   KB 题材偏好 export→import→reset 往返成功（json 含 corrections、importOk=true）；
+>   `hasKb=true`、3 个偏好方法均 function；
+> - `obsidian dev:errors` 无错误；`check:i18n` / `check:jsdoc` / `check:review-warn` / `check:docs` 全绿。

@@ -54,6 +54,13 @@ export interface KbConfigPanelHost {
     resetConfig(): void;
     /** 删除指定自定义题材（宿主内部二次确认并捕获异常记录日志）。 */
     deleteGenre(genreId: string): void;
+    /**
+     * 2027-01-02 §3.6 接入：知识库题材偏好（GenrePreferenceMemory）导出/导入/重置。
+     * 可选：未注入时（旧测试/旧调用）不渲染对应按钮。
+     */
+    exportGenrePreference?(): Promise<void>;
+    importGenrePreference?(): void;
+    resetGenrePreference?(): void;
 }
 
 /**
@@ -125,6 +132,30 @@ export function buildKbConfigPanel(rightContentEl: HTMLElement, host: KbConfigPa
         cls: 'nw-btn nw-btn-secondary nw-btn-sm'
     });
     resetBtn.addEventListener('click', () => host.resetConfig());
+    // 2027-01-02 §3.6：题材偏好（学习到的分类修正倾向）导出/导入/重置——
+    // 此前 KnowledgeBaseManager 的 exportGenrePreference/importGenrePreference/resetGenrePreference
+    // 三个方法无任何 UI 入口。宿主未注入时不渲染（旧测试兼容）。
+    if (host.importGenrePreference) {
+        const prefImportBtn = actions.createEl('button', {
+            text: t('knowledgebase.genrePref.import'),
+            cls: 'nw-btn nw-btn-secondary nw-btn-sm',
+        });
+        prefImportBtn.addEventListener('click', () => host.importGenrePreference!());
+    }
+    if (host.exportGenrePreference) {
+        const prefExportBtn = actions.createEl('button', {
+            text: t('knowledgebase.genrePref.export'),
+            cls: 'nw-btn nw-btn-secondary nw-btn-sm',
+        });
+        prefExportBtn.addEventListener('click', () => { void host.exportGenrePreference!(); });
+    }
+    if (host.resetGenrePreference) {
+        const prefResetBtn = actions.createEl('button', {
+            text: t('knowledgebase.genrePref.reset'),
+            cls: 'nw-btn nw-btn-secondary nw-btn-sm',
+        });
+        prefResetBtn.addEventListener('click', () => host.resetGenrePreference!());
+    }
 
     const configContent = mainContent.createDiv({
         cls: "nw-kb-config-content",

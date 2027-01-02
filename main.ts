@@ -53,7 +53,7 @@ import { WritingPet } from './ui/writing-pet';
 import { formatWords } from './shared/writing-stats';
 import { redactSecrets } from './shared/secret-redaction';
 import type { InjectionLedger } from './shared/injection-ledger';
-import { projectIdFromPath, pluginRootDirPath, resolvePluginRootDir, setPluginRootDir, kbGenreCorpusOverridesFile } from './shared/paths';
+import { projectIdFromPath, pluginRootDirPath, resolvePluginRootDir, setPluginRootDir, kbGenreCorpusOverridesFile, kbConfigFile } from './shared/paths';
 import { CoWritingView, VIEW_TYPE_CO_WRITE } from './ui/co-writing-view';
 import { KnowledgeBaseView, VIEW_TYPE_KNOWLEDGE_BASE } from './ui/views/knowledge-base-view';
 import { ReaderPreviewView, VIEW_TYPE_READER_PREVIEW } from './ui/reader-preview-view';
@@ -1516,6 +1516,51 @@ export default class NovelWriterPlugin extends Plugin {
                 log.warn('[小说工坊] 孤儿向量清理失败（不影响启动）:', e);
             }
         }
+        // 2027-01-02 §3.6：GenreConfigRegistry 自定义配置 loader 接入（此前 setCustomConfigLoader/
+        // reloadCustomConfigs 仅单测，生产零调用 → 文件头注释「main.ts 注入」是假的）。
+        // 读取知识库 `_config/knowledge-base-config.json` 的 customGenres（知识库题材编辑器保存的），
+        // 转成框架 GenreConfig 形态注册到 GenreConfigRegistry；失败只 log，不影响启动。
+        try {
+            const adapter = this.app.vault.adapter;
+            const kbConfigPath = kbConfigFile();
+            const registry = GenreConfigRegistry.getInstance();
+            registry.setCustomConfigLoader(async () => {
+                try {
+                    if (!(await adapter.exists(kbConfigPath))) return [];
+                    const raw = await adapter.read(kbConfigPath);
+                    const parsed = JSON.parse(raw) as { customGenres?: Array<Record<string, unknown>> };
+                    const custom = Array.isArray(parsed.customGenres) ? parsed.customGenres : [];
+                    const out: Array<import('./engine/genre/types').GenreConfig> = [];
+                    for (const g of custom) {
+                        const id = typeof g.id === 'string' ? g.id : '';
+                        const name = typeof g.name === 'string' ? g.name : '';
+                        if (!id || !name) continue;
+                        const strArr = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+                        const sig = strArr(g.keywords).length > 0 ? strArr(g.keywords) : strArr(g.personalityTags);
+                        const techKw = strArr((g as { techniqueKeywords?: unknown }).techniqueKeywords);
+                        out.push({
+                            genreId: id,
+                            displayName: name,
+                            behaviorTraits: [],
+                            abilityKeywords: strArr(g.abilityTypes),
+                            techniqueKeywords: techKw.length > 0 ? techKw : strArr(g.subGenres),
+                            foreshadowTypes: strArr((g as { foreshadowTypes?: unknown }).foreshadowTypes),
+                            conflictKeywords: [],
+                            showSignalWords: [],
+                            styleKeywords: [],
+                            detectorSignals: sig,
+                        });
+                    }
+                    return out;
+                } catch (e) {
+                    log.warn('[小说工坊] 读取自定义题材配置失败（忽略）:', e);
+                    return [];
+                }
+            });
+            await registry.reloadCustomConfigs();
+        } catch (e) {
+            log.warn('[小说工坊] 注入自定义题材配置 loader 失败（忽略）:', e);
+        }
         // AR77 缺陷 357：加载题材语料学习层/用户层覆盖（vault `_config/genre-corpus-overrides.json`）。
         // 学习层来自历次拆解的 LLM 策展（`learnGenreCorpusFromWorldbuilding`），用户层可手改；
         // 读失败/文件不存在都按空覆盖处理，不写盘。
@@ -2867,7 +2912,7 @@ export default class NovelWriterPlugin extends Plugin {
     /**
      * 注册「设置：打开 <分组> › <页签>」命令族。
      *
-     * 每个 tab 一条（20 条），命令面板可直接跳转；纯注册，无副作用。
+     * 每个 tab 一条（按 SETTINGS_GROUPS 展开，当前 17 条），命令面板可直接跳转；纯注册，无副作用。
      */
     private registerSettingsNavigationCommands(): void {
         const strip = (text: string): string => text.replace(/^[^\p{L}\p{N}]+/u, '');

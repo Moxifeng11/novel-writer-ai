@@ -596,3 +596,138 @@ describe('2027-01-01 审计残留修复 · 续', () => {
         expect(prompts).toContain('多信号综合判定');
     });
 });
+
+
+describe('2027-01-02 多信号判决模块（shared/verdict-signals）+ 6 条 prompt 通道补齐', () => {
+    it('verdict-signals：admitVerdict 用多信号而非单一 confidence', async () => {
+        const m = await import('../../../shared/verdict-signals');
+        // 高置信单点：准入
+        expect(m.admitVerdict('alias', { confidence: 0.9, mentions: 100, snippets: 3 }).admitted).toBe(true);
+        // 中等置信 + 强证据：准入（旧单点 0.5 阈值也可以，但综合分更高）
+        expect(m.admitVerdict('alias', { confidence: 0.55, mentions: 500, snippets: 3 }).admitted).toBe(true);
+        // 低置信 + 弱证据：拒
+        expect(m.admitVerdict('alias', { confidence: 0.2 }).admitted).toBe(false);
+        // 硬下限：AI 自己都不确定
+        expect(m.admitVerdict('gender', { confidence: 0.3, mentions: 9999, snippets: 3 }).admitted).toBe(false);
+        expect(m.VERDICT_THRESHOLDS.alias.legacyConfidence).toBe(0.5);
+    });
+
+    it('verdict-signals：scoreVerdict 分项权重符合定义（confidence 0.6 / evidence 0.25 / consistency 0.15）', async () => {
+        const m = await import('../../../shared/verdict-signals');
+        const b = m.scoreVerdict({ confidence: 1, mentions: 100, snippets: 3, consistency: 1 });
+        expect(b.score).toBeGreaterThan(0.95);
+        const low = m.scoreVerdict({ confidence: 0.1, mentions: 1, snippets: 0, consistency: 0 });
+        expect(low.score).toBeLessThan(0.2);
+    });
+
+    it('源码：character-deconstructor 四处（别名/关系/性格/性别）改用 admitVerdict', () => {
+        const ch = readFileSync(join(ROOT, 'engine/deconstructors/character-deconstructor.ts'), 'utf8');
+        expect(ch).toContain("admitVerdict('alias'");
+        expect(ch).toContain("admitVerdict('relation'");
+        expect(ch).toContain("admitVerdict('personality'");
+        expect(ch).toContain("admitVerdict('gender'");
+        expect(ch).not.toContain('const RELATION_LLM_MIN_CONFIDENCE = 0.3;');
+        expect(ch).not.toContain('const PERSONALITY_LLM_MIN_CONFIDENCE = 0.4;');
+        expect(ch).not.toContain('const GENDER_LLM_MIN_CONFIDENCE = 0.5;');
+    });
+
+    it('源码：scheduler-segment-integration 别名合并也改用 admitVerdict', () => {
+        const seg = readFileSync(join(ROOT, 'engine/scheduler-segment-integration.ts'), 'utf8');
+        expect(seg).toContain("admitVerdict('alias'");
+    });
+
+    it('6 条 prompt builder 均接收 genreReference 并在有值时注入「题材语料参照」', async () => {
+        const p = await import('../../../engine/llm-prompts');
+        const ref = '题材语料（修仙）：种族/物种：人族、妖族';
+        const checks: Array<[string, string]> = [
+            [p.buildTitleAliasPrompt(['甲', '乙'], '甲看着乙。', ref).systemPrompt, 'title'],
+            [p.buildForeshadowTypePrompt([{ name: '紫府', contexts: ['紫府'] }], ref).systemPrompt, 'foreType'],
+            [p.buildEntityMiningPrompt(['紫府'], '文本', ref).systemPrompt, 'entityMining'],
+            [p.buildTechniqueVerifyPrompt([{ name: '御剑术', count: 3, confidence: 0.8 }], '文本', ref).systemPrompt, 'techVerify'],
+            [p.buildWorldbuildingMinePrompt(['紫府'], '文本', ref).systemPrompt, 'wbMine'],
+            [p.buildCompoundWordPrompt([{ character: '甲', word: '甲道人', count: 3, total: 3, snippets: ['甲道人'] }], ref).systemPrompt, 'compound'],
+        ];
+        for (const [sys, label] of checks) {
+            expect(sys, label).toContain('题材语料参照');
+            expect(sys, label).toContain('人族');
+        }
+        // 不传 genreReference：不注入
+        expect(p.buildTitleAliasPrompt(['甲', '乙'], '文本').systemPrompt).not.toContain('题材语料参照');
+        expect(p.buildEntityMiningPrompt(['紫府'], '文本').systemPrompt).not.toContain('题材语料参照');
+    });
+
+    it('源码：enhancer 6 条通道均传 this.options.genreReference 且缓存键含 genre', () => {
+        expect(enhSrc).toContain('this.options.genreReference,');
+        expect(enhSrc).toContain('batchNames,');
+        expect(enhSrc).toContain('textSample,');
+        expect(enhSrc).toContain('buildCompoundWordPrompt(batch, this.options.genreReference)');
+        expect(enhSrc).toContain('buildForeshadowTypePrompt(batch, this.options.genreReference)');
+        expect(enhSrc).toContain('buildEntityMiningPrompt(batch, sampleText, this.options.genreReference)');
+        expect(enhSrc).toContain('buildTechniqueVerifyPrompt(candidates, sampleText, this.options.genreReference)');
+        expect(enhSrc).toContain('buildWorldbuildingMinePrompt(batch, sampleText, this.options.genreReference)');
+    });
+});
+
+
+describe('2027-01-02 未修复内容收尾（prompt 通道 / 多信号 / §3.6）', () => {
+    it('verdict-signals：admitVerdict 分场景硬下限（alias/gender 0.35 / relation/personality 0.25）', async () => {
+        const m = await import('../../../shared/verdict-signals');
+        expect(m.VERDICT_THRESHOLDS.alias.hardFloor).toBe(0.35);
+        expect(m.VERDICT_THRESHOLDS.gender.hardFloor).toBe(0.35);
+        expect(m.VERDICT_THRESHOLDS.relation.hardFloor).toBe(0.25);
+        expect(m.VERDICT_THRESHOLDS.personality.hardFloor).toBe(0.25);
+        expect(m.legacyConfidencePass('alias', 0.5)).toBe(true);
+        expect(m.legacyConfidencePass('alias', 0.49)).toBe(false);
+    });
+
+    it('源码：单块 character analyze 的别名/关系/性格/性别均走 admitVerdict（不再单阈值常量）', () => {
+        const ch = readFileSync(join(ROOT, 'engine/deconstructors/character-deconstructor.ts'), 'utf8');
+        expect(ch).not.toContain('const GENDER_LLM_MIN_CONFIDENCE');
+        expect(ch).not.toContain('const PERSONALITY_LLM_MIN_CONFIDENCE');
+        expect(ch).not.toContain('const RELATION_LLM_MIN_CONFIDENCE');
+        expect(ch).toContain("admitVerdict('gender'");
+        expect(ch).toContain("admitVerdict('personality'");
+        expect(ch).toContain("admitVerdict('relation'");
+        expect(ch).toContain("admitVerdict('alias'");
+    });
+
+    it('源码：hasBlockingConsistencyIssue 接入 step-runner（high 严重度阻断标完成）', () => {
+        const sr = readFileSync(join(ROOT, 'engine/step-runner.ts'), 'utf8');
+        expect(sr).toContain('hasBlockingConsistencyIssue(consistencyIssues)');
+        expect(sr).toContain('consistencyBlockFailure');
+        expect(sr).toContain('设定与正文不一致（高严重度）');
+    });
+
+    it('源码：kb-config-panel 有题材偏好导出/导入/重置按钮（可选 host 回调）', () => {
+        const panel = readFileSync(join(ROOT, 'ui/views/kb-config-panel.ts'), 'utf8');
+        expect(panel).toContain('exportGenrePreference');
+        expect(panel).toContain('importGenrePreference');
+        expect(panel).toContain('resetGenrePreference');
+        expect(panel).toContain("t('knowledgebase.genrePref.export')");
+    });
+
+    it('源码：main.ts 启动时注入 GenreConfigRegistry 自定义 loader 并 reload', () => {
+        expect(readFileSync(join(ROOT, 'main.ts'), 'utf8')).toContain('registry.setCustomConfigLoader');
+        expect(readFileSync(join(ROOT, 'main.ts'), 'utf8')).toContain('await registry.reloadCustomConfigs()');
+    });
+
+    it('源码：executorKind 生成器解析 plugin.openX + import 辅助（openSceneConfirmForChapter → Modal）', () => {
+        const gen = readFileSync(join(ROOT, 'scripts/audit-agent-reachability.mjs'), 'utf8');
+        expect(gen).toContain('classifyPluginOpen');
+        expect(gen).toContain('classifyImportedHelper');
+        const reach = JSON.parse(readFileSync(join(ROOT, 'docs/generated/agent-reachability.json'), 'utf8')) as {
+            summary: { byExecutorKind: Record<string, number> };
+            commands: Array<{ id: string; executorKind: string }>;
+        };
+        const byId = new Map(reach.commands.map(c => [c.id, c.executorKind]));
+        expect(byId.get('JOB_CENTER')).toBe('open-modal');
+        expect(byId.get('WRITING_STATS')).toBe('open-modal');
+        expect(byId.get('SCENE_CONFIRM')).toBe('open-modal');
+        expect(byId.get('MEMORY_MANAGER')).toBe('open-modal');
+        expect(byId.get('EXPAND_TEXT')).toBe('open-modal');
+        expect(byId.get('FINGERPRINT_LIBRARY')).toBe('open-view');
+        expect(byId.get('OPEN_KNOWLEDGE_BASE')).toBe('open-view');
+        expect(byId.get('VERSION_HISTORY')).toBe('open-modal');
+        expect(reach.summary.byExecutorKind['open-modal']).toBeGreaterThan(60);
+    });
+});

@@ -95,7 +95,7 @@ import { parseInfoPlanFields } from '@/shared/info-plan-fields';
 import { FourCheckStore } from '@/services/four-check-store';
 import { buildGateBeatsFromVars, buildGateSnapshotFromVars } from './quality/gate-snapshot';
 import { runProjectCharacterConsistency, writeConsistencyReport, loadProjectCharacterFrontmatter } from './character-consistency-service';
-import { checkSettingConsistency } from './setting-consistency';
+import { checkSettingConsistency, hasBlockingConsistencyIssue } from './setting-consistency';
 import { createStepFailure, type StepFailureKind } from '@/shared/execution-events';
 import { validateStepResult } from './step-validator';
 import { promptVariantOf } from './prompts/prompt-registry';
@@ -2007,6 +2007,7 @@ ${userPrompt}`),
 
             if (saved) {
                 let fourCheckFailure: string | null = null;
+                let consistencyBlockFailure: string | null = null;
                 // Rev 185：保存成功 ≠ 结构完整。旧实现只要写盘成功就标完成，
                 // 模板骨架/残缺输出也会让导航显示 ✅（情节蒸馏、大纲摘要尤甚）。
                 // 2026-11-30：正文步骤按用户目标字数（defaultWordCount × wordMinRatio）
@@ -2061,6 +2062,15 @@ ${userPrompt}`),
                             characters: cards,
                             bodyText: finalContent,
                         });
+                        // 2027-01-02 §3.6：hasBlockingConsistencyIssue 接入（此前只单测）。
+                        // high（主角声明了但正文 0 次出现）→ 阻断「step 标完成/进结算」，与四项校验 fail 同档；
+                        // medium（无主角声明）仍只提示不阻断。
+                        if (hasBlockingConsistencyIssue(consistencyIssues)) {
+                            consistencyBlockFailure = consistencyIssues
+                                .filter(i => i.severity === 'high')
+                                .map(i => i.code)
+                                .join(',');
+                        }
                         for (const issue of consistencyIssues) {
                             // engine 层不持有界面文案：用稳定错误码 + 参数上报，
                             // 宿主（UI）按 code 翻译成中文提示。
@@ -2167,6 +2177,12 @@ ${userPrompt}`),
                     verdict.level = 'partial';
                     verdict.valid = false;
                     verdict.missing.push('四项校验未通过');
+                }
+                // 2027-01-02：设定-正文一致性 high 问题也阻断标完成（导向上报→阻断）。
+                if (consistencyBlockFailure && verdict.level === 'complete') {
+                    verdict.level = 'partial';
+                    verdict.valid = false;
+                    verdict.missing.push('设定与正文不一致（高严重度）');
                 }
                 if (verdict.level === 'complete') {
                     ctx.stepCompleted.add(stepKey);

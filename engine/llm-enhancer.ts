@@ -45,6 +45,7 @@ import {
 import type { CharacterCandidate, AnalysisSuggestion } from './types/analysis-suggestion';
 import { createLogger } from '@/shared/logger';
 import { extractCandidateEvidence } from '@/shared/character-evidence';
+import { VERDICT_THRESHOLDS } from '@/shared/verdict-signals';
 import { splitSentenceSpans } from '@/shared/text-utils';
 import { getDegradationNotifier } from '@/shared/degradation-notifier';
 
@@ -248,7 +249,7 @@ const VERIFY_BATCH_SIZE = 20;
  * 链式别名复核采纳阈值（2027-01-01 审计 P2：原先两处硬编码 0.5，
  * 与 character-deconstructor 的 ALIAS_MERGE_MIN_CONFIDENCE 分家）。
  */
-const CHAIN_ALIAS_MIN_CONFIDENCE = 0.5;
+const CHAIN_ALIAS_MIN_CONFIDENCE = VERDICT_THRESHOLDS.alias.legacyConfidence;
 // AR77 缺陷 283：紧凑输出格式（去掉 reason）实测不可行，维持 20/批。
 //
 // 实测（2026-12-14，sensenova-6.8-flash-lite）：
@@ -1940,6 +1941,7 @@ ${this.options.genreReference.trim()}
 
         const cacheKey = this.scopedCacheKey(
             candidates.map(c => c.name).join('|') + '::title::' + textSample
+            + `::genre=${this.options.genreReference ?? ''}`
         );
         const cached = this.getFromCache(this.titleCache, cacheKey);
         if (cached) {
@@ -1956,7 +1958,8 @@ ${this.options.genreReference.trim()}
 
                 const { systemPrompt, userPrompt } = buildTitleAliasPrompt(
                     batchNames,
-                    textSample
+                    textSample,
+                    this.options.genreReference,
                 );
 
                 const response = await this.callLLM(
@@ -2311,7 +2314,8 @@ ${this.options.genreReference.trim()}
         for (let offset = 0; offset < items.length; offset += COMPOUND_BATCH) {
             const batch = items.slice(offset, offset + COMPOUND_BATCH);
             const cacheKey = this.scopedCacheKey(
-                'compound::' + batch.map(i => `${i.character}|${i.word}|${i.count}`).join('::'),
+                'compound::' + batch.map(i => `${i.character}|${i.word}|${i.count}`).join('::')
+                + `::genre=${this.options.genreReference ?? ''}`,
             );
             const cached = this.getFromCache(this.compoundWordCache, cacheKey);
             if (cached) {
@@ -2321,7 +2325,7 @@ ${this.options.genreReference.trim()}
                 }
                 continue;
             }
-            const { systemPrompt, userPrompt } = buildCompoundWordPrompt(batch);
+            const { systemPrompt, userPrompt } = buildCompoundWordPrompt(batch, this.options.genreReference);
             let response: { content: string; error?: string };
             try {
                 response = await this.callLLM(
@@ -2510,7 +2514,8 @@ ${this.options.genreReference.trim()}
         for (let offset = 0; offset < items.length; offset += ENTITY_TYPE_BATCH_SIZE) {
             const batch = items.slice(offset, offset + ENTITY_TYPE_BATCH_SIZE);
             const cacheKey = this.scopedCacheKey(
-                batch.map(i => `${i.name}|${(i.contexts || []).join('')}`).join('::'),
+                batch.map(i => `${i.name}|${JSON.stringify(i.contexts || [])}`).join('::')
+                + `::genre=${this.options.genreReference ?? ''}`,
             );
             const cached = this.getFromCache(this.entityTypeCache, cacheKey);
             if (cached) {
@@ -2523,7 +2528,7 @@ ${this.options.genreReference.trim()}
                 continue;
             }
 
-            const { systemPrompt, userPrompt } = buildForeshadowTypePrompt(batch);
+            const { systemPrompt, userPrompt } = buildForeshadowTypePrompt(batch, this.options.genreReference);
             let response: { content: string; error?: string };
             try {
                 response = await this.callLLM(
@@ -2597,14 +2602,14 @@ ${this.options.genreReference.trim()}
 
         for (let offset = 0; offset < candidates.length; offset += ENTITY_MINING_BATCH_SIZE) {
             const batch = candidates.slice(offset, offset + ENTITY_MINING_BATCH_SIZE);
-            const cacheKey = this.scopedCacheKey(`mine::${batch.join('|')}::${sampleText.slice(0, 200)}`);
+            const cacheKey = this.scopedCacheKey(`mine::${batch.join('|')}::len=${sampleText.length}::${sampleText.slice(0, 200)}::genre=${this.options.genreReference ?? ''}`);
             const cached = this.getFromCache(this.entityMiningCache, cacheKey);
             if (cached) {
                 found.push(...cached);
                 continue;
             }
 
-            const { systemPrompt, userPrompt } = buildEntityMiningPrompt(batch, sampleText);
+            const { systemPrompt, userPrompt } = buildEntityMiningPrompt(batch, sampleText, this.options.genreReference);
             let response: { content: string; error?: string };
             try {
                 response = await this.callLLM(
@@ -2675,7 +2680,7 @@ ${this.options.genreReference.trim()}
         if (!Array.isArray(candidates) || candidates.length === 0) return out;
 
         const cacheKey = this.scopedCacheKey(
-            `tech::${candidates.map(c => c.name).join('|')}::${sampleText.slice(0, 200)}`,
+            `tech::${candidates.map(c => c.name).join('|')}::len=${sampleText.length}::${sampleText.slice(0, 200)}::genre=${this.options.genreReference ?? ''}`,
         );
         const cached = this.getFromCache(this.techniqueVerifyCache, cacheKey);
         if (cached) {
@@ -2688,7 +2693,7 @@ ${this.options.genreReference.trim()}
             return out;
         }
 
-        const { systemPrompt, userPrompt } = buildTechniqueVerifyPrompt(candidates, sampleText);
+        const { systemPrompt, userPrompt } = buildTechniqueVerifyPrompt(candidates, sampleText, this.options.genreReference);
         let response: { content: string; error?: string };
         try {
             response = await this.callLLM(
@@ -2762,14 +2767,14 @@ ${this.options.genreReference.trim()}
 
         for (let offset = 0; offset < candidates.length; offset += WORLDBUILDING_BATCH_SIZE) {
             const batch = candidates.slice(offset, offset + WORLDBUILDING_BATCH_SIZE);
-            const cacheKey = this.scopedCacheKey(`wbmine::${batch.join('|')}::${sampleText.slice(0, 200)}`);
+            const cacheKey = this.scopedCacheKey(`wbmine::${batch.join('|')}::len=${sampleText.length}::${sampleText.slice(0, 200)}::genre=${this.options.genreReference ?? ''}`);
             const cached = this.getFromCache(this.worldbuildingMineCache, cacheKey);
             if (cached) {
                 found.push(...cached);
                 continue;
             }
 
-            const { systemPrompt, userPrompt } = buildWorldbuildingMinePrompt(batch, sampleText);
+            const { systemPrompt, userPrompt } = buildWorldbuildingMinePrompt(batch, sampleText, this.options.genreReference);
             let response: { content: string; error?: string };
             try {
                 response = await this.callLLM(

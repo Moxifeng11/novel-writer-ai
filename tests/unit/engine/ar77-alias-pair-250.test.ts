@@ -49,6 +49,7 @@ describe('AR77-250 别名归并阈值', () => {
             join(ROOT, 'engine/deconstructors/character-deconstructor.ts'),
             'utf8',
         );
+        // 2027-01-02：别名合并改为多信号准入（admitVerdict），samePerson===true 守卫仍保留
         expect(deconSrc).toContain('r.samePerson === true');
     });
 });

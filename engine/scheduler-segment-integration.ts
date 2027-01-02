@@ -28,7 +28,7 @@ import type { ReadabilityAnalysisResult } from './deconstructors/readability-dec
 import type { LLMEnhanceDimension } from './llm-prompts';
 import type { CharacterCandidate } from './types/analysis-suggestion';
 import { CharacterDeconstructor, LLM_VERIFY_MIN_CONFIDENCE } from './deconstructors/character-deconstructor';
-import { ALIAS_MERGE_MIN_CONFIDENCE } from './deconstructors/character-deconstructor';
+import { admitVerdict } from '@/shared/verdict-signals';
 import { reviewStructureOrderWithLLM } from './deconstructors/structure-deconstructor';
 import { reviewShowTellWithLLM } from './deconstructors/readability-deconstructor';
 import { createLogger } from '@/shared/logger';
@@ -914,9 +914,19 @@ export class SchedulerSegmentIntegration {
                     }
                 }
                 const allAliasResults = [...aliasResults, ...semanticResults];
-                const merges = allAliasResults.filter(
-                    r => r.samePerson === true && (r.confidence ?? 0) >= ALIAS_MERGE_MIN_CONFIDENCE,
+                // 2027-01-02 多信号准入（与 character-deconstructor 单块路径同口径）：
+                // confidence × 0.6 + 证据强度（频次对数+证据句数）× 0.25 + 一致性 × 0.15。
+                const appearanceForAlias = new Map<string, number>(
+                    filtered.map(c => [String(c.name ?? ''), Number(c.appearanceCount ?? 0) || 0]),
                 );
+                const merges = allAliasResults.filter(r => {
+                    if (r.samePerson !== true) return false;
+                    const mentions = Math.max(
+                        appearanceForAlias.get(r.shortName ?? '') ?? 0,
+                        appearanceForAlias.get(r.longName ?? '') ?? 0,
+                    );
+                    return admitVerdict('alias', { confidence: r.confidence ?? 0, mentions, snippets: 3 }).admitted;
+                });
                 if (merges.length > 0) {
                     // AR77 缺陷 257：主名按**出现次数**选，不按字面长度。
                     //
