@@ -6,8 +6,8 @@
 
 | 层 | 文件数 | 行数 | 导出声明 | 有 JSDoc | 覆盖率 |
 |---|---:|---:|---:|---:|---:|
-| `engine/` | 384 | 171250 | 2112 | 1631 | 77% |
-| `services/` | 71 | 21817 | 310 | 214 | 69% |
+| `engine/` | 384 | 171293 | 2112 | 1631 | 77% |
+| `services/` | 71 | 21765 | 308 | 212 | 69% |
 | `shared/` | 318 | 65995 | 2736 | 2074 | 76% |
 | `core/` | 7 | 3586 | 35 | 20 | 57% |
 | `domains/` | 15 | 1591 | 88 | 58 | 66% |
@@ -164,7 +164,7 @@
 | `engine/cross-volume-snapshot-service.ts` | 198 | 3 | 1 |
 | `engine/deconstruction-scheduler.ts` | 4617 | 14 | 10 |
 | `engine/deconstruction-worker-manager.ts` | 893 | 3 | 3 |
-| `engine/deconstructors/character-deconstructor.ts` | 7517 | 16 | 16 |
+| `engine/deconstructors/character-deconstructor.ts` | 7520 | 16 | 16 |
 | `engine/deconstructors/commercial-deconstructor.ts` | 2196 | 6 | 6 |
 | `engine/deconstructors/deconstruction-worker.ts` | 224 | 0 | 0 |
 | `engine/deconstructors/entity-mining.ts` | 181 | 4 | 4 |
@@ -252,7 +252,7 @@
 | `engine/ledger/ledger-parse.ts` | 454 | 4 | 2 |
 | `engine/ledger/ledger-prompt-context.ts` | 69 | 2 | 2 |
 | `engine/ledger/ledger-write.ts` | 421 | 8 | 5 |
-| `engine/llm-enhancer.ts` | 3484 | 8 | 4 |
+| `engine/llm-enhancer.ts` | 3524 | 8 | 4 |
 | `engine/llm-prompts.ts` | 2008 | 26 | 20 |
 | `engine/local-vector-store.ts` | 341 | 3 | 2 |
 | `engine/location-image-service.ts` | 82 | 3 | 2 |
@@ -428,7 +428,7 @@
 | `services/attachment-service.ts` | 128 | 2 | 1 |
 | `services/backup-center-service.ts` | 182 | 4 | 1 |
 | `services/baseline-probe-service.ts` | 226 | 4 | 1 |
-| `services/canon-research-service.ts` | 876 | 12 | 10 |
+| `services/canon-research-service.ts` | 867 | 11 | 9 |
 | `services/chapter-production-state-service.ts` | 58 | 1 | 1 |
 | `services/chapter-recognizer.ts` | 289 | 5 | 5 |
 | `services/chapter-version-service.ts` | 777 | 4 | 4 |
@@ -447,7 +447,7 @@
 | `services/goal-service.ts` | 69 | 1 | 1 |
 | `services/id-registry-service.ts` | 170 | 1 | 1 |
 | `services/job-service.ts` | 364 | 9 | 1 |
-| `services/knowledge-base-manager.ts` | 1889 | 6 | 5 |
+| `services/knowledge-base-manager.ts` | 1864 | 6 | 5 |
 | `services/knowledge-migration-service.ts` | 227 | 4 | 1 |
 | `services/knowledge-original-chunker.ts` | 135 | 4 | 4 |
 | `services/ledger-migration-service.ts` | 328 | 4 | 1 |
@@ -459,7 +459,7 @@
 | `services/plan-spec-service.ts` | 147 | 3 | 2 |
 | `services/planning-store.ts` | 166 | 1 | 1 |
 | `services/post-generation-check-service.ts` | 231 | 2 | 2 |
-| `services/project-health-service.ts` | 221 | 5 | 2 |
+| `services/project-health-service.ts` | 203 | 4 | 1 |
 | `services/project-index-service.ts` | 246 | 1 | 1 |
 | `services/project-rename-service.ts` | 151 | 2 | 2 |
 | `services/project-scoped-state-service.ts` | 539 | 3 | 3 |

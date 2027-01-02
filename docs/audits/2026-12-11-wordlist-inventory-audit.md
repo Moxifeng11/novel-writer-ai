@@ -4820,3 +4820,32 @@ prompt 里只有名字；空证据时 LLM 靠「无原文佐证」判 false 0.4�
 >   KB 题材偏好 export→import→reset 往返成功（json 含 corrections、importOk=true）；
 >   `hasKb=true`、3 个偏好方法均 function；
 > - `obsidian dev:errors` 无错误；`check:i18n` / `check:jsdoc` / `check:review-warn` / `check:docs` 全绿。
+> ### 65. 下一轮候选：先确认存在形式 → 评估影响 → 修正（2027-01-02）
+>
+> 承接 §64 的四条「下一轮候选」。本轮按用户要求分三步：**先确认真实形式，再评估修改影响，最后实施**。
+>
+> **① 其余单点阈值的复核（4 项中只有 1 项该改多信号）**
+> - `VERIFY_NEGATIVE_THRESHOLD=0.3`（`engine/llm-enhancer.ts`）：**形式**是「明确否定 → 不做统计加权/值得复判」的否定判据，不是准入阈值；**影响**：若改多信号，高频伪角色（夏王朝 556 次）会被证据分救回，重演缺陷 167；**结论**：保留单点，补注释写明不是准入阈值。
+> - `MINING_MIN_CONFIDENCE=0.6` / `WORLDBUILDING_MIN_CONFIDENCE=0.5`：**形式**是高频词串挖掘的最终采纳门槛（候选是滑动窗口高频串，频次已在召回阶段过滤）；**影响**：把 mentions 当正向证据会把「覆灭/历史/纪元」这类高频泛词抬进准入；**结论**：保留单点，补注释；顺带修正 `buildEntityMiningPrompt` 文案写的 `confidence >= 0.5` 与代码过滤 0.6 不一致 → 改 0.6。
+> - `CHAIN_ALIAS_MIN_CONFIDENCE=0.5`（`verifyChainedAliasPairs` 两处 + 缓存命中分支）：**形式**是真正的别名准入入口，且该通道天然拿得到同句共现句数（snippets）与两名全文出现次数（mentions）；**影响**：改成 `admitVerdict('alias', { confidence, mentions, snippets: Math.max(1, coCount) })` 后，0.4 置信 + 大量共现证据可准入（旧单点 0.5 会拒），0.3 低于硬下限 0.35 仍拒；测试 `ar77-process-345/346-348` 的 mock 不受影响；**结论**：改多信号，删 `CHAIN_ALIAS_MIN_CONFIDENCE` 常量（不再被 `VERDICT_THRESHOLDS` 引用，import 也一并收窄）。
+> - `ALIAS_MERGE_MIN_CONFIDENCE`（`character-deconstructor.ts` 导出）：**形式**是 `VERDICT_THRESHOLDS.alias.legacyConfidence` 的兼容别名，仅 `ar77-alias-pair-250.test.ts` 断言上下界，生产已走 `admitVerdict`；**结论**：保留导出（测试/文档兼容），补注释标明不参与判决。
+>
+> **② KB 零入口方法（3 个删除，3 个已接 UI）**
+> - `classifyAllUncategorized()` 与 BatchOperationsModal 的「选择未分类 → `classifyBatch`」功能重复；`getGenreClassifier()` / `getPreferenceMemory()` 是纯 getter 无任何调用方（含测试）→ 删除 3 个，`classifyBatch/classifyBook` 及 export/import/reset 保留。
+> - 运行期探针：`typeof kb.getGenreClassifier === 'undefined'`、原型链 `in` 为 false；`classifyBatch/exportGenrePreference` 仍为 function。
+>
+> **③ 零引用导出（2 个删除）**
+> - `services/project-health-service.ts::analyzeAllProjectHealth`：注释称「主页/批量入口用」，实际 `ui/project-health-modal.ts` 只调单项目 `analyzeProjectHealth`，agent 工具 `checkProjectHealth` 也走单项目 → 删除并移除未用的 `listProjectIds` import。
+> - `services/canon-research-service.ts::canonSourceFingerprint`：只是 `hashText(computeCanonSourceHash(sources))` 的一行包装，`computeCanonSourceHash` 已在同文件 `:383 sourceHash` 使用 → 删除冗余导出（`hashText` 仍被 excerptHash 使用，保留 import）。
+> - `check:jsdoc` 棘轮同步：.jsdoc-baseline.json 只改 3 个受影响文件的数字（canon exports 12→11、kb methods 37→34、health exports 5→4），未整份重写。
+>
+> **④ 6 条 prompt 通道缓存键锁 genre（补行为测试）**
+> - 原测试只断言 prompt 传参字符串；新增行为测试：对 title/compound/entityType/mine/tech/wbmine 六条通道打桩 `callAI`，
+>   同题材二次调用命中缓存（1→1）、换题材重新调用（→2）、去题材再调用（→3）；
+>   并锁链式别名多信号准入行为（0.4 置信 + 40 句共现 + 高提及 → 准入；0.3 → 拒）。
+> - 运行期探针（app:reload 后）：六通道 `first=1/second=1/third=2/fourth=3` 全部 pass；`chainAlias admitted040=true, denied030=true`；
+>   `obsidian dev:errors` No errors captured、`dev:console level=error` 无记录。
+>
+> **验证**：
+> - `preflight EXIT=0`（1394 files / 13618 passed / 3 skipped，+4 tests）；
+> - 新增/修改测试：`ar77-genre-corpus-360-363.test.ts` 74 条（+4：六通道缓存键行为 1、链式多信号 2、零引用清理 1）。

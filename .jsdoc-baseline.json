@@ -2613,8 +2613,8 @@
       "incomplete": 0
     },
     "services/canon-research-service.ts": {
-      "exports": 12,
-      "documented": 12,
+      "exports": 11,
+      "documented": 11,
       "methods": 4,
       "methodsDocumented": 4,
       "incomplete": 0
@@ -2748,8 +2748,8 @@
     "services/knowledge-base-manager.ts": {
       "exports": 6,
       "documented": 6,
-      "methods": 37,
-      "methodsDocumented": 37,
+      "methods": 34,
+      "methodsDocumented": 34,
       "incomplete": 0
     },
     "services/knowledge-migration-service.ts": {
@@ -2830,8 +2830,8 @@
       "incomplete": 0
     },
     "services/project-health-service.ts": {
-      "exports": 5,
-      "documented": 5,
+      "exports": 4,
+      "documented": 4,
       "methods": 0,
       "methodsDocumented": 0,
       "incomplete": 0

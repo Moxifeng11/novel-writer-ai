@@ -87,6 +87,9 @@ export const LLM_VERIFY_MIN_CONFIDENCE = 0.08;
  */
 export const ALIAS_MERGE_MIN_CONFIDENCE = VERDICT_THRESHOLDS.alias.legacyConfidence;
 
+// 2027-01-02 复核：`ALIAS_MERGE_MIN_CONFIDENCE` 仅保留作旧测试/文档兼容查询，
+// 生产准入已改走 `admitVerdict('alias', ...)`（见上文 alias 过滤），不再参与判决。
+
 /**
  * 检测器 genreId → 知识库（WebnovelKnowledgeBase）genreId 映射（AR77 缺陷 354）。
  *

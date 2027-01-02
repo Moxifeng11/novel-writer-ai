@@ -10,7 +10,6 @@
  * 不自动修复：体检只给路径与原因，修复动作由用户决定。
  */
 import { App, TFile } from 'obsidian';
-import { listProjectIds } from '@/shared/project-catalog';
 import { resolveProjectMode } from '@/shared/project-mode';
 import type { CreationMode } from '@/shared/creation-mode';
 import { listFolderFiles } from '@/shared/vault-tree';
@@ -201,20 +200,3 @@ export async function analyzeProjectHealth(app: App, project: string): Promise<P
     return { project, mode, checkedBodies: entries.length, issues, summary };
 }
 
-/**
- * 体检所有项目（主页/批量入口用；项目多时可能较慢）。
- *
- * @param app - Obsidian 应用实例
- * @returns 报告数组
- */
-export async function analyzeAllProjectHealth(app: App): Promise<ProjectHealthReport[]> {
-    const reports: ProjectHealthReport[] = [];
-    for (const project of listProjectIds(app)) {
-        try {
-            reports.push(await analyzeProjectHealth(app, project));
-        } catch {
-            // 单个项目读失败不应中断其它项目；报告里体现为没有数据
-        }
-    }
-    return reports;
-}

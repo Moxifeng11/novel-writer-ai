@@ -678,7 +678,7 @@ export function buildEntityMiningPrompt(
 - kind: 类型（character / item / skill / setting / event / other）
 - confidence: 0-1
 
-**只输出判为实体的项**（kind != other 且 confidence >= 0.5），不要输出被排除的。
+**只输出判为实体的项**（kind != other 且 confidence >= 0.6），不要输出被排除的。
 
 小说片段（选段，供语境参考）：
 ${sampleText.slice(0, 2000)}

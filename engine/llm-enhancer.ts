@@ -45,7 +45,7 @@ import {
 import type { CharacterCandidate, AnalysisSuggestion } from './types/analysis-suggestion';
 import { createLogger } from '@/shared/logger';
 import { extractCandidateEvidence } from '@/shared/character-evidence';
-import { VERDICT_THRESHOLDS } from '@/shared/verdict-signals';
+import { admitVerdict } from '@/shared/verdict-signals';
 import { splitSentenceSpans } from '@/shared/text-utils';
 import { getDegradationNotifier } from '@/shared/degradation-notifier';
 
@@ -246,10 +246,11 @@ const SEMANTIC_ALIAS_SYSTEM_PROMPT = `你是一个中文小说实体消歧专家
 /** 角色校验每批候选数 */
 const VERIFY_BATCH_SIZE = 20;
 /**
- * 链式别名复核采纳阈值（2027-01-01 审计 P2：原先两处硬编码 0.5，
- * 与 character-deconstructor 的 ALIAS_MERGE_MIN_CONFIDENCE 分家）。
+ * 链式别名复核采纳：多信号准入（`admitVerdict('alias', ...)`）——
+ * 置信度 × 0.6 + 证据（同句共现句数/3 × 0.5 + 两名全文出现次数对数 × 0.5）× 0.25
+ * + 一致性 × 0.15；硬下限 0.35、综合门槛 0.5（VERDICT_THRESHOLDS.alias）。
+ * 不再用单点 `confidence >= 0.5` 拍板；共现句数是这条通道天然拿到的证据强弱信号。
  */
-const CHAIN_ALIAS_MIN_CONFIDENCE = VERDICT_THRESHOLDS.alias.legacyConfidence;
 // AR77 缺陷 283：紧凑输出格式（去掉 reason）实测不可行，维持 20/批。
 //
 // 实测（2026-12-14，sensenova-6.8-flash-lite）：
@@ -286,7 +287,11 @@ const VERIFY_CONCURRENCY = 4;
  *
  * LLM 给出低于此值的 `isCharacter` 视为「判定不是角色」，此时**不做统计加权**
  * ——否则高出场次数的伪角色（势力名/界域名）会被统计置信度拉回阈值之上。
- * 注：人名校验已改用证据式 prompt（buildCharacterVerifyPromptWithEvidence），
+ * 注：人名校验已改用证据式 prompt（buildCharacterVerifyPromptWithEvidence）。
+ *
+ * 2027-01-02 复核：本阈值**不是准入阈值**，而是「明确否定 → 不走统计加权」
+ * 与「高频被否 → 是否值得复判」的分界，语义上不能改为多信号（否定不能被
+ * 频次/证据分救回），故保留单点。
  */
 const VERIFY_NEGATIVE_THRESHOLD = 0.3;
 /** 称号抽取每批角色数 */
@@ -305,13 +310,25 @@ const RELATION_CONCURRENCY = 4;
 const ENTITY_TYPE_BATCH_SIZE = 20;
 /** 实体挖掘每批词串数 */
 const ENTITY_MINING_BATCH_SIZE = 25;
-/** 实体挖掘的最低采纳置信度（比类型判定更严：挖掘是从噪声池里捞，宁可漏） */
+/**
+ * 实体挖掘的最低采纳置信度（比类型判定更严：挖掘是从噪声池里捞，宁可漏）。
+ *
+ * 2027-01-02 复核：**不改为多信号**。此处的候选是高频词串，频次是召回条件
+ * 而非实体证据——把 mentions 当正向信号反而会把「覆灭/历史/纪元」这类
+ * 高频泛词抬进准入。模型置信度是唯一有判别力的信号；频次已在召回阶段
+ * 用 `mineFrequentStrings` 门限筛过（minCount 自适应）。
+ */
 const MINING_MIN_CONFIDENCE = 0.6;
 
 /** 世界观设定挖掘批量大小（AR77 缺陷 179） */
 const WORLDBUILDING_BATCH_SIZE = 25;
 
-/** 世界观设定挖掘最低置信度（AR77 缺陷 179） */
+/**
+ * 世界观设定挖掘最低置信度（AR77 缺陷 179）。
+ *
+ * 2027-01-02 复核：与 `MINING_MIN_CONFIDENCE` 同理，**不改为多信号**——
+ * 候选来自高频串，频次不是设定成立的证据；`other` 类别已在前面剔除。
+ */
 const WORLDBUILDING_MIN_CONFIDENCE = 0.5;
 /** 缓存最大条目数 */
 const MAX_CACHE_SIZE = 500;
@@ -1323,8 +1340,9 @@ export class LLMEnhancer {
      * 1. 只对「同句出现两个角色名，且句子含道号/本名/自称/名叫/称呼等标记词」
      *    的候选对送审（实测《莽荒纪》199 角色全文只筛出 82 对，6 批）；
      * 2. 每对附上这些标记句作为证据，让 LLM 判 samePerson；
-     * 3. 只接受 `samePerson === true` 且 `confidence >= ALIAS_MERGE_MIN_CONFIDENCE`
-     *    的结果；主名由调用方按出现次数选。
+     * 3. 返回所有 `samePerson === true` 的判定（`aliasKind !== '无'`）；**准入过滤由调用方
+     *    用多信号 `admitVerdict('alias', { confidence, mentions, snippets })` 做**
+     *    （见 character-deconstructor / scheduler-segment-integration）；主名由调用方按出现次数选。
      *
      * ## 防误并
      *
@@ -1740,8 +1758,19 @@ ${this.options.genreReference.trim()}
                 if ((coSentences.get(k) ?? []).length === 0) confirmed.add(k);
             }
             for (const r of cached) {
-                if (r.samePerson === true && (r.confidence ?? 0) >= CHAIN_ALIAS_MIN_CONFIDENCE) {
-                    confirmed.add([r.shortName, r.longName].sort().join('|'));
+                if (r.samePerson !== true) continue;
+                const pairKey = [r.shortName, r.longName].sort().join('|');
+                const coCount = (coSentences.get(pairKey) ?? []).length;
+                const mentions = Math.max(
+                    (text.match(new RegExp(escapeRe(r.shortName), 'g')) ?? []).length,
+                    (text.match(new RegExp(escapeRe(r.longName), 'g')) ?? []).length,
+                );
+                if (admitVerdict('alias', {
+                    confidence: r.confidence ?? 0,
+                    mentions,
+                    snippets: Math.max(1, coCount),
+                }).admitted) {
+                    confirmed.add(pairKey);
                 }
             }
             return confirmed;
@@ -1867,8 +1896,19 @@ ${this.options.genreReference.trim()}
             const results = Array.from(answered.values());
             if (results.length > 0) this.setInCache(this.aliasPairCache, cacheKey, results);
             for (const r of results) {
-                if (r.samePerson === true && (r.confidence ?? 0) >= CHAIN_ALIAS_MIN_CONFIDENCE) {
-                    confirmed.add([r.shortName, r.longName].sort().join('|'));
+                if (r.samePerson !== true) continue;
+                const pairKey = [r.shortName, r.longName].sort().join('|');
+                const coCount = (coSentences.get(pairKey) ?? []).length;
+                const mentions = Math.max(
+                    (text.match(new RegExp(escapeRe(r.shortName), 'g')) ?? []).length,
+                    (text.match(new RegExp(escapeRe(r.longName), 'g')) ?? []).length,
+                );
+                if (admitVerdict('alias', {
+                    confidence: r.confidence ?? 0,
+                    mentions,
+                    snippets: Math.max(1, coCount),
+                }).admitted) {
+                    confirmed.add(pairKey);
                 }
             }
             return confirmed;

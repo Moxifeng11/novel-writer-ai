@@ -1666,14 +1666,6 @@ export class KnowledgeBaseManager {
     }
 
     /**
-     * 取题材分类器。
-     * @returns 分类器
-     */
-    getGenreClassifier(): GenreClassifier {
-        return this.genreClassifier;
-    }
-
-    /**
      * 取知识库根目录。
      * @returns 根目录或 undefined
      */
@@ -1708,15 +1700,6 @@ export class KnowledgeBaseManager {
             }
         }
         return results;
-    }
-
-    /**
-     * 分类所有未分类书籍。
-     * @returns 书 id → 结果
-     */
-    async classifyAllUncategorized(): Promise<Map<string, GenreClassificationResult>> {
-        const uncategorized = Array.from(this.books.values()).filter(b => !b.primaryGenre);
-        return this.classifyBatch(uncategorized.map(b => b.id));
     }
 
     /**
@@ -1771,14 +1754,6 @@ export class KnowledgeBaseManager {
 
         await this.saveBookInfo(book);
         await this.saveIndex();
-    }
-
-    /**
-     * 取题材偏好记忆。
-     * @returns 偏好记忆
-     */
-    getPreferenceMemory(): GenrePreferenceMemory {
-        return this.preferenceMemory;
     }
 
     /**

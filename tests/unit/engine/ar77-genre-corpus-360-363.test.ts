@@ -731,3 +731,100 @@ describe('2027-01-02 未修复内容收尾（prompt 通道 / 多信号 / §3.6�
         expect(reach.summary.byExecutorKind['open-modal']).toBeGreaterThan(60);
     });
 });
+
+describe('2027-01-02 下一轮候选：6 条 prompt 通道缓存键锁 genre + 链式别名多信号准入', () => {
+    it('6 条通道缓存键带 genre：同题材命中缓存（不再调 LLM），换题材重新调', async () => {
+        const { LLMEnhancer } = await import('../../../engine/llm-enhancer');
+        const mkCaller = () => {
+            const state = { calls: 0 };
+            const caller = {
+                callAI: async () => {
+                    state.calls += 1;
+                    return { content: '[]' } as never;
+                },
+            };
+            return { state, caller };
+        };
+        const runs: Array<{ label: string; run: (enh: InstanceType<typeof LLMEnhancer>) => Promise<unknown> }> = [
+            {
+                label: 'title',
+                run: enh => enh.extractTitlesAndAliases(
+                    [{ name: '纪宁', aliases: [], confidence: 0.9, source: 'rule', evidence: [], mentionCount: 1, firstAppearance: 0, lastAppearance: 1 }],
+                    '纪宁点头。',
+                ),
+            },
+            {
+                label: 'compound',
+                run: enh => enh.classifyCompoundWordsWithLLM([
+                    { character: '纪宁', word: '纪宁点头', count: 3, total: 3, snippets: ['纪宁点头。'] },
+                ]),
+            },
+            {
+                label: 'entityType',
+                run: enh => enh.classifyEntityTypesWithLLM([{ name: '纪宁', contexts: ['纪宁点头。'] }]),
+            },
+            {
+                label: 'mine',
+                run: enh => enh.mineEntitiesWithLLM(['纪宁'], '纪宁点头。'),
+            },
+            {
+                label: 'tech',
+                run: enh => enh.verifyTechniquesWithLLM([{ name: '系统流', count: 3, confidence: 0.8 }], '系统流文本。'),
+            },
+            {
+                label: 'wbmine',
+                run: enh => enh.mineWorldbuildingWithLLM(['灵石'], '灵石文本。'),
+            },
+        ];
+        for (const { label, run } of runs) {
+            const { state, caller } = mkCaller();
+            const enh = new LLMEnhancer(caller as never, { llmModel: 'm', genreReference: '题材语料（修仙）：种族：人族' });
+            await run(enh);
+            expect(state.calls, `${label} 首次调用 LLM`).toBe(1);
+            await run(enh);
+            expect(state.calls, `${label} 同题材命中缓存`).toBe(1);
+            enh.setGenreReference('题材语料（西幻）：种族：巨龙');
+            await run(enh);
+            expect(state.calls, `${label} 换题材后缓存键变化，重新调 LLM`).toBe(2);
+            enh.setGenreReference(undefined);
+            await run(enh);
+            expect(state.calls, `${label} 去题材后再调 LLM`).toBe(3);
+        }
+    });
+
+    it('链式别名准入改多信号：0.4 置信 + 大量共现证据可准入（旧单点 0.5 会拒）；0.3 低于硬下限仍拒', async () => {
+        const { LLMEnhancer } = await import('../../../engine/llm-enhancer');
+        const text = '北冥道君与纪宁并肩而行。\n'.repeat(40) + '北冥道君点头。\n'.repeat(10) + '纪宁点头。\n'.repeat(10);
+        const mk = (confidence: number) => new LLMEnhancer({
+            callAI: async () => ({
+                content: JSON.stringify([
+                    { shortName: '北冥道君', longName: '纪宁', samePerson: true, confidence, reason: '同人' },
+                ]),
+            }) as never,
+        } as never);
+        const admitted = await mk(0.4).verifyChainedAliasPairs(['北冥道君', '纪宁'], [{ name: '北冥道君', root: '纪宁' }], text);
+        expect(admitted.has('北冥道君|纪宁')).toBe(true);
+        const denied = await mk(0.3).verifyChainedAliasPairs(['北冥道君', '纪宁'], [{ name: '北冥道君', root: '纪宁' }], text);
+        expect(denied.has('北冥道君|纪宁')).toBe(false);
+    });
+
+    it('源码：链式别名不再用单点常量，改用 admitVerdict(\'alias\')', () => {
+        expect(enhSrc).not.toContain('CHAIN_ALIAS_MIN_CONFIDENCE');
+        const idx = enhSrc.indexOf('async verifyChainedAliasPairs(');
+        const block = enhSrc.slice(idx, idx + 9000);
+        expect(block).toContain("admitVerdict('alias'");
+        expect(block).toContain('snippets: Math.max(1, coCount)');
+    });
+
+    it('零引用导出已清理：KB 3 个死方法 / analyzeAllProjectHealth / canonSourceFingerprint', () => {
+        const kb = readFileSync(join(ROOT, 'services/knowledge-base-manager.ts'), 'utf8');
+        expect(kb).not.toContain('classifyAllUncategorized');
+        expect(kb).not.toContain('getGenreClassifier');
+        expect(kb).not.toContain('getPreferenceMemory');
+        const ph = readFileSync(join(ROOT, 'services/project-health-service.ts'), 'utf8');
+        expect(ph).not.toContain('analyzeAllProjectHealth');
+        const cr = readFileSync(join(ROOT, 'services/canon-research-service.ts'), 'utf8');
+        expect(cr).not.toContain('canonSourceFingerprint');
+    });
+});
+

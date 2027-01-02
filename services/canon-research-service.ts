@@ -864,13 +864,3 @@ function decodeHtml(value: string): string {
         .replace(/&#39;/gi, "'")
         .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
 }
-
-/**
- * 把来源集合渲染成审核摘要用的稳定指纹。
- *
- * @param sources - 来源列表
- * @returns 文本结果
- */
-export function canonSourceFingerprint(sources: CanonSource[]): string {
-    return hashText(computeCanonSourceHash(sources));
-}
